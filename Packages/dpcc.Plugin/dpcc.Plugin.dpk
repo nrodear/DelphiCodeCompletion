@@ -89,6 +89,7 @@ contains
   dpcc.IDE.Foundation.Settings in 'Source\IDE\Foundation\dpcc.IDE.Foundation.Settings.pas',
   dpcc.IDE.Foundation.Host in 'Source\IDE\Foundation\dpcc.IDE.Foundation.Host.pas',
   dpcc.IDE.Settings.Options in 'Source\IDE\Settings\dpcc.IDE.Settings.Options.pas',
+  dpcc.IDE.Settings.ProviderSync in 'Source\IDE\Settings\dpcc.IDE.Settings.ProviderSync.pas',
   dpcc.IDE.Settings.PageOptions in 'Source\IDE\Settings\dpcc.IDE.Settings.PageOptions.pas',
   dpcc.IDE.Completion.History in 'Source\IDE\Completion\dpcc.IDE.Completion.History.pas',
   dpcc.IDE.Completion.Favorites in 'Source\IDE\Completion\dpcc.IDE.Completion.Favorites.pas',

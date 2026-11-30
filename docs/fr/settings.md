@@ -330,12 +330,19 @@ démarrage de l'IDE. dpcc les y lit et les y écrit, indépendamment de la versi
   Plugin s'applique → Off (comme avant) ; DelphiLSP alors que Server s'applique → Server reste. Si l'IDE signale ce
   choix à dpcc, le mode suit immédiatement ; sinon le choix s'applique au prochain démarrage. Le choix survit à la
   fermeture : après OK, dpcc procède à la synchronisation avec le mode alors enregistré (donc déjà celui choisi), et à
-  la fermeture il écrit cet état, et non celui d'avant le choix. Si l'on choisit, dans le même OK, un autre mode sur
-  la page dpcc, c'est le choix fait dans la boîte de dialogue Code Insight qui s'applique.
-- L'IDE ne lit le fournisseur et les réglages qu'au démarrage. Après un changement, dpcc signale une fois dans la
-  fenêtre Messages « … takes effect after restarting Delphi » (prend effet après le redémarrage de Delphi). D'ici là,
-  l'IDE appelle le fournisseur précédent, et la section [IDE](#ide) de la page affiche « The provider becomes … at the
-  next start of Delphi » (le fournisseur devient … au prochain démarrage de Delphi).
+  la fermeture il écrit cet état, et non celui d'avant le choix. Dans la boîte de dialogue ouverte, les deux
+  emplacements se synchronisent (voir [Les deux emplacements dans la boîte de dialogue des
+  options](#les-deux-emplacements-dans-la-boîte-de-dialogue-des-options)) ; c'est la dernière modification faite qui
+  s'applique.
+- L'IDE ne lit le fournisseur et les réglages dans le registre qu'au démarrage. Si dpcc ne change le fournisseur que
+  dans le registre, il signale une fois dans la fenêtre Messages « … takes effect after restarting Delphi » (prend effet
+  après le redémarrage de Delphi) ; d'ici là, l'IDE appelle le fournisseur précédent, et la section [IDE](#ide) de la
+  page affiche « The provider becomes … at the next start of Delphi » (le fournisseur devient … au prochain démarrage de
+  Delphi). Si, en revanche, l'IDE reprend le fournisseur avec OK depuis son propre champ « Code Insight Manager »
+  (gestionnaire Code Insight), même si c'est la synchronisation qui l'y a placé, elle le bascule immédiatement ; le
+  message disparaît alors, et le journal indique « IDE-Kontext: Die IDE hat den Anbieter mit OK selbst umgestellt: …
+  (gilt sofort, ohne Neustart) ». Elle ne lit toujours les quatre options Code Insight pour le serveur qu'au prochain
+  démarrage.
 - Ces messages figurent dans l'onglet propre **dpcc** de la fenêtre Messages (View › Tool Windows › Messages), et non
   dans l'onglet « Build », que la génération suivante vide.
 - Comme l'IDE réécrit ses options d'éditeur depuis la mémoire avec OK, dpcc n'écrit qu'après la boîte de dialogue,
@@ -359,6 +366,43 @@ démarrage de l'IDE. dpcc les y lit et les y écrit, indépendamment de la versi
   ou « Betriebsart Server ». Un changement sur la page figure en plus sous la forme « IDE-Kontext: Betriebsart mit OK
   umgestellt: Aus → Server », un choix dans la boîte de dialogue Code Insight sous la forme « IDE-Kontext: dpcc im
   Code-Insight-Dialog der IDE gewählt » ou « … anderer Anbieter … ».
+
+### Les deux emplacements dans la boîte de dialogue des options
+
+Sous Tools › Options, dpcc se bascule à deux emplacements : dans le champ « Code Insight Manager » (gestionnaire Code
+Insight) de l'IDE (Editor › Language, langage Delphi, onglet Code Insight) et avec le mode de fonctionnement sur la page
+dpcc (Third Party › dpcc). Tant que la boîte de dialogue est ouverte, les deux se synchronisent ; c'est la dernière
+modification faite qui s'applique :
+
+| Modification | L'autre emplacement affiche |
+|---|---|
+| Page dpcc : Plugin | Champ : dpcc |
+| Page dpcc : Server | Champ : Delphi (Language Server Protocol) |
+| Page dpcc : Off | Champ : si dpcc était choisi, le fournisseur d'avant dpcc (mémorisé, sinon Delphi (Language Server Protocol)) ; sinon il reste |
+| Champ : dpcc | Page dpcc : Plugin |
+| Champ : Delphi (Language Server Protocol), alors que Server est choisi sur la page | Page dpcc : Server reste |
+| Champ : un autre fournisseur (y compris DelphiLSP depuis Plugin ou Off) | Page dpcc : Off |
+
+- Le champ suit dès que le langage Delphi est choisi (l'IDE ouvre la page avec la valeur « Default », c'est-à-dire par
+  défaut). Si l'IDE recharge son champ à l'affichage, dpcc le remet aussitôt sur l'état de la dernière modification.
+- Avec **OK**, l'IDE reprend son champ et bascule le fournisseur immédiatement, sans redémarrage de Delphi ; la page
+  dpcc enregistre le même mode. Si l'IDE passe alors à DelphiLSP et que Server s'applique, elle lance déjà
+  `dpcc.LspServer.exe` (la redirection connaît le mode de la page ouverte avant qu'il ne soit enregistré). Si l'on
+  rouvre ensuite la boîte de dialogue, les deux emplacements affichent l'état choisi.
+- Si l'on n'a pas ouvert la page de l'IDE avec le langage Delphi dans cette boîte de dialogue, le mode s'applique comme
+  avant via le registre et prend effet après le redémarrage ; si l'on rouvre le champ avant, il affiche aussitôt l'état
+  de la page dpcc.
+- **Annuler** rejette les deux emplacements : seul le contenu de la boîte de dialogue est réglé.
+- **Delphi 12 sans projet ouvert** : y basculer le champ sur DelphiLSP avec OK provoque une violation d'accès de l'IDE
+  (voir [Dépannage](troubleshooting.md)). C'est pourquoi, dans ce cas, dpcc ne règle le champ sur aucun autre
+  fournisseur que dpcc ; si l'on choisit Off ou Server sur la page, le champ reste tel quel, et le choix s'applique
+  comme avant via le registre après le redémarrage (journal : « Abgleich Code-Insight-Manager: Feld bleibt auf …: Delphi
+  12 ohne geöffnetes Projekt … »). Avec un projet ouvert et dans Delphi 13, la synchronisation s'applique sans
+  exception.
+- Le champ est trouvé grâce aux contrôles de la boîte de dialogue (nom et classe) ; il n'existe pas d'Open Tools API
+  pour cela. Si dpcc ne le trouve pas, il ne synchronise rien ; si l'on choisit alors, dans le même OK, des valeurs
+  différentes aux deux emplacements, c'est comme avant le choix fait dans la boîte de dialogue Code Insight qui
+  s'applique. Chaque étape figure dans le journal sous la forme d'une ligne « Abgleich Code-Insight-Manager: … ».
 
 ### Réglages dans le mode Plugin
 

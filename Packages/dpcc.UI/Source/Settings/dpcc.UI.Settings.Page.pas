@@ -104,6 +104,11 @@ type
     FModeInfos: array[TDpccOperatingMode] of TLabel;
     FServerMissing: TLabel;
     FServerExe: string;
+    /// <summary>Wahl der Betriebsart durch den Nutzer (Klick auf ein Optionsfeld); nicht bei LoadFrom und ShowMode.
+    /// </summary>
+    FOnModeChanged: TProc;
+    /// <summary>Betriebsart wird gerade vom Programm gesetzt: kein OnModeChanged.</summary>
+    FModeSilent: Integer;
     /// <summary>„Nach dem Punkt automatisch öffnen“ und „Reservierte Wörter in der Liste zeigen“ (CI-OPT).</summary>
     FOpenAfterDot: TCheckBox;
     FKeywords: TCheckBox;
@@ -186,6 +191,9 @@ type
     constructor Create(AOwner: TComponent); override;
     /// <summary>Werte von ASettings auf die Seite.</summary>
     procedure LoadFrom(const ASettings: TDpccPluginSettings);
+    /// <summary>Betriebsart zeigen, ohne OnModeChanged auszulösen (Abgleich mit dem Code-Insight-Manager der IDE).
+    /// </summary>
+    procedure ShowMode(AMode: TDpccOperatingMode);
     /// <summary>Werte der Seite nach ASettings; alles, was die Seite nicht zeigt, bleibt.</summary>
     procedure SaveTo(var ASettings: TDpccPluginSettings);
     /// <summary>Sperren neu setzen: Hauptschalter, Tooltip → Werte beim Debuggen, Knöpfe.</summary>
@@ -247,6 +255,9 @@ type
     /// <summary>Statuszeilen des Abschnitts IDE (Betriebsart, Anbieter, was dpcc gesetzt hat, Abweichungen); beim
     /// Setzen und mit „Jetzt prüfen“ gelesen. nil = Knopf gesperrt, keine Zeilen.</summary>
     property OnIdeStatus: TFunc<string> read FOnIdeStatus write SetOnIdeStatus;
+    /// <summary>Der Nutzer hat eine Betriebsart gewählt (Mode ist schon die neue); setzt die IDE-Schicht für den
+    /// Abgleich mit dem Feld „Code Insight-Manager“ der IDE (dpcc.IDE.Settings.ProviderSync).</summary>
+    property OnModeChanged: TProc read FOnModeChanged write FOnModeChanged;
   end;
 
 implementation
@@ -943,8 +954,21 @@ begin
 end;
 
 procedure TDpccSettingsPage.ToggleClick(Sender: TObject);
+var
+  mMode: TDpccOperatingMode;
+  mIsMode: Boolean;
 begin
   UpdateLocks;
+  // Ein angeklicktes Optionsfeld der Betriebsart (nicht das abgewählte, nicht aus LoadFrom oder ShowMode).
+  mIsMode := False;
+  for mMode := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
+  begin
+    mIsMode := mIsMode or (Sender = FModes[mMode]);
+  end;
+  if mIsMode and (FModeSilent = 0) and Assigned(FOnModeChanged) and TRadioButton(Sender).Checked then
+  begin
+    FOnModeChanged();
+  end;
 end;
 
 procedure TDpccSettingsPage.UpdateLocks;
@@ -1031,9 +1055,19 @@ begin
   UpdateLocks;
 end;
 
+procedure TDpccSettingsPage.ShowMode(AMode: TDpccOperatingMode);
+begin
+  Inc(FModeSilent);
+  try
+    Mode := AMode;
+  finally
+    Dec(FModeSilent);
+  end;
+end;
+
 procedure TDpccSettingsPage.LoadFrom(const ASettings: TDpccPluginSettings);
 begin
-  Mode := ASettings.Mode;
+  ShowMode(ASettings.Mode);
   FOpenAfterDot.Checked := ASettings.OpenAfterDot;
   FKeywords.Checked := ASettings.ShowKeywords;
   FAutoMinChars.Choice := EnsureRange(ASettings.AutoMinChars, 0, TDpccPluginSettings.cMaxAutoMinChars) -

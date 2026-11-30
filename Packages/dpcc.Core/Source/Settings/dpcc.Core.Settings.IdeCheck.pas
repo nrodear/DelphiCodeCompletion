@@ -373,6 +373,11 @@ type
     /// im Optionsdialog gilt die Betriebsart, die beim Ausführen gespeichert ist (auch eine Wahl im Code-Insight-Dialog
     /// der IDE im selben OK), nicht die beim Schließen gelesene.</summary>
     class function ModeTrigger(AMode: TDpccOperatingMode): TDpccIdeContextTrigger; static;
+    /// <summary>Hinweis, wenn die IDE den Anbieter mit OK schon selbst umgestellt hat (Abgleich der beiden Stellen im
+    /// Optionsdialog, dpcc.Core.Settings.ProviderSync): Der Anbieterwechsel des Plans wartet dann auf keinen Neustart;
+    /// es bleibt nur der Hinweis auf die Code-Insight-Optionen des Servers, wenn der Plan welche setzt (die liest die IDE
+    /// erst beim nächsten Start). '' ohne.</summary>
+    class function SwitchedNowNotice(const APlan: TDpccIdeContextPlan): string; static;
     /// <summary>Rückwege der Sitzung nach einem ausgeführten Plan fortschreiben: Jedes Schreiben von APlan, für das
     /// der Plan keinen Merker schreibt (zurückgedreht, Merker entfällt), kommt mit dem Wert davor aus AInput (Stand vor
     /// dem Plan) in die Liste; ein späteres Schreiben desselben Werts ersetzt den Eintrag, ein Merker (der Wert gehört
@@ -1541,6 +1546,15 @@ begin
     end;
   end;
   Result := False;
+end;
+
+class function TDpccIdeContext.SwitchedNowNotice(const APlan: TDpccIdeContextPlan): string;
+begin
+  Result := '';
+  if (APlan.OperatingMode = TDpccOperatingMode.Server) and (Length(APlan.SetNames) > 0) then
+  begin
+    Result := Format(Txt(TIdeCheckText.NoticeServerOptions), [string.Join(', ', APlan.SetNames)]);
+  end;
 end;
 
 class function TDpccIdeContext.ModeTrigger(AMode: TDpccOperatingMode): TDpccIdeContextTrigger;

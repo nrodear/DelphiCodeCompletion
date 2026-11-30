@@ -308,11 +308,15 @@ gelesen. dpcc liest und schreibt sie dort, versionsneutral über den Basisschlü
   Plugin gilt → Aus (wie bisher); DelphiLSP, während Server gilt → Server bleibt. Meldet die IDE die Wahl an dpcc,
   folgt die Betriebsart sofort; sonst gilt die Wahl beim nächsten Start. Die Wahl übersteht das Beenden: Nach OK
   gleicht dpcc mit der Betriebsart ab, die dann gespeichert ist (also schon der gewählten), und beim Beenden schreibt
-  es diesen Stand, nicht den von vor der Wahl. Wählt man im selben OK auf der Seite dpcc eine andere Betriebsart, gilt
-  die Wahl im Code-Insight-Dialog.
-- Die IDE liest Anbieter und Schalter nur beim Start. Nach einem Wechsel meldet dpcc einmal im Meldungsfenster
-  „… wirkt nach dem Neustart von Delphi“. Bis dahin ruft die IDE den bisherigen Anbieter, und der Abschnitt
-  [IDE](#ide) der Seite zeigt „Der Anbieter wird beim nächsten Start von Delphi …“.
+  es diesen Stand, nicht den von vor der Wahl. Im offenen Dialog gleichen sich beide Stellen ab (siehe
+  [Beide Stellen im Optionsdialog](#beide-stellen-im-optionsdialog)); es gilt die zuletzt gemachte Änderung.
+- Die IDE liest Anbieter und Schalter aus der Registry nur beim Start. Stellt dpcc den Anbieter nur in der Registry
+  um, meldet es einmal im Meldungsfenster „… wirkt nach dem Neustart von Delphi“; bis dahin ruft die IDE den
+  bisherigen Anbieter, und der Abschnitt [IDE](#ide) der Seite zeigt „Der Anbieter wird beim nächsten Start von
+  Delphi …“. Übernimmt die IDE den Anbieter dagegen mit OK aus ihrem eigenen Feld „Code Insight-Manager“ (auch wenn
+  der Abgleich es gesetzt hat), stellt sie ihn sofort um; dann entfällt der Hinweis, und im Protokoll steht
+  „IDE-Kontext: Die IDE hat den Anbieter mit OK selbst umgestellt: … (gilt sofort, ohne Neustart)“. Nur die vier
+  Code-Insight-Optionen für den Server liest sie weiter erst beim nächsten Start.
 - Die Hinweise stehen im eigenen Reiter **dpcc** des Meldungsfensters (Ansicht › Tool-Fenster › Meldungen), nicht im
   Reiter „Erzeugen“, den der nächste Build leert.
 - Weil die IDE mit OK ihre Editoroptionen aus dem Speicher zurückschreibt, schreibt dpcc erst nach dem Dialog, prüft
@@ -335,6 +339,41 @@ gelesen. dpcc liest und schreibt sie dort, versionsneutral über den Basisschlü
   weiter „Hauptschalter an“ (Plugin), „Hauptschalter aus“ (Aus) bzw. „Betriebsart Server“. Ein Wechsel auf der Seite
   steht zusätzlich als „IDE-Kontext: Betriebsart mit OK umgestellt: Aus → Server“, eine Wahl im Code-Insight-Dialog
   als „IDE-Kontext: dpcc im Code-Insight-Dialog der IDE gewählt“ bzw. „… anderer Anbieter …“.
+
+### Beide Stellen im Optionsdialog
+
+dpcc lässt sich in Tools › Optionen an zwei Stellen umschalten: im Feld „Code Insight-Manager“ der IDE (Editor ›
+Sprache, Sprache Delphi, Reiter Code Insight) und mit der Betriebsart auf der Seite dpcc (Drittanbieter › dpcc).
+Solange der Dialog offen ist, gleichen sich beide ab; es gilt die zuletzt gemachte Änderung:
+
+| Änderung | Die andere Stelle zeigt |
+|---|---|
+| Seite dpcc: Plugin | Feld: dpcc |
+| Seite dpcc: Server | Feld: Delphi (Sprachserverprotokoll) |
+| Seite dpcc: Aus | Feld: war dpcc gewählt, der Anbieter von vor dpcc (gemerkt, sonst Delphi (Sprachserverprotokoll)); sonst bleibt es |
+| Feld: dpcc | Seite dpcc: Plugin |
+| Feld: Delphi (Sprachserverprotokoll), während auf der Seite Server gewählt ist | Seite dpcc: Server bleibt |
+| Feld: ein anderer Anbieter (auch DelphiLSP aus Plugin oder Aus) | Seite dpcc: Aus |
+
+- Das Feld folgt, sobald die Sprache Delphi gewählt ist (die IDE öffnet die Seite mit „Vorgabe“). Lädt die IDE ihr
+  Feld beim Anzeigen neu, setzt dpcc es sofort wieder auf den Stand der letzten Änderung.
+- Mit **OK** übernimmt die IDE ihr Feld und stellt den Anbieter sofort um, ohne Neustart von Delphi; die Seite dpcc
+  speichert dieselbe Betriebsart. Wechselt die IDE dabei auf DelphiLSP und gilt Server, startet sie schon
+  `dpcc.LspServer.exe` (die Umleitung kennt die Betriebsart der offenen Seite, bevor sie gespeichert ist). Öffnet man
+  den Dialog danach wieder, zeigen beide Stellen den gewählten Stand.
+- Hat man die Seite der IDE in diesem Dialog nicht mit der Sprache Delphi geöffnet, gilt die Betriebsart wie bisher
+  über die Registry und wirkt nach dem Neustart; öffnet man das Feld vorher wieder, zeigt es sofort den Stand der
+  Seite dpcc.
+- **Abbrechen** verwirft beide Stellen: Gesetzt wird nur der Inhalt des Dialogs.
+- **Delphi 12 ohne geöffnetes Projekt**: Ein Wechsel des Felds auf DelphiLSP mit OK bringt dort eine
+  Zugriffsverletzung der IDE (siehe [Fehlersuche](troubleshooting.md)). Deshalb setzt dpcc das Feld in diesem Fall auf
+  keinen anderen Anbieter als dpcc; wählt man auf der Seite Aus oder Server, bleibt das Feld stehen, und die Wahl gilt
+  wie bisher über die Registry nach dem Neustart (Protokoll: „Abgleich Code-Insight-Manager: Feld bleibt auf …:
+  Delphi 12 ohne geöffnetes Projekt …“). Mit geöffnetem Projekt und in Delphi 13 gilt der Abgleich ohne Ausnahme.
+- Gefunden wird das Feld über die Bedienelemente des Dialogs (Name und Klasse); eine Open Tools API dafür gibt es
+  nicht. Findet dpcc es nicht, gleicht es nichts ab; wählt man dann im selben OK an beiden Stellen Verschiedenes, gilt
+  wie bisher die Wahl im Code-Insight-Dialog. Jeder Schritt steht als Zeile „Abgleich Code-Insight-Manager: …“ im
+  Protokoll.
 
 ### Schalter in der Betriebsart Plugin
 

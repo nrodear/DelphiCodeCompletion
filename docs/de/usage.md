@@ -40,7 +40,10 @@ deshalb nicht nebeneinander, sondern in einer von drei Betriebsarten, je Delphi-
   [LSP-Server](lsp-server.md#betriebsart-server)). Die Fenster von dpcc erscheinen nicht, Error Insight bleibt leer.
 - Der Wechsel von oder zu Plugin stellt den Anbieter um. Das wirkt nach dem Neustart von Delphi; bis dahin gilt das
   Folgende für den alten Anbieter. Zwischen Aus und Server wirkt der Wechsel beim nächsten Öffnen einer
-  Projektgruppe.
+  Projektgruppe. Die Seite dpcc und das Feld „Code Insight-Manager“ der IDE (Editor › Sprache › Code Insight) gleichen
+  sich im offenen Dialog ab; hat man das Feld dort mit der Sprache Delphi offen gehabt, übernimmt die IDE den Anbieter
+  mit OK sofort, ohne Neustart (Ausnahme: Delphi 12 ohne geöffnetes Projekt). Siehe
+  [Beide Stellen im Optionsdialog](settings.md#beide-stellen-im-optionsdialog).
 - Die Liste, die beim Tippen eines Namens von selbst aufgeht (nur wenn eingeschaltet, siehe
   [Öffnen beim Tippen](#öffnen-beim-tippen)), kommt von dpcc: Dafür beobachtet dpcc den Editor selbst.
 

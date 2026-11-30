@@ -89,7 +89,11 @@ type
     /// dem Speichern der Seite, APageMode = gespeicherte Betriebsart der Seite (gleich AWasMode, wenn die Seite nicht
     /// offen war). Es gilt die Betriebsart, die beim Ausführen gespeichert ist: Eine Wahl im Code-Insight-Dialog der
     /// IDE im selben OK (ProviderChosen, vorher in der Warteschlange) hat sie schon umgestellt.</summary>
-    class procedure AfterOptions(AWasMode, APageMode: TDpccOperatingMode); static;
+    /// AIdeSwitchedTo: Anbieter, den die IDE mit OK schon selbst umgestellt hat, weil der Abgleich ihr Feld gesetzt
+    /// hat (dpcc.IDE.Settings.ProviderSync); '' = keiner. Dann arbeitet die IDE ab sofort damit (Statuszeilen), und
+    /// der Hinweis „wirkt nach dem Neustart“ für den Anbieter entfällt.
+    class procedure AfterOptions(AWasMode, APageMode: TDpccOperatingMode; const AIdeSwitchedTo: string = '');
+      static;
     /// <summary>Wahl im Code-Insight-Dialog der IDE: ASelected = dpcc gewählt.</summary>
     class procedure ProviderChosen(ASelected: Boolean); static;
     /// <summary>Beim Beenden: den zuletzt gewollten Stand erneut schreiben (nur Registry, ohne Einstellungen).
@@ -146,6 +150,8 @@ var
   SessionUndos: TArray<TDpccIdeUndo>;
   // Schon gezeigte Hinweise dieser Sitzung (jeder nur einmal, kein Dauernerv).
   ShownNotices: TArray<string>;
+  // Die IDE hat den Anbieter mit OK schon selbst umgestellt (AfterOptions): kein Hinweis auf den Neustart dafür.
+  SwitchedNow: Boolean;
   // Wartende Gegenprüfung nach der Wahl im Code-Insight-Dialog; nil ohne.
   Waiter: TRecheckWaiter;
 
@@ -360,7 +366,15 @@ begin
   begin
     TDpccGuard.Log(Result.LogLine);
   end;
-  ShowNotice(Result.Notice);
+  if SwitchedNow and Result.ProviderChanged then
+  begin
+    // Die IDE arbeitet schon mit dem neuen Anbieter: nur der Hinweis auf die Optionen des Servers, falls gesetzt.
+    ShowNotice(TDpccIdeContext.SwitchedNowNotice(Result));
+  end
+  else
+  begin
+    ShowNotice(Result.Notice);
+  end;
 end;
 
 /// <summary>CI-OPT: Startwerte von „Nach dem Punkt automatisch öffnen“ und „Reservierte Wörter in der Liste zeigen“
@@ -518,7 +532,8 @@ begin
   TDpccGuard.Log(TDpccIdeCheck.Evaluate(mInput).LogLine);
 end;
 
-class procedure TDpccIdeInsightSwitch.AfterOptions(AWasMode, APageMode: TDpccOperatingMode);
+class procedure TDpccIdeInsightSwitch.AfterOptions(AWasMode, APageMode: TDpccOperatingMode;
+  const AIdeSwitchedTo: string);
 var
   mTrigger: TDpccIdeContextTrigger;
   mIsMode, mBefore: TDpccOperatingMode;
@@ -544,7 +559,19 @@ begin
     TDpccGuard.Log(Format('IDE-Kontext: Betriebsart nach der Wahl im Code-Insight-Dialog: %s',
       [TDpccOperatingModes.LogName(mIsMode)]));
   end;
-  Apply(mTrigger, '', False, mBefore);
+  if AIdeSwitchedTo <> '' then
+  begin
+    // Abgleich der beiden Stellen: Die IDE hat ihr Feld mit OK übernommen und den Anbieter sofort umgestellt.
+    TDpccIdeSettingsCheck.RunningProvider := AIdeSwitchedTo;
+    TDpccGuard.Log('IDE-Kontext: Die IDE hat den Anbieter mit OK selbst umgestellt: ' + AIdeSwitchedTo +
+      ' (gilt sofort, ohne Neustart)');
+  end;
+  SwitchedNow := AIdeSwitchedTo <> '';
+  try
+    Apply(mTrigger, '', False, mBefore);
+  finally
+    SwitchedNow := False;
+  end;
   // Gegenprüfung nach dem Rückschreiben der IDE: was überschrieben ist, erneut schreiben.
   TDpccMainThread.ForceQueue(TDpccFeature.Settings,
     procedure

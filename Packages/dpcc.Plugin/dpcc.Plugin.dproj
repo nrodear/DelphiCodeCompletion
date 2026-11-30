@@ -139,6 +139,7 @@
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.Settings.pas"/>
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.Host.pas"/>
         <DCCReference Include="Source\IDE\Settings\dpcc.IDE.Settings.Options.pas"/>
+        <DCCReference Include="Source\IDE\Settings\dpcc.IDE.Settings.ProviderSync.pas"/>
         <DCCReference Include="Source\IDE\Settings\dpcc.IDE.Settings.PageOptions.pas"/>
         <DCCReference Include="Source\IDE\Completion\dpcc.IDE.Completion.History.pas"/>
         <DCCReference Include="Source\IDE\Completion\dpcc.IDE.Completion.Favorites.pas"/>

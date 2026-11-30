@@ -137,6 +137,8 @@ uses
   dpcc.Core.Settings.IdeCheck.Tests in 'IDE\dpcc.Core.Settings.IdeCheck.Tests.pas',
   dpcc.Core.Settings.OperatingMode in '..\Packages\dpcc.Core\Source\Settings\dpcc.Core.Settings.OperatingMode.pas',
   dpcc.Core.Settings.OperatingMode.Tests in 'IDE\dpcc.Core.Settings.OperatingMode.Tests.pas',
+  dpcc.Core.Settings.ProviderSync in '..\Packages\dpcc.Core\Source\Settings\dpcc.Core.Settings.ProviderSync.pas',
+  dpcc.Core.Settings.ProviderSync.Tests in 'IDE\dpcc.Core.Settings.ProviderSync.Tests.pas',
   dpcc.Core.Lsp.ServerRedirect in '..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.ServerRedirect.pas',
   dpcc.Core.Diagnostics.ImportPatch in '..\Packages\dpcc.Core\Source\Diagnostics\dpcc.Core.Diagnostics.ImportPatch.pas',
   dpcc.Core.Lsp.ServerRedirect.Tests in 'IDE\dpcc.Core.Lsp.ServerRedirect.Tests.pas',

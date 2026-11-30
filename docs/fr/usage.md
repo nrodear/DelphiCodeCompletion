@@ -40,7 +40,11 @@ Delphi sous **Tools › Options › Third Party › dpcc** (détails sous [Régl
   [Serveur LSP](lsp-server.md#mode-server)). Les fenêtres de dpcc n'apparaissent pas, Error Insight reste vide.
 - Le passage depuis ou vers Plugin bascule le fournisseur. Cela prend effet après le redémarrage de Delphi ; d'ici là,
   ce qui suit vaut pour l'ancien fournisseur. Entre Off et Server, le changement prend effet à la prochaine ouverture
-  d'un groupe de projets.
+  d'un groupe de projets. La page dpcc et le champ « Code Insight Manager » (gestionnaire Code Insight) de l'IDE
+  (Editor › Language › Code Insight) se synchronisent dans la boîte de dialogue ouverte ; si l'on y a ouvert le
+  champ avec le langage Delphi, l'IDE reprend le fournisseur avec OK immédiatement, sans redémarrage
+  (exception : Delphi 12 sans projet ouvert). Voir [Les deux emplacements dans la boîte de dialogue des
+  options](settings.md#les-deux-emplacements-dans-la-boîte-de-dialogue-des-options).
 - La liste qui s'ouvre d'elle-même pendant la saisie d'un nom (seulement si activée, voir
   [Ouverture pendant la saisie](#ouverture-pendant-la-saisie)) vient de dpcc : pour cela, dpcc observe lui-même
   l'éditeur.

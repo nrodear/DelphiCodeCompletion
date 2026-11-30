@@ -16,8 +16,14 @@
 //   - Gegenseitiger Ausschluss: Nach einer Umleitung in dieser Sitzung (Redirected) startet der eingebaute Server
 //     nicht mehr, bis Delphi neu startet (dpcc.IDE.CodeInsight.Manager.Session.RequestStart). Im Plugin-Betrieb
 //     leitet der Hook nie um (Betriebsart <> Server), und die IDE ruft DelphiLSP dann ohnehin nicht.
+//   - Solange der Optionsdialog mit der Seite „dpcc“ offen ist, gilt deren Betriebsart (SetPendingMode): Mit OK stellt
+//     die IDE einen über den Abgleich gesetzten Anbieter sofort um und startet DelphiLSP schon, bevor die Seite
+//     speichert (gemessen in Delphi 13 am 30.11.2026). Nach dem Speichern bzw. Abbrechen ClearPendingMode.
 
 interface
+
+uses
+  dpcc.Core.Settings.OperatingMode;
 
 type
   TDpccLspRedirectHook = class
@@ -38,6 +44,12 @@ type
     class function ServerExe: string; static;
     /// <summary>Name des Moduls, in dem der Hook sitzt (IDELSP290.bpl bzw. IDELSP370.bpl).</summary>
     class function TargetModule: string; static;
+    /// <summary>Betriebsart der offenen Seite „dpcc“, solange der Optionsdialog offen ist: Mit OK stellt die IDE einen
+    /// über den Abgleich gesetzten Anbieter sofort um und startet DelphiLSP, bevor die Seite ihre Betriebsart
+    /// gespeichert hat; dann gilt diese statt der gespeicherten (dpcc.IDE.Settings.ProviderSync).</summary>
+    class procedure SetPendingMode(AMode: TDpccOperatingMode); static;
+    /// <summary>Nach dem Speichern bzw. Abbrechen: wieder die gespeicherte Betriebsart.</summary>
+    class procedure ClearPendingMode; static;
   end;
 
 implementation
@@ -48,8 +60,7 @@ uses
   System.Classes,
   dpcc.Core.Diagnostics.Guard,
   dpcc.Core.Diagnostics.ImportPatch,
-  dpcc.Core.Lsp.ServerRedirect,
-  dpcc.Core.Settings.OperatingMode;
+  dpcc.Core.Lsp.ServerRedirect;
 
 const
   cTargetFunction = 'CreateProcessW';
@@ -87,6 +98,9 @@ var
   GInFlight: Integer;
   GRedirects: Integer;
   GCalls: Integer;
+  /// <summary>Betriebsart der offenen Seite dpcc (Ord + 1; 0 = keine, dann die gespeicherte). Ein Integer, damit der
+  /// Hook sie ohne Sperre aus jedem Thread lesen kann.</summary>
+  GPendingMode: Integer;
 
 procedure Log(const AText: string);
 begin
@@ -197,7 +211,14 @@ begin
       if TDpccLspRedirect.IsDelphiLsp(mInput.ApplicationName) or
         (Pos(LowerCase(TDpccLspRedirect.cDelphiLspExe), LowerCase(mInput.CommandLine)) > 0) then
       begin
-        mInput.Mode := ReadMode;
+        if GPendingMode > 0 then
+        begin
+          mInput.Mode := TDpccOperatingMode(GPendingMode - 1);
+        end
+        else
+        begin
+          mInput.Mode := ReadMode;
+        end;
         if mInput.Mode = TDpccOperatingMode.Server then
         begin
           mInput.ServerExe := LocateServer;
@@ -441,6 +462,16 @@ end;
 class function TDpccLspRedirectHook.Installed: Boolean;
 begin
   Result := Length(GSlots) > 0;
+end;
+
+class procedure TDpccLspRedirectHook.SetPendingMode(AMode: TDpccOperatingMode);
+begin
+  AtomicExchange(GPendingMode, Ord(AMode) + 1);
+end;
+
+class procedure TDpccLspRedirectHook.ClearPendingMode;
+begin
+  AtomicExchange(GPendingMode, 0);
 end;
 
 class function TDpccLspRedirectHook.ServerExe: string;

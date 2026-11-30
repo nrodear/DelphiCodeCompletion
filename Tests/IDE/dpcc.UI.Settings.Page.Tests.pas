@@ -53,6 +53,10 @@ type
     /// </summary>
     [Test]
     procedure MasterSwitchLocksAllOptions;
+    /// <summary>Abgleich mit dem Code-Insight-Manager der IDE: OnModeChanged nur bei einer Wahl am Optionsfeld (mit
+    /// der neuen Betriebsart), nicht bei LoadFrom und ShowMode; ShowMode setzt die Betriebsart samt Sperren.</summary>
+    [Test]
+    procedure ModeChangedOnlyForUserChoice;
     /// <summary>Betriebsart (Stufe 2 von dpcc.LspServer.exe): drei Optionsfelder Aus, Plugin, Server in einer Gruppe,
     /// je mit Satz darunter (deutsch und englisch); Vorgabe Server (Zusatz nur dort); nur Plugin gibt die Optionen frei; ohne
     /// dpcc.LspServer.exe ist Server grau mit Hinweis, mit ihr wählbar samt Ort im Hint; geladen und gespeichert über
@@ -301,6 +305,45 @@ begin
     mPage.Mode := TDpccOperatingMode.Off;
     Assert.IsFalse(mPage.ControlOf('IndexExtraSourceFolders').Enabled, 'Quellordner nach Klick grau');
     Assert.IsFalse(mPage.ResetHistory.Enabled, 'Verlauf zurücksetzen nach Klick grau');
+  finally
+    mPage.Free;
+  end;
+end;
+
+procedure TDpccSettingsPageTests.ModeChangedOnlyForUserChoice;
+var
+  mPage: TDpccSettingsPage;
+  mSettings: TDpccPluginSettings;
+  mCalls: Integer;
+  mSeen: TDpccOperatingMode;
+begin
+  mPage := TDpccSettingsPage.Create(nil);
+  try
+    mCalls := 0;
+    mSeen := TDpccOperatingMode.Off;
+    mPage.ServerExe := 'X:\dpcc\server\win64\dpcc.LspServer.exe';
+    mPage.OnModeChanged :=
+      procedure
+      begin
+        Inc(mCalls);
+        mSeen := mPage.Mode;
+      end;
+    mSettings := PluginDefaults;
+    mSettings.Mode := TDpccOperatingMode.Plugin;
+    mPage.LoadFrom(mSettings);
+    Assert.AreEqual(0, mCalls, 'LoadFrom');
+    mPage.ShowMode(TDpccOperatingMode.Off);
+    Assert.AreEqual(0, mCalls, 'ShowMode');
+    Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(mPage.Mode), 'ShowMode gesetzt');
+    Assert.IsFalse(mPage.ControlOf('IndexExtraSourceFolders').Enabled, 'Sperren nach ShowMode');
+    // Wahl am Optionsfeld (wie ein Klick): einmal, mit der neuen Betriebsart.
+    mPage.ModeButton[TDpccOperatingMode.Server].Checked := True;
+    Assert.AreEqual(1, mCalls, 'Wahl Server');
+    Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(mSeen), 'neue Betriebsart');
+    mPage.ModeButton[TDpccOperatingMode.Plugin].Checked := True;
+    Assert.AreEqual(2, mCalls, 'Wahl Plugin');
+    Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mSeen));
+    Assert.IsTrue(mPage.ControlOf('IndexExtraSourceFolders').Enabled, 'Plugin gibt frei');
   finally
     mPage.Free;
   end;

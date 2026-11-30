@@ -299,12 +299,16 @@ reads and writes them there, version-neutrally via the base key of the running I
 - **In the IDE options** (Code Insight), select a provider: dpcc → Plugin; another provider while Plugin applies → Off
   (as before); DelphiLSP while Server applies → Server stays. If the IDE reports the choice to dpcc, the mode follows
   immediately; otherwise the choice applies at the next start. The choice survives exiting: after OK, dpcc reconciles
-  with the mode that is then stored (that is, already the selected one), and on exit it writes this state, not the
-  one from before the choice. If you select a different mode on the dpcc page in the same OK, the choice in the Code
-  Insight dialog applies.
-- The IDE reads the provider and the switches only at startup. After a change, dpcc reports once in the Messages
-  window “… takes effect after restarting Delphi”. Until then, the IDE calls the previous provider, and the
-  [IDE](#ide) section of the page shows “The provider becomes … at the next start of Delphi”.
+  with the mode that is then stored (that is, already the selected one), and on exit it writes this state, not the one
+  from before the choice. In the open dialog, the two places reconcile with each other (see [Both places in the options
+  dialog](#both-places-in-the-options-dialog)); the most recent change applies.
+- The IDE reads the provider and the switches from the registry only at startup. If dpcc changes the provider only in
+  the registry, it reports once in the Messages window “… takes effect after restarting Delphi”; until then, the IDE
+  calls the previous provider, and the [IDE](#ide) section of the page shows “The provider becomes … at the next start
+  of Delphi”. If, on the other hand, the IDE takes the provider from its own “Code Insight Manager” field with OK (even
+  if the reconciliation set it there), it switches it immediately; then the notice is dropped, and the log reads
+  “IDE-Kontext: Die IDE hat den Anbieter mit OK selbst umgestellt: … (gilt sofort, ohne Neustart)”. Only the four Code
+  Insight options for the server are still read only at the next start.
 - The notices appear in the Messages window's own **dpcc** tab (View › Tool Windows › Messages), not in the “Build”
   tab, which the next build clears.
 - Because the IDE writes its editor options back from memory on OK, dpcc writes only after the dialog, checks again
@@ -324,6 +328,40 @@ reads and writes them there, version-neutrally via the base key of the running I
   still called “Hauptschalter an” (Plugin), “Hauptschalter aus” (Off) or “Betriebsart Server” in the log. A change on
   the page is also logged as “IDE-Kontext: Betriebsart mit OK umgestellt: Aus → Server”, a choice in the Code
   Insight dialog as “IDE-Kontext: dpcc im Code-Insight-Dialog der IDE gewählt” or “… anderer Anbieter …”.
+
+### Both places in the options dialog
+
+dpcc can be switched in two places under Tools › Options: in the IDE's “Code Insight Manager” field (Editor › Language,
+language Delphi, Code Insight tab) and with the operating mode on the dpcc page (Third Party › dpcc). While the dialog
+is open, the two reconcile with each other; the most recent change applies:
+
+| Change | The other place shows |
+|---|---|
+| dpcc page: Plugin | Field: dpcc |
+| dpcc page: Server | Field: Delphi (Language Server Protocol) |
+| dpcc page: Off | Field: if dpcc was selected, the provider from before dpcc (remembered, otherwise Delphi (Language Server Protocol)); otherwise it stays |
+| Field: dpcc | dpcc page: Plugin |
+| Field: Delphi (Language Server Protocol) while Server is selected on the page | dpcc page: Server stays |
+| Field: another provider (also DelphiLSP from Plugin or Off) | dpcc page: Off |
+
+- The field follows as soon as the language Delphi is selected (the IDE opens the page with “Default”). If the IDE
+  reloads its field when it is shown, dpcc immediately sets it back to the state of the most recent change.
+- With **OK** the IDE takes over its field and switches the provider immediately, without restarting Delphi; the dpcc
+  page stores the same mode. If the IDE switches to DelphiLSP in the process and Server applies, it already starts
+  `dpcc.LspServer.exe` (the redirection knows the mode of the open page before it is stored). If you open the dialog
+  again afterwards, both places show the selected state.
+- If you did not open the IDE's page with the language Delphi in this dialog, the mode applies as before via the
+  registry and takes effect after the restart; if you open the field again before that, it immediately shows the state
+  of the dpcc page.
+- **Cancel** discards both places: only the content of the dialog is set.
+- **Delphi 12 without an open project**: switching the field to DelphiLSP with OK causes an access violation in the IDE
+  there (see [Troubleshooting](troubleshooting.md)). So in this case dpcc sets the field to no provider other than dpcc;
+  if you select Off or Server on the page, the field stays, and the choice applies as before via the registry after the
+  restart (log: “Abgleich Code-Insight-Manager: Feld bleibt auf …: Delphi 12 ohne geöffnetes Projekt …”). With a project
+  open and in Delphi 13, the reconciliation applies without exception.
+- The field is found via the dialog's controls (name and class); there is no Open Tools API for it. If dpcc does not
+  find it, it reconciles nothing; if you then select different things in the two places in the same OK, the choice in
+  the Code Insight dialog applies as before. Each step is logged as a line “Abgleich Code-Insight-Manager: …”.
 
 ### Switches in the Plugin mode
 

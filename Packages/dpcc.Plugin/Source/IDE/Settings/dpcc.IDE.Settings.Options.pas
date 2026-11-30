@@ -52,6 +52,7 @@ uses
   dpcc.Core.Settings.Plugin,
   dpcc.Core.Settings.OperatingMode,
   dpcc.UI.Settings.Page,
+  dpcc.IDE.Settings.ProviderSync,
   dpcc.IDE.Foundation.InsightSwitch,
   dpcc.IDE.Foundation.LspRedirect,
   dpcc.IDE.Foundation.Settings,
@@ -111,13 +112,17 @@ begin
   FPage.ServerExe := TDpccLspRedirectHook.ServerExe;
   TDpccIdeSettings.RefreshDiagnose;
   FPage.LoadFrom(TDpccIdeSettings.Current);
+  // Abgleich mit dem Feld „Code Insight-Manager“ der IDE im selben Dialog (zuletzt geändert gilt); lebt mit der Seite.
+  TDpccProviderFieldSync.Attach(FPage);
 end;
 
 procedure TDpccAddInOptions.DialogClosed(Accepted: Boolean);
 var
   mSettings: TDpccPluginSettings;
   mWasMode, mPageMode: TDpccOperatingMode;
+  mSwitched: string;
 begin
+  mSwitched := '';
   try
     mWasMode := TDpccIdeSettings.Current.Mode;
     mPageMode := mWasMode;
@@ -129,6 +134,9 @@ begin
       TDpccIdeSettings.Update(mSettings);
       mPageMode := mSettings.Mode;
     end;
+    // Abgleich mit dem Feld „Code Insight-Manager“: Mit OK hat die IDE ein geändertes Feld schon übernommen und den
+    // Anbieter sofort umgestellt; danach gilt für die Umleitung wieder die gespeicherte Betriebsart.
+    mSwitched := TDpccProviderFieldSync.TakeCommitted(Accepted);
     // Betriebsart (IDECHECK) erst nach dem Dialog: Mit OK schreibt die IDE danach ihre Editoroptionen aus dem
     // Speicher zurück, auch die Schalter, die dpcc gesetzt hat. Plugin stellt den Anbieter der IDE auf dpcc, Aus
     // wieder zurück, Server auf DelphiLSP; ein Anbieterwechsel wirkt nach dem Neustart von Delphi. Die
@@ -142,7 +150,7 @@ begin
           TDpccGuard.Run(TDpccFeature.Settings,
             procedure
             begin
-              TDpccIdeInsightSwitch.AfterOptions(mWasMode, mPageMode);
+              TDpccIdeInsightSwitch.AfterOptions(mWasMode, mPageMode, mSwitched);
             end);
         end);
     end;
