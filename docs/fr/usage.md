@@ -129,7 +129,9 @@ Structure d'une ligne :
 - le nom en gras, les caractères saisis soulignés ;
 - ensuite la signature ou, atténué, un détail ;
 - à droite, atténués, « + » et le nom de l'unité (par exemple « + System.SysUtils ») si l'unité ne figure pas encore
-  dans `uses`, et les avertissements sous forme de texte.
+  dans `uses`, et les avertissements sous forme de texte, par exemple « deprecated » pour les déclarations obsolètes
+  (`DisposeOf`, `StrLen` de `System.SysUtils`). Pour les surcharges, c'est celle dont la ligne affiche la signature
+  qui compte.
 
 Le pied de la liste indique les touches ou une remarque.
 
@@ -244,7 +246,7 @@ Ce qui apparaît dépend de l'endroit. Le serveur examine les cas dans un ordre 
 |---|---|
 | après `Expression.` | membres du type, y compris hérités ; pour les unités, leurs symboles de la partie interface |
 | après `Expression.` avec un type connu | en plus, modèles postfixes (voir plus bas) |
-| ailleurs | tous les noms visibles : locaux, classe propre, unité propre, unités de `uses` |
+| ailleurs | tous les noms visibles : locaux, classe propre, unité propre, unités de `uses` ; en plus les unités elles-mêmes (l’unité propre et celles de `uses`, `System.SysUtils` comme une seule entrée) comme point d’entrée pour `Unit.`, pas aux positions de type |
 | à partir d'un caractère saisi (jamais après « . ») | en plus les mots-clés selon la position (`begin`, `if`, `procedure` …) ; désactivables avec « Show reserved words in the list » (`completion.keywords`, prend effet après OK sans redémarrage à partir de la liste suivante) |
 | à partir de deux caractères saisis | aussi les symboles d'unités qui ne figurent pas encore dans `uses`, avec « + » et le nom de l'unité ; unités du projet avant les bibliothèques |
 | dans la section `uses` | unités connues par groupes : « Project » (projet), « RTL/VCL », « Third party » (tiers) ; remarque si une unité figure déjà dans l'autre section ; marque « Circular reference » (référence circulaire) |
@@ -400,7 +402,9 @@ Ctrl+D dans la liste ouverte épingle l'entrée sélectionnée ou la détache. C
 Ce qui se passe lors de l'acceptation est en grande partie réglable (section « When accepting », lors de
 l'acceptation, voir [Réglages](settings.md#when-accepting)) :
 
-- **Parenthèses** : pour les méthodes, dpcc ajoute les parenthèses. Si l'on tape un « ) » juste devant la parenthèse
+- **Parenthèses** : pour les routines avec paramètres, dpcc ajoute les parenthèses, place le curseur entre elles et
+  ouvre l'aide aux paramètres. Sans paramètres (`Clear`) ou si une « ( » suit déjà, dpcc n'ajoute pas de parenthèses
+  et n'ouvre pas l'aide aux paramètres. Si l'on tape un « ) » juste devant la parenthèse
   fermante insérée automatiquement, dpcc saute celle-ci au lieu de produire « )) ».
 - **Casse** : `showmessage` devient `ShowMessage` (toujours activé).
 - **Unité dans uses** : voir « + Unit ».
@@ -409,6 +413,8 @@ l'acceptation, voir [Réglages](settings.md#when-accepting)) :
 ## Aide aux paramètres
 
 Ctrl+Maj+Espace dans un appel affiche les signatures de la routine appelée au niveau de la parenthèse ouvrante.
+Elle apparaît aussi d'elle-même lorsque dpcc ajoute les parenthèses lors de l'acceptation (voir
+[Acceptation](#acceptation)) ; si elle est déjà ouverte pour cet appel, elle reste affichée.
 
 - Toutes les surcharges sont affichées les unes sous les autres. Dans celle qui est sélectionnée, le paramètre actif
   est en gras et souligné. Les surcharges qui ont trop peu de paramètres sont atténuées.

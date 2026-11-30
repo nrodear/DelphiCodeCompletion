@@ -3,8 +3,9 @@
 // dpcc.LspServer über Streams (Wiedergabe wie die RAD-Studio-IDE, synthetische Daten nach dem am 27.11.2026
 // gemessenen Format): initialize mit clientInfo "RAD Studio", initialized, didOpen, zweimal didChangeConfiguration mit
 // Projekt, Compiler-Befehlszeile und DLL-Namen, documentSymbol, completion (DCC_Flags, kibitzkind, sortText
-// hexadezimal), resolve mit kind als Zeichenkette (Eintrag der Liste zurück), signatureHelp mit doppelt maskierter
-// documentation, hover als HTML-Gerüst, definition, declaration und implementation als ein Location-Objekt,
+// hexadezimal; ohne Eingabe mit der eigenen Unit und Schlüsselwörtern zur Stelle), resolve mit kind als Zeichenkette
+// (Eintrag der Liste zurück), signatureHelp mit Klasse in der Kopfzeile und doppelt maskierter documentation, hover als
+// HTML-Gerüst, definition, declaration und implementation als ein Location-Objekt,
 // unbekannte Methoden (-32601), Anfrage-IDs negativ und groß, shutdown und exit als Anfrage mit id. Dazu ein Client
 // ohne Dialekt (Standard-LSP), das harte Ende (Eingabe zu ohne shutdown) und exit als Benachrichtigung.
 // Projekt, Caches, Diagnoselog und globale Einstellungen liegen für die Dauer eines Tests in einem eigenen
@@ -799,13 +800,35 @@ begin
   finally
     mResolve.Free;
   end;
+  // Bezeichnerliste ohne Eingabe wie DelphiLSP: die eigene Unit als kind 17 mit laufender Nummer, hinten die
+  // Schlüsselwörter passend zur Stelle (hier einer Anweisung) mit k000 …
+  ChangeUnit(Format(cUnit, ['  '#10]), 3);
+  mResponse := Call('9', 'textDocument/completion', DocumentParams(Format('{"line":%d,"character":2}',
+    [cInsertLine])));
+  try
+    Assert.AreEqual(7, mResponse.GetValue<Integer>('result.kibitzkind'), 'Bezeichner ohne Punkt');
+    Assert.IsNotNull(ItemNamed(mResponse, 'D'), 'lokale Variable: ' + mResponse.ToJSON);
+    mItem := ItemNamed(mResponse, 'uDemo');
+    Assert.IsNotNull(mItem, 'eigene Unit in der Liste');
+    Assert.AreEqual(17, mItem.GetValue<Integer>('kind'), 'Unit');
+    Assert.AreEqual(';', mItem.GetValue<string>('detail'));
+    Assert.AreEqual(Int64($4026), mItem.GetValue<Int64>('DCC_Flags'));
+    Assert.IsFalse(StartsStr('k', mItem.GetValue<string>('sortText')), 'laufende Nummer');
+    mItem := ItemNamed(mResponse, 'begin');
+    Assert.IsNotNull(mItem, 'Schlüsselwort auch ohne Eingabe');
+    Assert.AreEqual(14, mItem.GetValue<Integer>('kind'));
+    Assert.IsTrue(StartsStr('k', mItem.GetValue<string>('sortText')), 'Schlüsselwörter hinten');
+    Assert.IsNull(ItemNamed(mResponse, 'program'), 'nur zur Stelle passende');
+  finally
+    mResponse.Free;
+  end;
   // Parameterhilfe: documentation in Signatur und Parameter, Parameter einzeln mit Typ.
-  ChangeUnit(Format(cUnit, ['  D.Doppelt('#10]), 3);
+  ChangeUnit(Format(cUnit, ['  D.Doppelt('#10]), 4);
   mResponse := Call('536870922', 'textDocument/signatureHelp',
     DocumentParams(Format('{"line":%d,"character":12}', [cInsertLine])));
   try
-    Assert.AreEqual('function Doppelt(const A: Integer): Integer',
-      mResponse.GetValue<string>('result.signatures[0].label'), 'label ohne ";" und Direktiven');
+    Assert.AreEqual('function TDemo.Doppelt(const A: Integer): Integer',
+      mResponse.GetValue<string>('result.signatures[0].label'), 'label mit Klasse, ohne ";" und Direktiven');
     Assert.AreEqual('html', mResponse.GetValue<string>('result.signatures[0].documentation.kind'));
     // Wörtlich \r\n und \" wie DelphiLSP (doppelt maskiert).
     Assert.IsTrue(StartsStr('<html>\r\n<head>\r\n<META http-equiv=\"Content-Type\"',

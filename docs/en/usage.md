@@ -121,7 +121,8 @@ Layout of a row:
 - the name in bold, the typed characters underlined;
 - after it the signature, or a dimmed detail;
 - on the right, dimmed, “+” and the name of the unit (for example “+ System.SysUtils”) if the unit is not yet in
-  `uses`, and warnings as text.
+  `uses`, and warnings as text, for example “deprecated” for deprecated declarations (`DisposeOf`, `StrLen` from
+  `System.SysUtils`). For overloads, the one whose signature the row shows counts.
 
 The footer shows the keys or a hint.
 
@@ -230,7 +231,7 @@ What appears depends on the position. The server checks the cases in a fixed ord
 |---|---|
 | after `Expression.` | members of the type including inherited ones; for units their interface symbols |
 | after `Expression.` with a known type | in addition postfix templates (see below) |
-| otherwise | all visible names: local, own class, own unit, units from `uses` |
+| otherwise | all visible names: local, own class, own unit, units from `uses`; also the units themselves (the own unit and those from `uses`, `System.SysUtils` as one entry) as an entry point for `Unit.`, not at type positions |
 | from one typed character on (never after “.”) | also keywords depending on the position (`begin`, `if`, `procedure` …); can be turned off with “Show reserved words in the list” (`completion.keywords`, takes effect after OK without a restart from the next list on) |
 | from two typed characters on | also symbols from units that are not yet in `uses`, with “+” and the name of the unit; project units before libraries |
 | in the `uses` section | known units in groups: Project, RTL/VCL, Third party; a hint if a unit is already in the other section; tag “Circular reference” |
@@ -377,7 +378,9 @@ Ctrl+D in the open list pins or unpins the selected entry. This is always on (se
 What happens when accepting is mostly configurable (section “When accepting”, see
 [Settings](settings.md#when-accepting)):
 
-- **Parentheses**: For methods, dpcc adds the parentheses. If you type a “)” directly before the automatically
+- **Parentheses**: For routines with parameters, dpcc adds the parentheses, puts the cursor between them and opens
+  the parameter hint. Without parameters (`Clear`) or if a “(” already follows, dpcc adds no parentheses and does not
+  open the parameter hint. If you type a “)” directly before the automatically
   inserted closing parenthesis, dpcc skips the automatic one instead of producing “))”.
 - **Case**: `showmessage` becomes `ShowMessage` (always on).
 - **Unit in uses**: see “+ Unit”.
@@ -386,6 +389,8 @@ What happens when accepting is mostly configurable (section “When accepting”
 ## Parameter hint
 
 Ctrl+Shift+Space in a call shows the signatures of the called routine at the opening parenthesis.
+It also appears by itself when dpcc adds the parentheses on accepting (see [Accepting](#accepting)); if it is already
+open for this call, it stays.
 
 - All overloads are listed one below the other. In the selected one, the active parameter is bold and underlined.
   Overloads with too few parameters are dimmed.

@@ -9,7 +9,9 @@
 // Zahl, Boolean, nil, Menge; Bezeichner über die Namensauflösung, Aufzählungswerte über ihren Typ) und wird mit dem
 // Parametertyp verglichen (TResolverText.ArgumentFits). Unbekannte Typen gelten als verträglich. Jede Signatur
 // trägt das Ergebnis in data.fits und data.mismatch (erstes unverträgliches Argument, -1); vorgewählt wird die
-// erste verträgliche mit genug Parametern.
+// erste verträgliche mit genug Parametern. Routinen nennen dazu in data.container ihren Typ und in data.unit ihre
+// Unit, wenn sie nicht im Dokument steht; das label bleibt ohne (die Kopfzeile "function TProbe.Add(…)" baut nur
+// der Dialekt für RAD Studio).
 // Formatroutinen (#451): Ist die Routine Format oder eine andere Formatroutine (Pascal.FormatRoutines, dazu eigene
 // aus FormatRoutinesFor), steht unter "format" die Zuordnung Platzhalter → Argument (Lsp.SignatureFormat).
 // Erweiterungen (L3):
@@ -83,6 +85,11 @@ type
     Fits: Boolean;
     /// <summary>Erstes unverträgliches Argument, -1 ohne.</summary>
     Mismatch: Integer;
+    /// <summary>Bei Routinen: Typ, in dem sie steht ("TProbe"), und ihre Unit, wenn das nicht die des Dokuments ist
+    /// ("System.SysUtils"); sonst ''. Für die Kopfzeile im Format der IDE (data.container, data.unit); label bleibt
+    /// ohne.</summary>
+    Container: string;
+    UnitName: string;
   end;
 
   TSignatureHelp = record
@@ -1824,6 +1831,17 @@ begin
       ApplyDocumentation(mSignature, TLspDocumentation.Load(FRequest.Resolver, FStartSymbols[mIndex], mLines,
         mStart.Line, mReader));
     end;
+    // Herkunft für die Kopfzeile der IDE (TProbe.Add, System.SysUtils.IntToStr); nicht bei verschachtelten
+    // Routinen, Prozedurtypen und Index-Properties.
+    if (FStartSymbols[mIndex].Kind = TResolvedKind.Symbol) and (FStartSymbols[mIndex].SymbolKind in cRoutineKinds) and
+      not FProcedural and not FSite.Bracket then
+    begin
+      mSignature.Container := FStartSymbols[mIndex].Container;
+      if not SameText(FStartSymbols[mIndex].FileName, FRequest.FileName) then
+      begin
+        mSignature.UnitName := FStartSymbols[mIndex].UnitName;
+      end;
+    end;
     Result := Result + [mSignature];
   end;
 end;
@@ -1981,6 +1999,15 @@ begin
     mData := TJSONObject.Create;
     mData.AddPair('fits', TJSONBool.Create(mItem.Fits));
     mData.AddPair('mismatch', TJSONNumber.Create(mItem.Mismatch));
+    // Herkunft für die Kopfzeile im Format der IDE (dpcc.LspServer, RAD-Studio-Dialekt).
+    if mItem.Container <> '' then
+    begin
+      mData.AddPair('container', mItem.Container);
+    end;
+    if mItem.UnitName <> '' then
+    begin
+      mData.AddPair('unit', mItem.UnitName);
+    end;
     mSignature.AddPair('data', mData);
   end;
   Result := TJSONObject.Create;

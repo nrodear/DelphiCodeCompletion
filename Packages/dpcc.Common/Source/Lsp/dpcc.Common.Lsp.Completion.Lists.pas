@@ -3,6 +3,8 @@
 // Die Vorschlagsliste an einer Stelle (#31, #180, #616): Units in uses, Mitglieder nach "A.", Vorfahrmethoden
 // nach "inherited ", sonst eigener Gültigkeitsbereich, Units aus uses und Importe; dazu Typargumente (#450),
 // Attribute (#465), Exception-Klassen (#483), Postfix-Vorlagen (#188) und kontextabhängige Code-Vorlagen (#51).
+// Wo beliebige Namen stehen dürfen, sind auch die Units selbst Einträge (kind 9, Einstieg für "System.SysUtils."):
+// die eigene am Ende ihres Bereichs, die aus uses hinter deren Bezeichnern.
 // Aus dpcc.Common.Lsp.Completion herausgelöst.
 
 interface
@@ -35,6 +37,12 @@ type
     class function Collect(AResolver: TNameResolver; const AIndex: ISymbolIndex; ATree: TSyntaxTree;
       const AFileName: string; const APosition: TTextPosition): TCompletionItems; overload; static;
   end;
+
+var
+  /// <summary>Schlüsselwörter passend zur Stelle (#31) auch ohne getippten Anfang; Vorgabe False. Nur
+  /// dpcc.LspServer.exe setzt es für RAD Studio: Die IDE fragt ohne Eingabe und filtert selbst, DelphiLSP liefert
+  /// die Schlüsselwörter auch dann, und sie stehen dort hinter den Namen (sortText k000 …).</summary>
+  CompletionKeywordsWithoutPrefix: Boolean = False;
 
 implementation
 
@@ -77,6 +85,9 @@ type
     procedure AddUnits;
     procedure AddMembers;
     procedure AddInherited;
+    /// <summary>Units als Einträge nach ScopeUnitNames (AOwn: die eigene); nur, wo beliebige Namen stehen dürfen.
+    /// </summary>
+    procedure AddUnitNames(AOwn: Boolean);
     procedure AddScope;
     procedure AddImports;
     procedure AddNamed;
@@ -88,13 +99,13 @@ type
   end;
 
 /// <summary>Schlüsselwörter passend zur Stelle (#31), erst ab einem getippten Zeichen; ohne Eingabe gingen die
-/// Namen darin unter.</summary>
+/// Namen darin unter. Mit CompletionKeywordsWithoutPrefix auch ohne Eingabe.</summary>
 function KeywordsAt(const AContext: TCompletionContext): TArray<string>;
 var
   mWord: string;
 begin
   Result := nil;
-  if AContext.Prefix = '' then
+  if (AContext.Prefix = '') and not CompletionKeywordsWithoutPrefix then
   begin
     Exit;
   end;
@@ -271,6 +282,22 @@ begin
   FCollector.AddCandidates(FCandidates);
 end;
 
+procedure TListBuilder.AddUnitNames(AOwn: Boolean);
+var
+  mName: string;
+begin
+  // An Typpositionen, nach "raise", in Attributklammern und bei Typargumenten bleibt es bei den gefilterten Typen.
+  if FContext.Filter <> TCompletionFilter.Any then
+  begin
+    Exit;
+  end;
+  // Ohne Quelle (Unit-Name, kein Symbol): Add vergleicht selbst mit dem Getippten.
+  for mName in FRequest.Resolver.Candidates.ScopeUnitNames(AOwn) do
+  begin
+    FCollector.Add(mName, '', cKindModule, Default(TResolvedSymbol));
+  end;
+end;
+
 procedure TListBuilder.AddScope;
 begin
   // Eigener Gültigkeitsbereich zuerst (#616): lokal, Self, eigene Unit; dann die Units aus uses.
@@ -283,6 +310,7 @@ begin
   end;
   FCollector.AddCandidates(FCandidates);
   FCollector.MarkUsedShadows;
+  AddUnitNames(True);
   FCollector.SendStage;
   FCollector.SetNameFilter(True);
   try
@@ -295,6 +323,7 @@ begin
   FCollector.AddCandidates(FCandidates);
   // Gleichnamige Bezeichner aus anderen Units direkt hinter der aktiven Variante (#475).
   FCollector.AddSameNameVariants;
+  AddUnitNames(False);
 end;
 
 procedure TListBuilder.AddImports;

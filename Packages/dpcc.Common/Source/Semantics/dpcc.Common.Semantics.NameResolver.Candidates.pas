@@ -100,6 +100,11 @@ type
     function UsedScopeCandidates(AWithIntrinsics: Boolean): TArray<TResolvedSymbol>; overload;
     /// <summary>Deklarationen aus den Units in uses, auch die von OwnScopeCandidates verdeckten.</summary>
     function UsedScopeShadows: TArray<TResolvedSymbol>;
+    /// <summary>Units als Einträge der Vervollständigung (Einstieg für "Unit."), gültig nach OwnScopeCandidates:
+    /// mit AOwn der Name der eigenen Unit, sonst die Units aus uses an der Stelle, wie sie dort stehen
+    /// (System.SysUtils als ein Name), letzte uses-Einträge zuerst und System zuletzt. Nur Units, die der Index
+    /// kennt, jeder Name einmal.</summary>
+    function ScopeUnitNames(AOwn: Boolean): TArray<string>;
     /// <summary>Mitglieder hinter der Kette ANames (Unit oder Typ).</summary>
     function MemberCandidates(ATree: TSyntaxTree; const AFileName: string; const ANames: TArray<string>;
       AOffset: Integer): TArray<TResolvedSymbol>;
@@ -648,6 +653,8 @@ begin
   Result := nil;
   FScopeOpen := False;
   FScopeSeen.Clear;
+  // Ohne Baum bleibt keine Unit einer früheren Anfrage für ScopeUnitNames stehen.
+  FScopeUnit := Default(TUnitIndex);
   if ATree = nil then
   begin
     Exit;
@@ -720,6 +727,31 @@ begin
     Result := mList.ToArray;
   finally
     mList.Free;
+  end;
+end;
+
+function TResolverCandidates.ScopeUnitNames(AOwn: Boolean): TArray<string>;
+var
+  mUnitName: string;
+  mUsed: PUnitIndex;
+begin
+  Result := nil;
+  if AOwn then
+  begin
+    if FScopeUnit.UnitName <> '' then
+    begin
+      Result := [FScopeUnit.UnitName];
+    end;
+    Exit;
+  end;
+  // Dieselbe Folge wie CollectUsedUnits; FindUnitRef hat die Antworten dort schon gemerkt.
+  for mUnitName in FParts.Units.ScopeUnits(FScopeUnit, FScopeInImplementation) do
+  begin
+    if not SameText(mUnitName, FScopeUnit.UnitName) and (IndexText(mUnitName, Result) < 0) and
+      FParts.Units.FindUnitRef(mUnitName, mUsed) then
+    begin
+      Result := Result + [mUnitName];
+    end;
   end;
 end;
 

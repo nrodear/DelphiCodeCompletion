@@ -1438,7 +1438,7 @@ begin
   finally
     Tree.Free;
   end;
-  Assert.AreEqual('Wert Anzahl Self Name Bar Zaehler Melde TFoo TBasis Rechne', Plain);
+  Assert.AreEqual('Wert Anzahl Self Name Bar Zaehler Melde TFoo Haupt TBasis Rechne Werkzeug', Plain);
 end;
 
 const

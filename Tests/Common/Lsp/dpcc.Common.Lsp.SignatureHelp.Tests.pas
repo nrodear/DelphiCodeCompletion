@@ -32,6 +32,10 @@ type
     procedure MethodShowsDeclarationOnly;
     [Test]
     procedure WritesSignatureHelp;
+    /// <summary>Typ und Unit der Routine (data.container, data.unit) für die Kopfzeile im Format der IDE; die Unit
+    /// nur, wenn sie nicht die des Dokuments ist; label bleibt ohne.</summary>
+    [Test]
+    procedure SignaturesNameContainerAndUnit;
     [Test]
     procedure TypesLiteralArguments;
     [Test]
@@ -293,6 +297,40 @@ begin
   finally
     Json.Free;
   end;
+end;
+
+procedure TLspSignatureHelpTests.SignaturesNameContainerAndUnit;
+var
+  Help: TSignatureHelp;
+  Json: TJSONValue;
+begin
+  // Freie Routine einer anderen Unit: nur die Unit.
+  Help := HelpAt('  Rechne(', '  Rechne(');
+  Assert.AreEqual('function Rechne(Wert: Integer): Integer', Help.Signatures[0].Text, 'label ohne');
+  Assert.AreEqual('', Help.Signatures[0].Container);
+  Assert.AreEqual('Werkzeug', Help.Signatures[0].UnitName);
+  Json := TLspSignatureHelp.ToJson(Help);
+  try
+    Assert.AreEqual('Werkzeug', Json.GetValue<string>('signatures[0].data.unit'));
+    Assert.IsNull(Json.FindValue('signatures[0].data.container'));
+  finally
+    Json.Free;
+  end;
+  // Methode der eigenen Unit: nur der Typ.
+  Help := HelpAt('  Bar(', '  Bar(');
+  Assert.AreEqual('TFoo', Help.Signatures[0].Container);
+  Assert.AreEqual('', Help.Signatures[0].UnitName);
+  Json := TLspSignatureHelp.ToJson(Help);
+  try
+    Assert.AreEqual('TFoo', Json.GetValue<string>('signatures[0].data.container'));
+    Assert.IsNull(Json.FindValue('signatures[0].data.unit'));
+  finally
+    Json.Free;
+  end;
+  // Konstruktor einer Klasse aus einer anderen Unit: beides.
+  Help := HelpAt('  TListe.Create(', 'TListe.Create(');
+  Assert.AreEqual('TListe', Help.Signatures[0].Container);
+  Assert.AreEqual('Listen', Help.Signatures[0].UnitName);
 end;
 
 procedure TLspSignatureHelpTests.TypesLiteralArguments;

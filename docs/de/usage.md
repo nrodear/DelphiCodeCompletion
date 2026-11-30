@@ -122,7 +122,8 @@ Aufbau einer Zeile:
 - der Name fett, die getippten Zeichen unterstrichen;
 - dahinter die Signatur oder gedämpft ein Detail;
 - rechts gedämpft „+“ und der Name der Unit (etwa „+ System.SysUtils“), wenn die Unit noch nicht in `uses` steht,
-  und Warnungen als Text.
+  und Warnungen als Text, etwa „deprecated“ bei veralteten Deklarationen (`DisposeOf`, `StrLen` aus
+  `System.SysUtils`). Bei Überladungen gilt die, deren Signatur die Zeile zeigt.
 
 Die Fußzeile nennt die Tasten oder einen Hinweis.
 
@@ -233,7 +234,7 @@ antwortet.
 |---|---|
 | nach `Ausdruck.` | Mitglieder des Typs samt geerbter; bei Units deren interface-Symbole |
 | nach `Ausdruck.` mit bekanntem Typ | zusätzlich Postfix-Vorlagen (siehe unten) |
-| sonst | alle sichtbaren Namen: lokal, eigene Klasse, eigene Unit, Units aus `uses` |
+| sonst | alle sichtbaren Namen: lokal, eigene Klasse, eigene Unit, Units aus `uses`; dazu die Units selbst (die eigene und die aus `uses`, `System.SysUtils` als ein Eintrag) als Einstieg für `Unit.`, nicht an Typpositionen |
 | ab einem getippten Zeichen (nie nach „.“) | dazu Schlüsselwörter passend zur Stelle (`begin`, `if`, `procedure` …); abschaltbar mit „Reservierte Wörter in der Liste zeigen“ (`completion.keywords`, wirkt nach OK ohne Neustart ab der nächsten Liste) |
 | ab zwei getippten Zeichen | auch Symbole aus Units, die noch nicht in `uses` stehen, mit „+“ und dem Namen der Unit; Projekt-Units vor Bibliotheken |
 | im `uses`-Abschnitt | bekannte Units in Gruppen: Projekt, RTL/VCL, Drittanbieter; Hinweis, wenn eine Unit schon im anderen Abschnitt steht; Kennzeichen „Zirkelbezug“ |
@@ -380,7 +381,9 @@ Strg+D in der offenen Liste heftet den gewählten Eintrag an oder löst ihn. Das
 Was beim Übernehmen passiert, ist größtenteils einstellbar (Abschnitt „Beim Übernehmen“, siehe
 [Einstellungen](settings.md#beim-übernehmen)):
 
-- **Klammern**: Bei Methoden ergänzt dpcc die Klammern. Tippt man direkt vor der automatisch eingefügten
+- **Klammern**: Bei Routinen mit Parametern ergänzt dpcc die Klammern, setzt den Cursor dazwischen und öffnet die
+  Parameterhilfe. Ohne Parameter (`Clear`) oder wenn schon „(“ folgt, ergänzt dpcc keine Klammern und öffnet die
+  Parameterhilfe nicht. Tippt man direkt vor der automatisch eingefügten
   schließenden Klammer ein „)“, überspringt dpcc die automatische, statt „))“ zu erzeugen.
 - **Schreibweise**: `showmessage` wird zu `ShowMessage` (fest eingeschaltet).
 - **Unit in uses**: siehe „+ Unit“.
@@ -389,6 +392,8 @@ Was beim Übernehmen passiert, ist größtenteils einstellbar (Abschnitt „Beim
 ## Parameterhilfe
 
 Strg+Umschalt+Leertaste in einem Aufruf zeigt die Signaturen der aufgerufenen Routine an der öffnenden Klammer.
+Von selbst erscheint sie auch, wenn dpcc beim Übernehmen die Klammern ergänzt (siehe [Übernehmen](#übernehmen)); ist
+sie für diesen Aufruf schon offen, bleibt sie stehen.
 
 - Alle Überladungen stehen untereinander. In der gewählten ist der aktive Parameter fett und unterstrichen.
   Überladungen mit zu wenigen Parametern sind gedämpft.

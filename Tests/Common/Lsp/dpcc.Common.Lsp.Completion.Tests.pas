@@ -98,6 +98,14 @@ type
     procedure OffersIdeTypesWithUsesEdit;
     [Test]
     procedure MembersCarryContainerDepthAndOverloads;
+    /// <summary>Units als Einträge der Bezeichnerliste (kind 9): die eigene und die aus uses, ein Punktname als ein
+    /// Eintrag, jede einmal; nicht an Typpositionen. Nach "Bib.Mathe." die Mitglieder der Unit.</summary>
+    [Test]
+    procedure ScopeOffersUnitNames;
+    /// <summary>Schlüsselwörter passend zur Stelle erst ab einem Zeichen, mit CompletionKeywordsWithoutPrefix (nur
+    /// dpcc.LspServer für RAD Studio) auch ohne Eingabe.</summary>
+    [Test]
+    procedure KeywordsWithoutPrefixOnRequest;
   end;
 
 implementation
@@ -137,8 +145,9 @@ begin
 end;
 procedure TLspCompletionTests.ScopeListsLocalsMembersAndUsedUnits;
 begin
-  // Nächster Gültigkeitsbereich zuerst; Versteckt steht nur in implementation von Werkzeug.
-  Assert.AreEqual('Wert Anzahl Self Name Bar Zaehler Melde TFoo TBasis Rechne',
+  // Nächster Gültigkeitsbereich zuerst; Versteckt steht nur in implementation von Werkzeug. Die Units selbst am Ende
+  // ihres Bereichs (System kennt der Index hier nicht).
+  Assert.AreEqual('Wert Anzahl Self Name Bar Zaehler Melde TFoo Haupt TBasis Rechne Werkzeug',
     Names(ItemsAt(WithCode('  '), #10'begin'#10'  ')));
 end;
 procedure TLspCompletionTests.OwnMethodsSurviveTruncation;
@@ -193,7 +202,7 @@ begin
 end;
 procedure TLspCompletionTests.ScopeFiltersByPrefix;
 begin
-  Assert.AreEqual('Wert', Names(ItemsAt(WithCode('  We'), '  We')));
+  Assert.AreEqual('Wert Werkzeug', Names(ItemsAt(WithCode('  We'), '  We')));
   Assert.AreEqual('TFoo', Names(ItemsAt(WithCode('  tf'), '  tf')));
 end;
 procedure TLspCompletionTests.MembersAfterDotIncludeInherited;
@@ -422,7 +431,7 @@ begin
   Items := ItemsAt(WithCode('  me'), '  me', TCompletionMatching.Fuzzy);
   Assert.AreEqual('Melde', Items.Items[0].Name, Names(Items));
   // Ohne Eingabe bleibt die Reihenfolge der Gültigkeitsbereiche.
-  Assert.AreEqual('Wert Anzahl Self Name Bar Zaehler Melde TFoo TBasis Rechne',
+  Assert.AreEqual('Wert Anzahl Self Name Bar Zaehler Melde TFoo Haupt TBasis Rechne Werkzeug',
     Names(ItemsAt(WithCode('  '), #10'begin'#10'  ', TCompletionMatching.Fuzzy)));
 end;
 procedure TLspCompletionTests.FuzzySetsFilterTextAndIsIncomplete;
@@ -530,8 +539,8 @@ begin
       Partial);
     // Erst lokal, Self und eigene Unit, dann die Units aus uses; die Antwort bringt den (leeren) Rest.
     Assert.AreEqual(2, Integer(Stages.Count));
-    Assert.AreEqual('Wert Anzahl Self Name Bar Zaehler Melde TFoo', Stages[0]);
-    Assert.AreEqual('TBasis Rechne', Stages[1]);
+    Assert.AreEqual('Wert Anzahl Self Name Bar Zaehler Melde TFoo Haupt', Stages[0]);
+    Assert.AreEqual('TBasis Rechne Werkzeug', Stages[1]);
     Assert.AreEqual('', Names(Items));
     Assert.IsTrue(Items.Incomplete, 'ohne Eingabe fehlen noch die Importe');
   finally
@@ -968,6 +977,65 @@ begin
     Assert.AreEqual(5, (Data.GetValue('overloads') as TJSONArray).Items[0].GetValue<Integer>('line'));
   finally
     Json.Free;
+  end;
+end;
+procedure TLspCompletionTests.ScopeOffersUnitNames;
+var
+  Text: string;
+  Items: TCompletionItems;
+  Item: TCompletionItem;
+begin
+  FIndex.AddUnit(TIndexExtractor.ExtractText('unit Bib.Mathe;'#10'interface'#10'procedure Berechne;'#10 +
+    'implementation'#10'procedure Berechne; begin end;'#10'end.', 'C:\Bib\Bib.Mathe.pas', nil));
+  Text := StringReplace(WithCode('  '), 'uses Werkzeug;', 'uses Werkzeug, Bib.Mathe;', []);
+  Items := ItemsAt(Text, #10'begin'#10'  ');
+  Assert.AreEqual(1, FindItem(Items, 'Haupt', Item), Names(Items));
+  Assert.AreEqual(9, Item.Kind, 'eigene Unit');
+  Assert.AreEqual(1, FindItem(Items, 'Werkzeug', Item), Names(Items));
+  Assert.AreEqual(9, Item.Kind);
+  Assert.AreEqual('', Item.Detail);
+  Assert.AreEqual(1, FindItem(Items, 'Bib.Mathe', Item), Names(Items));
+  Assert.AreEqual(9, Item.Kind, 'Punktname als ein Eintrag');
+  Assert.AreEqual(0, FindItem(Items, 'Bib', Item), 'kein Teil des Punktnamens');
+  // Die eigene Unit hinter ihren Bezeichnern, die aus uses hinter deren Bezeichnern, letzter uses-Eintrag zuerst.
+  Assert.IsTrue(IndexOfItem(Items, 'TFoo') < IndexOfItem(Items, 'Haupt'), Names(Items));
+  Assert.IsTrue(IndexOfItem(Items, 'Haupt') < IndexOfItem(Items, 'TBasis'), Names(Items));
+  Assert.IsTrue(IndexOfItem(Items, 'Rechne') < IndexOfItem(Items, 'Bib.Mathe'), Names(Items));
+  Assert.IsTrue(IndexOfItem(Items, 'Bib.Mathe') < IndexOfItem(Items, 'Werkzeug'), Names(Items));
+  // Mit Eingabe wie jeder Name.
+  Text := StringReplace(WithCode('  Bib'), 'uses Werkzeug;', 'uses Werkzeug, Bib.Mathe;', []);
+  Assert.AreEqual('Bib.Mathe', Names(ItemsAt(Text, '  Bib')));
+  // Nach dem Punkt die Mitglieder der Unit.
+  Text := StringReplace(WithCode('  Bib.Mathe.'), 'uses Werkzeug;', 'uses Werkzeug, Bib.Mathe;', []);
+  Assert.AreEqual('Berechne', Names(ItemsAt(Text, 'Bib.Mathe.')));
+  // An einer Typposition bleibt es bei den Typen.
+  Items := ItemsAt(WithCode('  if Wert is '), 'is ');
+  Assert.AreEqual(0, FindItem(Items, 'Werkzeug', Item), Names(Items));
+  Assert.AreEqual(0, FindItem(Items, 'Haupt', Item), Names(Items));
+end;
+procedure TLspCompletionTests.KeywordsWithoutPrefixOnRequest;
+var
+  Items: TCompletionItems;
+  Item: TCompletionItem;
+begin
+  Assert.IsFalse(CompletionKeywordsWithoutPrefix, 'Vorgabe aus');
+  Items := ItemsAt(WithCode('  '), #10'begin'#10'  ');
+  Assert.AreEqual(0, FindItem(Items, 'begin', Item), 'ohne Eingabe keine Schlüsselwörter');
+  Assert.AreEqual(1, FindItem(ItemsAt(WithCode('  b'), '  b'), 'begin', Item), 'ab einem Zeichen');
+  CompletionKeywordsWithoutPrefix := True;
+  try
+    Items := ItemsAt(WithCode('  '), #10'begin'#10'  ');
+    Assert.AreEqual(1, FindItem(Items, 'begin', Item), Names(Items));
+    Assert.AreEqual(14, Item.Kind);
+    Assert.AreEqual(1, FindItem(Items, 'while', Item), 'Anweisung');
+    Assert.AreEqual(0, FindItem(Items, 'private', Item), 'nur zur Stelle passende');
+    Assert.AreEqual(0, FindItem(Items, 'unit', Item), 'nur zur Stelle passende');
+    // Hinter den Namen.
+    Assert.IsTrue(IndexOfItem(Items, 'Werkzeug') < IndexOfItem(Items, 'begin'), Names(Items));
+    // Mitgliederliste ohne.
+    Assert.AreEqual(0, FindItem(ItemsAt(WithCode('  Wert.'), 'Wert.'), 'begin', Item));
+  finally
+    CompletionKeywordsWithoutPrefix := False;
   end;
 end;
 initialization

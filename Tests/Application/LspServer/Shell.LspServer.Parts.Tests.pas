@@ -52,6 +52,10 @@ type
     /// maskiert (wörtlich \r\n und \"), Parameter-Doku kind xml.</summary>
     [Test]
     procedure SignatureHelpForIde;
+    /// <summary>Parameterhilfe: Klasse bzw. Unit vor dem Namen wie DelphiLSP (aus data.container und data.unit),
+    /// Standardwerte als „optional, Standard …“ in der Doku des Parameters wie im Plugin.</summary>
+    [Test]
+    procedure SignatureHelpQualifiedWithDefaults;
     /// <summary>Hover-HTML byte-genau (CRLF, Tabs vor dem Verweis) für Methode mit Doku, lokale Variable und Klasse
     /// mit Remarks; contents ist ein String ohne range.</summary>
     [Test]
@@ -71,9 +75,21 @@ type
     /// kind 17; anderer Text und Befehle fallen weg, in der Bezeichnerliste weiter jedes textEdit.</summary>
     [Test]
     procedure CompletionUsesKeepsNameEdits;
-    /// <summary>enableKeyWordCompletion aus workspace/didChangeConfiguration: In der Bezeichnerliste die 120
-    /// Schlüsselwörter von DelphiLSP statt der des Servers, resolve mit dem Eintrag der Liste; Mitgliederliste und
-    /// ausgeschaltet wie bisher.</summary>
+    /// <summary>Bezeichnerliste: Units des Servers (kind 9, eigene und eingebundene, auch mit Punkt) wie DelphiLSP
+    /// als kind 17, detail ";", DCC_Flags 0x4026 mit laufender Nummer.</summary>
+    [Test]
+    procedure CompletionUnitsInIdentifierList;
+    /// <summary>Veraltete Einträge tragen für die IDE das Bit 0x10000000 und deprecated: true (nur damit zeigt
+    /// die IDE sie grau); andere Einträge kein deprecated.</summary>
+    [Test]
+    procedure CompletionDeprecatedAsIdeShows;
+    /// <summary>RAD Studio schickt kein locale: der Übersetzer ergänzt es nach der Windows-Oberfläche (de oder en),
+    /// ein mitgeschicktes bleibt, andere Clients bekommen keins.</summary>
+    [Test]
+    procedure InitializeLocaleForRadStudio;
+    /// <summary>enableKeyWordCompletion aus workspace/didChangeConfiguration: In der Bezeichnerliste die
+    /// Schlüsselwörter des Servers (passend zur Stelle) alphabetisch hinten, resolve über den Eintrag des Servers mit
+    /// dem Eintrag der Liste zurück; Mitgliederliste ohne, ausgeschaltet keine.</summary>
     [Test]
     procedure KeywordsWithEnableKeyWordCompletion;
     /// <summary>definition, implementation und declaration: Der Übersetzer reicht das Ziel des Servers durch; den
@@ -112,6 +128,7 @@ uses
   dpcc.Common.Index.Contract,
   dpcc.Common.Pascal.SyntaxTree,
   dpcc.Common.Pascal.Parser,
+  dpcc.Common.Localization.Texts,
   Shell.LspServer.Options,
   Shell.LspServer.RadStudio.Settings,
   Shell.LspServer.RadStudio.Dialect,
@@ -700,6 +717,55 @@ begin
   end;
 end;
 
+procedure TLspServerPartsTests.SignatureHelpQualifiedWithDefaults;
+var
+  mServer, mAnswer: TJSONValue;
+  mLanguage: TTextLanguage;
+begin
+  mLanguage := TDpccLocale.Language;
+  TDpccLocale.Use(TTextLanguage.German);
+  // Wie der Kern sie liefert: label ohne Klasse und Unit, die Herkunft in data.
+  mServer := Parse('{"signatures":[' +
+    '{"label":"function Add(A, B: Integer): Integer","parameters":[{"label":[13,14]},{"label":[16,17]}],' +
+    '"data":{"fits":true,"mismatch":-1,"container":"TProbe"}},' +
+    '{"label":"function IntToStr(Value: Integer): string","parameters":[{"label":[18,32]}],' +
+    '"data":{"fits":true,"mismatch":-1,"unit":"System.SysUtils"}},' +
+    '{"label":"function Teile(const S: string; Index: Integer = 0; const Trenner: string = '','')' +
+    ': TArray<string>","parameters":[{"label":[15,30]},{"label":[32,50],"documentation":"Ab hier"},' +
+    '{"label":[52,79]}],"data":{"fits":true,"mismatch":-1,"unit":"Werkzeug","container":"TText"}},' +
+    '{"label":"procedure Lokal","parameters":[],"data":{"fits":true,"mismatch":-1}}],' +
+    '"activeSignature":0,"activeParameter":0}');
+  try
+    mAnswer := TRadStudioDialect.SignatureAnswer(mServer);
+    try
+      // Mitschnitt DelphiLSP: "function TProbe.Add(A: Integer; B: Integer): Integer",
+      // "function System.SysUtils.IntToStr(Value: Integer): string".
+      Assert.AreEqual('function TProbe.Add(A: Integer; B: Integer): Integer',
+        mAnswer.GetValue<string>('signatures[0].label'), 'Methode mit Klasse');
+      Assert.AreEqual('function System.SysUtils.IntToStr(Value: Integer): string',
+        mAnswer.GetValue<string>('signatures[1].label'), 'Routine mit Unit');
+      Assert.AreEqual('function Werkzeug.TText.Teile(const S: string; Index: Integer = 0; ' +
+        'const Trenner: string = '',''): TArray<string>', mAnswer.GetValue<string>('signatures[2].label'),
+        'Methode einer anderen Unit wie im Hover');
+      Assert.AreEqual('procedure Lokal', mAnswer.GetValue<string>('signatures[3].label'), 'eigene Unit ohne');
+      // Standardwerte wie im Parameter-Hint des Plugins: hinter der Doku, ohne Doku allein.
+      Assert.AreEqual('', mAnswer.GetValue<string>('signatures[2].parameters[0].documentation.value'));
+      Assert.AreEqual('Ab hier ' + #$00B7 + ' optional, Standard 0',
+        mAnswer.GetValue<string>('signatures[2].parameters[1].documentation.value'));
+      Assert.AreEqual('optional, Standard '',''',
+        mAnswer.GetValue<string>('signatures[2].parameters[2].documentation.value'));
+      Assert.AreEqual('xml', mAnswer.GetValue<string>('signatures[2].parameters[2].documentation.kind'));
+      Assert.AreEqual('', mAnswer.GetValue<string>('signatures[0].parameters[0].documentation.value'),
+        'ohne Standardwert unverändert');
+    finally
+      mAnswer.Free;
+    end;
+  finally
+    mServer.Free;
+    TDpccLocale.Use(mLanguage);
+  end;
+end;
+
 /// <summary>contents der Antwort im Format der IDE auf den Hover AServerJson.</summary>
 function HoverContents(const AServerJson: string): string;
 var
@@ -930,6 +996,9 @@ begin
   try
     AttachProbeIndex(mSession.Dialect);
     mSession.Open(cProbeUri, cProbeText);
+    // Wie gemessen mit Schlüsselwörtern (enableKeyWordCompletion).
+    mSession.FromIde('{"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{"settings":' +
+      '{"project":"' + cProbeUri + '","enableKeyWordCompletion":true}}}').Free;
     mSession.FromIde(CompletionRequest(10, 9, 4)).Free;
     mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":10,"result":{"isIncomplete":true,"items":[' +
       '{"label":"FName","kind":5,"detail":"string","sortText":"00000",' + DataOf(20, 4) + '},' +
@@ -1368,6 +1437,114 @@ begin
   end;
 end;
 
+procedure TLspServerPartsTests.CompletionUnitsInIdentifierList;
+var
+  mSession: TDialectSession;
+  mResponse: TJSONObject;
+begin
+  mSession := TDialectSession.Create('RAD Studio');
+  try
+    mSession.Open(cProbeUri, cProbeText);
+    mSession.FromIde(CompletionRequest(32, 8, 5)).Free;
+    // So liefert der Kern die Units: ohne Quelle, ohne detail, ohne textEdit.
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":32,"result":{"isIncomplete":false,"items":[' +
+      '{"label":"P","kind":6,"detail":"TProbe"},{"label":"uMain","kind":9,"sortText":"00001"},' +
+      '{"label":"System.Classes","kind":9,"sortText":"00002"}]}}');
+    try
+      Assert.AreEqual(7, mResponse.GetValue<Integer>('result.kibitzkind'));
+      Assert.AreEqual(3, mResponse.GetValue<TJSONArray>('result.items').Count);
+      // Mitschnitt DelphiLSP: {"label":"System","kind":17,"detail":";","DCC_Flags":16422,"sortText":"20F"}.
+      Assert.AreEqual('uMain|17|;|$4026|1', ItemText(mResponse, 1), 'eigene Unit');
+      Assert.AreEqual('System.Classes|17|;|$4026|2', ItemText(mResponse, 2), 'Punktname als ein Eintrag');
+    finally
+      mResponse.Free;
+    end;
+  finally
+    mSession.Free;
+  end;
+end;
+
+procedure TLspServerPartsTests.CompletionDeprecatedAsIdeShows;
+var
+  mSession: TDialectSession;
+  mResponse: TJSONObject;
+  mSymbols: TArray<TIndexSymbol>;
+begin
+  mSymbols := [Placed(Symbol(TIndexSymbolKind.Method, 'OldStyle',
+    'function OldStyle: Integer; deprecated ''Nicht mehr benutzen'';', 'Integer', ['deprecated']), 'TProbe', 21, 13),
+    Placed(Symbol(TIndexSymbolKind.Method, 'Twice', 'function Twice(const A: Integer): Integer;', 'Integer', nil),
+    'TProbe', 22, 13)];
+  mSession := TDialectSession.Create('RAD Studio');
+  try
+    mSession.Dialect.UnitSymbols :=
+      function(const AFileName: string; out ASymbols: TArray<TIndexSymbol>): Boolean
+      begin
+        Result := SameText(AFileName, cProbeFile);
+        ASymbols := nil;
+        if Result then
+        begin
+          ASymbols := mSymbols;
+        end;
+      end;
+    mSession.Open(cProbeUri, cProbeText);
+    mSession.FromIde(CompletionRequest(33, 9, 4)).Free;
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":33,"result":{"isIncomplete":false,"items":[' +
+      '{"label":"OldStyle","kind":2,"detail":": Integer;","sortText":"00000",' + DataOf(21, 13) + '},' +
+      '{"label":"Twice","kind":2,"detail":"(const A: Integer): Integer;","sortText":"00001",' + DataOf(22, 13) +
+      '}]}}');
+    try
+      Assert.AreEqual('OldStyle|2|: Integer;|$10000035|0', ItemText(mResponse, 0), 'Bit 0x10000000 wie DelphiLSP');
+      Assert.IsTrue(mResponse.GetValue<Boolean>('result.items[0].deprecated'), 'deprecated für die graue Zeile');
+      Assert.AreEqual('Twice|2|(const A: Integer): Integer;|$35|1', ItemText(mResponse, 1));
+      Assert.IsNull(mResponse.FindValue('result.items[1].deprecated'), 'nicht veraltet: kein deprecated');
+    finally
+      mResponse.Free;
+    end;
+  finally
+    mSession.Free;
+  end;
+end;
+
+procedure TLspServerPartsTests.InitializeLocaleForRadStudio;
+const
+  cInit = '{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"processId":0,"clientInfo":{"name":"%s"},' +
+    '%s"capabilities":{}}}';
+var
+  mSession: TDialectSession;
+  mMessage: TJSONObject;
+  mLocale: string;
+begin
+  mSession := TDialectSession.Create('RAD Studio');
+  try
+    mMessage := mSession.FromIde(Format(cInit, ['RAD Studio', '']));
+    try
+      mLocale := mMessage.GetValue<string>('params.locale', '');
+      Assert.IsTrue((mLocale = 'de') or (mLocale = 'en'), 'ergänzt: ' + mLocale);
+    finally
+      mMessage.Free;
+    end;
+    mMessage := mSession.FromIde(Format(cInit, ['RAD Studio', '"locale":"fr",']));
+    try
+      Assert.AreEqual('fr', mMessage.GetValue<string>('params.locale', ''), 'mitgeschickt bleibt');
+    finally
+      mMessage.Free;
+    end;
+  finally
+    mSession.Free;
+  end;
+  mSession := TDialectSession.Create('Visual Studio Code');
+  try
+    mMessage := mSession.FromIde(Format(cInit, ['Visual Studio Code', '']));
+    try
+      Assert.IsNull(mMessage.FindValue('params.locale'), 'anderer Client: kein locale');
+    finally
+      mMessage.Free;
+    end;
+  finally
+    mSession.Free;
+  end;
+end;
+
 /// <summary>Wie oft label ALabel in der Liste von AResponse steht.</summary>
 function LabelCount(AResponse: TJSONObject; const ALabel: string): Integer;
 var
@@ -1397,34 +1574,38 @@ begin
       '{"project":"' + cProbeUri + '","includeDCUsInUsesCompletion":true,"enableKeyWordCompletion":true}}}').Free;
     Assert.IsTrue(mSession.Dialect.Keywords, 'eingeschaltet');
     mSession.FromIde(CompletionRequest(40, 8, 5)).Free;
+    // Die Schlüsselwörter des Servers passend zur Stelle (hier einer Anweisung), in seiner Reihenfolge.
     mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":40,"result":{"isIncomplete":false,"items":[' +
-      '{"label":"P","kind":6,"detail":"TProbe"},{"label":"begin","kind":14,"sortText":"00001"}]}}');
+      '{"label":"P","kind":6,"detail":"TProbe"},{"label":"while","kind":14,"sortText":"00001"},' +
+      '{"label":"begin","kind":14,"sortText":"00002"},{"label":"end","kind":14,"sortText":"00003"}]}}');
     try
-      Assert.AreEqual(121, mResponse.GetValue<TJSONArray>('result.items').Count, 'P und 120 Schlüsselwörter');
+      Assert.AreEqual(4, mResponse.GetValue<TJSONArray>('result.items').Count, 'P und die drei des Servers');
       Assert.AreEqual('P|6|: TProbe;|$3|0', ItemText(mResponse, 0), 'Bezeichner vorn');
-      Assert.AreEqual('absolute|14||$0|k000', ItemText(mResponse, 1), 'erstes Schlüsselwort');
-      Assert.AreEqual('class helper for|14||$0|k00C', ItemText(mResponse, 13), 'mehrere Wörter, hexadezimal');
-      Assert.AreEqual('xor|14||$0|k076', ItemText(mResponse, 119));
-      Assert.AreEqual('reference|14||$0|k077', ItemText(mResponse, 120), 'zweites reference am Ende wie gemessen');
-      Assert.AreEqual(1, LabelCount(mResponse, 'begin'), 'das Schlüsselwort des Servers nicht doppelt');
+      Assert.AreEqual('begin|14||$0|k000', ItemText(mResponse, 1), 'alphabetisch wie DelphiLSP');
+      Assert.AreEqual('end|14||$0|k001', ItemText(mResponse, 2));
+      Assert.AreEqual('while|14||$0|k002', ItemText(mResponse, 3));
+      Assert.AreEqual(1, LabelCount(mResponse, 'begin'), 'jedes Schlüsselwort einmal');
+      Assert.AreEqual(0, LabelCount(mResponse, 'absolute'), 'keine feste Liste mehr');
     finally
       mResponse.Free;
     end;
-    // resolve: zurück kommt der Eintrag der Liste.
+    // resolve: Der Eintrag des Servers geht an den Server, zurück kommt der Eintrag der Liste.
     mRequest := mSession.FromIde('{"jsonrpc":"2.0","id":41,"method":"completionItem/resolve","params":' +
-      '{"label":"absolute","kind":"14","detail":"","DCC_Flags":0,"sortText":"k000"}}');
+      '{"label":"begin","kind":"14","detail":"","DCC_Flags":0,"sortText":"k000"}}');
     try
       Assert.AreEqual(14, mRequest.GetValue<Integer>('params.kind'), 'Eintrag eingesetzt');
+      Assert.AreEqual('00002', mRequest.GetValue<string>('params.sortText'), 'der des Servers');
     finally
       mRequest.Free;
     end;
-    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":41,"result":{"label":"absolute","kind":14,' +
-      '"detail":"","DCC_Flags":0,"sortText":"k000"}}');
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":41,"result":{"label":"begin","kind":14,' +
+      '"documentation":{"kind":"markdown","value":"Beginn eines Blocks"}}}');
     try
-      Assert.AreEqual('absolute', mResponse.GetValue<string>('result.label'));
+      Assert.AreEqual('begin', mResponse.GetValue<string>('result.label'));
       Assert.AreEqual(14, mResponse.GetValue<Integer>('result.kind'));
       Assert.AreEqual(Int64(0), mResponse.GetValue<Int64>('result.DCC_Flags'));
       Assert.AreEqual('k000', mResponse.GetValue<string>('result.sortText'));
+      Assert.IsNull(mResponse.FindValue('result.documentation'), 'ohne documentation');
     finally
       mResponse.Free;
     end;
@@ -1438,7 +1619,7 @@ begin
     finally
       mResponse.Free;
     end;
-    // Ausgeschaltet: die Schlüsselwörter des Servers wie bisher.
+    // Ausgeschaltet: keine Schlüsselwörter, auch nicht die des Servers.
     mSession.FromIde('{"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{"settings":' +
       '{"project":"' + cProbeUri + '","enableKeyWordCompletion":false}}}').Free;
     Assert.IsFalse(mSession.Dialect.Keywords, 'ausgeschaltet');
@@ -1446,8 +1627,8 @@ begin
     mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":43,"result":{"isIncomplete":false,"items":[' +
       '{"label":"P","kind":6,"detail":"TProbe"},{"label":"begin","kind":14,"sortText":"00001"}]}}');
     try
-      Assert.AreEqual(2, mResponse.GetValue<TJSONArray>('result.items').Count);
-      Assert.AreEqual('begin|14||$0|k000', ItemText(mResponse, 1), 'Schlüsselwort des Servers hinten');
+      Assert.AreEqual(1, mResponse.GetValue<TJSONArray>('result.items').Count, 'nur P');
+      Assert.AreEqual('P|6|: TProbe;|$3|0', ItemText(mResponse, 0));
     finally
       mResponse.Free;
     end;

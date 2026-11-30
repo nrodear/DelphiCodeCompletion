@@ -88,6 +88,7 @@ uses
   System.StrUtils,
   dpcc.Common.Lsp.IdeProject,
   dpcc.Common.Lsp.CompletionCollector,
+  dpcc.Common.Lsp.Completion.Lists,
   Shell.Composition.Ide,
   dpcc.Common.JsonRpc.Messages,
   dpcc.Common.JsonRpc.StreamTransport,
@@ -140,6 +141,8 @@ begin
         FLogger.Info(Format('Delphi-Version der IDE: %s', [IfThen(mVersion = '', 'unbekannt', mVersion)]));
         // Wie DelphiLSP die ganze Liste (Bezeichner, Units der uses-Klausel), nicht nur die ersten 1000.
         CompletionMaxItems := cRadStudioMaxItems;
+        // Wie DelphiLSP die Schlüsselwörter auch ohne Eingabe; der Übersetzer stellt sie hinter die Namen.
+        CompletionKeywordsWithoutPrefix := True;
       end;
       if Assigned(FOnClientProcess) and (AProcessId <> 0) then
       begin
@@ -352,6 +355,7 @@ begin
   TIndexService.ForgetSharedStates;
   TSharedUnitListings.Clear;
   CompletionMaxItems := cCompletionMaxItems;
+  CompletionKeywordsWithoutPrefix := False;
 end;
 
 class function TLspServerHost.BdsVersionOfIde(const AExeFile: string;

@@ -180,13 +180,27 @@ damit aus wie mit dem Original, nur der Inhalt kann abweichen.
 | Anfrage | Form |
 |---|---|
 | hover | `contents` ist **ein** HTML-String im Gerüst von Help Insight (`HelpInsight.css`): Kopfzeile wie `function TProbe.Twice(const A: Integer): Integer`, Verweis `Datei (Zeile)`, dann Zusammenfassung, Parameter, Rückgabe, Bemerkungen aus dem XMLDoc. Frühere Fassungen schickten hier Klartext, den die IDE als HTML zeigte (Zeilen liefen zusammen). |
-| signatureHelp | je Parameter ein Eintrag mit Typ (`A: Integer`, Gruppen wie `A, B: Integer` aufgelöst), `documentation` als HTML (`kind` html) bzw. je Parameter `kind` xml |
+| signatureHelp | Kopfzeile mit Klasse bzw. Unit vor dem Namen (`function TProbe.Add(…)`, `function System.SysUtils.IntToStr(…)`; die eigene Unit nicht); je Parameter ein Eintrag mit Typ (`A: Integer`, Gruppen wie `A, B: Integer` aufgelöst), `documentation` als HTML (`kind` html) bzw. je Parameter `kind` xml; ein Standardwert steht wie im Parameter-Hint des Plugins zusätzlich in dessen Doku („optional, Standard 0“) |
 | definition, declaration, typeDefinition, implementation | **ein** Location-Objekt (kein Array); geöffnete Dateien mit derselben URI-Schreibweise wie in `didOpen`; definition und implementation auf eine Routine der Bibliothek springen wie DelphiLSP zu ihrem Rumpf |
-| completion | `kibitzkind` 2 nach `.`, 7 ohne Punkt, 15 in der uses-Klausel; `sortText` hexadezimal; Überladungen einzeln; `kind`, `detail` und `DCC_Flags` je Symbolart wie DelphiLSP; Zweige nicht aktiver `{$IFDEF}` fehlen; die ganze Liste (bis 5000 Einträge) statt der ersten 1000; mit `enableKeyWordCompletion` der IDE die Schlüsselwörter am Ende der Bezeichnerliste (kind 14, `sortText` `k000` …) |
+| completion | `kibitzkind` 2 nach `.`, 7 ohne Punkt, 15 in der uses-Klausel; `sortText` hexadezimal; Überladungen einzeln; `kind`, `detail` und `DCC_Flags` je Symbolart wie DelphiLSP; Zweige nicht aktiver `{$IFDEF}` fehlen; die ganze Liste (bis 5000 Einträge) statt der ersten 1000; in der Bezeichnerliste auch die eigene Unit und die aus `uses` (kind 17, `detail` `;`, `DCC_Flags` 0x4026, laufende Nummer wie DelphiLSP); mit `enableKeyWordCompletion` der IDE die zur Stelle passenden Schlüsselwörter (Anweisung, Deklaration, Klassenrumpf, Typ), auch ohne Eingabe, alphabetisch am Ende der Bezeichnerliste (kind 14, `sortText` `k000` …), ohne die Einstellung keine |
 | completionItem/resolve | derselbe Eintrag wie in der Liste, samt `DCC_Flags`, ohne `documentation` |
 | documentSymbol | mit uses-Abschnitt und Units; Aufzählungen und Typalias wie Records (kind 23), Konstruktoren wie Methoden (kind 6), Property mit Zugriffsteil als `detail` |
 
-Bekannte Unterschiede im Inhalt: Die Kopfzeile der Parameterhilfe nennt Klasse bzw. Unit nicht (`function Add(…)` statt `function TProbe.Add(…)`; im Parameter-Hint der IDE nicht sichtbar); die Liste der uses-Klausel enthält nur Units mit Quelltext (keine reinen Namespaces wie `System`, keine Units nur als .dcu), die Bezeichnerliste keine qualifizierten Klassenmitglieder wie `TThread.Queue`.
+Bekannte Unterschiede im Inhalt: Die Liste der uses-Klausel enthält nur Units mit Quelltext (keine reinen Namespaces wie `System`, keine Units nur als .dcu), die Bezeichnerliste keine qualifizierten Klassenmitglieder wie `TThread.Queue`. Schlüsselwörter: DelphiLSP schickte an der gemessenen Stelle (Anweisung, ohne Eingabe) dieselben 120 Wörter, auch solche wie `unit`, `program` oder `private`; dpcc nur die zur Stelle passenden, in einer Anweisung fehlen dabei etwa `procedure` und `function` (anonyme Methoden), `goto` und `asm`. Units in der Bezeichnerliste: DelphiLSP nennt nur den ersten Teil des Namens (`System` für `System.SysUtils` und `System.Classes`, dazu `SysInit`), jeweils am Ende des Bereichs dieser Unit, und die eigene Unit nicht; dpcc nennt jede Unit aus `uses` mit dem ganzen Namen, so wie sie dort steht, gesammelt hinter deren Bezeichnern, und die eigene hinter ihren. Nach `System.` bietet dpcc die Mitglieder der Unit `System` an, nicht die Units des Namespace.
+
+Was die IDE aus der Liste übernimmt (gemessen am 30.11.2026 mit einem Messserver in Delphi 12 und 13): Sie zeigt die
+Einträge alphabetisch und übergeht `sortText`, filtert beim Weitertippen nach Teilwort im `label` (keine Wortanfänge
+wie „TSL“, kein `filterText`) und fragt dabei nicht neu an, auch nicht mit `isIncomplete`. Übernommen wird mit Enter
+oder Tab; Leerzeichen, `.`, `;` und `(` schließen die Liste ohne Übernahme, `commitCharacters` und `preselect`
+übergeht sie. Eingesetzt wird `insertText`, sonst `label`; `textEdit`, `command` und Snippets (`insertTextFormat` 2
+landet als Rohtext) übergeht sie. Bei Routinen mit Parametern setzt sie die Klammern selbst und öffnet die
+Parameterhilfe. `additionalTextEdits` führt sie aus, aber eine Spalte zu weit rechts, ohne den Bereich zu ersetzen
+und als eigenen Rückgängig-Schritt; der Server schickt deshalb keine. Veraltete Einträge zeigt sie nur mit
+`deprecated: true` grau (das Bit 0x10000000 und `tags` ändern nichts); der Server schickt Bit und `deprecated`.
+`completionItem/resolve` fragt nur Delphi 13 an (bei jedem Markieren); eine dort gelieferte `documentation`, ein
+`detail` oder eine Änderung zeigt bzw. übernimmt keine der beiden Versionen, `labelDetails` ebenso wenig. Die IDE
+schickt kein `locale`; der Server nimmt für Texte wie „optional, Standard …“ die Sprache der Windows-Oberfläche, wenn
+`language` in `settings.json` nichts anderes sagt.
 
 Delphi-Version: Der Server nimmt die Version der IDE, die ihn startet (aus `processId` in `initialize`), schon vor deren Projektdaten, auch wenn die .dproj zuletzt mit einer anderen Version gespeichert wurde. Units einer anderen Installation nimmt er weder in den Index noch aus einem Cache, ausgenommen Ordner, die das Projekt selbst nennt (wie im Plugin, siehe [Index und Cache](index-cache.md#andere-delphi-installationen)); in früheren Fassungen konnte Delphi 12 so etwa bei `TStringList` in die Quellen von Delphi 13 springen. Den Rumpf einer Bibliotheks-Routine bei definition und implementation liefert der gemeinsame Kern, im Plugin wie im Server.
 

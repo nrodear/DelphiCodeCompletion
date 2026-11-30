@@ -19,19 +19,29 @@
 //   0x1 Wert, 0x2 Typ, 0x4 Routine, 0x10 Mitglied, 0x20 Verfahren bzw. Prozedurtyp, 0x40 strukturierter Typ, 0x80
 //   Klassen-Typ, 0x100 private, 0x200 virtual, 0x400 protected, 0x4000 Property mit write, 0x8000 Property nur
 //   lesbar, 0x10000 Ereignis, 0x20000 Konstruktor, 0x40000 Destruktor, 0x200000 Array-Property, 0x800000
-//   Klassenmethode bzw. globale Routine, 0x4000000 overload, 0x8000000 Interface, 0x10000000 deprecated. Einträge,
-//   die zusätzliche Änderungen brauchen (uses ergänzen, Vorlagen, Befehle), fehlen: Die IDE übernähme nur den Namen.
+//   Klassenmethode bzw. globale Routine, 0x4000000 overload, 0x8000000 Interface, 0x10000000 deprecated; veraltete
+//   Einträge bekommen dazu deprecated: true (nur das zeigt die IDE: graue Zeile). Einträge, die zusätzliche
+//   Änderungen brauchen (uses ergänzen, Vorlagen, Befehle), fehlen. Gemessen am 30.11.2026 in Delphi 12 und 13: Die
+//   IDE setzt insertText bzw. label ein, übergeht textEdit, Snippets (Rohtext), command, commitCharacters, filterText
+//   und preselect; additionalTextEdits führt sie aus, aber eine Spalte zu weit rechts und ohne den Bereich zu
+//   ersetzen, als eigenen Rückgängig-Schritt.
 //   In der uses-Klausel bleiben Units, deren textEdit nur ihren Namen einsetzt (der Server ersetzt damit den ganzen
-//   getippten Namen; vorher fiel so die ganze Liste weg): kind 17, detail ";", DCC_Flags 0x4026.
-//   Schickt die IDE in workspace/didChangeConfiguration enableKeyWordCompletion = true, stehen in der Bezeichnerliste
-//   (kibitzkind 7) statt der Schlüsselwörter des Servers die 120 Wörter von DelphiLSP hinten (cKeywords, kind 14,
-//   detail "", DCC_Flags 0, sortText "k000".."k077" hexadezimal).
+//   getippten Namen; vorher fiel so die ganze Liste weg): kind 17, detail ";", DCC_Flags 0x4026. Dieselbe Form haben
+//   die Units in der Bezeichnerliste (eigene und eingebundene, vom Server als kind 9 ohne Quelle), mit laufender
+//   Nummer wie DelphiLSP.
+//   Schlüsselwörter (kind 14 des Servers) stehen hinten, alphabetisch, als kind 14, detail "", DCC_Flags 0, sortText
+//   "k000", "k001" … hexadezimal. Es sind die des Servers passend zur Stelle (Anweisung, Deklaration, Klassenrumpf,
+//   Typ), mit CompletionKeywordsWithoutPrefix auch ohne Eingabe; nur wenn die IDE in workspace/didChangeConfiguration
+//   enableKeyWordCompletion = true schickt, sonst keine. DelphiLSP schickte an der gemessenen Stelle (Anweisung, ohne
+//   Eingabe) stets dieselben 120 Wörter, auch unit, program oder private.
 // - completionItem/resolve: kind und insertTextFormat kommen als Zeichenketten; data fehlt. Der Übersetzer setzt den
 //   Eintrag des Servers wieder ein (über sortText und label der Liste) und antwortet mit dem Eintrag, wie er in der
 //   Liste stand, samt DCC_Flags und ohne documentation.
-// - textDocument/signatureHelp: label wie die Kopfzeile des Hovers ohne ";" und Direktiven, Parameter einzeln mit Typ
-//   ("A: Integer"). documentation der Signatur {"kind": "html"} im Gerüst des Hovers mit leerem Titel und leerer
-//   Kopfzeile, der Wert DOPPELT maskiert (wörtlich \r\n und \"); Parameter {"kind": "xml", "value": Doku oder ""}.
+// - textDocument/signatureHelp: label wie die Kopfzeile des Hovers ohne ";" und Direktiven, mit Klasse bzw. Unit vor
+//   dem Namen ("function TProbe.Add(…)", "function System.SysUtils.IntToStr(…)" aus data.container und data.unit des
+//   Servers), Parameter einzeln mit Typ ("A: Integer"). documentation der Signatur {"kind": "html"} im Gerüst des
+//   Hovers mit leerem Titel und leerer Kopfzeile, der Wert DOPPELT maskiert (wörtlich \r\n und \"); Parameter
+//   {"kind": "xml", "value": Doku oder ""}, bei einem Standardwert dahinter "optional, Standard …" wie im Plugin.
 //   Ohne documentation in Signatur und Parametern zeigt die IDE die Hilfe nicht.
 // - textDocument/hover: {"contents": HTML als ein String}, ohne range. Gerüst mit Kopfzeile ("function
 //   TProbe.Twice(const A: Integer): Integer", "type TProbe = class(TObject)", "var P: TProbe" …), Verweis
@@ -198,9 +208,11 @@ type
 implementation
 
 uses
+  Winapi.Windows,
   System.StrUtils,
   System.RegularExpressions,
-  dpcc.Common.Documents.Uris;
+  dpcc.Common.Documents.Uris,
+  dpcc.Common.Localization.Texts;
 
 const
   cCrLf = #13#10;
@@ -248,21 +260,18 @@ const
   /// <summary>Wörter, nach denen keine uses-Klausel mehr offen ist (unvollständiger Text).</summary>
   cSectionWords: array[0..10] of string = ('interface', 'implementation', 'begin', 'type', 'var', 'const',
     'procedure', 'function', 'initialization', 'finalization', 'end');
-  /// <summary>Schlüsselwörter der Bezeichnerliste mit enableKeyWordCompletion, wie DelphiLSP in Delphi 12 und 13
-  /// (gemessen am 27.11.2026, Reihenfolge samt dem zweiten "reference" am Ende).</summary>
-  cKeywords: array[0..119] of string = (
-    'absolute', 'abstract', 'and', 'array', 'as', 'asm', 'assembler', 'automated', 'begin', 'case', 'cdecl', 'class',
-    'class helper for', 'const', 'contains', 'constructor', 'default', 'deprecated', 'destructor', 'dispid',
-    'dispinterface', 'div', 'do', 'downto', 'dynamic', 'else', 'end', 'except', 'experimental', 'export', 'exports',
-    'external', 'far', 'file', 'final', 'finalization', 'finally', 'for', 'forward', 'function', 'goto', 'helper',
-    'if', 'ilcode', 'implementation', 'implements', 'in', 'index', 'inherited', 'initialization', 'inline',
-    'interface', 'is', 'label', 'library', 'local', 'message', 'mod', 'name', 'near', 'nil', 'nodefault', 'not',
-    'object', 'of', 'operator', 'or', 'out', 'overload', 'override', 'package', 'packed', 'pascal', 'platform',
-    'private', 'procedure', 'protected', 'program', 'property', 'public', 'published', 'raise', 'read', 'readonly',
-    'record', 'record helper for', 'reference', 'register', 'reintroduce', 'remove', 'repeat', 'requires', 'resident',
-    'resourcestring', 'safecall', 'sealed', 'set', 'shl', 'shr', 'static', 'stdcall', 'stored', 'strict', 'then',
-    'threadvar', 'to', 'try', 'type', 'unit', 'until', 'uses', 'var', 'virtual', 'while', 'winapi', 'with', 'write',
-    'writeonly', 'xor', 'reference');
+  /// <summary>Trenner vor „optional, Standard …“ in der Doku eines Parameters, wie im Parameter-Hint des Plugins.
+  /// </summary>
+  cMiddleDot = ' ' + #$00B7 + ' ';
+
+type
+  /// <summary>Texte der Unit in beiden Sprachen (#1458).</summary>
+  TRadDialectText = (OptionalDefault);
+
+const
+  /// <summary>Wie TDpccTextId.OptionalDefault im Plugin (dpcc.UI.Strings).</summary>
+  cTexts: array[TRadDialectText] of TDpccText = (
+    (De: 'optional, Standard %s'; En: 'optional, default %s'));
 
 function IdKey(const AId: TJSONValue): string;
 begin
@@ -1071,6 +1080,60 @@ begin
   end;
 end;
 
+/// <summary>Klasse bzw. Unit vor dem Namen in der Kopfzeile der Parameterhilfe wie DelphiLSP ("TProbe.",
+/// "System.SysUtils.", bei Methoden anderer Units beides wie im Hover); aus data.unit und data.container der
+/// Signatur des Servers, '' ohne.</summary>
+function SignatureQualifier(ASignature: TJSONObject): string;
+var
+  mData: TJSONObject;
+  mUnit, mContainer: string;
+begin
+  Result := '';
+  if not ASignature.TryGetValue<TJSONObject>('data', mData) then
+  begin
+    Exit;
+  end;
+  mUnit := mData.GetValue<string>('unit', '');
+  mContainer := mData.GetValue<string>('container', '');
+  if mUnit <> '' then
+  begin
+    Result := mUnit + '.';
+  end;
+  if mContainer <> '' then
+  begin
+    Result := Result + mContainer + '.';
+  end;
+end;
+
+/// <summary>Doku eines Parameters für die IDE: ADoc, bei einem Standardwert in AParameter ("Index: Integer = 0")
+/// dahinter „optional, Standard 0“ wie im Parameter-Hint des Plugins (ohne Doku allein).</summary>
+function ParameterDoc(const AParameter, ADoc: string): string;
+var
+  mPos: Integer;
+  mDefault: string;
+begin
+  Result := ADoc;
+  mPos := Pos('=', AParameter);
+  if mPos = 0 then
+  begin
+    Exit;
+  end;
+  mDefault := Trim(Copy(AParameter, mPos + 1, MaxInt));
+  if mDefault = '' then
+  begin
+    Exit;
+  end;
+  mDefault := cTexts[TRadDialectText.OptionalDefault].Fmt([mDefault]);
+  if Result = '' then
+  begin
+    Result := mDefault;
+  end
+  else
+  begin
+    Result := Result + cMiddleDot + mDefault;
+  end;
+end;
+
 /// <summary>Braucht der Eintrag mehr als seinen Namen (Änderungen, Vorlage, Befehl)? Mit ANameEdit zählt ein
 /// textEdit, das nur label einsetzt, nicht dazu (uses-Klausel: Der Server ersetzt so den ganzen getippten Namen samt
 /// Punkten, die IDE übernimmt den Namen selbst).</summary>
@@ -1096,6 +1159,25 @@ function IsUnavailable(AItem: TJSONObject): Boolean;
 begin
   Result := (AItem.GetValue('data') is TJSONObject) and
     TJSONObject(AItem.GetValue('data')).GetValue<Boolean>('unavailable', False);
+end;
+
+/// <summary>Schlüsselwörter alphabetisch wie DelphiLSP (sortText k000 … in dieser Folge); ASources wird
+/// mitgetauscht. Die Listen sind kurz (höchstens einige Dutzend Wörter).</summary>
+procedure SortKeywords(AKeywords: TObjectList<TJSONObject>; ASources: TList<TJSONObject>);
+var
+  mIndex, mBack: Integer;
+begin
+  for mIndex := 1 to AKeywords.Count - 1 do
+  begin
+    mBack := mIndex;
+    while (mBack > 0) and (CompareText(AKeywords[mBack - 1].GetValue<string>('label', ''),
+      AKeywords[mBack].GetValue<string>('label', '')) > 0) do
+    begin
+      AKeywords.Exchange(mBack - 1, mBack);
+      ASources.Exchange(mBack - 1, mBack);
+      Dec(mBack);
+    end;
+  end;
 end;
 
 /// <summary>insertText des Servers (Bezeichner mit &amp;) übernehmen.</summary>
@@ -1365,6 +1447,12 @@ begin
   begin
     Result.AddPair('DCC_Flags', TJSONNumber.Create(mFlags));
   end;
+  // Die IDE zeigt veraltete Einträge nur mit deprecated grau, das Bit 0x10000000 allein ändert die Zeile nicht
+  // (gemessen am 30.11.2026 in Delphi 12 und 13).
+  if mHasFlags and ((mFlags and $10000000) <> 0) then
+  begin
+    Result.AddPair('deprecated', TJSONTrue.Create);
+  end;
   AddInsertText(AServer, Result);
 end;
 
@@ -1552,6 +1640,7 @@ var
 begin
   mName := '';
   mProcessId := 0;
+  mParams := nil;
   if AMessage.GetValue('params') is TJSONObject then
   begin
     mParams := TJSONObject(AMessage.GetValue('params'));
@@ -1571,6 +1660,19 @@ begin
     end;
   finally
     FLock.Leave;
+  end;
+  // Die IDE schickt kein locale (gemessen); ohne käme „optional, default …“ englisch in eine deutsche IDE. Wie
+  // das Plugin ohne eigene Wahl: nach der Sprache der Windows-Oberfläche. language in settings.json geht vor.
+  if Active and (mParams <> nil) and (mParams.GetValue('locale') = nil) then
+  begin
+    if (GetUserDefaultUILanguage and $3FF) = LANG_GERMAN then
+    begin
+      mParams.AddPair('locale', 'de');
+    end
+    else
+    begin
+      mParams.AddPair('locale', 'en');
+    end;
   end;
   if Assigned(FOnInitialize) then
   begin
@@ -2390,8 +2492,9 @@ begin
       ServerParameters(mSignature, mLabel, mLabels, mDocs);
       if ParseRoutine(mLabel, mHead) then
       begin
-        // Wie DelphiLSP: Gruppen aufgelöst, ohne ";" und Direktiven; Parameter einzeln mit Typ.
-        mLabel := RoutineCaption(mHead, '');
+        // Wie DelphiLSP: Klasse bzw. Unit vor dem Namen, Gruppen aufgelöst, ohne ";" und Direktiven; Parameter
+        // einzeln mit Typ.
+        mLabel := RoutineCaption(mHead, SignatureQualifier(mSignature));
         if Length(mHead.Parameters) > 0 then
         begin
           mLabels := mHead.Parameters;
@@ -2417,11 +2520,11 @@ begin
         mDoc.AddPair('kind', 'xml');
         if mIndex <= High(mDocs) then
         begin
-          mDoc.AddPair('value', mDocs[mIndex]);
+          mDoc.AddPair('value', ParameterDoc(mLabels[mIndex], mDocs[mIndex]));
         end
         else
         begin
-          mDoc.AddPair('value', '');
+          mDoc.AddPair('value', ParameterDoc(mLabels[mIndex], ''));
         end;
         mNewParameter.AddPair('documentation', mDoc);
       end;
@@ -2892,8 +2995,6 @@ var
   mRadItems, mKeywords: TObjectList<TJSONObject>;
   mSources, mKeywordSources: TList<TJSONObject>;
   mIndex, mLast, mWidth: Integer;
-  mWord: string;
-  mKeyword: TJSONObject;
 begin
   mIncomplete := False;
   if AResult is TJSONArray then
@@ -2933,22 +3034,16 @@ begin
         end;
         mBuilder.Add(TJSONObject(mItem), mRadItems, mSources, mKeywords, mKeywordSources);
       end;
-      if (AKibitz = cKibitzScope) and Keywords then
+      if Keywords then
       begin
-        // Wie DelphiLSP mit enableKeyWordCompletion: die feste Liste statt der Schlüsselwörter des Servers. Ohne
-        // Eintrag des Servers ist der Eintrag selbst die Quelle für resolve.
+        // Die des Servers passend zur Stelle, alphabetisch wie DelphiLSP.
+        SortKeywords(mKeywords, mKeywordSources);
+      end
+      else
+      begin
+        // Ohne enableKeyWordCompletion der IDE keine Schlüsselwörter.
         mKeywords.Clear;
         mKeywordSources.Clear;
-        for mWord in cKeywords do
-        begin
-          mKeyword := TJSONObject.Create;
-          mKeywords.Add(mKeyword);
-          mKeyword.AddPair('label', mWord);
-          mKeyword.AddPair('kind', TJSONNumber.Create(cRadKindKeyword));
-          mKeyword.AddPair('detail', '');
-          mKeyword.AddPair('DCC_Flags', TJSONNumber.Create(0));
-          mKeywordSources.Add(mKeyword);
-        end;
       end;
       // Laufende Nummer hexadezimal, so breit wie die des letzten Eintrags; Schlüsselwörter dahinter mit "k".
       mLast := mRadItems.Count - 1;
@@ -3108,5 +3203,8 @@ begin
   TJSONObject(Result).AddPair('uri', IdeUri(mUri));
   TJSONObject(Result).AddPair('range', TJSONObject(mRange.Clone));
 end;
+
+initialization
+  TDpccTextTables.Add('Shell.LspServer.RadStudio.Dialect', cTexts);
 
 end.
