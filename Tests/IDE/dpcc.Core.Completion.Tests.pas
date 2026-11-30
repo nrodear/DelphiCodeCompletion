@@ -23,6 +23,10 @@ type
     procedure ReadsRaiseItems;
     [Test]
     procedure ReadsSyntaxNotice;
+    /// <summary>Veraltete Einträge: tags [1] bzw. "deprecated": true ergeben rechts die Warnung „deprecated“.
+    /// </summary>
+    [Test]
+    procedure ReadsDeprecatedTag;
     [Test]
     procedure ReadsItemArrayAndNull;
     [Test]
@@ -70,6 +74,10 @@ type
     // Startet den echten Server im eigenen Prozess (wie das Plugin, seit S1 der einzige Betrieb).
     [Test]
     procedure CompletesMembersFromServer;
+    /// <summary>Weg Server-Antwort → Eintrag → Darstellung: Eine Methode mit deprecated 'Grund' trägt in der Liste
+    /// rechts „deprecated“, ihre Nachbarin ohne Direktive nicht.</summary>
+    [Test]
+    procedure MarksDeprecatedMembersFromServer;
   end;
 
   /// <summary>XMLDoc-Tags in ///-Kommentaren (#435).</summary>
@@ -171,6 +179,7 @@ type
   private
     FLock: TCriticalSection;
     FNames: TList<string>;
+    FItems: TList<TDpccCompletionItem>;
     FCompleted: Integer;
     FDone: TEvent;
   public
@@ -183,6 +192,8 @@ type
     function WaitDone(ATimeoutMs: Cardinal): Boolean;
     function Names: string;
     function Completed: Integer;
+    /// <summary>Der erste gesammelte Eintrag mit dem Namen AName; False ohne.</summary>
+    function Find(const AName: string; out AItem: TDpccCompletionItem): Boolean;
   end;
 
 constructor TCollectingSink.Create;
@@ -190,12 +201,14 @@ begin
   inherited Create;
   FLock := TCriticalSection.Create;
   FNames := TList<string>.Create;
+  FItems := TList<TDpccCompletionItem>.Create;
   FDone := TEvent.Create(nil, True, False, '');
 end;
 
 destructor TCollectingSink.Destroy;
 begin
   FDone.Free;
+  FItems.Free;
   FNames.Free;
   FLock.Free;
   inherited;
@@ -210,6 +223,28 @@ begin
     for Item in AItems do
     begin
       FNames.Add(Item.Name);
+      FItems.Add(Item);
+    end;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+function TCollectingSink.Find(const AName: string; out AItem: TDpccCompletionItem): Boolean;
+var
+  Item: TDpccCompletionItem;
+begin
+  Result := False;
+  AItem := Default(TDpccCompletionItem);
+  FLock.Enter;
+  try
+    for Item in FItems do
+    begin
+      if SameText(Item.Name, AName) then
+      begin
+        AItem := Item;
+        Exit(True);
+      end;
     end;
   finally
     FLock.Leave;
@@ -372,6 +407,33 @@ begin
   Assert.AreEqual(2, Integer(Length(Items)));
   Assert.AreEqual('EAppError.Create(''$0'')', Items[0].PlaceholderText);
   Assert.AreEqual('', Items[1].PlaceholderText);
+end;
+
+procedure TDpccCompletionProviderTests.ReadsDeprecatedTag;
+var
+  Response: TJSONValue;
+  Items: TDpccCompletionItems;
+begin
+  // CompletionItemTag.Deprecated (1) des Servers; "deprecated": true älterer Server; andere Tags zählen nicht.
+  Response := TJSONObject.ParseJSONValue(
+    '{"isIncomplete":false,"items":[' +
+    '{"label":"StyleOld","kind":3,"detail":"function StyleOld: Integer","tags":[1]},' +
+    '{"label":"StyleNew","kind":3,"detail":"function StyleNew: Integer"},' +
+    '{"label":"DisposeOf","kind":2,"deprecated":true},' +
+    '{"label":"Other","kind":2,"tags":[7]}]}');
+  try
+    Items := TDpccServerCompletionProvider.ItemsFromLsp(Response);
+  finally
+    Response.Free;
+  end;
+  Assert.AreEqual(4, Integer(Length(Items)));
+  Assert.AreEqual('deprecated', String.Join(',', Items[0].Directives));
+  Assert.AreEqual(0, Integer(Length(Items[1].Directives)));
+  Assert.AreEqual('deprecated', String.Join(',', Items[2].Directives));
+  Assert.AreEqual(0, Integer(Length(Items[3].Directives)), 'unbekannter Tag');
+  // Darstellung: rechts als Warnung.
+  Assert.Contains(TDpccItemPresentation.TagText(Items[0]), 'deprecated');
+  Assert.DoesNotContain(TDpccItemPresentation.TagText(Items[1]), 'deprecated');
 end;
 
 procedure TDpccCompletionProviderTests.ReadsScopeUnitAndHiddenNames;
@@ -679,6 +741,7 @@ begin
   // Erster echter Start (Pipes, Threads, Sitzung, Zeitlimit-Arbeiter) ungemessen statt [IgnoreMemoryLeaks].
   try
     CompletesMembersFromServer;
+    MarksDeprecatedMembersFromServer;
   except
     // Scheitert der Lauf, meldet das der Test selbst.
     on Exception do
@@ -744,6 +807,93 @@ begin
       Provider.Shutdown;
       ProviderRef := nil;
       // Wie StopSessionNow im Plugin: Client schließen, Sitzung freigeben, dann den Server.
+      ServerRef.Client.Close;
+    finally
+      Session.Free;
+    end;
+  finally
+    ServerRef := nil;
+  end;
+end;
+
+const
+  cDeprecatedMembersUnitText =
+    'unit ProbeAlt;'#13#10 +
+    'interface'#13#10 +
+    'type'#13#10 +
+    '  TAlt = class'#13#10 +
+    '    function StyleOld: Integer; deprecated ''Nicht mehr benutzen'';'#13#10 +
+    '    function StyleNew: Integer;'#13#10 +
+    '    procedure Setze;'#13#10 +
+    '  end;'#13#10 +
+    'implementation'#13#10 +
+    'procedure TAlt.Setze;'#13#10 +
+    'begin'#13#10 +
+    '  Self.Style'#13#10 +
+    'end;'#13#10 +
+    'end.';
+
+/// <summary>Hat AItem in der Darstellung rechts die Warnung ATagText?</summary>
+function HasWarnTag(const AItem: TDpccCompletionItem; const ATagText: string): Boolean;
+var
+  mTag: TDpccTag;
+begin
+  Result := False;
+  for mTag in TDpccItemPresentation.Tags(AItem) do
+  begin
+    if (mTag.Kind = TDpccTagKind.Warn) and (mTag.Text = ATagText) then
+    begin
+      Exit(True);
+    end;
+  end;
+end;
+
+procedure TDpccServerCompletionTests.MarksDeprecatedMembersFromServer;
+var
+  Server: TLspInProcessServer;
+  ServerRef: IDpccLspServer;
+  Session: TLspSession;
+  Provider: TDpccServerCompletionProvider;
+  ProviderRef: IDpccCompletionProvider;
+  Sink: TCollectingSink;
+  SinkRef: IDpccCompletionSink;
+  Query: TDpccContext;
+  OldItem, NewItem: TDpccCompletionItem;
+begin
+  Server := TLspInProcessServer.Create;
+  ServerRef := Server;
+  try
+    Session := TLspSession.Create(ServerRef.Client, 5000);
+    try
+      Session.Initialize;
+      Provider := TDpccServerCompletionProvider.Create(
+        function: TLspSession
+        begin
+          Result := Session;
+        end, 5000);
+      ProviderRef := Provider;
+      Query := Default(TDpccContext);
+      Query.FileName := TPath.Combine(TPath.GetTempPath, 'DpccDeprecatedProbe.pas');
+      Query.Text := cDeprecatedMembersUnitText;
+      Query.Line := 11;
+      // Hinter "  Self.Style".
+      Query.Character := 12;
+      Query.Prefix := 'Style';
+      Query.Kind := TDpccContextKind.MemberAccess;
+      Sink := TCollectingSink.Create;
+      SinkRef := Sink;
+      ProviderRef.Query(Query, SinkRef);
+      Assert.IsTrue(Sink.WaitDone(10000), 'Keine Antwort vom Server');
+      Assert.IsTrue(Sink.Find('StyleOld', OldItem), Sink.Names);
+      Assert.IsTrue(Sink.Find('StyleNew', NewItem), Sink.Names);
+      // Server-Antwort (tags [1]) → Eintrag (Directives) → Darstellung (Warnung rechts).
+      Assert.AreEqual('deprecated', String.Join(',', OldItem.Directives));
+      Assert.IsTrue(HasWarnTag(OldItem, 'deprecated'), TDpccItemPresentation.TagText(OldItem));
+      Assert.AreEqual(0, Integer(Length(NewItem.Directives)));
+      Assert.IsFalse(HasWarnTag(NewItem, 'deprecated'), TDpccItemPresentation.TagText(NewItem));
+      // Vor dem Freigeben der Sitzung auf laufende Anfragen warten.
+      Provider.Shutdown;
+      ProviderRef := nil;
       ServerRef.Client.Close;
     finally
       Session.Free;

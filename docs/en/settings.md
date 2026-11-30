@@ -84,7 +84,7 @@ The three radio buttons and their text on the page:
 
 | Option | Registry value | Key | Default | Effect |
 |---|---|---|---|---|
-| Add parentheses to methods | `AutoParentheses` | `completion.autoParentheses` | on | Adds the parentheses when a method is accepted; a “)” typed directly before it skips the automatic one. |
+| Add parentheses to methods | `AutoParentheses` | `completion.autoParentheses` | on | Adds the parentheses when a routine with parameters is accepted and opens the parameter hint; a “)” typed directly before it skips the automatic one. |
 | Accept with “(”, “;” and “.” | `CommitCharacters` | `completion.commitCharacters` | on | Commit characters: if the selected entry is an unambiguous match, one of these characters accepts it; the character stays. Otherwise only the character remains, and the list closes. |
 | Add the unit to uses automatically | `AutoUses` | `completion.autoUses` | on | For entries that show “+” and the name of a unit on the right (for example “+ System.SysUtils”), dpcc adds that unit to `uses` when accepting, in the same undo step. |
 
@@ -92,7 +92,7 @@ The three radio buttons and their text on the page:
 
 | Option | Registry value | Key | Default | Effect |
 |---|---|---|---|---|
-| Parameter hint on “(” and “,” | `ParameterHints` | `completion.parameterHints` | on | Off: no dpcc parameter hint, not even via Ctrl+Shift+Space. Automatic opening on “(” and “,” reaches dpcc only if the IDE calls dpcc as the provider (see [Usage](usage.md#interaction-with-delphilsp)). |
+| Parameter hint on “(” and “,” | `ParameterHints` | `completion.parameterHints` | on | Off: no dpcc parameter hint, not even via Ctrl+Shift+Space or after accepting with parentheses. Automatic opening on “(” and “,” reaches dpcc only if the IDE calls dpcc as the provider (see [Usage](usage.md#interaction-with-delphilsp)). |
 | Own tooltip when hovering identifiers | `HoverTooltip` | `editor.hoverTooltip` | on | dpcc tooltip. As long as it is on, dpcc switches off the IDE's Help Insight and tooltip symbol insight in the Plugin mode (`Help Insight`, `Declaration Information`) and hides a Help Insight window that still appears immediately, without a restart. Locked outside the Plugin mode. |
 | Show values while debugging (turns off the IDE's value tooltip) | `DebugHoverValues` | `debug.hoverValues` | on | Indented below the tooltip. While the program is paused, the value of the expression is shown at the top of the tooltip; dpcc then switches off the IDE's tooltip expression evaluation (`ToolTip Watches`). If you want the IDE's value tooltip, switch this option off. Locked as long as “Own tooltip …” is off. |
 | Popup appearance: | `PopupLook` | `editor.popupLook` | Subtle | “Intense” (`intense`), “Subtle” (`subtle`), “Plain” (`plain`). Sets how much color the dpcc windows use: completion list, tooltip and parameter hint, plus the placeholder markers in the editor. What each level changes is described under [Popup appearance](#popup-appearance). After OK it applies from the next time a window opens. An unknown value in the registry counts as Subtle. Locked outside the Plugin mode. |

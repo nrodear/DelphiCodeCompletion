@@ -484,6 +484,32 @@ begin
   end;
 end;
 
+/// <summary>Veraltete Deklaration: tags mit 1 (CompletionItemTag.Deprecated), ersatzweise das ältere Feld
+/// "deprecated": true. Directives bekommt dann „deprecated“, die Liste zeigt es rechts als Warnung.</summary>
+procedure ReadTags(AItem: TJSONObject; var AResult: TDpccCompletionItem);
+const
+  cTagDeprecated = 1;
+var
+  mTag: TJSONValue;
+  mDeprecated: Boolean;
+begin
+  mDeprecated := AItem.GetValue('deprecated') is TJSONTrue;
+  if AItem.GetValue('tags') is TJSONArray then
+  begin
+    for mTag in TJSONArray(AItem.GetValue('tags')) do
+    begin
+      if (mTag is TJSONNumber) and (TJSONNumber(mTag).AsInt = cTagDeprecated) then
+      begin
+        mDeprecated := True;
+      end;
+    end;
+  end;
+  if mDeprecated then
+  begin
+    AResult.Directives := AResult.Directives + ['deprecated'];
+  end;
+end;
+
 /// <summary>Befehl nach dem Übernehmen (#473), etwa den resourcestring in eine andere Unit schreiben.</summary>
 procedure ReadCommand(AItem: TJSONObject; var AResult: TDpccCompletionItem);
 begin
@@ -512,6 +538,7 @@ begin
   // sonst passt jeder Eintrag genau (in der IDE: "mylist" zeigte ERROR_TOO_MANY_LINKS).
   Result.Rank := ARank;
   ReadDocumentation(AItem, Result);
+  ReadTags(AItem, Result);
   if AItem.GetValue('data') is TJSONObject then
   begin
     mData := TJSONObject(AItem.GetValue('data'));

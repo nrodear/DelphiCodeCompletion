@@ -105,6 +105,9 @@ type
     Overloads: TArray<TTextPosition>;
     /// <summary>Routine mit Parametern (in irgendeiner Überladung), für Klammern beim Übernehmen (#430).</summary>
     HasParameters: Boolean;
+    /// <summary>Die Deklaration trägt deprecated (Direktiven wie im Index); bei Überladungen die erste, deren
+    /// Signatur die Zeile zeigt. In der Liste als CompletionItemTag Deprecated (tags [1]).</summary>
+    Deprecated: Boolean;
     /// <summary>Text beim Übernehmen statt des Namens; ''.</summary>
     InsertText: string;
     /// <summary>Erwarteter Typ an der Stelle (#417, #444); '' ohne. dpcc gruppiert dann nach Fits.</summary>

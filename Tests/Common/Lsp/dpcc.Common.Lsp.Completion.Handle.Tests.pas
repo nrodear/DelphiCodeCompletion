@@ -82,12 +82,17 @@ type
     /// Warnungen (aus dpcc.Common.Lsp.Completion.Directives, Rückbau R2).</summary>
     [Test]
     procedure DirectiveNamesAndWarnings;
+    /// <summary>Veraltete Mitglieder einer anderen Unit (wie DisposeOf, StrLen der RTL) tragen in der Liste
+    /// tags [1] (CompletionItemTag.Deprecated), andere keine tags.</summary>
+    [Test]
+    procedure DeprecatedMembersCarryTag;
   end;
 
 implementation
 
 uses
   System.SysUtils,
+  System.StrUtils,
   dpcc.Common.Documents.Uris,
   dpcc.Common.Documents.Providers.DocumentStore,
   dpcc.Common.Configuration.Contract,
@@ -816,6 +821,55 @@ begin
   try
     Assert.IsTrue((' ' + Labels(Answer) + ' ').Contains(' SYMBOL_DEPRECATED '), Labels(Answer));
     Assert.AreEqual('Compiler-Warnung', ItemAt(Answer, 0).GetValue<string>('detail'));
+  finally
+    Answer.Free;
+  end;
+end;
+
+procedure TLspCompletionHandleTests.DeprecatedMembersCarryTag;
+const
+  AltFile = 'C:\P\Alt.pas';
+var
+  Answer, Item: TJSONObject;
+  Index: Integer;
+  Tags: string;
+  Seen: Integer;
+begin
+  AddUnit(AltFile,
+    'unit Alt;'#13#10 +
+    'interface'#13#10 +
+    'type'#13#10 +
+    '  TAlt = class'#13#10 +
+    '    function StyleOld: Integer; deprecated ''Nicht mehr benutzen'';'#13#10 +
+    '    procedure StyleGone; deprecated;'#13#10 +
+    '    function StyleNew: Integer;'#13#10 +
+    '  end;'#13#10 +
+    'implementation'#13#10 +
+    'end.');
+  Answer := Complete('unit Haupt;'#13#10'interface'#13#10'uses Alt;'#13#10'implementation'#13#10 +
+    'procedure Setze(A: TAlt);'#13#10'begin'#13#10'  A.Style|'#13#10'end;'#13#10'end.');
+  try
+    Seen := 0;
+    for Index := 0 to ItemCount(Answer) - 1 do
+    begin
+      Item := ItemAt(Answer, Index);
+      Tags := '';
+      if Item.GetValue('tags') <> nil then
+      begin
+        Tags := Item.GetValue('tags').ToJSON;
+      end;
+      if MatchText(Item.GetValue<string>('label'), ['StyleOld', 'StyleGone']) then
+      begin
+        Assert.AreEqual('[1]', Tags, Item.GetValue<string>('label'));
+        Inc(Seen);
+      end
+      else if Item.GetValue<string>('label') = 'StyleNew' then
+      begin
+        Assert.AreEqual('', Tags, 'StyleNew');
+        Inc(Seen);
+      end;
+    end;
+    Assert.AreEqual(3, Seen, Labels(Answer));
   finally
     Answer.Free;
   end;

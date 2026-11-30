@@ -885,6 +885,8 @@ begin
   AItem.Depth := ASymbol.Depth;
   AItem.IsHelper := ASymbol.IsHelper;
   AItem.HasParameters := ASymbol.MaxArgs > 0;
+  // Veraltet (deprecated, auch mit Grund): Die Liste markiert den Eintrag (tags [1]).
+  AItem.Deprecated := IndexText('deprecated', ASymbol.Directives) >= 0;
   AItem.Condition := ASymbol.Condition;
   AItem.VariantBranch := ASymbol.VariantBranch;
   AItem.Scope := ScopeOf(ACollector, ASymbol, mUnitName);

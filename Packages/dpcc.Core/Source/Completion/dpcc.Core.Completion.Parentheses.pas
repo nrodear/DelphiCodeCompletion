@@ -6,6 +6,9 @@
 // entsteht. Jede Änderung der Zeile wird mit dem Stand davor verglichen:
 // Einfügungen und Löschungen vor der Klammer verschieben sie; wird sie selbst
 // gelöscht oder ändert sich mehr als ein Zeichen, endet die Verfolgung.
+// Setzt dpcc die Klammern (OnCommit), öffnet das Plugin danach den Parameter-Hint auf demselben Weg wie nach
+// getipptem "(" (TDpccEditorSignature.Invoke); ist er für diesen Aufruf schon offen, zieht Invoke nur den Parameter
+// nach.
 // Dazu der Auslöser für „Methode aus Aufruf anlegen“ (#472): "(" direkt
 // hinter einem Bezeichner, der kein Schlüsselwort ist.
 
@@ -38,6 +41,12 @@ type
   public
     /// <summary>Klammern ergänzen? Nur Routinen mit Parametern, nicht wenn schon "(" folgt.</summary>
     class function Wanted(AIsRoutine, AHasParameters: Boolean; ANextChar: Char): Boolean; static;
+    /// <summary>Setzt dpcc beim Übernehmen eines Eintrags "(|)" und öffnet danach den Parameter-Hint (#430)?
+    /// AEnabled: Option „Klammern bei Methoden ergänzen“; nicht über ein Commit-Zeichen (es bleibt stehen), nicht
+    /// wenn der Einfügetext den Cursor selbst setzt ("$0") oder einen Bereich ersetzt (textEdit); sonst wie Wanted.
+    /// Ohne gesetzte Klammern öffnet dpcc den Hint nach dem Übernehmen nicht.</summary>
+    class function OnCommit(AEnabled, AByCommitChar, AOwnCaret, AHasTextEdit, AIsRoutine, AHasParameters: Boolean;
+      ANextChar: Char): Boolean; static;
     /// <summary>Steht vor dem Cursor (0-basiert ACharacter in ALine) ein "(" direkt hinter einem Bezeichner, der
     /// kein Schlüsselwort ist? Dann fragt dpcc, ob es die Methode anlegen soll (#472).</summary>
     class function CallOpened(const ALine: string; ACharacter: Integer): Boolean; static;
@@ -172,6 +181,13 @@ end;
 class function TDpccParentheses.Wanted(AIsRoutine, AHasParameters: Boolean; ANextChar: Char): Boolean;
 begin
   Result := AIsRoutine and AHasParameters and (ANextChar <> '(');
+end;
+
+class function TDpccParentheses.OnCommit(AEnabled, AByCommitChar, AOwnCaret, AHasTextEdit, AIsRoutine,
+  AHasParameters: Boolean; ANextChar: Char): Boolean;
+begin
+  Result := AEnabled and not AByCommitChar and not AOwnCaret and not AHasTextEdit and
+    Wanted(AIsRoutine, AHasParameters, ANextChar);
 end;
 
 class function TDpccParentheses.CallOpened(const ALine: string; ACharacter: Integer): Boolean;

@@ -13,6 +13,11 @@ type
   public
     [Test]
     procedure WantsParenthesesOnlyForRoutinesWithParameters;
+    /// <summary>#430: Beim Übernehmen setzt dpcc "(|)" und öffnet den Parameter-Hint nur bei einer Routine mit
+    /// Parametern, mit eingeschalteter Option, ohne Commit-Zeichen, ohne eigene Cursorstelle und ohne textEdit.
+    /// </summary>
+    [Test]
+    procedure OpensHintOnlyWhenParenthesesAreSet;
     [Test]
     procedure TypedCloseParenSkipsAutomaticOne;
     [Test]
@@ -38,6 +43,20 @@ begin
   Assert.IsFalse(TDpccParentheses.Wanted(True, False, ';'), 'Clear ohne Parameter: Delphi-Stil ohne Klammern');
   Assert.IsFalse(TDpccParentheses.Wanted(False, True, ';'), 'keine Routine');
   Assert.IsFalse(TDpccParentheses.Wanted(True, True, '('), 'schon eine Klammer');
+end;
+
+procedure TDpccParenthesesTests.OpensHintOnlyWhenParenthesesAreSet;
+begin
+  // Reihenfolge: Option, Commit-Zeichen, eigene Cursorstelle, textEdit, Routine, Parameter, Zeichen dahinter.
+  Assert.IsTrue(TDpccParentheses.OnCommit(True, False, False, False, True, True, ';'), 'Add(|)');
+  Assert.IsTrue(TDpccParentheses.OnCommit(True, False, False, False, True, True, #0), 'am Zeilenende');
+  Assert.IsFalse(TDpccParentheses.OnCommit(True, False, False, False, True, False, ';'), 'Clear ohne Parameter');
+  Assert.IsFalse(TDpccParentheses.OnCommit(True, False, False, False, False, True, ';'), 'keine Routine');
+  Assert.IsFalse(TDpccParentheses.OnCommit(True, False, False, False, True, True, '('), 'schon eine Klammer');
+  Assert.IsFalse(TDpccParentheses.OnCommit(False, False, False, False, True, True, ';'), 'Option aus');
+  Assert.IsFalse(TDpccParentheses.OnCommit(True, True, False, False, True, True, ';'), 'über ein Commit-Zeichen');
+  Assert.IsFalse(TDpccParentheses.OnCommit(True, False, True, False, True, True, ';'), 'Einfügetext mit $0');
+  Assert.IsFalse(TDpccParentheses.OnCommit(True, False, False, True, True, True, ';'), 'textEdit (Postfix)');
 end;
 
 procedure TDpccParenthesesTests.TypedCloseParenSkipsAutomaticOne;

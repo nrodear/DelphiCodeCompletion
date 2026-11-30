@@ -31,6 +31,10 @@ uses
   dpcc.Common.Rules.Contract,
   dpcc.Common.Lsp.Positions;
 
+const
+  /// <summary>CompletionItemTag.Deprecated des LSP (ab 3.15).</summary>
+  cTagDeprecated = 1;
+
 type
   /// <summary>Schreibt eine Gruppe von data-Feldern, wenn der Eintrag sie hat.</summary>
   TItemDataWriter = procedure(const AItem: TCompletionItem; AData: TJSONObject);
@@ -592,6 +596,22 @@ begin
   AResult.AddPair('command', mCommand);
 end;
 
+/// <summary>tags [1] (CompletionItemTag.Deprecated) bei veralteten Deklarationen: Editoren streichen den Eintrag
+/// durch, dpcc zeigt rechts „deprecated“; sonst nichts. Der RAD-Studio-Dialekt baut seine Einträge selbst (DCC_Flags).
+/// </summary>
+procedure AddTagsJson(AResult: TJSONObject; const AItem: TCompletionItem);
+var
+  mTags: TJSONArray;
+begin
+  if not AItem.Deprecated then
+  begin
+    Exit;
+  end;
+  mTags := TJSONArray.Create;
+  mTags.AddElement(TJSONNumber.Create(cTagDeprecated));
+  AResult.AddPair('tags', mTags);
+end;
+
 /// <summary>data mit den Merkmalen für dpcc; ohne Merkmale nichts.</summary>
 procedure AddDataJson(AResult: TJSONObject; const AItem: TCompletionItem);
 var
@@ -619,6 +639,7 @@ begin
   begin
     Result.AddPair('detail', AItem.Detail);
   end;
+  AddTagsJson(Result, AItem);
   if AItem.FilterText <> '' then
   begin
     Result.AddPair('filterText', AItem.FilterText);

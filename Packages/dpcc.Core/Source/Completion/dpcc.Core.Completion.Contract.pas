@@ -120,7 +120,8 @@ type
     DeclaringClass: string;
     DeclaringUnit: string;
     Visibility: TDpccVisibility;
-    /// <summary>z. B. virtual, override, deprecated.</summary>
+    /// <summary>z. B. virtual, override, deprecated. Aus der Liste des Servers kommt nur deprecated (tags [1]).
+    /// </summary>
     Directives: TArray<string>;
     /// <summary>XMLDoc bzw. Dokumentation als Klartext.</summary>
     Documentation: string;

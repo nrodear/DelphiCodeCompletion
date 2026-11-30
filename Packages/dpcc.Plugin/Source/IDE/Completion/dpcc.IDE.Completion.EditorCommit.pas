@@ -196,16 +196,16 @@ begin
   begin
     NewText := Item.TextEdit.NewText;
   end;
-  // Klammern (#430): Methode mit Parametern, nicht über ein Commit-Zeichen, keine "(" dahinter.
+  // Klammern (#430): Methode mit Parametern, nicht über ein Commit-Zeichen, keine "(" dahinter; dann öffnet Commit
+  // auch den Parameter-Hint (WatchAutoParen).
   mNextChar := #0;
   if Character < Length(LineText) then
   begin
     mNextChar := LineText[Character + 1];
   end;
-  AutoParen := TDpccIdeSettings.Current.AutoParentheses and (Owner.FCommitChar.WordEnd < 0) and
-    (Pos(cCaretMarker, NewText) = 0) and not Item.HasTextEdit and
-    TDpccParentheses.Wanted(Item.Kind in [TDpccItemKind.Method, TDpccItemKind.Function_,
-      TDpccItemKind.Procedure_, TDpccItemKind.Constructor_], Item.HasParameters, mNextChar);
+  AutoParen := TDpccParentheses.OnCommit(TDpccIdeSettings.Current.AutoParentheses, Owner.FCommitChar.WordEnd >= 0,
+    Pos(cCaretMarker, NewText) > 0, Item.HasTextEdit, Item.Kind in [TDpccItemKind.Method, TDpccItemKind.Function_,
+    TDpccItemKind.Procedure_, TDpccItemKind.Constructor_], Item.HasParameters, mNextChar);
   if AutoParen then
   begin
     NewText := NewText + '(' + cCaretMarker + ')';
