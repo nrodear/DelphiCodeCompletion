@@ -21,11 +21,11 @@ Documentation détaillée : [docs/fr/index.md](docs/fr/index.md).
 - **Complétion FieldByName** : noms de champs dans `FieldByName('…')` et composants des fiches (DFM) du projet.
 
 dpcc fonctionne, pour chaque version de Delphi, dans l'un de trois modes (**Tools › Options › Third Party › dpcc**).
-Dans le mode Plugin (par défaut, fournisseur dpcc), la liste après « . » et l'aide aux paramètres à « ( » et « , »
-viennent aussi de dpcc. Dans le mode Off, Delphi travaille avec DelphiLSP sans dpcc. Dans le mode Server, l'IDE
-affiche ses propres fenêtres, les réponses viennent de `dpcc.LspServer.exe` au lieu de `DelphiLSP.exe`. Le passage
-depuis ou vers Plugin change de fournisseur ; cela prend effet après le redémarrage de Delphi. Détails :
-[Utilisation](docs/fr/usage.md#interaction-avec-delphilsp),
+Dans le mode Plugin (fournisseur dpcc), la liste après « . » et l'aide aux paramètres à « ( » et « , »
+viennent aussi de dpcc. Dans le mode Off, Delphi travaille avec DelphiLSP sans dpcc. Dans le mode Server (par défaut
+après l'installation ; sans `dpcc.LspServer.exe`, Plugin s'applique), l'IDE affiche ses propres fenêtres, les réponses
+viennent de `dpcc.LspServer.exe` au lieu de `DelphiLSP.exe`. Le passage depuis ou vers Plugin change de fournisseur ;
+cela prend effet après le redémarrage de Delphi. Détails : [Utilisation](docs/fr/usage.md#interaction-avec-delphilsp),
 [Réglages](docs/fr/settings.md#mode-de-fonctionnement) et [Serveur LSP](docs/fr/lsp-server.md#mode-server).
 
 ## Prérequis

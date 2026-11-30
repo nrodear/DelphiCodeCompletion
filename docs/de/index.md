@@ -36,10 +36,10 @@ Projektgruppe ohne Tests, siehe [Bauen für Delphi 12](installation.md#bauen-fü
 | Tooltip über Bezeichnern | Maus verweilt über einem Bezeichner | dpcc |
 | Liste, die nach „.“ von selbst aufgeht | Tippen von „.“ | dpcc, wenn es der Code-Insight-Anbieter ist (Betriebsart Plugin); sonst DelphiLSP (IDE), dann ist dpcc aus |
 
-Die Tabelle gilt für die Betriebsart Plugin (Vorgabe). dpcc bedient Dateien mit den Endungen `.pas`, `.dpr`, `.dpk`
+Die Tabelle gilt für die Betriebsart Plugin. dpcc bedient Dateien mit den Endungen `.pas`, `.dpr`, `.dpk`
 und `.inc`. In allen anderen Dateien und in der Betriebsart Aus bleibt die IDE zuständig. In der Betriebsart Server
-zeigt die IDE ihre eigenen Fenster, die Antworten kommen von `dpcc.LspServer.exe` (siehe
-[LSP-Server](lsp-server.md#betriebsart-server)).
+(Vorgabe nach der Installation; ohne `dpcc.LspServer.exe` gilt Plugin) zeigt die IDE ihre eigenen Fenster, die
+Antworten kommen von `dpcc.LspServer.exe` (siehe [LSP-Server](lsp-server.md#betriebsart-server)).
 
 ## Lizenz
 

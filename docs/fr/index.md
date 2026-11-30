@@ -41,10 +41,10 @@ parenthèses.
 | Infobulle sur les identificateurs | La souris s'attarde sur un identificateur | dpcc |
 | Liste qui s'ouvre d'elle-même après « . » | Saisie de « . » | dpcc s'il est le fournisseur Code Insight (mode Plugin) ; sinon DelphiLSP (IDE), et dpcc est désactivé |
 
-Le tableau vaut pour le mode Plugin (par défaut). dpcc traite les fichiers portant les extensions `.pas`, `.dpr`,
+Le tableau vaut pour le mode Plugin. dpcc traite les fichiers portant les extensions `.pas`, `.dpr`,
 `.dpk` et `.inc`. Dans tous les autres fichiers, et dans le mode Off, c'est l'IDE qui reste responsable. Dans le mode
-Server, l'IDE affiche ses propres fenêtres, les réponses viennent de `dpcc.LspServer.exe` (voir
-[Serveur LSP](lsp-server.md#mode-server)).
+Server (par défaut après l'installation ; sans `dpcc.LspServer.exe`, Plugin s'applique), l'IDE affiche ses propres
+fenêtres, les réponses viennent de `dpcc.LspServer.exe` (voir [Serveur LSP](lsp-server.md#mode-server)).
 
 ## Licence
 

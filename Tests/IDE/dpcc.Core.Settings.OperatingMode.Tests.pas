@@ -2,7 +2,7 @@
 
 // Tests für die Betriebsart je Delphi-Version (Stufe 2 von dpcc.LspServer.exe, dpcc.Core.Settings.OperatingMode und
 // TDpccPluginSettings.Mode), ohne Registry: Kennungen, Registry-Name je Version, Überführung des früheren
-// gemeinsamen Enabled (0 → Aus, 1 → Plugin, ohne Wert Plugin) für jede Version ohne eigenen Wert, getrennte
+// gemeinsamen Enabled (0 → Aus, 1 → Plugin, ohne Wert die Vorgabe Server) für jede Version ohne eigenen Wert, getrennte
 // Speicherung für Delphi 12 und 13, Enabled nur noch abgeleitet und nicht mehr geschrieben.
 
 interface
@@ -22,7 +22,7 @@ type
     /// </summary>
     [Test]
     procedure ValueNamePerVersion;
-    /// <summary>Überführung: Enabled 0 → Aus, 1 (und jeder andere Wert) → Plugin, ohne Wert → Plugin (Vorgabe);
+    /// <summary>Überführung: Enabled 0 → Aus, 1 (und jeder andere Wert) → Plugin, ohne Wert → Server (Vorgabe);
     /// ein eigener gültiger Wert gewinnt, ein ungültiger zählt wie keiner.</summary>
     [Test]
     procedure LegacyEnabledIsMigrated;
@@ -31,7 +31,7 @@ type
     [Test]
     [TestCase('Enabled 0', '0,0')]
     [TestCase('Enabled 1', '1,1')]
-    [TestCase('ohne Enabled', '-1,1')]
+    [TestCase('ohne Enabled', '-1,2')]
     procedure LoadMigratesPerVersion(ALegacy, AExpected: Integer);
     /// <summary>Delphi 12 und 13 getrennt: Speichern schreibt nur den Wert der eigenen Version, nie Enabled; die andere
     /// Version liest weiter ihren eigenen bzw. den überführten Wert.</summary>
@@ -41,9 +41,10 @@ type
     /// </summary>
     [Test]
     procedure EnabledIsDerived;
-    /// <summary>Vorgabe nach der Installation (leerer Speicher, beide Versionen): Plugin.</summary>
+    /// <summary>Vorgabe nach der Installation (leerer Speicher, beide Versionen, auch mit eigenem Registry-Profil):
+    /// Server; ohne installierte dpcc.LspServer.exe Plugin (DefaultFor); die Protokollzeile nennt es.</summary>
     [Test]
-    procedure DefaultIsPlugin;
+    procedure DefaultIsServer;
   end;
 
 implementation
@@ -100,7 +101,7 @@ begin
   Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(TDpccOperatingModes.FromLegacy(True, 0)), '0');
   Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(TDpccOperatingModes.FromLegacy(True, 1)), '1');
   Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(TDpccOperatingModes.FromLegacy(True, 7)), '7');
-  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(TDpccOperatingModes.FromLegacy(False, 0)), 'ohne Wert');
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(TDpccOperatingModes.FromLegacy(False, 0)), 'ohne Wert');
   // Eigener Wert gewinnt über Enabled.
   Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(TDpccOperatingModes.Resolve(True, 'server', True, 0,
     mFromLegacy)), 'eigener Wert');
@@ -111,7 +112,7 @@ begin
   Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(TDpccOperatingModes.Resolve(True, 'bunt', True, 0,
     mFromLegacy)), 'ungültig');
   Assert.IsTrue(mFromLegacy, 'ungültig überführt');
-  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(TDpccOperatingModes.Resolve(False, '', False, 0,
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(TDpccOperatingModes.Resolve(False, '', False, 0,
     mFromLegacy)), 'nichts');
   Assert.IsTrue(mFromLegacy, 'nichts überführt');
 end;
@@ -130,14 +131,8 @@ begin
   for mVersion in ['23.0', '37.0'] do
   begin
     mSettings := Loaded(mStore, mVersion);
-    if AExpected = 0 then
-    begin
-      Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(mSettings.Mode), mVersion);
-    end
-    else
-    begin
-      Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mSettings.Mode), mVersion);
-    end;
+    // 0 = Aus, 1 = Plugin, 2 = Server (ohne Enabled die Vorgabe).
+    Assert.AreEqual(AExpected, Integer(Ord(mSettings.Mode)), mVersion);
     Assert.IsTrue(mSettings.ModeFromLegacy, mVersion + ': überführt');
     Assert.AreEqual(mVersion, mSettings.IdeVersion, 'Version bleibt nach Load');
   end;
@@ -148,7 +143,7 @@ begin
   Assert.IsFalse(mSettings.ModeFromLegacy, '37.0 nicht überführt');
   mSettings := Loaded(mStore, '23.0');
   Assert.IsTrue(mSettings.ModeFromLegacy, '23.0 weiter überführt');
-  Assert.AreNotEqual(Ord(TDpccOperatingMode.Server), Ord(mSettings.Mode), '23.0 nicht Server');
+  Assert.AreEqual(AExpected, Integer(Ord(mSettings.Mode)), '23.0 weiter wie überführt');
 end;
 
 procedure TDpccOperatingModeTests.SavedSeparatelyPerVersion;
@@ -187,6 +182,8 @@ var
   mSettings: TDpccPluginSettings;
 begin
   mSettings := TDpccPluginSettings.Defaults;
+  Assert.IsFalse(mSettings.Enabled, 'Vorgabe Server: eingebauter Server aus');
+  mSettings.Mode := TDpccOperatingMode.Plugin;
   Assert.IsTrue(mSettings.Enabled, 'Plugin');
   mSettings.Mode := TDpccOperatingMode.Server;
   Assert.IsFalse(mSettings.Enabled, 'Server: eingebauter Server aus');
@@ -200,20 +197,37 @@ begin
   Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(mSettings.Mode), 'False aus Plugin: Aus');
 end;
 
-procedure TDpccOperatingModeTests.DefaultIsPlugin;
+procedure TDpccOperatingModeTests.DefaultIsServer;
 var
   mStore: IDpccMemorySettingsStore;
+  mLine: string;
 begin
-  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(TDpccOperatingModes.cDefault), 'Vorgabe');
-  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(TDpccPluginSettings.Defaults.Mode), 'Defaults');
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(TDpccOperatingModes.cDefault), 'Vorgabe');
+  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(TDpccOperatingModes.cDefaultWithoutServer), 'ohne EXE');
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(TDpccOperatingModes.DefaultFor(True)), 'mit EXE');
+  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(TDpccOperatingModes.DefaultFor(False)), 'EXE fehlt');
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(TDpccPluginSettings.Defaults.Mode), 'Defaults');
   mStore := TDpccMemorySettingsStore.Create;
-  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(Loaded(mStore, '23.0').Mode), 'Delphi 12');
-  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(Loaded(mStore, '37.0').Mode), 'Delphi 13');
-  // Erster Start: ohne jeden Wert ist es die Vorgabe (die IDE-Schicht stellt dann auf Plugin); mit dem früheren
-  // Enabled oder einem eigenen Wert nicht.
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(Loaded(mStore, '23.0').Mode), 'Delphi 12');
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(Loaded(mStore, '37.0').Mode), 'Delphi 13');
+  // Je Registry-Profil (bds -r): eigener Name, dieselbe Vorgabe.
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(Loaded(mStore, 'dpccSwitchTest 23.0').Mode), 'Profil 12');
+  Assert.IsTrue(Loaded(mStore, 'dpccSwitchTest 37.0').ModeFromDefault, 'Profil 13: Vorgabe');
+  // Protokollzeile zum ersten Start: Vorgabe Server, ohne EXE Plugin mit Grund.
+  mLine := TDpccOperatingModes.TakeOverLogLine('37.0', TDpccOperatingMode.Server, True);
+  Assert.IsTrue(ContainsText(mLine, 'Vorgabe Server'), mLine);
+  mLine := TDpccOperatingModes.TakeOverLogLine('23.0', TDpccOperatingMode.Plugin, True, True);
+  Assert.IsTrue(ContainsText(mLine, 'Vorgabe Server nicht wählbar'), mLine);
+  Assert.IsTrue(ContainsText(mLine, 'dpcc.LspServer.exe nicht gefunden'), mLine);
+  Assert.IsTrue(ContainsText(mLine, 'deshalb Plugin'), mLine);
+  // Erster Start: ohne jeden Wert ist es die Vorgabe (die IDE-Schicht stellt dann auf Server bzw. ohne EXE auf
+  // Plugin); mit dem früheren Enabled oder einem eigenen Wert nicht, und Enabled wird wie bisher überführt.
   Assert.IsTrue(Loaded(mStore, '37.0').ModeFromDefault, 'leer: Vorgabe');
   mStore.WriteInteger('Enabled', 1);
   Assert.IsFalse(Loaded(mStore, '37.0').ModeFromDefault, 'mit Enabled');
+  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(Loaded(mStore, '37.0').Mode), 'Enabled 1 bleibt Plugin');
+  mStore.WriteInteger('Enabled', 0);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(Loaded(mStore, '23.0').Mode), 'Enabled 0 bleibt Aus');
   mStore := TDpccMemorySettingsStore.Create;
   mStore.WriteString('OperatingMode 37.0', 'off');
   Assert.IsFalse(Loaded(mStore, '37.0').ModeFromDefault, 'mit eigenem Wert');

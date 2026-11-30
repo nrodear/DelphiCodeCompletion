@@ -103,8 +103,8 @@ const
      'protokollieren (Log)“.',
      'dpcc: Ablaufprotokoll aus.',
      'Aus – Delphi arbeitet ohne dpcc',
-     'Plugin – Code Insight von dpcc im Editor (Vorgabe)',
-     'Server – dpcc.LspServer.exe an Stelle von DelphiLSP',
+     'Plugin – Code Insight von dpcc im Editor',
+     'Server – dpcc.LspServer.exe an Stelle von DelphiLSP (Vorgabe)',
      'Delphi nutzt seinen eigenen Code-Insight-Anbieter (DelphiLSP); dpcc zeigt keine Fenster und leitet nichts um.',
      'dpcc wird der Code-Insight-Anbieter der IDE, mit eigener Liste, Tooltip und Parameter-Hint. Der Wechsel von ' +
      'oder zu Plugin wirkt nach dem Neustart von Delphi.',
@@ -164,8 +164,8 @@ const
      'file)”.',
      'dpcc: Flow log off.',
      'Off – Delphi works without dpcc',
-     'Plugin – Code Insight by dpcc in the editor (default)',
-     'Server – dpcc.LspServer.exe instead of DelphiLSP',
+     'Plugin – Code Insight by dpcc in the editor',
+     'Server – dpcc.LspServer.exe instead of DelphiLSP (default)',
      'Delphi uses its own Code Insight provider (DelphiLSP); dpcc shows no windows and redirects nothing.',
      'dpcc becomes the IDE''s Code Insight provider, with its own list, tooltip and parameter hint. Switching to or ' +
      'from Plugin takes effect after restarting Delphi.',

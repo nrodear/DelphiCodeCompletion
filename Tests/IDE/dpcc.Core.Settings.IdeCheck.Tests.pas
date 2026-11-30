@@ -2508,13 +2508,13 @@ var
   mLine: string;
   mFromLegacy: Boolean;
 begin
-  // Weder eigener Wert noch Enabled: Vorgabe Plugin, kein „aus dem früheren Hauptschalter übernommen“.
-  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(TDpccOperatingModes.Resolve(False, '', False, 0, mFromLegacy)),
+  // Weder eigener Wert noch Enabled: Vorgabe Server, kein „aus dem früheren Hauptschalter übernommen“.
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(TDpccOperatingModes.Resolve(False, '', False, 0, mFromLegacy)),
     'Vorgabe');
   Assert.IsTrue(mFromLegacy, 'ohne eigenen Wert');
-  mLine := TDpccOperatingModes.TakeOverLogLine('23.0', TDpccOperatingMode.Plugin, True);
+  mLine := TDpccOperatingModes.TakeOverLogLine('23.0', TDpccOperatingMode.Server, True);
   Assert.IsFalse(ContainsText(mLine, 'übernommen'), mLine);
-  Assert.IsTrue(ContainsText(mLine, 'Vorgabe Plugin'), mLine);
+  Assert.IsTrue(ContainsText(mLine, 'Vorgabe Server'), mLine);
   Assert.IsTrue(ContainsText(mLine, 'Delphi 23.0'), mLine);
   // Mit Enabled: übernommen.
   mLine := TDpccOperatingModes.TakeOverLogLine('dpccSwitchTest 37.0', TDpccOperatingMode.Off, False);

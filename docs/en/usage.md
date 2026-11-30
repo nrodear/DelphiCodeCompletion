@@ -27,15 +27,15 @@ for Delphi in the IDE options. The IDE default is DelphiLSP. dpcc and DelphiLSP 
 in one of three modes, selected per Delphi version under **Tools › Options › Third Party › dpcc** (details under
 [Settings](settings.md#operating-mode) and [What dpcc changes in the IDE](settings.md#what-dpcc-changes-in-the-ide)):
 
-- **Plugin** (default after installation): dpcc is the provider. The list after “.”, the parameter hint on “(” and
-  “,”, Ctrl+Space, Ctrl+Shift+Space and the tooltip come from dpcc. dpcc sets the IDE switches it needs itself. What
-  dpcc handles is on the dpcc page and hidden in the IDE's Code Insight dialog; “Open automatically after the dot”
-  turns the list after “.” off (see [IDE Code Insight](settings.md#ide-code-insight)).
+- **Plugin** (default only if `dpcc.LspServer.exe` is missing): dpcc is the provider. The list after “.”, the
+  parameter hint on “(” and “,”, Ctrl+Space, Ctrl+Shift+Space and the tooltip come from dpcc. dpcc sets the IDE
+  switches it needs itself. What dpcc handles is on the dpcc page and hidden in the IDE's Code Insight dialog; “Open
+  automatically after the dot” turns the list after “.” off (see [IDE Code Insight](settings.md#ide-code-insight)).
 - **Off**: DelphiLSP is the provider, dpcc shows no windows. If DelphiLSP is selected when Delphi starts, Off applies
   unless Server is selected.
-- **Server**: DelphiLSP stays the provider, and the IDE shows its own windows; the answers come from
-  `dpcc.LspServer.exe` instead of `DelphiLSP.exe` (see [LSP server](lsp-server.md#server-mode)). The dpcc windows do
-  not appear, Error Insight stays empty.
+- **Server** (default after installation): DelphiLSP stays the provider, and the IDE shows its own windows; the
+  answers come from `dpcc.LspServer.exe` instead of `DelphiLSP.exe` (see [LSP server](lsp-server.md#server-mode)). The
+  dpcc windows do not appear, Error Insight stays empty.
 - A change to or from Plugin switches the provider. This takes effect after restarting Delphi; until then, the
   following applies to the old provider. Between Off and Server the change takes effect the next time a project group
   is opened.

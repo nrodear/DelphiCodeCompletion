@@ -171,8 +171,9 @@ désélectionne le composant lors d'une nouvelle installation se débarrasse des
 est remplacée après un avertissement : les deux ensemble feraient échouer le démarrage de l'IDE. Si Delphi est en
 cours d'exécution, le programme s'arrête.
 
-Après l'installation, le mode Plugin s'applique, séparément pour chaque version de Delphi ; le programme
-d'installation ne choisit aucun mode. Voir [Au premier démarrage](#au-premier-démarrage).
+Après l'installation, le mode Server s'applique (Plugin sans le composant LSP server), séparément pour chaque
+version de Delphi ; le programme d'installation ne choisit aucun mode, dpcc le règle au premier démarrage. Voir
+[Au premier démarrage](#au-premier-démarrage).
 
 Pour désinstaller, passer par **Applications** de Windows ou l'entrée du menu Démarrer
 **Delphi Pascal Code Completion › Uninstall dpcc**. Auparavant, choisir le mode « Off » comme sous
@@ -214,12 +215,19 @@ si elle est trouvée : sans EXE, « Server » est grisé.
 - Dans le mode Plugin, dpcc démarre le serveur intégré à la première requête, par exemple avec Ctrl+Espace. Le serveur construit ensuite l'index.
   La première construction peut prendre quelques minutes sur les grosses installations, car elle lit aussi la
   bibliothèque. Ensuite, l'essentiel vient du cache. Voir [Index et cache](index-cache.md).
-- Après l'installation, le mode Plugin s'applique. S'il n'existe encore aucune valeur enregistrée pour la version de
-  Delphi (pas même l'ancien interrupteur principal), dpcc bascule au premier démarrage le fournisseur Code Insight de
-  l'IDE sur dpcc et règle les options de l'IDE dont il a besoin (Help Insight, infobulles, délai), même si DelphiLSP
-  était choisi. Cela prend effet après le redémarrage de Delphi ; la fenêtre Messages le signale. D'ici là, la liste
-  après « . » vient encore de DelphiLSP.
-- Un autre mode se choisit sous **Tools › Options › Third Party › dpcc** : « Off » (Delphi sans dpcc) ou « Server »
+- Après l'installation, le mode Server s'applique. S'il n'existe encore aucune valeur enregistrée pour la version de
+  Delphi (pas même l'ancien interrupteur principal), dpcc règle au premier démarrage le fournisseur Code Insight de
+  l'IDE sur DelphiLSP, même si un autre fournisseur est inscrit, active les quatre options Code Insight du serveur et
+  redirige le lancement de `DelphiLSP.exe` vers `dpcc.LspServer.exe`. Un redémarrage n'est généralement pas
+  nécessaire : si dpcc a dû activer l'une des quatre options, celle-ci ne vaut qu'à partir du prochain démarrage de
+  Delphi, et seulement dans ce cas la fenêtre Messages le signale.
+- Sans `dpcc.LspServer.exe` (composant « LSP server » désélectionné), Plugin s'applique : dpcc bascule le fournisseur
+  sur dpcc et règle les options de l'IDE dont il a besoin (Help Insight, infobulles, délai). Cela prend effet après le
+  redémarrage de Delphi ; la fenêtre Messages le signale. D'ici là, la liste après « . » vient encore de DelphiLSP.
+- Un mode enregistré (y compris l'ancien interrupteur principal) continue de s'appliquer ; une mise à jour ne le
+  change pas.
+- Un autre mode se choisit sous **Tools › Options › Third Party › dpcc** : « Off » (Delphi sans dpcc), « Plugin »
+  (dpcc est le fournisseur Code Insight, avec sa propre liste, son infobulle et son aide aux paramètres) ou « Server »
   (l'IDE garde ses fenêtres, les réponses viennent de `dpcc.LspServer.exe`). Voir
   [Réglages](settings.md#mode-de-fonctionnement) et
   [Ce que dpcc modifie dans l'IDE](settings.md#ce-que-dpcc-modifie-dans-lide).

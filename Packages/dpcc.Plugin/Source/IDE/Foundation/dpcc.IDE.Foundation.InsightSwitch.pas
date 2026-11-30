@@ -481,10 +481,13 @@ begin
   // IDE DelphiLSP, schreibt dpcc beim Beenden den Anbieter nicht wieder auf dpcc).
   if TDpccIdeSettings.TakeFreshDefault then
   begin
-    // Erster Start nach der Installation (kein gespeicherter Wert, auch kein früheres Enabled): Vorgabe Plugin, also
-    // wie Plugin mit OK (Anbieter dpcc, wirkt nach dem Neustart), statt beim gewählten DelphiLSP auszuschalten.
-    TDpccGuard.Log('IDE-Kontext: erster Start ohne gespeicherte Betriebsart, Vorgabe Plugin');
-    mPlan := Apply(TDpccIdeContextTrigger.MasterOn, '', True);
+    // Erster Start nach der Installation (kein gespeicherter Wert, auch kein früheres Enabled): Vorgabe Server, also
+    // wie Server mit OK (Anbieter DelphiLSP auch aus einem anderen, die vier Optionen des Servers mit Merkern, die
+    // Umleitung greift beim nächsten Start von DelphiLSP). Ohne dpcc.LspServer.exe hat EnsureLoaded Plugin gesetzt:
+    // dann wie Plugin mit OK (Anbieter dpcc, wirkt nach dem Neustart). Hinweise nur, wenn der Plan etwas umstellt.
+    TDpccGuard.Log('IDE-Kontext: erster Start ohne gespeicherte Betriebsart, Vorgabe ' +
+      TDpccOperatingModes.LogName(TDpccIdeSettings.Current.Mode));
+    mPlan := Apply(TDpccIdeContext.ModeTrigger(TDpccIdeSettings.Current.Mode), '', True);
   end
   else
   begin

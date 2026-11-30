@@ -21,8 +21,9 @@ Full documentation: [docs/en/index.md](docs/en/index.md).
 - **FieldByName completion**: field names in `FieldByName('…')` and components from the project's forms (DFM).
 
 dpcc runs per Delphi version in one of three modes (**Tools › Options › Third Party › dpcc**). In the Plugin mode
-(default, provider dpcc) the list after “.” and the parameter hint at “(” and “,” also come from dpcc. In the Off
-mode Delphi works with DelphiLSP without dpcc. In the Server mode the IDE shows its own windows, and the answers come
+(provider dpcc) the list after “.” and the parameter hint at “(” and “,” also come from dpcc. In the Off mode Delphi
+works with DelphiLSP without dpcc. In the Server mode (default after installation; without `dpcc.LspServer.exe`
+Plugin applies) the IDE shows its own windows, and the answers come
 from `dpcc.LspServer.exe` instead of `DelphiLSP.exe`. A change to or from Plugin switches the provider; this takes
 effect after restarting Delphi. Details: [Usage](docs/en/usage.md#interaction-with-delphilsp),
 [Settings](docs/en/settings.md#operating-mode) and [LSP server](docs/en/lsp-server.md#server-mode).

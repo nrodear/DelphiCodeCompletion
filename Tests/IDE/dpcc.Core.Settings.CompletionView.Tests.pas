@@ -90,6 +90,7 @@ uses
   System.StrUtils,
   System.JSON,
   dpcc.Core.Settings.Plugin,
+  dpcc.Core.Settings.OperatingMode,
   dpcc.Core.Settings.Scopes,
   dpcc.Core.Settings.JsonText,
   dpcc.Core.Settings.CompletionView,
@@ -364,7 +365,9 @@ begin
   Assert.AreEqual(14, mSettings.VisibleRows, 'VisibleRows');
   Assert.AreEqual(3, mSettings.AutoMinChars, 'AutoMinChars');
   Assert.IsFalse(mSettings.Learning, 'Learning');
-  Assert.IsTrue(mSettings.Enabled and mSettings.HoverTooltip and mSettings.DebugHoverValues, 'übrige Vorgaben');
+  // Betriebsart ohne Wert: die Vorgabe nach der Installation (Server).
+  Assert.IsTrue((mSettings.Mode = TDpccOperatingModes.cDefault) and mSettings.HoverTooltip and
+    mSettings.DebugHoverValues, 'übrige Vorgaben');
   // Gespeichert in denselben Speicher: Die alten Werte bleiben, wie sie waren; geschrieben wird nur die Seite.
   mSettings.Save(mStore);
   for mName in cOldIntegers do

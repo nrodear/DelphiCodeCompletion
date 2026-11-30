@@ -29,23 +29,24 @@ Registry, sondern in `settings.json` (siehe [Ablage](#ablage)).
 
 | Option | Registry-Wert | Schlüssel | Vorgabe | Wirkung |
 |---|---|---|---|---|
-| Betriebsart (drei Optionsfelder) | `OperatingMode 23.0` (Delphi 12) bzw. `OperatingMode 37.0` (Delphi 13); mit eigenem Registry-Profil (`bds -r <Profil>`) `OperatingMode <Profil> 23.0` bzw. `… 37.0` | `operatingMode` | Plugin | Je Delphi-Version (und je Registry-Profil) getrennt: `off`, `plugin` oder `server`. Ersetzt den früheren Hauptschalter „Code Insight von dpcc“ (`Enabled`, für alle Versionen gemeinsam). Zur Laufzeit gilt genau eine Betriebsart; der eingebaute Server des Plugins und `dpcc.LspServer.exe` arbeiten nie gleichzeitig. Ein Wechsel von oder zu Plugin stellt den Code-Insight-Anbieter der IDE um und wirkt nach dem Neustart von Delphi; zwischen Aus und Server wirkt er beim nächsten Öffnen einer Projektgruppe. Siehe [Umschalten](#umschalten). Liste, Parameterhilfe und Tooltip von dpcc folgen der Wahl nach OK sofort (außer in Plugin gehen Strg+Leertaste und Strg+Umschalt+Leertaste an die IDE); ein schon laufender eingebauter Server läuft weiter. |
+| Betriebsart (drei Optionsfelder) | `OperatingMode 23.0` (Delphi 12) bzw. `OperatingMode 37.0` (Delphi 13); mit eigenem Registry-Profil (`bds -r <Profil>`) `OperatingMode <Profil> 23.0` bzw. `… 37.0` | `operatingMode` | Server (ohne `dpcc.LspServer.exe` Plugin) | Je Delphi-Version (und je Registry-Profil) getrennt: `off`, `plugin` oder `server`. Ersetzt den früheren Hauptschalter „Code Insight von dpcc“ (`Enabled`, für alle Versionen gemeinsam). Zur Laufzeit gilt genau eine Betriebsart; der eingebaute Server des Plugins und `dpcc.LspServer.exe` arbeiten nie gleichzeitig. Ein Wechsel von oder zu Plugin stellt den Code-Insight-Anbieter der IDE um und wirkt nach dem Neustart von Delphi; zwischen Aus und Server wirkt er beim nächsten Öffnen einer Projektgruppe. Siehe [Umschalten](#umschalten). Liste, Parameterhilfe und Tooltip von dpcc folgen der Wahl nach OK sofort (außer in Plugin gehen Strg+Leertaste und Strg+Umschalt+Leertaste an die IDE); ein schon laufender eingebauter Server läuft weiter. |
 
 Die drei Optionsfelder und ihr Text auf der Seite:
 
 | Optionsfeld | Text darunter |
 |---|---|
 | „Aus – Delphi arbeitet ohne dpcc“ | „Delphi nutzt seinen eigenen Code-Insight-Anbieter (DelphiLSP); dpcc zeigt keine Fenster und leitet nichts um.“ |
-| „Plugin – Code Insight von dpcc im Editor (Vorgabe)“ | „dpcc wird der Code-Insight-Anbieter der IDE, mit eigener Liste, Tooltip und Parameter-Hint. Der Wechsel von oder zu Plugin wirkt nach dem Neustart von Delphi.“ |
-| „Server – dpcc.LspServer.exe an Stelle von DelphiLSP“ | „Delphi bleibt im LSP-Betrieb und zeigt seine eigenen Fenster; die Antworten liefert dpcc.LspServer.exe statt DelphiLSP.exe. Die Fehlermarkierung der IDE (Error Insight) bleibt leer. dpcc schaltet in den Code-Insight-Optionen der IDE Programmierhilfe, Automatisch aufrufen, Code-Parameter und Symbol-Insight ein und stellt sie beim Verlassen von Server zurück; dort muss man für den Server nichts abschalten. Der Wechsel von oder zu Plugin wirkt nach dem Neustart von Delphi, zwischen Aus und Server beim nächsten Öffnen einer Projektgruppe; die vier Optionen liest die IDE aber erst beim nächsten Start von Delphi.“ |
+| „Plugin – Code Insight von dpcc im Editor“ | „dpcc wird der Code-Insight-Anbieter der IDE, mit eigener Liste, Tooltip und Parameter-Hint. Der Wechsel von oder zu Plugin wirkt nach dem Neustart von Delphi.“ |
+| „Server – dpcc.LspServer.exe an Stelle von DelphiLSP (Vorgabe)“ | „Delphi bleibt im LSP-Betrieb und zeigt seine eigenen Fenster; die Antworten liefert dpcc.LspServer.exe statt DelphiLSP.exe. Die Fehlermarkierung der IDE (Error Insight) bleibt leer. dpcc schaltet in den Code-Insight-Optionen der IDE Programmierhilfe, Automatisch aufrufen, Code-Parameter und Symbol-Insight ein und stellt sie beim Verlassen von Server zurück; dort muss man für den Server nichts abschalten. Der Wechsel von oder zu Plugin wirkt nach dem Neustart von Delphi, zwischen Aus und Server beim nächsten Öffnen einer Projektgruppe; die vier Optionen liest die IDE aber erst beim nächsten Start von Delphi.“ |
 
 - **Aus** (früher „Hauptschalter aus“): Delphi arbeitet mit seinem eigenen Code-Insight-Anbieter (DelphiLSP,
   `Insight Manager` = `Borland.CodeInsight.LSP.Pascal`). dpcc zeigt keine Fenster und leitet nichts um.
-- **Plugin** (Vorgabe nach der Installation, früher „Hauptschalter an“): dpcc ist der Code-Insight-Anbieter
-  (`dpcc.CodeInsight`) mit eingebautem Server und eigener Liste, eigenem Tooltip und Parameter-Hint.
-- **Server**: Die IDE bleibt im LSP-Betrieb (Anbieter DelphiLSP). Startet sie `DelphiLSP.exe`, startet das Plugin an
-  dessen Stelle `dpcc.LspServer.exe`. Eingebauter Server und Fenster von dpcc sind aus. Siehe
-  [Betriebsart Server](#betriebsart-server).
+- **Plugin** (früher „Hauptschalter an“; Vorgabe nur, wenn `dpcc.LspServer.exe` fehlt): dpcc ist der
+  Code-Insight-Anbieter (`dpcc.CodeInsight`) mit eingebautem Server und eigener Liste, eigenem Tooltip und
+  Parameter-Hint.
+- **Server** (Vorgabe nach der Installation): Die IDE bleibt im LSP-Betrieb (Anbieter DelphiLSP). Startet sie
+  `DelphiLSP.exe`, startet das Plugin an dessen Stelle `dpcc.LspServer.exe`. Eingebauter Server und Fenster von dpcc
+  sind aus. Siehe [Betriebsart Server](#betriebsart-server).
 
 ### Betriebsart Server
 
@@ -233,17 +234,30 @@ gesperrte Datei überschreibt es nicht.
 Betriebsart beim ersten Start einer Version:
 
 - Hat die Delphi-Version noch keinen eigenen Wert `OperatingMode <Version>`, gilt das frühere `Enabled`: 0 → Aus,
-  jeder andere Wert → Plugin. Fehlt auch `Enabled`, gilt Plugin. Ein unlesbarer Wert zählt wie ein fehlender.
+  jeder andere Wert → Plugin. Fehlt auch `Enabled`, gilt Server (siehe unten). Ein unlesbarer Wert zählt wie ein
+  fehlender. Ein gespeichertes `OperatingMode <Version>` gilt unverändert; bestehende Installationen behalten ihren
+  Stand.
 - Das Ergebnis schreibt dpcc beim ersten Start sofort unter dem Namen der Version. `Enabled` bleibt danach
   unverändert liegen und wird nicht mehr geschrieben.
-- Gibt es weder einen eigenen Wert noch `Enabled` (erster Start nach der Installation), gilt Plugin, und dpcc stellt
-  den Code-Insight-Anbieter der IDE auf dpcc, auch wenn DelphiLSP gewählt war. Das wirkt nach dem Neustart von
-  Delphi.
+- Gibt es weder einen eigenen Wert noch `Enabled` (erster Start nach der Installation), gilt Server: dpcc stellt den
+  Code-Insight-Anbieter der IDE auf DelphiLSP (`Borland.CodeInsight.LSP.Pascal`), auch wenn ein anderer Anbieter
+  eingetragen ist (wie beim Wechsel auf Server mit OK), schaltet die vier
+  [Optionen für den Server](#optionen-in-der-betriebsart-server) ein (mit Merkern wie dort) und leitet den Start von
+  `DelphiLSP.exe` auf `dpcc.LspServer.exe` um. Weil die IDE beim ersten Start ohnehin im LSP-Betrieb ist, braucht es
+  meist keinen Neustart. Nur wenn dpcc eine der vier Optionen erst einschalten musste, gilt sie ab dem nächsten Start
+  von Delphi; nur dann steht ein Hinweis im Reiter **dpcc** des Meldungsfensters. Im Protokoll: „Betriebsart für
+  Delphi <Scope>: kein gespeicherter Wert und kein früherer Hauptschalter, Vorgabe Server“ und „IDE-Kontext: erster
+  Start ohne gespeicherte Betriebsart, Vorgabe Server“.
+- Findet dpcc `dpcc.LspServer.exe` nicht (etwa weil im Setup die Komponente „LSP-Server“ abgewählt war), ist Server
+  nicht wählbar, und es gilt wie bisher Plugin: dpcc stellt den Anbieter auf dpcc, das wirkt nach dem Neustart von
+  Delphi. Im Protokoll: „Betriebsart für Delphi <Scope>: kein gespeicherter Wert und kein früherer Hauptschalter,
+  Vorgabe Server nicht wählbar (dpcc.LspServer.exe nicht gefunden), deshalb Plugin“ und „IDE-Kontext: erster Start
+  ohne gespeicherte Betriebsart, Vorgabe Plugin“.
 
 Alles auf Vorgabe: die IDE schließen und den Schlüssel `HKCU\Software\dpcc\IdePlugin` sowie `settings.json`
 löschen. Vorher die Betriebsart Aus wählen, mit OK bestätigen und Delphi einmal neu starten, damit dpcc den Anbieter
-und die IDE-Schalter zurückgibt (siehe unten). Beim nächsten Start gilt dann wieder die Vorgabe Plugin, und dpcc
-stellt den Anbieter erneut auf dpcc.
+und die IDE-Schalter zurückgibt (siehe unten). Beim nächsten Start gilt dann wieder die Vorgabe Server (ohne
+`dpcc.LspServer.exe` Plugin), wie oben beschrieben.
 
 ## Was dpcc an der IDE umstellt
 
@@ -257,7 +271,7 @@ IDE für Delphi gewählt ist (Wert `Insight Manager` unter
 |---|---|---|---|
 | Aus | DelphiLSP (Vorgabe der IDE) oder ein anderer Anbieter | keine Fenster, keine Umleitung | Es dreht zurück, was es selbst geändert hatte. Die Werte, die DelphiLSP braucht, prüft es nur und schreibt das Ergebnis ins Protokoll. |
 | Plugin | dpcc (`dpcc.CodeInsight`) | eingebauter Server, eigene Liste, Tooltip und Parameter-Hint | Es setzt die Schalter aus der Tabelle [Schalter in der Betriebsart Plugin](#schalter-in-der-betriebsart-plugin). |
-| Server | DelphiLSP (`Borland.CodeInsight.LSP.Pascal`) | kein eingebauter Server, keine Fenster; der Start von `DelphiLSP.exe` wird auf `dpcc.LspServer.exe` umgeleitet | Es setzt die vier Optionen aus [Optionen in der Betriebsart Server](#optionen-in-der-betriebsart-server) und dreht alles andere zurück wie bei Aus. Den Anbieter stellt es mit OK auf DelphiLSP. Die Umleitung sitzt im Prozess der IDE, nicht in der Registry. |
+| Server | DelphiLSP (`Borland.CodeInsight.LSP.Pascal`) | kein eingebauter Server, keine Fenster; der Start von `DelphiLSP.exe` wird auf `dpcc.LspServer.exe` umgeleitet | Es setzt die vier Optionen aus [Optionen in der Betriebsart Server](#optionen-in-der-betriebsart-server) und dreht alles andere zurück wie bei Aus. Den Anbieter stellt es mit OK (und beim ersten Start ohne gespeicherte Betriebsart) auf DelphiLSP. Die Umleitung sitzt im Prozess der IDE, nicht in der Registry. |
 
 Für diese Schalter gibt es keine Open Tools API: Sie stehen in der Registry der IDE und werden beim Start der IDE
 gelesen. dpcc liest und schreibt sie dort, versionsneutral über den Basisschlüssel der laufenden IDE.
@@ -288,7 +302,8 @@ gelesen. dpcc liest und schreibt sie dort, versionsneutral über den Basisschlü
 - **Beim Start von Delphi** richtet sich die Betriebsart nach dem gewählten Anbieter: Ist dpcc gewählt, gilt Plugin.
   Ist DelphiLSP gewählt (oder kein Anbieter eingetragen), bleibt eine gespeicherte Betriebsart Server stehen, sonst
   gilt Aus. Ist ein anderer Anbieter gewählt, gilt Aus; war Server gewählt, sagt das Meldungsfenster es. Ausnahme ist
-  der erste Start ohne gespeicherten Wert (siehe [Ablage](#ablage)).
+  der erste Start ohne gespeicherten Wert: Dann gilt, gleich welcher Anbieter gewählt ist, die Vorgabe Server (ohne
+  `dpcc.LspServer.exe` Plugin; siehe [Ablage](#ablage)).
 - **In den Optionen der IDE** (Code Insight) einen Anbieter wählen: dpcc → Plugin; ein anderer Anbieter, während
   Plugin gilt → Aus (wie bisher); DelphiLSP, während Server gilt → Server bleibt. Meldet die IDE die Wahl an dpcc,
   folgt die Betriebsart sofort; sonst gilt die Wahl beim nächsten Start. Die Wahl übersteht das Beenden: Nach OK

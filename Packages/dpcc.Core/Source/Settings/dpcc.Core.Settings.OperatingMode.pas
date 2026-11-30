@@ -9,8 +9,10 @@
 // Zur Laufzeit gilt genau eine der drei; eingebauter Server und dpcc.LspServer.exe arbeiten nie gleichzeitig.
 // Ablage: unter HKCU\Software\dpcc\IdePlugin je Version ein Text "OperatingMode <Version>" (z. B. "OperatingMode 37.0"
 // = 'server'). Gibt es ihn für eine Version noch nicht, gilt der frühere, für alle Versionen gemeinsame DWORD Enabled:
-// 0 → Aus, sonst Plugin; fehlt auch er, die Vorgabe Plugin. Die IDE-Schicht schreibt den überführten Wert sofort unter
-// dem Namen der Version; Enabled bleibt danach unverändert liegen (dpcc schreibt ihn nicht mehr).
+// 0 → Aus, sonst Plugin; fehlt auch er, die Vorgabe Server (seit 30.11.2026, für Delphi 12 und 13 einheitlich; vorher
+// Plugin). Ohne installierte dpcc.LspServer.exe ist Server nicht wählbar: dann gilt als Vorgabe Plugin (DefaultFor).
+// Die IDE-Schicht schreibt den überführten Wert sofort unter dem Namen der Version; Enabled bleibt danach unverändert
+// liegen (dpcc schreibt ihn nicht mehr).
 
 interface
 
@@ -22,8 +24,11 @@ type
 
   TDpccOperatingModes = class
   public const
-    /// <summary>Vorgabe nach der Installation.</summary>
-    cDefault = TDpccOperatingMode.Plugin;
+    /// <summary>Vorgabe nach der Installation (erster Start ohne jeden gespeicherten Wert), mit dpcc.LspServer.exe.
+    /// </summary>
+    cDefault = TDpccOperatingMode.Server;
+    /// <summary>Vorgabe, wenn dpcc.LspServer.exe nicht installiert ist (Server ist dann nicht wählbar).</summary>
+    cDefaultWithoutServer = TDpccOperatingMode.Plugin;
     /// <summary>Anfang des Registry-Namens; dahinter ein Leerzeichen und die Version.</summary>
     cValuePrefix = 'OperatingMode';
     /// <summary>Früherer Hauptschalter (DWORD, alle Versionen gemeinsam), nur noch Quelle der Überführung.</summary>
@@ -35,6 +40,8 @@ type
     class function TryFromId(const AId: string; out AMode: TDpccOperatingMode): Boolean; static;
     /// <summary>Registry-Name für AVersion ("OperatingMode 37.0"); ohne Version nur "OperatingMode".</summary>
     class function ValueName(const AVersion: string): string; static;
+    /// <summary>Vorgabe nach der Installation: Server, ohne installierte dpcc.LspServer.exe Plugin.</summary>
+    class function DefaultFor(AServerInstalled: Boolean): TDpccOperatingMode; static;
     /// <summary>Überführung des alten Enabled: ohne Wert die Vorgabe, 0 → Aus, sonst Plugin.</summary>
     class function FromLegacy(ALegacyExists: Boolean; ALegacyValue: Integer): TDpccOperatingMode; static;
     /// <summary>Gilt der gespeicherte Text (AStoredExists, AStored)? Sonst die Überführung aus Enabled
@@ -45,9 +52,10 @@ type
     class function LogName(AMode: TDpccOperatingMode): string; static;
     /// <summary>Protokollzeile (nie übersetzt), wenn die IDE-Schicht die Betriebsart ohne eigenen Wert für AScope
     /// (Version, bei eigenem Profil mit Profil) festschreibt: aus dem früheren Enabled oder, wenn es auch das nicht
-    /// gab (AFromDefault), die Vorgabe nach der Installation.</summary>
-    class function TakeOverLogLine(const AScope: string; AMode: TDpccOperatingMode; AFromDefault: Boolean): string;
-      static;
+    /// gab (AFromDefault), die Vorgabe nach der Installation. AServerMissing: Die Vorgabe Server war nicht wählbar,
+    /// weil dpcc.LspServer.exe fehlt (AMode ist dann Plugin).</summary>
+    class function TakeOverLogLine(const AScope: string; AMode: TDpccOperatingMode; AFromDefault: Boolean;
+      AServerMissing: Boolean = False): string; static;
   end;
 
 implementation
@@ -89,6 +97,18 @@ begin
   end;
 end;
 
+class function TDpccOperatingModes.DefaultFor(AServerInstalled: Boolean): TDpccOperatingMode;
+begin
+  if AServerInstalled then
+  begin
+    Result := cDefault;
+  end
+  else
+  begin
+    Result := cDefaultWithoutServer;
+  end;
+end;
+
 class function TDpccOperatingModes.FromLegacy(ALegacyExists: Boolean; ALegacyValue: Integer): TDpccOperatingMode;
 begin
   if not ALegacyExists then
@@ -124,9 +144,15 @@ begin
 end;
 
 class function TDpccOperatingModes.TakeOverLogLine(const AScope: string; AMode: TDpccOperatingMode;
-  AFromDefault: Boolean): string;
+  AFromDefault: Boolean; AServerMissing: Boolean): string;
 begin
-  if AFromDefault then
+  if AFromDefault and AServerMissing then
+  begin
+    // Vorgabe Server nicht wählbar: dpcc.LspServer.exe ist nicht installiert (Setup-Komponente abgewählt).
+    Result := Format('Betriebsart für Delphi %s: kein gespeicherter Wert und kein früherer Hauptschalter, Vorgabe %s ' +
+      'nicht wählbar (dpcc.LspServer.exe nicht gefunden), deshalb %s', [AScope, LogName(cDefault), LogName(AMode)]);
+  end
+  else if AFromDefault then
   begin
     // Weder eigener Wert noch früheres Enabled: kein „übernommen“, sondern die Vorgabe.
     Result := Format('Betriebsart für Delphi %s: kein gespeicherter Wert und kein früherer Hauptschalter, Vorgabe %s',

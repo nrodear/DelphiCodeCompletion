@@ -22,8 +22,9 @@ Ausführliche Dokumentation: [docs/de/index.md](docs/de/index.md).
   des Projekts.
 
 dpcc läuft je Delphi-Version in einer von drei Betriebsarten (**Tools › Optionen › Drittanbieter › dpcc**). In der
-Betriebsart Plugin (Vorgabe, Anbieter dpcc) kommen auch die Liste nach „.“ und die Parameterhilfe bei „(“ und „,“ von
-dpcc. In der Betriebsart Aus arbeitet Delphi mit DelphiLSP ohne dpcc. In der Betriebsart Server zeigt die IDE ihre
+Betriebsart Plugin (Anbieter dpcc) kommen auch die Liste nach „.“ und die Parameterhilfe bei „(“ und „,“ von
+dpcc. In der Betriebsart Aus arbeitet Delphi mit DelphiLSP ohne dpcc. In der Betriebsart Server (Vorgabe nach der
+Installation; ohne `dpcc.LspServer.exe` gilt Plugin) zeigt die IDE ihre
 eigenen Fenster, die Antworten liefert `dpcc.LspServer.exe` an Stelle von `DelphiLSP.exe`. Der Wechsel von oder zu
 Plugin stellt den Anbieter um; das wirkt nach dem Neustart von Delphi. Details:
 [Bedienung](docs/de/usage.md#zusammenspiel-mit-delphilsp),

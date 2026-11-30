@@ -36,9 +36,10 @@ project group without tests, see [Building for Delphi 12](installation.md#buildi
 | Tooltip over identifiers | Mouse rests over an identifier | dpcc |
 | List that opens by itself after “.” | Typing “.” | dpcc if it is the Code Insight provider (Plugin mode); otherwise DelphiLSP (IDE), and dpcc is off |
 
-The table applies to the Plugin mode (default). dpcc serves files with the extensions `.pas`, `.dpr`, `.dpk` and
-`.inc`. In all other files and in the Off mode, the IDE stays in charge. In the Server mode the IDE shows its own
-windows, and the answers come from `dpcc.LspServer.exe` (see [LSP server](lsp-server.md#server-mode)).
+The table applies to the Plugin mode. dpcc serves files with the extensions `.pas`, `.dpr`, `.dpk` and
+`.inc`. In all other files and in the Off mode, the IDE stays in charge. In the Server mode (default after
+installation; without `dpcc.LspServer.exe` Plugin applies) the IDE shows its own windows, and the answers come from
+`dpcc.LspServer.exe` (see [LSP server](lsp-server.md#server-mode)).
 
 ## License
 

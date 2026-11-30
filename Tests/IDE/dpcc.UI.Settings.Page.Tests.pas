@@ -54,7 +54,7 @@ type
     [Test]
     procedure MasterSwitchLocksAllOptions;
     /// <summary>Betriebsart (Stufe 2 von dpcc.LspServer.exe): drei Optionsfelder Aus, Plugin, Server in einer Gruppe,
-    /// je mit Satz darunter (deutsch und englisch); Vorgabe Plugin; nur Plugin gibt die Optionen frei; ohne
+    /// je mit Satz darunter (deutsch und englisch); Vorgabe Server (Zusatz nur dort); nur Plugin gibt die Optionen frei; ohne
     /// dpcc.LspServer.exe ist Server grau mit Hinweis, mit ihr wählbar samt Ort im Hint; geladen und gespeichert über
     /// TDpccPluginSettings.Mode.</summary>
     [Test]
@@ -134,6 +134,14 @@ begin
   Result := -1;
 end;
 
+/// <summary>Vorgabe der Werte mit Betriebsart Plugin: Nur Plugin gibt die Optionen der Seite frei; die Vorgabe nach der
+/// Installation ist seit dem 30.11.2026 Server (siehe OperatingModeChoice).</summary>
+function PluginDefaults: TDpccPluginSettings;
+begin
+  Result := TDpccPluginSettings.Defaults;
+  Result.Mode := TDpccOperatingMode.Plugin;
+end;
+
 { TDpccSettingsPageTests }
 
 procedure TDpccSettingsPageTests.Prewarm;
@@ -146,7 +154,7 @@ begin
     TDpccStrings.Language := mLanguage;
     mPage := TDpccSettingsPage.Create(nil);
     try
-      mPage.LoadFrom(TDpccPluginSettings.Defaults);
+      mPage.LoadFrom(PluginDefaults);
     finally
       mPage.Free;
     end;
@@ -260,13 +268,13 @@ begin
       begin
         Result := '';
       end;
-    mPage.LoadFrom(TDpccPluginSettings.Defaults);
+    mPage.LoadFrom(PluginDefaults);
     for mEntry in mPage.Entries do
     begin
       Assert.IsTrue(mEntry.Control.Enabled, mEntry.Item.Name + ' an');
     end;
     // Ausgeschaltet geladen: alles darunter grau, auch die Beschriftungen.
-    mSettings := TDpccPluginSettings.Defaults;
+    mSettings := PluginDefaults;
     mSettings.Mode := TDpccOperatingMode.Off;
     mPage.LoadFrom(mSettings);
     for mEntry in mPage.Entries do
@@ -301,6 +309,7 @@ end;
 procedure TDpccSettingsPageTests.OperatingModeChoice(AEnglish: Boolean);
 const
   cCaptions: array[Boolean, TDpccOperatingMode] of string = (('Aus', 'Plugin', 'Server'), ('Off', 'Plugin', 'Server'));
+  cDefaultMark: array[Boolean] of string = ('(Vorgabe)', '(default)');
 var
   mPage: TDpccSettingsPage;
   mMode, mOther: TDpccOperatingMode;
@@ -317,8 +326,16 @@ begin
   mPage := TDpccSettingsPage.Create(nil);
   try
     mPage.LoadFrom(TDpccPluginSettings.Defaults);
-    // Vorgabe nach der Installation: Plugin.
-    Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mPage.Mode), 'Vorgabe');
+    // Vorgabe nach der Installation: Server, und nur dort steht „(Vorgabe)“ bzw. „(default)“.
+    Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(mPage.Mode), 'Vorgabe');
+    Assert.IsTrue(EndsText(cDefaultMark[AEnglish], mPage.ModeButton[TDpccOperatingMode.Server].Caption),
+      'Vorgabe an Server: ' + mPage.ModeButton[TDpccOperatingMode.Server].Caption);
+    Assert.IsFalse(ContainsText(mPage.ModeButton[TDpccOperatingMode.Plugin].Caption, cDefaultMark[AEnglish]),
+      'nicht an Plugin: ' + mPage.ModeButton[TDpccOperatingMode.Plugin].Caption);
+    // Für die Prüfung ohne EXE: Server nicht gewählt (ein gewähltes Server bleibt wählbar).
+    mSettings := PluginDefaults;
+    mSettings.Mode := TDpccOperatingMode.Plugin;
+    mPage.LoadFrom(mSettings);
     for mMode := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
     begin
       Assert.IsTrue(StartsText(cCaptions[AEnglish, mMode] + ' – ', mPage.ModeButton[mMode].Caption),
@@ -344,7 +361,7 @@ begin
     // Nur Plugin gibt die Optionen frei; jede Art geladen und gespeichert.
     for mMode := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
     begin
-      mSettings := TDpccPluginSettings.Defaults;
+      mSettings := PluginDefaults;
       mSettings.Mode := mMode;
       mPage.LoadFrom(mSettings);
       Assert.AreEqual(Ord(mMode), Ord(mPage.Mode), 'geladen');
@@ -356,14 +373,14 @@ begin
         'Optionen nur mit Plugin');
       Assert.IsTrue(mPage.CheckIde.Enabled or not Assigned(mPage.OnIdeStatus), 'Jetzt prüfen unabhängig');
       Assert.IsTrue(mPage.DiagnoseLog.Enabled, 'Ablauf protokollieren unabhängig');
-      mSettings := TDpccPluginSettings.Defaults;
+      mSettings := PluginDefaults;
       mPage.SaveTo(mSettings);
       Assert.AreEqual(Ord(mMode), Ord(mSettings.Mode), 'gespeichert');
       Assert.IsTrue((mMode = TDpccOperatingMode.Plugin) = mSettings.Enabled, 'Enabled abgeleitet');
     end;
     // Gespeichertes Server ohne EXE bleibt sichtbar gewählt (nicht still verloren).
     mPage.ServerExe := '';
-    mSettings := TDpccPluginSettings.Defaults;
+    mSettings := PluginDefaults;
     mSettings.Mode := TDpccOperatingMode.Server;
     mPage.LoadFrom(mSettings);
     Assert.IsTrue(mPage.ModeButton[TDpccOperatingMode.Server].Checked, 'Server bleibt gewählt');
@@ -382,7 +399,7 @@ var
 begin
   mPage := TDpccSettingsPage.Create(nil);
   try
-    mSettings := TDpccPluginSettings.Defaults;
+    mSettings := PluginDefaults;
     mSettings.HoverTooltip := False;
     mPage.LoadFrom(mSettings);
     Assert.IsFalse(mPage.DebugHoverValues.Enabled, 'Tooltip aus geladen');
@@ -396,7 +413,7 @@ begin
     mPage.Mode := TDpccOperatingMode.Off;
     Assert.IsFalse(mPage.DebugHoverValues.Enabled, 'Hauptschalter aus');
     // Gespeichert wird der Wert trotzdem.
-    mSettings := TDpccPluginSettings.Defaults;
+    mSettings := PluginDefaults;
     mSettings.DebugHoverValues := False;
     mPage.SaveTo(mSettings);
     Assert.IsTrue(mSettings.DebugHoverValues, 'Werte beim Debuggen gespeichert');
@@ -411,7 +428,7 @@ var
   mLoaded, mTarget: TDpccPluginSettings;
 begin
   // Alle Werte der Seite abweichend von der Vorgabe.
-  mLoaded := TDpccPluginSettings.Defaults;
+  mLoaded := PluginDefaults;
   mLoaded.Mode := TDpccOperatingMode.Server;
   mLoaded.OpenAfterDot := False;
   mLoaded.ShowKeywords := False;
@@ -442,7 +459,7 @@ begin
     Assert.IsFalse(mPage.AutoWidth.Checked, 'Breite automatisch');
     // Gespeichert in die Vorgabe mit abweichenden Werten, die die Seite nicht zeigt (seit OPT2 nur noch die nur
     // gelesenen): Die bleiben.
-    mTarget := TDpccPluginSettings.Defaults;
+    mTarget := PluginDefaults;
     mTarget.XmlDocMaxLines := 9;
     mTarget.LogNames := True;
     mPage.SaveTo(mTarget);
@@ -467,14 +484,14 @@ begin
     Assert.AreEqual(9, mTarget.XmlDocMaxLines, 'XmlDocMaxLines bleibt');
     Assert.IsTrue(mTarget.LogNames, 'LogNames bleibt');
     // Und zurück zur Vorgabe.
-    mPage.LoadFrom(TDpccPluginSettings.Defaults);
+    mPage.LoadFrom(PluginDefaults);
     mTarget := mLoaded;
     mPage.SaveTo(mTarget);
     Assert.IsTrue(mTarget.Enabled, 'Enabled Vorgabe');
     Assert.IsTrue(mTarget.OpenAfterDot and mTarget.ShowKeywords, 'Vorgabe der beiden Schalter an');
-    Assert.AreEqual(TDpccPluginSettings.Defaults.AutoMinChars, mTarget.AutoMinChars, 'AutoMinChars Vorgabe');
-    Assert.AreEqual(TDpccPluginSettings.Defaults.VisibleRows, mTarget.VisibleRows, 'VisibleRows Vorgabe');
-    Assert.AreEqual(TDpccPluginSettings.Defaults.CompletionListMode, mTarget.CompletionListMode, 'Listenmodus');
+    Assert.AreEqual(PluginDefaults.AutoMinChars, mTarget.AutoMinChars, 'AutoMinChars Vorgabe');
+    Assert.AreEqual(PluginDefaults.VisibleRows, mTarget.VisibleRows, 'VisibleRows Vorgabe');
+    Assert.AreEqual(PluginDefaults.CompletionListMode, mTarget.CompletionListMode, 'Listenmodus');
     Assert.AreEqual(Ord(cDpccLookLevelDefault), Ord(mTarget.PopupLook), 'PopupLook Vorgabe');
     Assert.AreEqual(0, mTarget.ListWidth, 'ListWidth automatisch');
     Assert.AreEqual('', mTarget.IndexExtraSourceFolders, 'Quellordner leer');
@@ -491,7 +508,7 @@ var
 begin
   mPage := TDpccSettingsPage.Create(nil);
   try
-    mSettings := TDpccPluginSettings.Defaults;
+    mSettings := PluginDefaults;
     mSettings.ListWidth := 420;
     mPage.LoadFrom(mSettings);
     mPage.AutoWidth.Checked := True;
@@ -500,7 +517,7 @@ begin
     mPage.AutoWidth.Checked := False;
     mPage.SaveTo(mSettings);
     Assert.AreEqual(420, mSettings.ListWidth, 'gezogene Breite');
-    mPage.LoadFrom(TDpccPluginSettings.Defaults);
+    mPage.LoadFrom(PluginDefaults);
     Assert.IsTrue(mPage.AutoWidth.Checked, 'Vorgabe automatisch');
     mPage.AutoWidth.Checked := False;
     mPage.SaveTo(mSettings);
@@ -523,7 +540,7 @@ begin
       begin
         Inc(mCalls);
       end;
-    mPage.LoadFrom(TDpccPluginSettings.Defaults);
+    mPage.LoadFrom(PluginDefaults);
     Assert.IsTrue(mPage.ResetHistory.Enabled, 'bereit');
     mPage.ResetHistory.Click;
     Assert.AreEqual(1, mCalls, 'Aufrufe');
@@ -547,7 +564,7 @@ begin
   mConfirm := False;
   mPage := TDpccSettingsPage.Create(nil);
   try
-    mPage.LoadFrom(TDpccPluginSettings.Defaults);
+    mPage.LoadFrom(PluginDefaults);
     Assert.IsFalse(mPage.Rebuild.Enabled, 'ohne Haken grau');
     mPage.ConfirmRebuild :=
       function: Boolean
@@ -586,7 +603,7 @@ begin
   mStatus := Default(TDpccRebuildStatus);
   mPage := TDpccSettingsPage.Create(nil);
   try
-    mPage.LoadFrom(TDpccPluginSettings.Defaults);
+    mPage.LoadFrom(PluginDefaults);
     mPage.ConfirmRebuild :=
       function: Boolean
       begin
@@ -626,7 +643,7 @@ begin
   mStatus.Text := 'running';
   mPage := TDpccSettingsPage.Create(nil);
   try
-    mPage.LoadFrom(TDpccPluginSettings.Defaults);
+    mPage.LoadFrom(PluginDefaults);
     mPage.OnRebuildIndex :=
       function: string
       begin
@@ -654,7 +671,7 @@ begin
   mStatus := Default(TDpccRebuildStatus);
   mPage := TDpccSettingsPage.Create(nil);
   try
-    mPage.LoadFrom(TDpccPluginSettings.Defaults);
+    mPage.LoadFrom(PluginDefaults);
     mPage.ConfirmRebuild :=
       function: Boolean
       begin
@@ -697,7 +714,7 @@ begin
   mCalls := 0;
   mPage := TDpccSettingsPage.Create(nil);
   try
-    mPage.LoadFrom(TDpccPluginSettings.Defaults);
+    mPage.LoadFrom(PluginDefaults);
     Assert.IsFalse(mPage.CheckIde.Enabled, 'ohne Haken grau');
     Assert.AreEqual('', mPage.IdeStatus.Caption, 'ohne Haken keine Zeilen');
     mPage.OnIdeStatus :=
@@ -788,28 +805,28 @@ begin
       end;
     end;
     // Vorgabe: Dezent.
-    mPage.LoadFrom(TDpccPluginSettings.Defaults);
+    mPage.LoadFrom(PluginDefaults);
     Assert.AreEqual(Ord(TDpccLookLevel.Subtle), mPage.PopupLookChoice.Choice, 'Vorgabe');
     // Jede Stufe auf die Seite und zurück in die Einstellungen.
     for mLevel := Low(TDpccLookLevel) to High(TDpccLookLevel) do
     begin
-      mSettings := TDpccPluginSettings.Defaults;
+      mSettings := PluginDefaults;
       mSettings.PopupLook := mLevel;
       mPage.LoadFrom(mSettings);
       Assert.AreEqual(Integer(Ord(mLevel)), mPage.PopupLookChoice.Choice, 'geladen ' + cEnglish[mLevel]);
-      mSettings := TDpccPluginSettings.Defaults;
+      mSettings := PluginDefaults;
       mPage.SaveTo(mSettings);
       Assert.AreEqual(Ord(mLevel), Ord(mSettings.PopupLook), 'gespeichert ' + cEnglish[mLevel]);
     end;
     // Auf der Seite gewählt.
-    mPage.LoadFrom(TDpccPluginSettings.Defaults);
+    mPage.LoadFrom(PluginDefaults);
     mPage.PopupLookChoice.Choice := Ord(TDpccLookLevel.Intense);
-    mSettings := TDpccPluginSettings.Defaults;
+    mSettings := PluginDefaults;
     mPage.SaveTo(mSettings);
     Assert.AreEqual(Ord(TDpccLookLevel.Intense), Ord(mSettings.PopupLook), 'auf der Seite gewählt');
     // Ohne Auswahl bleibt der bisherige Wert.
     mPage.PopupLookChoice.Choice := -1;
-    mSettings := TDpccPluginSettings.Defaults;
+    mSettings := PluginDefaults;
     mSettings.PopupLook := TDpccLookLevel.Plain;
     mPage.SaveTo(mSettings);
     Assert.AreEqual(Ord(TDpccLookLevel.Plain), Ord(mSettings.PopupLook), 'ohne Auswahl');
@@ -861,9 +878,9 @@ begin
     Assert.IsTrue(ContainsText(mPage.DiagnoseLog.Hint, 'X:\Bpl\dpcc.IDE.Expert370.log'), 'Datei im Hint');
     Assert.AreEqual('X:\Bpl\dpcc.IDE.Expert370.log', mPage.DiagnoseFile, 'Datei gemerkt');
     // Vorgabe aus; geladen und gespeichert über Diagnose.
-    mPage.LoadFrom(TDpccPluginSettings.Defaults);
+    mPage.LoadFrom(PluginDefaults);
     Assert.IsFalse(mPage.DiagnoseLog.Checked, 'Vorgabe aus');
-    mSettings := TDpccPluginSettings.Defaults;
+    mSettings := PluginDefaults;
     mSettings.Diagnose := True;
     mPage.LoadFrom(mSettings);
     Assert.IsTrue(mPage.DiagnoseLog.Checked, 'geladen an');
@@ -899,7 +916,7 @@ begin
   end;
   mPage := TDpccSettingsPage.Create(nil);
   try
-    mPage.LoadFrom(TDpccPluginSettings.Defaults);
+    mPage.LoadFrom(PluginDefaults);
     Assert.IsTrue(AEnglish = StartsText('Off', mPage.ModeButton[TDpccOperatingMode.Off].Caption), 'Sprache');
     for mEntry in mPage.Entries do
     begin
@@ -998,9 +1015,9 @@ begin
     end;
     Assert.IsTrue(mPage.OpenAfterDot.ShowHint and mPage.Keywords.ShowHint, 'Hint an');
     // Vorgabe an; geladen und gespeichert.
-    mPage.LoadFrom(TDpccPluginSettings.Defaults);
+    mPage.LoadFrom(PluginDefaults);
     Assert.IsTrue(mPage.OpenAfterDot.Checked and mPage.Keywords.Checked, 'Vorgabe an');
-    mSettings := TDpccPluginSettings.Defaults;
+    mSettings := PluginDefaults;
     mSettings.OpenAfterDot := False;
     mPage.LoadFrom(mSettings);
     Assert.IsFalse(mPage.OpenAfterDot.Checked, 'geladen aus');
@@ -1071,7 +1088,7 @@ begin
   mPage := TDpccSettingsPage.Create(nil);
   mBitmap := Vcl.Graphics.TBitmap.Create;
   try
-    mPage.LoadFrom(TDpccPluginSettings.Defaults);
+    mPage.LoadFrom(PluginDefaults);
     mPageHeight := mPage.Height;
     mPage.OnIdeStatus :=
       function: string

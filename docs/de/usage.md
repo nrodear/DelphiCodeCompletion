@@ -28,16 +28,16 @@ deshalb nicht nebeneinander, sondern in einer von drei Betriebsarten, je Delphi-
 **Tools › Optionen › Drittanbieter › dpcc** (Einzelheiten unter [Einstellungen](settings.md#betriebsart) und
 [Was dpcc an der IDE umstellt](settings.md#was-dpcc-an-der-ide-umstellt)):
 
-- **Plugin** (Vorgabe nach der Installation): dpcc ist der Anbieter. Die Liste nach „.“, die Parameterhilfe bei „(“
-  und „,“, Strg+Leertaste, Strg+Umschalt+Leertaste und der Tooltip kommen von dpcc. dpcc stellt die nötigen Schalter
-  der IDE selbst. Was dpcc regelt, steht auf der Seite dpcc und ist im Code-Insight-Dialog der IDE ausgeblendet; die
-  Liste nach „.“ schaltet „Nach dem Punkt automatisch öffnen“ ab (siehe
+- **Plugin** (Vorgabe nur, wenn `dpcc.LspServer.exe` fehlt): dpcc ist der Anbieter. Die Liste nach „.“, die
+  Parameterhilfe bei „(“ und „,“, Strg+Leertaste, Strg+Umschalt+Leertaste und der Tooltip kommen von dpcc. dpcc stellt
+  die nötigen Schalter der IDE selbst. Was dpcc regelt, steht auf der Seite dpcc und ist im Code-Insight-Dialog der
+  IDE ausgeblendet; die Liste nach „.“ schaltet „Nach dem Punkt automatisch öffnen“ ab (siehe
   [Code Insight der IDE](settings.md#code-insight-der-ide)).
 - **Aus**: DelphiLSP ist der Anbieter, dpcc zeigt keine Fenster. Ist beim Start von Delphi DelphiLSP gewählt, gilt
   Aus, sofern nicht Server gewählt ist.
-- **Server**: DelphiLSP bleibt der Anbieter, und die IDE zeigt ihre eigenen Fenster; die Antworten liefert
-  `dpcc.LspServer.exe` an Stelle von `DelphiLSP.exe` (siehe [LSP-Server](lsp-server.md#betriebsart-server)). Die
-  Fenster von dpcc erscheinen nicht, Error Insight bleibt leer.
+- **Server** (Vorgabe nach der Installation): DelphiLSP bleibt der Anbieter, und die IDE zeigt ihre eigenen Fenster;
+  die Antworten liefert `dpcc.LspServer.exe` an Stelle von `DelphiLSP.exe` (siehe
+  [LSP-Server](lsp-server.md#betriebsart-server)). Die Fenster von dpcc erscheinen nicht, Error Insight bleibt leer.
 - Der Wechsel von oder zu Plugin stellt den Anbieter um. Das wirkt nach dem Neustart von Delphi; bis dahin gilt das
   Folgende für den alten Anbieter. Zwischen Aus und Server wirkt der Wechsel beim nächsten Öffnen einer
   Projektgruppe.

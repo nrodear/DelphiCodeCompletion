@@ -54,11 +54,15 @@ sie setzt. Dafür biegt das Plugin in der laufenden IDE den Aufruf von `kernel32
 
 ### Einschalten
 
+Mit der Komponente „LSP-Server“ des Setups ist Server die Vorgabe: Beim ersten Start ohne gespeicherte Betriebsart
+stellt dpcc sie selbst ein, meist ohne Neustart (siehe [Einstellungen](settings.md#ablage)). Von Hand, etwa aus einer
+anderen Betriebsart:
+
 1. Die EXE bereitstellen: im Setup die Komponente „LSP-Server“ wählen (Vorgabe), sie aus dem ZIP an einen der
    [Orte](#wo-dpcc-die-exe-sucht) legen oder selbst bauen (siehe [Installation](installation.md#lsp-server)).
-2. **Tools › Optionen › Drittanbieter › dpcc**, Betriebsart „Server – dpcc.LspServer.exe an Stelle von DelphiLSP“
-   wählen und mit **OK** schließen. dpcc stellt den Code-Insight-Anbieter der IDE dabei auf DelphiLSP und schaltet
-   die vier Code-Insight-Optionen ein, ohne die die IDE den Server nicht fragt: Programmierhilfe (`Auto Code
+2. **Tools › Optionen › Drittanbieter › dpcc**, Betriebsart „Server – dpcc.LspServer.exe an Stelle von DelphiLSP
+   (Vorgabe)“ wählen und mit **OK** schließen. dpcc stellt den Code-Insight-Anbieter der IDE dabei auf DelphiLSP und
+   schaltet die vier Code-Insight-Optionen ein, ohne die die IDE den Server nicht fragt: Programmierhilfe (`Auto Code
    Completions`), Automatisch aufrufen (`Auto Invoke`), Code-Parameter (`Auto Code Parameters`) und Kurzhinweis
    Symbol-Insight (`Declaration Information`). Beim Wechsel nach Aus stellt es sie auf die Werte davor zurück. Im
    Code-Insight-Dialog der IDE muss für den Server nichts abgeschaltet werden. Einzelheiten:

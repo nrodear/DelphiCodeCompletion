@@ -54,14 +54,17 @@ needs no administrator rights.
 
 ### Turning it on
 
+With the setup component “LSP server”, Server is the default: at the first start without a stored mode dpcc sets it
+itself, usually without a restart (see [Settings](settings.md#storage)). By hand, for example from another mode:
+
 1. Provide the EXE: select the component “LSP server” in the setup (default), put it from the ZIP into one of the
    [locations](#where-dpcc-looks-for-the-exe) or build it yourself (see [Installation](installation.md#lsp-server)).
-2. **Tools › Options › Third Party › dpcc**, select the mode “Server – dpcc.LspServer.exe instead of DelphiLSP” and
-   close with **OK**. dpcc sets the IDE's Code Insight provider to DelphiLSP and turns on the four Code Insight
-   options without which the IDE does not ask the server: code completion (`Auto Code Completions`), auto invoke
-   (`Auto Invoke`), code parameters (`Auto Code Parameters`) and tooltip symbol insight (`Declaration Information`).
-   When switching to Off it sets them back to the previous values. Nothing needs to be turned off in the IDE's Code
-   Insight dialog for the server. Details: [Settings](settings.md#options-in-the-server-mode).
+2. **Tools › Options › Third Party › dpcc**, select the mode “Server – dpcc.LspServer.exe instead of DelphiLSP
+   (default)” and close with **OK**. dpcc sets the IDE's Code Insight provider to DelphiLSP and turns on the four Code
+   Insight options without which the IDE does not ask the server: code completion (`Auto Code Completions`), auto
+   invoke (`Auto Invoke`), code parameters (`Auto Code Parameters`) and tooltip symbol insight (`Declaration
+   Information`). When switching to Off it sets them back to the previous values. Nothing needs to be turned off in
+   the IDE's Code Insight dialog for the server. Details: [Settings](settings.md#options-in-the-server-mode).
 3. If the change came from Plugin (or another provider was selected), restart Delphi. If it came from Off, close the
    project group and open it again: the IDE starts its server when the first unit of a project group is shown, one
    per group, and a running server stays until the group is closed. If dpcc turned on one of the four options in the

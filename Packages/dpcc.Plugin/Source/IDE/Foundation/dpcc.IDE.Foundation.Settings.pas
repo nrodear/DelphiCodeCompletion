@@ -58,7 +58,8 @@ type
     /// mit eigenem Registry-Profil (bds -r) Profil und Version, z. B. "dpccSwitchTest 23.0".</summary>
     class function IdeScope: string; static;
     /// <summary>Einmal True, wenn beim Laden für diese Version weder ein eigener Wert der Betriebsart noch das frühere
-    /// Enabled stand (erster Start nach der Installation): Dann gilt die Vorgabe Plugin auch gegen DelphiLSP.</summary>
+    /// Enabled stand (erster Start nach der Installation): Dann gilt die Vorgabe Server (Anbieter DelphiLSP auch aus
+    /// einem anderen), ohne installierte dpcc.LspServer.exe die Vorgabe Plugin (Anbieter dpcc).</summary>
     class function TakeFreshDefault: Boolean; static;
     /// <summary>Nach Update (Optionsseite, gezogene Breite): z. B. Hauptschalter und Tooltips abgleichen (#494).
     /// </summary>
@@ -79,6 +80,7 @@ uses
   dpcc.Core.Settings.OperatingMode,
   dpcc.Core.Editor.CodeInsightKeys,
   dpcc.Core.Diagnostics.Guard,
+  dpcc.IDE.Foundation.LspRedirect,
   ToolsAPI;
 
 type
@@ -270,6 +272,7 @@ class procedure TDpccIdeSettings.EnsureLoaded;
 var
   mContent: TDpccTextFileContent;
   mStore: IDpccSettingsStore;
+  mServerMissing: Boolean;
 begin
   if GState.Loaded then
   begin
@@ -282,9 +285,17 @@ begin
   GState.Settings.IdeVersion := IdeScope;
   GState.Settings.Load(mStore);
   GState.Loaded := True;
-  // Weder eigener Wert noch früheres Enabled: erster Start nach der Installation, Vorgabe Plugin (ApplyAtStart).
+  // Weder eigener Wert noch früheres Enabled: erster Start nach der Installation, Vorgabe Server (ApplyAtStart);
+  // ohne installierte dpcc.LspServer.exe ist Server nicht wählbar, dann Plugin.
   GFreshDefault := GState.Settings.ModeFromDefault;
   GState.Settings.ModeFromDefault := False;
+  mServerMissing := False;
+  if GFreshDefault and (GState.Settings.Mode = TDpccOperatingMode.Server) and
+    (TDpccLspRedirectHook.ServerExe = '') then
+  begin
+    mServerMissing := True;
+    GState.Settings.Mode := TDpccOperatingModes.DefaultFor(False);
+  end;
   if GState.Settings.ModeFromLegacy then
   begin
     // Überführung einmal festschreiben: ab jetzt gilt für diese Version der eigene Wert; Enabled bleibt, wie er ist
@@ -292,7 +303,8 @@ begin
     GState.Settings.ModeFromLegacy := False;
     mStore := TRegistryStore.Create(True);
     mStore.WriteString(TDpccOperatingModes.ValueName(IdeScope), TDpccOperatingModes.IdOf(GState.Settings.Mode));
-    TDpccGuard.Log(TDpccOperatingModes.TakeOverLogLine(IdeScope, GState.Settings.Mode, GFreshDefault));
+    TDpccGuard.Log(TDpccOperatingModes.TakeOverLogLine(IdeScope, GState.Settings.Mode, GFreshDefault,
+      mServerMissing));
   end;
 end;
 

@@ -174,12 +174,15 @@ Repo.
 - **Nicht angefasst**: Einstellungen (`HKCU\Software\dpcc\IdePlugin`), Daten (`%APPDATA%\dpcc`), Index-Cache und
   Protokoll (`%LOCALAPPDATA%\dpcc`), die Ablage des LSP-Servers (`%LOCALAPPDATA%\dpcc.LspServer`) und der
   Code-Insight-Anbieter der IDE. Das Setup wählt keine Betriebsart. Nach der Installation gilt die Betriebsart
-  „Plugin“, je Delphi-Version getrennt: Gibt es für die Version noch keinen gespeicherten Wert (auch kein früheres
-  `Enabled`), stellt dpcc beim ersten Start den Code-Insight-Anbieter der IDE selbst auf dpcc, auch wenn DelphiLSP
-  gewählt war; das wirkt nach einem Neustart von Delphi. Eine gespeicherte Betriebsart bleibt. Gewählt wird sie unter
-  **Tools › Optionen › Drittanbieter › dpcc** ([Einstellungen](../docs/de/settings.md#betriebsart)). Die Ready-Seite
-  sagt das: „Nach der Installation gilt die Betriebsart „Plugin“ … je Delphi-Version getrennt; das Setup wählt sie
-  nicht. „Server“ braucht die Komponente LSP-Server.“
+  „Server“, je Delphi-Version getrennt: Gibt es für die Version noch keinen gespeicherten Wert (auch kein früheres
+  `Enabled`), stellt dpcc beim ersten Start den Code-Insight-Anbieter der IDE selbst auf DelphiLSP, auch wenn ein
+  anderer Anbieter eingetragen ist, schaltet die vier Code-Insight-Optionen des Servers ein und leitet den Start von
+  `DelphiLSP.exe` auf `dpcc.LspServer.exe` um; meist braucht es keinen Neustart. Ohne die Komponente LSP-Server (EXE
+  nicht auffindbar) gilt „Plugin“: dpcc stellt den Anbieter auf dpcc, das wirkt nach einem Neustart von Delphi. Eine
+  gespeicherte Betriebsart bleibt. Gewählt wird sie unter **Tools › Optionen › Drittanbieter › dpcc**
+  ([Einstellungen](../docs/de/settings.md#betriebsart)). Die Ready-Seite sagt das: „Nach der Installation gilt die
+  Betriebsart „Server“ … Ohne die Komponente LSP-Server gilt „Plugin“ … je Delphi-Version getrennt; das Setup wählt
+  sie nicht.“
 - **Deinstallation**: zuerst der IDE-Check. Ist dpcc in einer Version, in der das Setup es installiert hat, noch
   Code-Insight-Anbieter (`Insight Manager` = `dpcc.CodeInsight` unter
   `HKCU\Software\Embarcadero\BDS\<bds>\Editor\Source Options\Borland.EditOptions.Pascal`), fragt der Deinstaller
@@ -219,7 +222,8 @@ Repo.
 | 12 | Komponente LSP-Server angewählt (Vorgabe), 64-Bit-Windows | `{app}\server\win32\dpcc.LspServer.exe` (PE `014C`) und `{app}\server\win64\dpcc.LspServer.exe` (PE `8664`); auf der Seite dpcc ist „Server“ wählbar, der Hint am Feld nennt die 64-Bit-EXE |
 | 13 | Komponente LSP-Server abgewählt (Setup erneut) | beide EXEs und die leeren `server`-Ordner weg; „Server“ grau mit „Nicht wählbar: …“; war Server gewählt, bleibt es gewählt, und `dpcc.log` nennt „Start von DelphiLSP nicht umgeleitet (dpcc.LspServer.exe nicht gefunden)“ |
 | 14 | Betriebsart Server, Projektgruppe öffnen | `dpcc.log`: „LSP-Umleitung: #n DelphiLSP umgeleitet auf …\server\win64\dpcc.LspServer.exe (PID n)“; die IDE zeigt ihre Liste mit Antworten von `dpcc.LspServer.exe` |
-| 15 | Erste Installation ohne gespeicherte Betriebsart, DelphiLSP gewählt | erster Start: Meldung „dpcc hat den Code-Insight-Anbieter der IDE auf dpcc umgestellt …“; `OperatingMode <bds>` = `plugin`; nach dem Neustart ist dpcc Anbieter |
+| 15 | Erste Installation ohne gespeicherte Betriebsart, Komponente LSP-Server angewählt, DelphiLSP gewählt | erster Start: `OperatingMode <bds>` = `server`; `dpcc.log`: „Betriebsart für Delphi …: kein gespeicherter Wert und kein früherer Hauptschalter, Vorgabe Server“ und „IDE-Kontext: erster Start ohne gespeicherte Betriebsart, Vorgabe Server“; ein Hinweis im Reiter „dpcc“ nur, wenn dpcc eine der vier Code-Insight-Optionen des Servers erst einschalten musste; Projektgruppe öffnen: DelphiLSP wird auf `dpcc.LspServer.exe` umgeleitet |
+| 15a | Wie 15, aber Komponente LSP-Server abgewählt | erster Start: Meldung „dpcc hat den Code-Insight-Anbieter der IDE auf dpcc umgestellt …“; `OperatingMode <bds>` = `plugin`; `dpcc.log`: „… Vorgabe Server nicht wählbar (dpcc.LspServer.exe nicht gefunden), deshalb Plugin“; nach dem Neustart ist dpcc Anbieter |
 
 Die Interaktion mit der IDE lässt sich nicht automatisch prüfen; die Matrix wird am gebauten Setup von Hand
 durchgespielt.

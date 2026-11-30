@@ -54,16 +54,20 @@ modifie rien dans le dossier d’installation de Delphi et n’a pas besoin de d
 
 ### Activer
 
+Avec le composant « LSP server » de l’installateur, Server est la valeur par défaut : au premier démarrage sans mode
+enregistré, dpcc le règle lui-même, en général sans redémarrage (voir [Réglages](settings.md#stockage)). À la main,
+par exemple depuis un autre mode :
+
 1. Mettre l’EXE à disposition : choisir le composant « LSP server » dans l’installateur (par défaut), la placer depuis
    le ZIP à l’un des [emplacements](#où-dpcc-cherche-lexe) ou la compiler soi-même (voir
    [Installation](installation.md#serveur-lsp)).
-2. **Tools › Options › Third Party › dpcc**, choisir le mode « Server – dpcc.LspServer.exe instead of DelphiLSP »
-   (Server – dpcc.LspServer.exe à la place de DelphiLSP) et fermer avec **OK**. dpcc règle alors le fournisseur Code
-   Insight de l’IDE sur DelphiLSP et active les quatre options Code Insight sans lesquelles l’IDE n’interroge pas le
-   serveur : complétion de code (`Auto Code Completions`), appel automatique (`Auto Invoke`), paramètres de code
-   (`Auto Code Parameters`) et infobulle Symbol Insight (`Declaration Information`). Lors du passage à Off, il les
-   remet aux valeurs antérieures. Dans la boîte de dialogue Code Insight de l’IDE, il n’y a rien à désactiver pour le
-   serveur. Détails : [Réglages](settings.md#options-dans-le-mode-server).
+2. **Tools › Options › Third Party › dpcc**, choisir le mode « Server – dpcc.LspServer.exe instead of DelphiLSP
+   (default) » (Server – dpcc.LspServer.exe à la place de DelphiLSP, par défaut) et fermer avec **OK**. dpcc règle
+   alors le fournisseur Code Insight de l’IDE sur DelphiLSP et active les quatre options Code Insight sans lesquelles
+   l’IDE n’interroge pas le serveur : complétion de code (`Auto Code Completions`), appel automatique (`Auto Invoke`),
+   paramètres de code (`Auto Code Parameters`) et infobulle Symbol Insight (`Declaration Information`). Lors du
+   passage à Off, il les remet aux valeurs antérieures. Dans la boîte de dialogue Code Insight de l’IDE, il n’y a rien
+   à désactiver pour le serveur. Détails : [Réglages](settings.md#options-dans-le-mode-server).
 3. Si le changement vient du mode Plugin (ou si un autre fournisseur était choisi), redémarrer Delphi. S’il vient du
    mode Off, fermer puis rouvrir le groupe de projets : l’IDE lance son serveur lorsque la première unité d’un groupe
    de projets est affichée, un par groupe, et un serveur lancé reste jusqu’à la fermeture du groupe. Si dpcc a activé

@@ -28,16 +28,16 @@ ne fonctionnent donc pas côte à côte, mais dans l'un de trois modes de foncti
 Delphi sous **Tools › Options › Third Party › dpcc** (détails sous [Réglages](settings.md#mode-de-fonctionnement) et
 [Ce que dpcc modifie dans l'IDE](settings.md#ce-que-dpcc-modifie-dans-lide)) :
 
-- **Plugin** (par défaut après l'installation) : dpcc est le fournisseur. La liste après « . », l'aide aux paramètres
-  sur « ( » et « , », Ctrl+Espace, Ctrl+Maj+Espace et l'infobulle viennent de dpcc. dpcc règle lui-même les options
-  de l'IDE dont il a besoin. Ce que dpcc règle figure sur la page dpcc et est masqué dans la boîte de dialogue Code
-  Insight de l'IDE ; « Open automatically after the dot » désactive la liste après « . » (voir
+- **Plugin** (par défaut seulement si `dpcc.LspServer.exe` manque) : dpcc est le fournisseur. La liste après « . »,
+  l'aide aux paramètres sur « ( » et « , », Ctrl+Espace, Ctrl+Maj+Espace et l'infobulle viennent de dpcc. dpcc règle
+  lui-même les options de l'IDE dont il a besoin. Ce que dpcc règle figure sur la page dpcc et est masqué dans la
+  boîte de dialogue Code Insight de l'IDE ; « Open automatically after the dot » désactive la liste après « . » (voir
   [Code Insight de l'IDE](settings.md#code-insight-de-lide)).
 - **Off** : DelphiLSP est le fournisseur, dpcc n'affiche aucune fenêtre. Si DelphiLSP est choisi au démarrage de
   Delphi, Off s'applique, à moins que Server ne soit choisi.
-- **Server** : DelphiLSP reste le fournisseur et l'IDE affiche ses propres fenêtres ; les réponses viennent de
-  `dpcc.LspServer.exe` au lieu de `DelphiLSP.exe` (voir [Serveur LSP](lsp-server.md#mode-server)). Les fenêtres de
-  dpcc n'apparaissent pas, Error Insight reste vide.
+- **Server** (par défaut après l'installation) : DelphiLSP reste le fournisseur et l'IDE affiche ses propres
+  fenêtres ; les réponses viennent de `dpcc.LspServer.exe` au lieu de `DelphiLSP.exe` (voir
+  [Serveur LSP](lsp-server.md#mode-server)). Les fenêtres de dpcc n'apparaissent pas, Error Insight reste vide.
 - Le passage depuis ou vers Plugin bascule le fournisseur. Cela prend effet après le redémarrage de Delphi ; d'ici là,
   ce qui suit vaut pour l'ancien fournisseur. Entre Off et Server, le changement prend effet à la prochaine ouverture
   d'un groupe de projets.
