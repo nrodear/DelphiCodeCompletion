@@ -116,7 +116,8 @@ uses
   dpcc.Core.Settings.Plugin,
   dpcc.Core.Editor.CodeInsightKeys,
   dpcc.IDE.Foundation.Settings,
-  dpcc.IDE.Foundation.IdeSettingsCheck;
+  dpcc.IDE.Foundation.IdeSettingsCheck,
+  dpcc.IDE.Foundation.LspRedirect;
 
 type
   /// <summary>Wartet mit einem Timer, bis der Optionsdialog zu ist, und startet dann die Gegenprüfung.</summary>
@@ -369,7 +370,8 @@ begin
   if SwitchedNow and Result.ProviderChanged then
   begin
     // Die IDE arbeitet schon mit dem neuen Anbieter: nur der Hinweis auf die Optionen des Servers, falls gesetzt.
-    ShowNotice(TDpccIdeContext.SwitchedNowNotice(Result));
+    ShowNotice(TDpccIdeContext.SwitchedNowNotice(Result, (Result.OperatingMode = TDpccOperatingMode.Server) and
+      TDpccLspRedirectHook.OriginalRunning));
   end
   else
   begin

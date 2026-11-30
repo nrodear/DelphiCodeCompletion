@@ -36,12 +36,12 @@ in one of three modes, selected per Delphi version under **Tools › Options ›
 - **Server** (default after installation): DelphiLSP stays the provider, and the IDE shows its own windows; the
   answers come from `dpcc.LspServer.exe` instead of `DelphiLSP.exe` (see [LSP server](lsp-server.md#server-mode)). The
   dpcc windows do not appear, Error Insight stays empty.
-- A change to or from Plugin switches the provider. This takes effect after restarting Delphi; until then, the following
-  applies to the old provider. Between Off and Server the change takes effect the next time a project group is opened.
-  The dpcc page and the IDE's “Code Insight Manager” field (Editor › Language › Code Insight) reconcile with each other
-  in the open dialog; if you had the field open there with the language Delphi, the IDE takes over the provider with OK
-  immediately, without a restart (exception: Delphi 12 without an open project). See [Both places in the options
-  dialog](settings.md#both-places-in-the-options-dialog).
+- A change to or from Plugin switches the provider. The dpcc page and the IDE's “Code Insight Manager” field (Editor ›
+  Language › Code Insight) reconcile with each other in the open dialog. If the field followed in Delphi 13, the IDE
+  switches the provider on OK immediately, without a restart. Otherwise (the Code Insight page was not shown with the
+  language Delphi in the same dialog, and always in Delphi 12) the change takes effect after restarting Delphi; until
+  then, the following applies to the old provider. Between Off and Server the change takes effect the next time
+  a project group is opened. See [Both places in the options dialog](settings.md#both-places-in-the-options-dialog).
 - The list that opens by itself while you type a name (only if switched on, see
   [Opening while typing](#opening-while-typing)) comes from dpcc: for this, dpcc watches the editor itself.
 
@@ -104,10 +104,11 @@ involved.
 - While dpcc is still starting, it remembers the jump (“dpcc is still starting” in the Messages window) and makes it
   as soon as it is ready, by the same rules.
 
-The first time in each session, the Messages window says that dpcc is selected and what is missing then: Error
-Insight (error marks in the editor) and the other DelphiLSP services. If you need them, select the Off mode
-(or DelphiLSP again in the IDE options); from the next start dpcc is then off. The Server mode keeps the IDE's
-windows, but Error Insight stays empty there as well.
+The first time in each session, the Messages window says that dpcc is selected and what is missing then: Error Insight
+(error marks in the editor) and the other DelphiLSP services. If you need them, select the Off mode (or DelphiLSP again
+in the IDE options); dpcc is then off on OK in Delphi 13 if the IDE takes the provider from its “Code Insight Manager”
+field, otherwise (and always in Delphi 12) from the next start. The Server mode keeps the IDE's windows, but Error
+Insight stays empty there as well.
 
 ## The list
 

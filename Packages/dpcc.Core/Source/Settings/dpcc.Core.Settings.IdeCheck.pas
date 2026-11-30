@@ -377,7 +377,10 @@ type
     /// Optionsdialog, dpcc.Core.Settings.ProviderSync): Der Anbieterwechsel des Plans wartet dann auf keinen Neustart;
     /// es bleibt nur der Hinweis auf die Code-Insight-Optionen des Servers, wenn der Plan welche setzt (die liest die IDE
     /// erst beim nächsten Start). '' ohne.</summary>
-    class function SwitchedNowNotice(const APlan: TDpccIdeContextPlan): string; static;
+    /// AOriginalLspRunning: Das originale DelphiLSP.exe läuft noch (Wechsel auf Server mit OK, die IDE startet ihren
+    /// Server erst beim nächsten Öffnen einer Projektgruppe neu); dann zuerst dieser Hinweis.
+    class function SwitchedNowNotice(const APlan: TDpccIdeContextPlan; AOriginalLspRunning: Boolean = False): string;
+      static;
     /// <summary>Rückwege der Sitzung nach einem ausgeführten Plan fortschreiben: Jedes Schreiben von APlan, für das
     /// der Plan keinen Merker schreibt (zurückgedreht, Merker entfällt), kommt mit dem Wert davor aus AInput (Stand vor
     /// dem Plan) in die Liste; ein späteres Schreiben desselben Werts ersetzt den Eintrag, ein Merker (der Wert gehört
@@ -1548,12 +1551,27 @@ begin
   Result := False;
 end;
 
-class function TDpccIdeContext.SwitchedNowNotice(const APlan: TDpccIdeContextPlan): string;
+class function TDpccIdeContext.SwitchedNowNotice(const APlan: TDpccIdeContextPlan;
+  AOriginalLspRunning: Boolean): string;
+var
+  mOptions: string;
 begin
   Result := '';
+  if (APlan.OperatingMode = TDpccOperatingMode.Server) and AOriginalLspRunning then
+  begin
+    Result := Txt(TIdeCheckText.NoticeServerNextStart);
+  end;
   if (APlan.OperatingMode = TDpccOperatingMode.Server) and (Length(APlan.SetNames) > 0) then
   begin
-    Result := Format(Txt(TIdeCheckText.NoticeServerOptions), [string.Join(', ', APlan.SetNames)]);
+    mOptions := Format(Txt(TIdeCheckText.NoticeServerOptions), [string.Join(', ', APlan.SetNames)]);
+    if Result = '' then
+    begin
+      Result := mOptions;
+    end
+    else
+    begin
+      Result := Result + ' ' + mOptions;
+    end;
   end;
 end;
 

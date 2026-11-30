@@ -998,13 +998,16 @@ begin
     // mit dem Abschnitt IDE, vorher 500; seit LOOK1 mit der Zeile „Darstellung der Popups“, vorher 580; seit LOG1 mit
     // der Zeile „Ablauf protokollieren (Log)“, vorher 610; seit der Betriebsart mit drei Optionsfeldern samt
     // erklärenden Sätzen und dem Hinweis zur fehlenden dpcc.LspServer.exe 900, vorher 640; seit CI-OPT mit zwei
-    // Zeilen mehr im Abschnitt Vervollständigung 950). Der Bereich der IDE rollt, wenn er kleiner ist.
-    Assert.IsTrue(mPage.Height <= mPage.ScaleValue(950), 'Höhe ' + IntToStr(mPage.Height));
+    // Zeilen mehr im Abschnitt Vervollständigung 950; seit den Sätzen zu sofort bzw. nach dem Neustart je Delphi-Version
+    // 990). Der Bereich der IDE rollt, wenn er kleiner ist.
+    Assert.IsTrue(mPage.Height <= mPage.ScaleValue(990), 'Höhe ' + IntToStr(mPage.Height));
     // CI-OPT: die beiden Häkchen eingerückt wie die übrigen Optionen.
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.OpenAfterDot.Left, 'Einrückung Nach dem Punkt');
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.Keywords.Left, 'Einrückung Reservierte Wörter');
-    // Die Sätze der Betriebsart brechen in der Breite der Seite um, nicht in einer schmalen Ersatzbreite.
-    Assert.IsTrue(mPage.ModeButton[TDpccOperatingMode.Server].Parent.Height <= mPage.ScaleValue(300),
+    // Die Sätze der Betriebsart brechen in der Breite der Seite um, nicht in einer schmalen Ersatzbreite (seit dem
+    // Abgleich der beiden Optionsstellen mit „sofort, wenn das Feld mitgegangen ist, sonst nach dem Neustart“ 380,
+    // vorher 300).
+    Assert.IsTrue(mPage.ModeButton[TDpccOperatingMode.Server].Parent.Height <= mPage.ScaleValue(380),
       'Zeile der Betriebsart ' + IntToStr(mPage.ModeButton[TDpccOperatingMode.Server].Parent.Height));
     // LOG1: Das Häkchen im Abschnitt IDE eingerückt wie die übrigen Optionen.
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.DiagnoseLog.Left, 'Einrückung Ablauf protokollieren');

@@ -38,12 +38,13 @@ Delphi sous **Tools › Options › Third Party › dpcc** (détails sous [Régl
 - **Server** (par défaut après l'installation) : DelphiLSP reste le fournisseur et l'IDE affiche ses propres
   fenêtres ; les réponses viennent de `dpcc.LspServer.exe` au lieu de `DelphiLSP.exe` (voir
   [Serveur LSP](lsp-server.md#mode-server)). Les fenêtres de dpcc n'apparaissent pas, Error Insight reste vide.
-- Le passage depuis ou vers Plugin bascule le fournisseur. Cela prend effet après le redémarrage de Delphi ; d'ici là,
-  ce qui suit vaut pour l'ancien fournisseur. Entre Off et Server, le changement prend effet à la prochaine ouverture
-  d'un groupe de projets. La page dpcc et le champ « Code Insight Manager » (gestionnaire Code Insight) de l'IDE
-  (Editor › Language › Code Insight) se synchronisent dans la boîte de dialogue ouverte ; si l'on y a ouvert le
-  champ avec le langage Delphi, l'IDE reprend le fournisseur avec OK immédiatement, sans redémarrage
-  (exception : Delphi 12 sans projet ouvert). Voir [Les deux emplacements dans la boîte de dialogue des
+- Le passage depuis ou vers Plugin bascule le fournisseur. La page dpcc et le champ « Code Insight Manager »
+  (gestionnaire Code Insight) de l'IDE (Editor › Language › Code Insight) se synchronisent dans la boîte de dialogue
+  ouverte. Si le champ a suivi dans Delphi 13, l'IDE bascule le fournisseur avec OK immédiatement, sans redémarrage.
+  Sinon (la page Code Insight n'a pas été affichée avec le langage Delphi dans la même boîte de dialogue, et toujours
+  dans Delphi 12), le changement prend effet après le redémarrage de Delphi ; d'ici là, ce qui suit vaut pour l'ancien
+  fournisseur. Entre Off et Server, le changement prend effet à la prochaine ouverture d'un groupe de projets. Voir [Les
+  deux emplacements dans la boîte de dialogue des
   options](settings.md#les-deux-emplacements-dans-la-boîte-de-dialogue-des-options).
 - La liste qui s'ouvre d'elle-même pendant la saisie d'un nom (seulement si activée, voir
   [Ouverture pendant la saisie](#ouverture-pendant-la-saisie)) vient de dpcc : pour cela, dpcc observe lui-même
@@ -113,8 +114,10 @@ comme d'habitude via DelphiLSP ; dpcc n'y participe pas.
 
 La première fois de chaque session, la fenêtre Messages indique que dpcc est choisi et ce qui manque alors : Error
 Insight (marques d'erreur dans l'éditeur) et les autres services de DelphiLSP. Si vous en avez besoin, choisissez le
-mode Off (ou de nouveau DelphiLSP dans les options de l'IDE) ; dpcc est alors désactivé à partir du prochain
-démarrage. Le mode Server garde les fenêtres de l'IDE, mais Error Insight y reste vide aussi.
+mode Off (ou de nouveau DelphiLSP dans les options de l'IDE) ; dpcc est alors désactivé dans Delphi 13 avec OK
+immédiatement si l'IDE reprend le fournisseur depuis son champ « Code Insight Manager », sinon (et toujours dans
+Delphi 12) à partir du prochain démarrage. Le mode Server garde les fenêtres de l'IDE, mais Error Insight y reste vide
+aussi.
 
 ## La liste
 

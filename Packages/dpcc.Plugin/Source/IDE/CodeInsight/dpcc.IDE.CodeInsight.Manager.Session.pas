@@ -1146,18 +1146,20 @@ var
   /// einmal je Grund (nur Hauptthread).</summary>
   BlockedStartReason: string;
 
-/// <summary>Darf der eingebaute Server starten? Nur in der Betriebsart Plugin und nur, solange in dieser Sitzung kein
-/// dpcc.LspServer.exe an Stelle von DelphiLSP gestartet wurde. Sonst eine Zeile ins Protokoll (je Grund einmal).
+/// <summary>Darf der eingebaute Server starten? Nur in der Betriebsart Plugin und nur, solange kein an Stelle von
+/// DelphiLSP gestartetes dpcc.LspServer.exe mehr läuft (nie beide gleichzeitig). Früher galt jede Umleitung in der
+/// Sitzung bis zum Neustart; seit die IDE beim Abgleich der beiden Optionsstellen mit OK sofort auf dpcc umstellt und
+/// dabei ihren Server beendet, zählt der laufende Prozess. Sonst eine Zeile ins Protokoll (je Grund einmal).
 /// </summary>
 function StartAllowed: Boolean;
 var
   mReason: string;
 begin
   mReason := '';
-  if TDpccLspRedirectHook.Redirected then
+  if TDpccLspRedirectHook.ServerRunning then
   begin
-    mReason := 'in dieser Sitzung lief dpcc.LspServer.exe an Stelle von DelphiLSP (wirkt nach dem Neustart von ' +
-      'Delphi)';
+    mReason := 'dpcc.LspServer.exe läuft noch an Stelle von DelphiLSP (die IDE beendet ihn beim Wechsel auf dpcc ' +
+      'bzw. beim Schließen der Projektgruppe)';
   end
   else if not TDpccIdeSettings.Current.Enabled then
   begin
@@ -1359,7 +1361,9 @@ end;
 
 procedure TDpccCodeInsightSession.SessionStartDone(AAdopted: Boolean);
 begin
-  // Haken für den Manager (gemerkter Sprungwunsch, dpcc.IDE.CodeInsight.Manager).
+  // Haken für den Manager (gemerkter Sprungwunsch, dpcc.IDE.CodeInsight.Manager). Eine Zeile ins Protokoll, damit der
+  // gegenseitige Ausschluss mit dpcc.LspServer.exe auch ohne Neustart nachzuvollziehen ist.
+  TDpccGuard.Log('Eingebauter Server: gestartet');
 end;
 
 procedure TDpccCodeInsightSession.NotifyRestart(ACrashed: Boolean; APreviousStart: TDateTime; AReopened: Integer);

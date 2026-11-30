@@ -575,6 +575,14 @@ begin
       not SameText(GCurrent.FFieldNow, GCurrent.FCommitted) then
     begin
       Result := GCurrent.FFieldNow;
+{$IF CompilerVersion < 37.0}
+      // Delphi 12 übernimmt das Feld zwar, stellt aber nicht vollständig um (gemessen am 30.11.2026: nach Aus → Plugin
+      // mit OK zeigte die IDE weiter ihre eigene Liste über DelphiLSP, nach dem Neustart die von dpcc). Dort gilt der
+      // Wechsel deshalb wie bisher nach dem Neustart, mit dem Hinweis dazu.
+      TDpccGuard.Log('Abgleich Code-Insight-Manager: Delphi 12 übernimmt das Feld „' + Result + '“ mit OK, stellt ' +
+        'aber erst nach dem Neustart vollständig um');
+      Result := '';
+{$ENDIF}
     end;
   finally
     TDpccLspRedirectHook.ClearPendingMode;

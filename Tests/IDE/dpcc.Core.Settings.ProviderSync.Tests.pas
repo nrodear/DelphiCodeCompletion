@@ -50,12 +50,19 @@ type
     /// Feld geschah, ist keine Wahl an Stelle 1; das Feld wird erneut gesetzt. Am sichtbaren Feld gilt die Wahl.</summary>
     [Test]
     procedure ReloadIsNotAChoice;
+    /// <summary>Hinweis nach einem Sofortwechsel durch die IDE: ohne gesetzte Optionen und ohne laufendes originales
+    /// DelphiLSP keiner; läuft DelphiLSP noch (Server), der Hinweis auf das nächste Öffnen der Projektgruppe; gesetzte
+    /// Optionen des Servers kommen dazu.</summary>
+    [Test]
+    procedure SwitchedNowNotice;
   end;
 
 implementation
 
 uses
+  System.StrUtils,
   dpcc.Core.Settings.OperatingMode,
+  dpcc.Core.Settings.IdeCheck,
   dpcc.Core.Settings.ProviderSync;
 
 const
@@ -330,6 +337,26 @@ begin
   end;
 end;
 
-initialization  TDUnitX.RegisterTestFixture(TDpccProviderSyncTests);
+procedure TDpccProviderSyncTests.SwitchedNowNotice;
+var
+  mPlan: TDpccIdeContextPlan;
+  mText: string;
+begin
+  mPlan := Default(TDpccIdeContextPlan);
+  mPlan.OperatingMode := TDpccOperatingMode.Plugin;
+  Assert.AreEqual('', TDpccIdeContext.SwitchedNowNotice(mPlan, True), 'Plugin: nichts');
+  mPlan.OperatingMode := TDpccOperatingMode.Server;
+  Assert.AreEqual('', TDpccIdeContext.SwitchedNowNotice(mPlan, False), 'Server ohne alles: nichts');
+  mText := TDpccIdeContext.SwitchedNowNotice(mPlan, True);
+  Assert.IsTrue(ContainsText(mText, 'dpcc.LspServer.exe'), mText);
+  mPlan.SetNames := ['Auto Code Parameters'];
+  mText := TDpccIdeContext.SwitchedNowNotice(mPlan, False);
+  Assert.IsTrue(ContainsText(mText, 'Auto Code Parameters'), mText);
+  mText := TDpccIdeContext.SwitchedNowNotice(mPlan, True);
+  Assert.IsTrue(ContainsText(mText, 'dpcc.LspServer.exe') and ContainsText(mText, 'Auto Code Parameters'), mText);
+end;
+
+initialization
+  TDUnitX.RegisterTestFixture(TDpccProviderSyncTests);
 
 end.

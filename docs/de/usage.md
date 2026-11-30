@@ -38,12 +38,12 @@ deshalb nicht nebeneinander, sondern in einer von drei Betriebsarten, je Delphi-
 - **Server** (Vorgabe nach der Installation): DelphiLSP bleibt der Anbieter, und die IDE zeigt ihre eigenen Fenster;
   die Antworten liefert `dpcc.LspServer.exe` an Stelle von `DelphiLSP.exe` (siehe
   [LSP-Server](lsp-server.md#betriebsart-server)). Die Fenster von dpcc erscheinen nicht, Error Insight bleibt leer.
-- Der Wechsel von oder zu Plugin stellt den Anbieter um. Das wirkt nach dem Neustart von Delphi; bis dahin gilt das
-  Folgende für den alten Anbieter. Zwischen Aus und Server wirkt der Wechsel beim nächsten Öffnen einer
-  Projektgruppe. Die Seite dpcc und das Feld „Code Insight-Manager“ der IDE (Editor › Sprache › Code Insight) gleichen
-  sich im offenen Dialog ab; hat man das Feld dort mit der Sprache Delphi offen gehabt, übernimmt die IDE den Anbieter
-  mit OK sofort, ohne Neustart (Ausnahme: Delphi 12 ohne geöffnetes Projekt). Siehe
-  [Beide Stellen im Optionsdialog](settings.md#beide-stellen-im-optionsdialog).
+- Der Wechsel von oder zu Plugin stellt den Anbieter um. Die Seite dpcc und das Feld „Code Insight-Manager“ der IDE
+  (Editor › Sprache › Code Insight) gleichen sich im offenen Dialog ab. Ist das Feld in Delphi 13 mitgegangen, stellt
+  die IDE den Anbieter mit OK sofort um, ohne Neustart. Sonst (die Code-Insight-Seite wurde im selben Dialog nicht mit
+  der Sprache Delphi angezeigt, und in Delphi 12 immer) wirkt der Wechsel nach dem Neustart von Delphi; bis dahin gilt
+  das Folgende für den alten Anbieter. Zwischen Aus und Server wirkt der Wechsel beim nächsten Öffnen einer
+  Projektgruppe. Siehe [Beide Stellen im Optionsdialog](settings.md#beide-stellen-im-optionsdialog).
 - Die Liste, die beim Tippen eines Namens von selbst aufgeht (nur wenn eingeschaltet, siehe
   [Öffnen beim Tippen](#öffnen-beim-tippen)), kommt von dpcc: Dafür beobachtet dpcc den Editor selbst.
 
@@ -107,9 +107,10 @@ daran nicht beteiligt.
   bereit ist, nach denselben Regeln.
 
 Beim ersten Mal je Sitzung nennt das Meldungsfenster, dass dpcc gewählt ist und was dann fehlt: Error Insight
-(Fehlermarkierungen im Editor) und die übrigen Dienste von DelphiLSP. Wer sie braucht, wählt die Betriebsart Aus
-(oder in den Optionen der IDE wieder DelphiLSP); ab dem nächsten Start ist dpcc dann aus. Die Betriebsart Server
-behält die Fenster der IDE, Error Insight bleibt dort aber ebenfalls leer.
+(Fehlermarkierungen im Editor) und die übrigen Dienste von DelphiLSP. Wer sie braucht, wählt die Betriebsart Aus (oder
+in den Optionen der IDE wieder DelphiLSP); dpcc ist dann in Delphi 13 mit OK sofort aus, wenn die IDE den Anbieter aus
+ihrem Feld „Code Insight-Manager“ übernimmt, sonst (und in Delphi 12 immer) ab dem nächsten Start. Die Betriebsart
+Server behält die Fenster der IDE, Error Insight bleibt dort aber ebenfalls leer.
 
 ## Die Liste
 

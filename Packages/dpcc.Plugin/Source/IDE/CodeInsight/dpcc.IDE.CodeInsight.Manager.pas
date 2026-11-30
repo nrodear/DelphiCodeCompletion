@@ -228,6 +228,7 @@ uses
   dpcc.Core.Diagnostics.Shutdown,
   dpcc.Core.Diagnostics.MainThread,
   dpcc.Core.Diagnostics.Flow,
+  dpcc.Core.Settings.OperatingMode,
   dpcc.IDE.Foundation.Settings,
   dpcc.IDE.Foundation.EditorSnapshot,
   dpcc.IDE.Foundation.EditorBuffer,
@@ -2023,6 +2024,13 @@ begin
     begin
       // Ein Start, der noch läuft, wird verworfen (sein Ergebnis im Hintergrund gestoppt).
       CancelStart('Hauptschalter aus');
+      // Betriebsart Server: nie beide gleichzeitig. Stellt die IDE mit OK sofort auf DelphiLSP um (Abgleich der beiden
+      // Optionsstellen), startet sie gleich dpcc.LspServer.exe; der eingebaute Server muss dann gehen.
+      if TDpccIdeSettings.Current.Mode = TDpccOperatingMode.Server then
+      begin
+        StopSessionAsync('Betriebsart Server');
+        TDpccGuard.Log('Eingebauter Server: gestoppt (Betriebsart Server, nie gleichzeitig mit dpcc.LspServer.exe)');
+      end;
       if FEditors <> nil then
       begin
         // HandlesFile liest den Schalter bei jedem Aufruf: Die IDE nimmt ab jetzt wieder ihre Code Insight. Der

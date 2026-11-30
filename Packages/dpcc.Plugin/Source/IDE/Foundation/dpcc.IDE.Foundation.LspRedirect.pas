@@ -38,6 +38,13 @@ type
     class procedure Uninstall; static;
     /// <summary>Hat der Hook in dieser Sitzung schon einmal auf dpcc.LspServer.exe umgeleitet?</summary>
     class function Redirected: Boolean; static;
+    /// <summary>Läuft das zuletzt umgeleitet gestartete dpcc.LspServer.exe noch? (Gegenseitiger Ausschluss ohne
+    /// Neustart: Stellt die IDE mit OK sofort auf dpcc um, beendet sie ihren Server; danach darf der eingebaute starten.)
+    /// </summary>
+    class function ServerRunning: Boolean; static;
+    /// <summary>Läuft das zuletzt nicht umgeleitet gestartete DelphiLSP.exe noch? (Wechsel auf Server mit OK: Die IDE
+    /// behält es bis zum nächsten Serverstart.)</summary>
+    class function OriginalRunning: Boolean; static;
     /// <summary>Ist der Hook gerade eingebaut (mindestens ein Eintrag umgebogen)?</summary>
     class function Installed: Boolean; static;
     /// <summary>Ort von dpcc.LspServer.exe zum geladenen Plugin; '' ohne.</summary>
@@ -101,6 +108,10 @@ var
   /// <summary>Betriebsart der offenen Seite dpcc (Ord + 1; 0 = keine, dann die gespeicherte). Ein Integer, damit der
   /// Hook sie ohne Sperre aus jedem Thread lesen kann.</summary>
   GPendingMode: Integer;
+  /// <summary>PID des zuletzt umgeleitet gestarteten dpcc.LspServer.exe; 0 ohne.</summary>
+  GServerPid: Integer;
+  /// <summary>PID des zuletzt nicht umgeleitet gestarteten DelphiLSP.exe; 0 ohne.</summary>
+  GOriginalPid: Integer;
 
 procedure Log(const AText: string);
 begin
@@ -261,6 +272,7 @@ begin
         try
           if lpProcessInformation <> nil then
           begin
+            AtomicExchange(GServerPid, Integer(lpProcessInformation.dwProcessId));
             Log(Format('#%d DelphiLSP umgeleitet auf %s (PID %d)', [mCall, mApp,
               lpProcessInformation.dwProcessId]));
           end;
@@ -283,6 +295,11 @@ begin
     begin
       Result := GOriginal(lpApplicationName, lpCommandLine, lpProcessAttributes, lpThreadAttributes,
         bInheritHandles, dwCreationFlags, lpEnvironment, lpCurrentDirectory, lpStartupInfo, lpProcessInformation);
+      if Result and mDecision.IsDelphiLsp and (lpProcessInformation <> nil) then
+      begin
+        // Das originale DelphiLSP: Wechselt die IDE mit OK sofort auf Server, läuft es bis zum nächsten Serverstart.
+        AtomicExchange(GOriginalPid, Integer(lpProcessInformation.dwProcessId));
+      end;
     end;
   finally
     InterlockedDecrement(GInFlight);
@@ -457,6 +474,39 @@ end;
 class function TDpccLspRedirectHook.Redirected: Boolean;
 begin
   Result := GRedirects > 0;
+end;
+
+function PidRunning(APid: Integer): Boolean;
+var
+  mPid: DWORD;
+  mProcess: THandle;
+begin
+  Result := False;
+  mPid := DWORD(APid);
+  if mPid = 0 then
+  begin
+    Exit;
+  end;
+  mProcess := OpenProcess(SYNCHRONIZE, False, mPid);
+  if mProcess = 0 then
+  begin
+    Exit;
+  end;
+  try
+    Result := WaitForSingleObject(mProcess, 0) = WAIT_TIMEOUT;
+  finally
+    CloseHandle(mProcess);
+  end;
+end;
+
+class function TDpccLspRedirectHook.ServerRunning: Boolean;
+begin
+  Result := PidRunning(GServerPid);
+end;
+
+class function TDpccLspRedirectHook.OriginalRunning: Boolean;
+begin
+  Result := PidRunning(GOriginalPid);
 end;
 
 class function TDpccLspRedirectHook.Installed: Boolean;
