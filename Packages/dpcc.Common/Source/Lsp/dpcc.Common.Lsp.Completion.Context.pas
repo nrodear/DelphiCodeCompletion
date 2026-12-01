@@ -2,7 +2,9 @@
 
 // Was an der Cursorstelle vervollständigt wird (#31, #188, #450, #465, #483) und welcher Typ dort erwartet
 // wird (#417, #468). Aus dpcc.Common.Lsp.Completion herausgelöst; die Fälle der Vervollständigung bauen
-// darauf auf.
+// darauf auf. Für die Schlüsselwörter (#31) unterscheidet der Kontext neben der Stelle (Anweisung, Deklaration,
+// Klassenrumpf) auch den Anfang einer Anweisung, den Klassenkopf, den Platz hinter einem Routinenkopf und die
+// property-Deklaration (TCompletionSpot); erkannt an den Token vor dem Cursor, die Art des Typs aus dem Baum.
 
 interface
 
@@ -30,7 +32,11 @@ type
     class function ExpectedFullType(AResolver: TNameResolver; ATree: TSyntaxTree; const AFileName: string;
       const APosition: TTextPosition): string; static;
     /// <summary>Schlüsselwörter für APlace (#31), klein geschrieben.</summary>
-    class function Keywords(APlace: TCompletionPlace): TArray<string>; static;
+    class function Keywords(APlace: TCompletionPlace): TArray<string>; overload; static;
+    /// <summary>Wie oben mit der genaueren Stelle ASpot: am Anfang einer Anweisung, im Klassenkopf und hinter
+    /// einem Routinenkopf zusätzlich die dort gültigen Wörter, in einer property-Deklaration nur deren Wörter.
+    /// Jedes Wort einmal.</summary>
+    class function Keywords(APlace: TCompletionPlace; ASpot: TCompletionSpot): TArray<string>; overload; static;
   end;
 
 /// <summary>Negativ, wenn A vor B liegt, 0 bei Gleichheit, sonst positiv.</summary>
@@ -49,6 +55,7 @@ implementation
 uses
   System.SysUtils,
   dpcc.Common.Index.Contract,
+  dpcc.Common.Pascal.DirectiveNames,
   dpcc.Common.Editing.InterfaceStubs,
   dpcc.Common.Lsp.SignatureHelp,
   dpcc.Common.Lsp.CompletionEnums,
@@ -58,16 +65,50 @@ uses
   dpcc.Common.Pascal.TokenCursor;
 
 const
-  // Schlüsselwörter je Stelle (#31).
-  cStatementKeywords: array[0..34] of string = ('begin', 'end', 'if', 'then', 'else', 'case', 'of', 'for', 'to',
+  // Schlüsselwörter je Stelle (#31). In Anweisungen auch procedure und function (anonyme Methoden in Ausdrücken).
+  cStatementKeywords: array[0..36] of string = ('begin', 'end', 'if', 'then', 'else', 'case', 'of', 'for', 'to',
     'downto', 'do', 'while', 'repeat', 'until', 'try', 'except', 'finally', 'on', 'raise', 'with', 'inherited',
-    'var', 'const', 'nil', 'not', 'and', 'or', 'xor', 'div', 'mod', 'shl', 'shr', 'in', 'is', 'as');
+    'var', 'const', 'nil', 'not', 'and', 'or', 'xor', 'div', 'mod', 'shl', 'shr', 'in', 'is', 'as', 'procedure',
+    'function');
   cDeclarationKeywords: array[0..18] of string = ('procedure', 'function', 'constructor', 'destructor', 'var',
     'const', 'type', 'begin', 'end', 'class', 'record', 'uses', 'implementation', 'initialization', 'finalization',
     'resourcestring', 'threadvar', 'label', 'exports');
-  cClassBodyKeywords: array[0..23] of string = ('procedure', 'function', 'constructor', 'destructor', 'property',
+  // Die Direktiven der Methoden stehen nur noch hinter einem Methodenkopf; override bleibt auch am Anfang eines
+  // Mitglieds, weil "override " dort die überschreibbaren Methoden anbietet (#443).
+  cClassBodyKeywords: array[0..16] of string = ('procedure', 'function', 'constructor', 'destructor', 'property',
     'private', 'protected', 'public', 'published', 'strict', 'class', 'var', 'const', 'type', 'end', 'case',
-    'virtual', 'override', 'overload', 'abstract', 'reintroduce', 'dynamic', 'static', 'message');
+    'override');
+  /// <summary>Nur am Anfang einer Anweisung, nicht mitten in einem Ausdruck.</summary>
+  cStatementStartKeywords: array[0..1] of string = ('goto', 'asm');
+  /// <summary>Im Klassenkopf "TFoo = class |" vor "(" bzw. dem Rumpf; final gibt es dort in Delphi nicht.</summary>
+  cClassHeadKeywords: array[0..1] of string = ('sealed', 'abstract');
+  // Direktiven hinter einem Routinenkopf: Aufrufkonventionen und Hinweise gelten überall außer in dispinterface.
+  cConventionKeywords: array[0..4] of string = ('register', 'pascal', 'cdecl', 'stdcall', 'safecall');
+  cHintKeywords: array[0..3] of string = ('deprecated', 'platform', 'experimental', 'library');
+  cClassMethodKeywords: array[0..9] of string = ('overload', 'inline', 'virtual', 'dynamic', 'override', 'abstract',
+    'reintroduce', 'final', 'static', 'message');
+  cRecordMethodKeywords: array[0..2] of string = ('overload', 'inline', 'static');
+  cInterfaceMethodKeywords: array[0..0] of string = ('overload');
+  cDispMethodKeywords: array[0..0] of string = ('dispid');
+  /// <summary>Routinen außerhalb von Typen; im implementation-Teil dazu cImplementationRoutineKeywords.</summary>
+  cRoutineKeywords: array[0..3] of string = ('overload', 'inline', 'external', 'varargs');
+  cImplementationRoutineKeywords: array[0..1] of string = ('forward', 'assembler');
+  // Wörter einer property-Deklaration; stored, nodefault und implements nur in Klassen.
+  cClassPropertyKeywords: array[0..6] of string = ('read', 'write', 'index', 'default', 'nodefault', 'stored',
+    'implements');
+  cOtherPropertyKeywords: array[0..3] of string = ('read', 'write', 'index', 'default');
+  cDispPropertyKeywords: array[0..2] of string = ('readonly', 'writeonly', 'dispid');
+  /// <summary>Hinter diesen Wörtern einer property-Deklaration folgt ein Name oder Wert, kein weiteres Wort.
+  /// </summary>
+  cPropertyValueWords: array[0..6] of string = ('read', 'write', 'index', 'default', 'stored', 'implements',
+    'dispid');
+  /// <summary>Hier endet die Suche rückwärts nach einem Routinenkopf bzw. nach property ohne Treffer.</summary>
+  cDeclarationStops: array[0..20] of string = ('begin', 'end', 'class', 'record', 'object', 'interface',
+    'dispinterface', 'implementation', 'unit', 'program', 'uses', 'type', 'var', 'const', 'threadvar',
+    'resourcestring', 'label', 'exports', 'property', 'initialization', 'finalization');
+  /// <summary>Typknoten, deren Rumpf als Klassenrumpf gilt.</summary>
+  cTypeBodyKinds = [TSyntaxKind.ClassType, TSyntaxKind.ObjectType, TSyntaxKind.RecordType,
+    TSyntaxKind.InterfaceType, TSyntaxKind.HelperType];
   /// <summary>Ergebnis von AssignmentBefore, wenn die Kette vor dem Cursor kein Bezeichner ist.</summary>
   cBrokenChain = -2;
 
@@ -171,15 +212,15 @@ begin
   end;
 end;
 
-/// <summary>Anweisung, Deklaration oder Klassenrumpf an AOffset (#31): innerster Knoten, dann nach außen die
-/// erste prägende Art.</summary>
-function PlaceAt(ARoot: TSyntaxNode; AOffset: Integer): TCompletionPlace;
+/// <summary>Prägender Knoten an AOffset (#31): innerster Knoten, dann nach außen der erste Typrumpf
+/// (cTypeBodyKinds) oder die erste Anweisung; nil, wenn keiner (Deklaration).</summary>
+function PlaceNodeAt(ARoot: TSyntaxNode; AOffset: Integer): TSyntaxNode;
 var
   mNode, mChild: TSyntaxNode;
   mIndex: Integer;
   mFound: Boolean;
 begin
-  Result := TCompletionPlace.Unknown;
+  Result := nil;
   if ARoot = nil then
   begin
     Exit;
@@ -200,18 +241,36 @@ begin
   until not mFound;
   while mNode <> nil do
   begin
-    if mNode.Kind in [TSyntaxKind.ClassType, TSyntaxKind.ObjectType, TSyntaxKind.RecordType,
-      TSyntaxKind.InterfaceType, TSyntaxKind.HelperType] then
+    if (mNode.Kind in cTypeBodyKinds) or (mNode.Kind in [TSyntaxKind.Block .. TSyntaxKind.EmptyStatement]) then
     begin
-      Exit(TCompletionPlace.ClassBody);
-    end;
-    if mNode.Kind in [TSyntaxKind.Block .. TSyntaxKind.EmptyStatement] then
-    begin
-      Exit(TCompletionPlace.Statement);
+      Exit(mNode);
     end;
     mNode := mNode.Parent;
   end;
-  Result := TCompletionPlace.Declaration;
+end;
+
+/// <summary>Anweisung, Deklaration oder Klassenrumpf an AOffset (#31), nach PlaceNodeAt.</summary>
+function PlaceAt(ARoot: TSyntaxNode; AOffset: Integer): TCompletionPlace;
+var
+  mNode: TSyntaxNode;
+begin
+  if ARoot = nil then
+  begin
+    Exit(TCompletionPlace.Unknown);
+  end;
+  mNode := PlaceNodeAt(ARoot, AOffset);
+  if mNode = nil then
+  begin
+    Result := TCompletionPlace.Declaration;
+  end
+  else if mNode.Kind in cTypeBodyKinds then
+  begin
+    Result := TCompletionPlace.ClassBody;
+  end
+  else
+  begin
+    Result := TCompletionPlace.Statement;
+  end;
 end;
 
 /// <summary>"is", "as" oder "is not" an ALast.</summary>
@@ -562,6 +621,317 @@ begin
   end;
 end;
 
+/// <summary>Ist AToken ein Bezeichner oder Schlüsselwort aus AWords (ohne Groß-/Kleinschreibung)?</summary>
+function WordIn(const AToken: TPascalToken; const AWords: array of string): Boolean;
+var
+  mWord: string;
+begin
+  Result := False;
+  if not (AToken.Kind in [TPascalTokenKind.Identifier, TPascalTokenKind.Keyword]) then
+  begin
+    Exit;
+  end;
+  for mWord in AWords do
+  begin
+    if SameText(AToken.Text, mWord) then
+    begin
+      Exit(True);
+    end;
+  end;
+end;
+
+/// <summary>Beginnt hinter ALast eine Anweisung (#31): nach ";", begin, then, else, do, repeat, try, finally,
+/// except und nach dem ":" einer case- oder Sprungmarke. Sonst steht der Cursor mitten in einem Ausdruck.
+/// </summary>
+function StatementStartAt(const ATokens: TArray<TPascalToken>; ALast: Integer): Boolean;
+begin
+  Result := (ALast >= 0) and (ATokens[ALast].IsSymbol(';') or ATokens[ALast].IsSymbol(':') or
+    IsKeywordIn(ATokens[ALast], ['begin', 'then', 'else', 'do', 'repeat', 'try', 'finally', 'except']));
+end;
+
+/// <summary>Klassenkopf "TFoo = class |" (#31): ALast ist class direkt hinter "=".</summary>
+function ClassHeadAt(const ATokens: TArray<TPascalToken>; ALast: Integer): Boolean;
+var
+  mBefore: Integer;
+begin
+  if (ALast < 0) or not ATokens[ALast].IsKeyword('class') then
+  begin
+    Exit(False);
+  end;
+  mBefore := PreviousIndex(ATokens, ALast);
+  Result := (mBefore >= 0) and ATokens[mBefore].IsSymbol('=');
+end;
+
+/// <summary>procedure, function, constructor, destructor oder operator.</summary>
+function IsRoutineWord(const AToken: TPascalToken): Boolean;
+begin
+  Result := IsKeywordIn(AToken, ['procedure', 'function', 'constructor', 'destructor']) or
+    ((AToken.Kind = TPascalTokenKind.Identifier) and SameText(AToken.Text, 'operator'));
+end;
+
+/// <summary>Ab AHeader (procedure …) bis ";" an ALast steht ein Routinenkopf mit Namen, danach nur Abschnitte,
+/// die mit einer Direktive beginnen ("virtual;", "message WM_PAINT;", "external 'x';"). AQualified: Der Name
+/// enthält einen Punkt (Methodenrumpf TFoo.Bar).</summary>
+function DirectivesFollow(const ATokens: TArray<TPascalToken>; AHeader, ALast: Integer;
+  out AQualified: Boolean): Boolean;
+var
+  mIndex, mDepth: Integer;
+  mInName, mStart: Boolean;
+begin
+  AQualified := False;
+  mIndex := NextCode(ATokens, AHeader + 1);
+  if (mIndex >= ALast) or (ATokens[mIndex].Kind <> TPascalTokenKind.Identifier) then
+  begin
+    // Ohne Namen ein Prozedurtyp: TProc = procedure(A: Integer);
+    Exit(False);
+  end;
+  // Der Kopf reicht bis zum ersten ";" außerhalb von Klammern.
+  mInName := True;
+  mDepth := 0;
+  while (mIndex < ALast) and not ((mDepth = 0) and ATokens[mIndex].IsSymbol(';')) do
+  begin
+    if ATokens[mIndex].IsSymbol('(') or ATokens[mIndex].IsSymbol('[') then
+    begin
+      Inc(mDepth);
+      mInName := False;
+    end
+    else if ATokens[mIndex].IsSymbol(')') or ATokens[mIndex].IsSymbol(']') then
+    begin
+      Dec(mDepth);
+    end
+    else if ATokens[mIndex].IsSymbol(':') then
+    begin
+      mInName := False;
+    end
+    else if mInName and ATokens[mIndex].IsSymbol('.') then
+    begin
+      AQualified := True;
+    end;
+    mIndex := NextCode(ATokens, mIndex + 1);
+  end;
+  mStart := True;
+  mIndex := NextCode(ATokens, mIndex + 1);
+  while mIndex <= ALast do
+  begin
+    if mStart then
+    begin
+      if not (ATokens[mIndex].Kind in [TPascalTokenKind.Identifier, TPascalTokenKind.Keyword]) or
+        not TDirectiveNames.IsRoutineDirective(ATokens[mIndex].Text) then
+      begin
+        Exit(False);
+      end;
+      mStart := False;
+    end
+    else if ATokens[mIndex].IsSymbol(';') then
+    begin
+      mStart := True;
+    end;
+    mIndex := NextCode(ATokens, mIndex + 1);
+  end;
+  Result := True;
+end;
+
+/// <summary>Steht vor dem Cursor ein vollständiger Routinenkopf (#31), ALast ist sein ";" bzw. das einer
+/// Direktive dahinter: "procedure X(A: Integer);", "function Y: T; overload;". AQualified wie bei
+/// DirectivesFollow.</summary>
+function RoutineHeaderAt(const ATokens: TArray<TPascalToken>; ALast: Integer; out AQualified: Boolean): Boolean;
+var
+  mIndex, mDepth: Integer;
+begin
+  AQualified := False;
+  Result := False;
+  if (ALast < 0) or not ATokens[ALast].IsSymbol(';') then
+  begin
+    Exit;
+  end;
+  // Rückwärts bis zum Schlüsselwort des Kopfs außerhalb von Klammern; Felder, Konstanten, Typen und Rümpfe
+  // brechen ab.
+  mDepth := 0;
+  mIndex := PreviousIndex(ATokens, ALast);
+  while mIndex >= 0 do
+  begin
+    if ATokens[mIndex].IsSymbol(')') or ATokens[mIndex].IsSymbol(']') then
+    begin
+      Inc(mDepth);
+    end
+    else if ATokens[mIndex].IsSymbol('(') or ATokens[mIndex].IsSymbol('[') then
+    begin
+      Dec(mDepth);
+      if mDepth < 0 then
+      begin
+        Exit;
+      end;
+    end
+    else if mDepth = 0 then
+    begin
+      if IsRoutineWord(ATokens[mIndex]) then
+      begin
+        Exit(DirectivesFollow(ATokens, mIndex, ALast, AQualified));
+      end;
+      if ATokens[mIndex].IsSymbol('=') or IsKeywordIn(ATokens[mIndex], cDeclarationStops) then
+      begin
+        Exit;
+      end;
+    end;
+    mIndex := PreviousIndex(ATokens, mIndex);
+  end;
+end;
+
+/// <summary>Steht der Cursor in einer property-Deklaration an einer Stelle für ihre Wörter (#31): hinter Name,
+/// Typ oder einem Wert ("property Wert: Integer read FWert |"), nicht direkt hinter property, read, write,
+/// default … und nicht nach einem Satzzeichen (":" ist eine Typposition).</summary>
+function InPropertyDeclaration(const ATokens: TArray<TPascalToken>; ALast: Integer): Boolean;
+var
+  mIndex, mDepth: Integer;
+begin
+  Result := False;
+  if (ALast < 0) or ATokens[ALast].IsKeyword('property') or WordIn(ATokens[ALast], cPropertyValueWords) then
+  begin
+    Exit;
+  end;
+  if (ATokens[ALast].Kind = TPascalTokenKind.Symbol) and not (ATokens[ALast].IsSymbol(')') or
+    ATokens[ALast].IsSymbol('>')) then
+  begin
+    Exit;
+  end;
+  mDepth := 0;
+  mIndex := ALast;
+  while mIndex >= 0 do
+  begin
+    if ATokens[mIndex].IsSymbol(')') or ATokens[mIndex].IsSymbol(']') then
+    begin
+      Inc(mDepth);
+    end
+    else if ATokens[mIndex].IsSymbol('(') or ATokens[mIndex].IsSymbol('[') then
+    begin
+      Dec(mDepth);
+      if mDepth < 0 then
+      begin
+        Exit;
+      end;
+    end
+    else if mDepth = 0 then
+    begin
+      if ATokens[mIndex].IsKeyword('property') then
+      begin
+        Exit(True);
+      end;
+      if ATokens[mIndex].IsSymbol(';') or IsKeywordIn(ATokens[mIndex], cDeclarationStops) then
+      begin
+        Exit;
+      end;
+    end;
+    mIndex := PreviousIndex(ATokens, mIndex);
+  end;
+end;
+
+/// <summary>Steht ALast im implementation-Teil? Ohne "implementation" davor nur in einer Unit nicht (dort ist es
+/// der interface-Teil); Programme und Bibliotheken haben keinen.</summary>
+function InImplementationPart(const ATokens: TArray<TPascalToken>; ALast: Integer): Boolean;
+var
+  mIndex: Integer;
+begin
+  for mIndex := ALast downto 0 do
+  begin
+    if ATokens[mIndex].IsKeyword('implementation') then
+    begin
+      Exit(True);
+    end;
+  end;
+  mIndex := NextCode(ATokens, 0);
+  Result := not ((mIndex <= High(ATokens)) and ATokens[mIndex].IsKeyword('unit'));
+end;
+
+/// <summary>Genauere Stelle im Rumpf des Typs ANode (#31): Methodenkopf bzw. property, je nach Art des Typs.
+/// </summary>
+function TypeBodySpot(ATree: TSyntaxTree; ANode: TSyntaxNode; AProperty: Boolean): TCompletionSpot;
+var
+  mIndex: Integer;
+begin
+  if (ANode = nil) or (ANode.Kind in [TSyntaxKind.ClassType, TSyntaxKind.ObjectType]) then
+  begin
+    if AProperty then
+    begin
+      Exit(TCompletionSpot.ClassProperty);
+    end;
+    Exit(TCompletionSpot.ClassMethod);
+  end;
+  if ANode.Kind = TSyntaxKind.InterfaceType then
+  begin
+    // Der Knoten beginnt mit interface bzw. dispinterface.
+    mIndex := TokenExactly(ATree.Tokens, ANode.StartOffset);
+    if (mIndex >= 0) and ATree.Tokens[mIndex].IsKeyword('dispinterface') then
+    begin
+      if AProperty then
+      begin
+        Exit(TCompletionSpot.DispProperty);
+      end;
+      Exit(TCompletionSpot.DispMethod);
+    end;
+    if AProperty then
+    begin
+      Exit(TCompletionSpot.OtherProperty);
+    end;
+    Exit(TCompletionSpot.InterfaceMethod);
+  end;
+  // record und helper
+  if AProperty then
+  begin
+    Exit(TCompletionSpot.OtherProperty);
+  end;
+  Result := TCompletionSpot.RecordMethod;
+end;
+
+/// <summary>Genauere Stelle für die Schlüsselwörter (#31) hinter dem Token ALast an APlace.</summary>
+function SpotAt(ATree: TSyntaxTree; ALast: Integer; APlace: TCompletionPlace; AOffset: Integer): TCompletionSpot;
+var
+  mTokens: TArray<TPascalToken>;
+  mQualified: Boolean;
+begin
+  Result := TCompletionSpot.Plain;
+  mTokens := ATree.Tokens;
+  if ALast < 0 then
+  begin
+    Exit;
+  end;
+  if APlace = TCompletionPlace.Statement then
+  begin
+    if StatementStartAt(mTokens, ALast) then
+    begin
+      Result := TCompletionSpot.StatementStart;
+    end;
+    Exit;
+  end;
+  if ClassHeadAt(mTokens, ALast) then
+  begin
+    Exit(TCompletionSpot.ClassHead);
+  end;
+  if APlace = TCompletionPlace.ClassBody then
+  begin
+    if InPropertyDeclaration(mTokens, ALast) then
+    begin
+      Result := TypeBodySpot(ATree, PlaceNodeAt(ATree.Root, AOffset), True);
+    end
+    else if RoutineHeaderAt(mTokens, ALast, mQualified) then
+    begin
+      Result := TypeBodySpot(ATree, PlaceNodeAt(ATree.Root, AOffset), False);
+    end;
+  end
+  else if (APlace = TCompletionPlace.Declaration) and RoutineHeaderAt(mTokens, ALast, mQualified) and
+    not mQualified then
+  begin
+    // Ein Methodenrumpf (TFoo.Bar) bekommt keine Direktiven, sie gehören in die Klassendeklaration.
+    if InImplementationPart(mTokens, ALast) then
+    begin
+      Result := TCompletionSpot.Routine;
+    end
+    else
+    begin
+      Result := TCompletionSpot.InterfaceRoutine;
+    end;
+  end;
+end;
+
 /// <summary>Kontexte ohne Typauflösung im Gültigkeitsbereich (#31, #450, #465, #483).</summary>
 procedure SetScope(ATree: TSyntaxTree; ALast: Integer; var AContext: TCompletionContext);
 var
@@ -572,6 +942,7 @@ begin
   mTokens := ATree.Tokens;
   AContext.Kind := TCompletionContextKind.Scope;
   AContext.Place := PlaceAt(ATree.Root, AContext.Offset);
+  AContext.Spot := SpotAt(ATree, ALast, AContext.Place, AContext.Offset);
   if (ALast >= 0) and mTokens[ALast].IsKeyword('inherited') then
   begin
     AContext.Filter := TCompletionFilter.InheritedCall;
@@ -816,29 +1187,109 @@ begin
   Result := ExpectedTypeOf(AResolver, ATree, AFileName, APosition, True);
 end;
 
-class function TCompletionContexts.Keywords(APlace: TCompletionPlace): TArray<string>;
+/// <summary>Hängt die Wörter AWords an AList an, die dort noch fehlen.</summary>
+procedure AddWords(var AList: TArray<string>; const AWords: array of string);
 var
-  mWord: string;
+  mWord, mKnown: string;
+  mFound: Boolean;
+begin
+  for mWord in AWords do
+  begin
+    mFound := False;
+    for mKnown in AList do
+    begin
+      if SameText(mKnown, mWord) then
+      begin
+        mFound := True;
+        Break;
+      end;
+    end;
+    if not mFound then
+    begin
+      AList := AList + [mWord];
+    end;
+  end;
+end;
+
+class function TCompletionContexts.Keywords(APlace: TCompletionPlace): TArray<string>;
 begin
   Result := nil;
   case APlace of
     TCompletionPlace.Statement:
-      for mWord in cStatementKeywords do
-      begin
-        Result := Result + [mWord];
-      end;
+      AddWords(Result, cStatementKeywords);
     TCompletionPlace.Declaration:
-      for mWord in cDeclarationKeywords do
-      begin
-        Result := Result + [mWord];
-      end;
+      AddWords(Result, cDeclarationKeywords);
     TCompletionPlace.ClassBody:
-      for mWord in cClassBodyKeywords do
-      begin
-        Result := Result + [mWord];
-      end;
+      AddWords(Result, cClassBodyKeywords);
   else
     // Übrige Werte bewusst ohne Wirkung.
+  end;
+end;
+
+class function TCompletionContexts.Keywords(APlace: TCompletionPlace; ASpot: TCompletionSpot): TArray<string>;
+begin
+  Result := nil;
+  // In einer property-Deklaration nur ihre Wörter: Ein neues Mitglied beginnt erst nach dem ";".
+  case ASpot of
+    TCompletionSpot.ClassProperty:
+      begin
+        AddWords(Result, cClassPropertyKeywords);
+        Exit;
+      end;
+    TCompletionSpot.OtherProperty:
+      begin
+        AddWords(Result, cOtherPropertyKeywords);
+        Exit;
+      end;
+    TCompletionSpot.DispProperty:
+      begin
+        AddWords(Result, cDispPropertyKeywords);
+        Exit;
+      end;
+  else
+    // Sonst die Wörter der Stelle und dazu die der genaueren Stelle.
+  end;
+  Result := Keywords(APlace);
+  case ASpot of
+    TCompletionSpot.StatementStart:
+      AddWords(Result, cStatementStartKeywords);
+    TCompletionSpot.ClassHead:
+      AddWords(Result, cClassHeadKeywords);
+    TCompletionSpot.ClassMethod:
+      begin
+        AddWords(Result, cClassMethodKeywords);
+        AddWords(Result, cConventionKeywords);
+        AddWords(Result, cHintKeywords);
+      end;
+    TCompletionSpot.RecordMethod:
+      begin
+        AddWords(Result, cRecordMethodKeywords);
+        AddWords(Result, cConventionKeywords);
+        AddWords(Result, cHintKeywords);
+      end;
+    TCompletionSpot.InterfaceMethod:
+      begin
+        AddWords(Result, cInterfaceMethodKeywords);
+        AddWords(Result, cConventionKeywords);
+        AddWords(Result, cHintKeywords);
+      end;
+    TCompletionSpot.DispMethod:
+      AddWords(Result, cDispMethodKeywords);
+    TCompletionSpot.InterfaceRoutine:
+      begin
+        AddWords(Result, cRoutineKeywords);
+        AddWords(Result, cConventionKeywords);
+        AddWords(Result, cHintKeywords);
+      end;
+    TCompletionSpot.Routine:
+      begin
+        AddWords(Result, cRoutineKeywords);
+        AddWords(Result, cImplementationRoutineKeywords);
+        AddWords(Result, cConventionKeywords);
+        AddWords(Result, cHintKeywords);
+      end;
+  else
+    // Plain: nur die Wörter der Stelle.
   end;
 end;
 

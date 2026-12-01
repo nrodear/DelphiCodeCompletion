@@ -32,6 +32,15 @@ type
   TCompletionFilter = (Any, Types, InheritedCall);
   /// <summary>Stelle im Quelltext für passende Schlüsselwörter (#31).</summary>
   TCompletionPlace = (Unknown, Declaration, ClassBody, Statement);
+  /// <summary>Genauere Stelle innerhalb von Place für die Schlüsselwörter (#31). Plain: nur die der Stelle.
+  /// StatementStart: Anfang einer Anweisung (dazu goto, asm). ClassHead: "TFoo = class |" (dazu sealed,
+  /// abstract). Hinter dem Kopf einer Routine (dazu ihre Direktiven): ClassMethod in class bzw. object,
+  /// RecordMethod in record bzw. helper, InterfaceMethod in interface, DispMethod in dispinterface,
+  /// InterfaceRoutine im interface-Teil einer Unit, Routine im implementation-Teil bzw. im Programm. In einer
+  /// property-Deklaration (statt der Wörter der Stelle): ClassProperty in class bzw. object, OtherProperty in
+  /// record, helper und interface, DispProperty in dispinterface.</summary>
+  TCompletionSpot = (Plain, StatementStart, ClassHead, ClassMethod, RecordMethod, InterfaceMethod, DispMethod,
+    InterfaceRoutine, Routine, ClassProperty, OtherProperty, DispProperty);
 
   TCompletionContext = record
     Kind: TCompletionContextKind;
@@ -61,6 +70,8 @@ type
     TypeKeywords: Boolean;
     /// <summary>Bei Scope: Anweisung, Deklaration oder Klassenrumpf (#31).</summary>
     Place: TCompletionPlace;
+    /// <summary>Bei Scope: genauere Stelle für die Schlüsselwörter (#31), z. B. hinter einem Routinenkopf.</summary>
+    Spot: TCompletionSpot;
     /// <summary>Typargument nach "TFoo&lt;" (#450): Position des Typnamens und aktiver Typparameter (0-basiert).
     /// Collect löscht Generic wieder, wenn der Name kein generischer Typ ist.</summary>
     Generic: Boolean;

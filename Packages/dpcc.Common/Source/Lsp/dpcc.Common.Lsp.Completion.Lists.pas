@@ -5,6 +5,11 @@
 // Attribute (#465), Exception-Klassen (#483), Postfix-Vorlagen (#188) und kontextabhängige Code-Vorlagen (#51).
 // Wo beliebige Namen stehen dürfen, sind auch die Units selbst Einträge (kind 9, Einstieg für "System.SysUtils."):
 // die eigene am Ende ihres Bereichs, die aus uses hinter deren Bezeichnern.
+// Schlüsselwörter (#31) passend zur Stelle (TCompletionContexts.Keywords): Anweisung (dazu procedure und function
+// für anonyme Methoden, am Anfang einer Anweisung auch goto und asm), Deklaration, Klassenrumpf; dazu im
+// Klassenkopf sealed und abstract, hinter einem Routinenkopf die dort gültigen Direktiven (overload, virtual,
+// stdcall, external …) und in einer property-Deklaration nur deren Wörter (read, write, default, stored …).
+// Für Plugin und dpcc.LspServer.exe dieselben Listen.
 // Aus dpcc.Common.Lsp.Completion herausgelöst.
 
 interface
@@ -98,8 +103,8 @@ type
     function Build: TCompletionItems;
   end;
 
-/// <summary>Schlüsselwörter passend zur Stelle (#31), erst ab einem getippten Zeichen; ohne Eingabe gingen die
-/// Namen darin unter. Mit CompletionKeywordsWithoutPrefix auch ohne Eingabe.</summary>
+/// <summary>Schlüsselwörter passend zur Stelle (#31, Place und Spot des Kontexts), erst ab einem getippten Zeichen;
+/// ohne Eingabe gingen die Namen darin unter. Mit CompletionKeywordsWithoutPrefix auch ohne Eingabe.</summary>
 function KeywordsAt(const AContext: TCompletionContext): TArray<string>;
 var
   mWord: string;
@@ -111,7 +116,7 @@ begin
   end;
   if AContext.Filter <> TCompletionFilter.Types then
   begin
-    Result := TCompletionContexts.Keywords(AContext.Place);
+    Result := TCompletionContexts.Keywords(AContext.Place, AContext.Spot);
     Exit;
   end;
   if AContext.TypeKeywords then

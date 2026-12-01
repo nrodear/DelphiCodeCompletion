@@ -1,7 +1,8 @@
 ﻿unit dpcc.Common.Lsp.Completion.Contexts.Tests;
 
 // Vervollständigung ohne Typauflösung (#31): Sichtbarkeit, inherited, Typpositionen,
-// property read/write, override, Schlüsselwörter, Strings und Delphi-13-Operatoren,
+// property read/write, override, Schlüsselwörter (je Stelle: Anweisung, Ausdruck, Klassenkopf, hinter einem
+// Routinenkopf, in einer property-Deklaration), Strings und Delphi-13-Operatoren,
 // Doku als Klartext. Je Kontext ein positiver und ein negativer Fall.
 
 interface
@@ -56,6 +57,28 @@ type
     procedure OverrideKeywordOffersVirtualMethods;
     [Test]
     procedure KeywordsFitThePlace;
+    /// <summary>In Anweisungen procedure und function (anonyme Methoden) auch mitten in einem Ausdruck, goto und
+    /// asm nur am Anfang einer Anweisung; Direktiven nie.</summary>
+    [Test]
+    procedure StatementKeywordsFollowThePosition;
+    /// <summary>Direktiven nur direkt hinter einem Routinenkopf: im Klassenrumpf die der Methoden, im interface-Teil
+    /// ohne forward, im implementation-Teil mit forward; hinter einem Methodenrumpf TFoo.Bar keine.</summary>
+    [Test]
+    procedure DirectivesOnlyAfterRoutineHeader;
+    /// <summary>Direktiven nach der Art des Typs: record ohne virtual, interface ohne inline, dispinterface nur
+    /// dispid; ebenso die Wörter einer property-Deklaration.</summary>
+    [Test]
+    procedure DirectivesFollowTheType;
+    /// <summary>In einer property-Deklaration nur ihre Wörter (read, write, stored, nodefault, implements …), nicht
+    /// direkt hinter read und nicht als Typ.</summary>
+    [Test]
+    procedure PropertyWordsInsideDeclaration;
+    /// <summary>"TFoo = class |": sealed und abstract, im Rumpf nicht.</summary>
+    [Test]
+    procedure ClassHeadOffersSealedAndAbstract;
+    /// <summary>Zahl der Schlüsselwörter je Stelle.</summary>
+    [Test]
+    procedure KeywordCountsPerSpot;
     [Test]
     procedure DocumentationFollowsClientFormat;
   end;
@@ -74,6 +97,7 @@ uses
   dpcc.Common.Index.SymbolIndex,
   dpcc.Common.Index.Extractor,
   dpcc.Common.Lsp.CompletionRequest,
+  dpcc.Common.Lsp.Completion.Context,
   dpcc.Common.Lsp.Completion.TestSupport,
   dpcc.Common.Lsp.Completion.Declarations,
   dpcc.Common.Lsp.Completion.Details;
@@ -593,6 +617,213 @@ begin
   Assert.IsFalse(Has(ItemsAt(Text, #10'tr'), 'try'));
   // Ohne Eingabe keine Schlüsselwörter.
   Assert.IsFalse(Has(ItemsAt(InMethod('  '), #10'begin'#10'  '), 'begin'));
+end;
+
+procedure TLspCompletionContextTests.StatementKeywordsFollowThePosition;
+var
+  Items: TCompletionItems;
+begin
+  // Am Anfang einer Anweisung: goto und asm, auch nach then.
+  Assert.IsTrue(Has(ItemsAt(InMethod('  go'), '  go'), 'goto'));
+  Items := ItemsAt(InMethod('  if Wert = nil then a'), 'then a');
+  Assert.IsTrue(Has(Items, 'asm'), Names(Items));
+  Assert.IsTrue(Has(Items, 'and'), Names(Items));
+  // Mitten in einem Ausdruck weder goto noch asm, aber procedure und function für anonyme Methoden.
+  Assert.IsFalse(Has(ItemsAt(InMethod('  Wert := go'), ':= go'), 'goto'));
+  Items := ItemsAt(InMethod('  Wert := a'), ':= a');
+  Assert.IsFalse(Has(Items, 'asm'), Names(Items));
+  Assert.IsTrue(Has(Items, 'and'), Names(Items));
+  Assert.IsTrue(Has(ItemsAt(InMethod('  Wert := fu'), ':= fu'), 'function'));
+  Assert.IsTrue(Has(ItemsAt(InMethod('  Frei(pro'), 'Frei(pro'), 'procedure'));
+  // Direktiven nie in einer Anweisung, auch nicht hinter einem Aufruf mit ";".
+  Assert.IsFalse(Has(ItemsAt(InMethod('  Frei; ov'), 'Frei; ov'), 'overload'));
+  Assert.IsFalse(Has(ItemsAt(InMethod('  Frei; vi'), 'Frei; vi'), 'virtual'));
+end;
+
+procedure TLspCompletionContextTests.DirectivesOnlyAfterRoutineHeader;
+var
+  Text: string;
+  Items: TCompletionItems;
+begin
+  // Klassenrumpf hinter einem Methodenkopf, auch hinter weiteren Direktiven.
+  Text := StringReplace(UnitHaupt, '    procedure Bar;', '    procedure Bar; vi', []);
+  Assert.IsTrue(Has(ItemsAt(Text, 'Bar; vi'), 'virtual'));
+  Text := StringReplace(UnitHaupt, '    procedure Bar;', '    procedure Bar; virtual; ab', []);
+  Assert.IsTrue(Has(ItemsAt(Text, 'virtual; ab'), 'abstract'));
+  Text := StringReplace(UnitHaupt, '    procedure Bar;', '    function Zahl(A: Integer): string; ov', []);
+  Items := ItemsAt(Text, 'string; ov');
+  Assert.IsTrue(Has(Items, 'overload'), Names(Items));
+  Assert.IsTrue(Has(Items, 'override'), Names(Items));
+  Text := StringReplace(UnitHaupt, '    procedure Bar;', '    procedure Bar; st', []);
+  Items := ItemsAt(Text, 'Bar; st');
+  Assert.IsTrue(Has(Items, 'stdcall'), Names(Items));
+  Assert.IsTrue(Has(Items, 'static'), Names(Items));
+  // Dort kann auch das nächste Mitglied beginnen.
+  Assert.IsTrue(Has(Items, 'strict'), Names(Items));
+  // Keine Direktiven von Routinen außerhalb von Typen im Klassenrumpf.
+  Text := StringReplace(UnitHaupt, '    procedure Bar;', '    procedure Bar; fo', []);
+  Assert.IsFalse(Has(ItemsAt(Text, 'Bar; fo'), 'forward'));
+  // Nicht am Anfang eines Mitglieds (override bleibt dort für #443) und nicht hinter einem Feld.
+  Text := StringReplace(UnitHaupt, '    Name: string;', '    vi', []);
+  Assert.IsFalse(Has(ItemsAt(Text, '    vi'), 'virtual'));
+  Text := StringReplace(UnitHaupt, '    Name: string;', '    ov', []);
+  Items := ItemsAt(Text, '    ov');
+  Assert.IsTrue(Has(Items, 'override'), Names(Items));
+  Assert.IsFalse(Has(Items, 'overload'), Names(Items));
+  Text := StringReplace(UnitHaupt, '    procedure Bar;', '    procedure Bar;'#10'    Feld: Integer; vi', []);
+  Assert.IsFalse(Has(ItemsAt(Text, 'Integer; vi'), 'virtual'));
+  // interface-Teil: external, aber kein forward.
+  Text := StringReplace(UnitHaupt, 'implementation', 'procedure Global; ex'#10'implementation', []);
+  Assert.IsTrue(Has(ItemsAt(Text, 'Global; ex'), 'external'));
+  Text := StringReplace(UnitHaupt, 'implementation', 'procedure Global; fo'#10'implementation', []);
+  Assert.IsFalse(Has(ItemsAt(Text, 'Global; fo'), 'forward'));
+  // implementation-Teil: auch forward; keine Direktiven der Methoden.
+  Text := StringReplace(UnitHaupt, 'procedure Frei;', 'procedure Hilfe; fo'#10'procedure Frei;', []);
+  Assert.IsTrue(Has(ItemsAt(Text, 'Hilfe; fo'), 'forward'));
+  Text := StringReplace(UnitHaupt, 'procedure Frei;', 'procedure Hilfe; vi'#10'procedure Frei;', []);
+  Assert.IsFalse(Has(ItemsAt(Text, 'Hilfe; vi'), 'virtual'));
+  // Methodenrumpf TFoo.Bar: Die Direktiven stehen in der Klassendeklaration.
+  Text := StringReplace(UnitHaupt, 'procedure TFoo.Bar;', 'procedure TFoo.Bar; ov', []);
+  Assert.IsFalse(Has(ItemsAt(Text, 'TFoo.Bar; ov'), 'overload'));
+  // Prozedurtyp ohne Namen: keine Direktiven der Routinen.
+  Text := StringReplace(UnitHaupt, '  TFoo = class(TBasis)', '  TProc = procedure(A: Integer); ov'#10 +
+    '  TFoo = class(TBasis)', []);
+  Assert.IsFalse(Has(ItemsAt(Text, 'Integer); ov'), 'overload'));
+end;
+
+const
+  UnitTypen =
+    'unit Haupt;'#10 +
+    'interface'#10 +
+    'type'#10 +
+    '  TRec = record'#10 +
+    '    FWert: Integer;'#10 +
+    '    procedure Tu;'#10 +
+    '    property Wert: Integer read FWert '#10 +
+    '  end;'#10 +
+    '  IFoo = interface'#10 +
+    '    procedure Mach;'#10 +
+    '  end;'#10 +
+    '  IDisp = dispinterface'#10 +
+    '    procedure Ruf;'#10 +
+    '    property Zahl: Integer '#10 +
+    '  end;'#10 +
+    'implementation'#10 +
+    'end.';
+
+procedure TLspCompletionContextTests.DirectivesFollowTheType;
+var
+  Items: TCompletionItems;
+begin
+  // Ohne Eingabe, damit der Rest der Zeile die Deklaration nicht stört.
+  CompletionKeywordsWithoutPrefix := True;
+  try
+    // record: static und inline, aber nicht virtual; danach auch das nächste Mitglied.
+    Items := ItemsAt(UnitTypen, 'procedure Tu;');
+    Assert.IsTrue(Has(Items, 'static'), Names(Items));
+    Assert.IsTrue(Has(Items, 'inline'), Names(Items));
+    Assert.IsTrue(Has(Items, 'property'), Names(Items));
+    Assert.IsFalse(Has(Items, 'virtual'), Names(Items));
+    // interface: Aufrufkonventionen und overload, nicht inline.
+    Items := ItemsAt(UnitTypen, 'procedure Mach;');
+    Assert.IsTrue(Has(Items, 'stdcall'), Names(Items));
+    Assert.IsTrue(Has(Items, 'overload'), Names(Items));
+    Assert.IsFalse(Has(Items, 'inline'), Names(Items));
+    Assert.IsFalse(Has(Items, 'abstract'), Names(Items));
+    // dispinterface: nur dispid.
+    Items := ItemsAt(UnitTypen, 'procedure Ruf;');
+    Assert.IsTrue(Has(Items, 'dispid'), Names(Items));
+    Assert.IsFalse(Has(Items, 'stdcall'), Names(Items));
+    // property im record: read, write, index, default; stored und implements nur in Klassen.
+    Items := ItemsAt(UnitTypen, 'read FWert ');
+    Assert.IsTrue(Has(Items, 'write'), Names(Items));
+    Assert.IsFalse(Has(Items, 'stored'), Names(Items));
+    Assert.IsFalse(Has(Items, 'procedure'), Names(Items));
+    // property im dispinterface: readonly, writeonly, dispid.
+    Items := ItemsAt(UnitTypen, 'Zahl: Integer ');
+    Assert.IsTrue(Has(Items, 'readonly'), Names(Items));
+    Assert.IsFalse(Has(Items, 'read'), Names(Items));
+  finally
+    CompletionKeywordsWithoutPrefix := False;
+  end;
+end;
+
+procedure TLspCompletionContextTests.PropertyWordsInsideDeclaration;
+var
+  Text: string;
+  Items: TCompletionItems;
+begin
+  Text := StringReplace(UnitHaupt, '    Name: string;', '    property Titel: string re', []);
+  Assert.IsTrue(Has(ItemsAt(Text, 'string re'), 'read'));
+  Text := StringReplace(UnitHaupt, '    Name: string;', '    property Titel: string read FTitel st', []);
+  Items := ItemsAt(Text, 'FTitel st');
+  Assert.IsTrue(Has(Items, 'stored'), Names(Items));
+  // Kein Wort des Klassenrumpfs mitten in der Deklaration.
+  Assert.IsFalse(Has(Items, 'strict'), Names(Items));
+  Text := StringReplace(UnitHaupt, '    Name: string;', '    property Titel: string read FTitel no', []);
+  Assert.IsTrue(Has(ItemsAt(Text, 'FTitel no'), 'nodefault'));
+  Text := StringReplace(UnitHaupt, '    Name: string;', '    property Titel: string read FTitel im', []);
+  Assert.IsTrue(Has(ItemsAt(Text, 'FTitel im'), 'implements'));
+  // Direkt hinter read folgt ein Name.
+  Text := StringReplace(UnitHaupt, '    Name: string;', '    property Titel: string read im', []);
+  Assert.IsFalse(Has(ItemsAt(Text, 'read im'), 'implements'));
+  // Nach ":" ein Typ.
+  Text := StringReplace(UnitHaupt, '    Name: string;', '    property Titel: st', []);
+  Items := ItemsAt(Text, 'Titel: st');
+  Assert.IsTrue(Has(Items, 'string'), Names(Items));
+  Assert.IsFalse(Has(Items, 'stored'), Names(Items));
+  // Außerhalb einer property-Deklaration nicht.
+  Text := StringReplace(UnitHaupt, '    Name: string;', '    st', []);
+  Items := ItemsAt(Text, '    st');
+  Assert.IsTrue(Has(Items, 'strict'), Names(Items));
+  Assert.IsFalse(Has(Items, 'stored'), Names(Items));
+  Assert.IsFalse(Has(ItemsAt(InMethod('  st'), '  st'), 'stored'));
+end;
+
+procedure TLspCompletionContextTests.ClassHeadOffersSealedAndAbstract;
+var
+  Text: string;
+begin
+  Text := StringReplace(UnitHaupt, '  TFoo = class(TBasis)', '  TNeu = class se'#10'  end;'#10 +
+    '  TFoo = class(TBasis)', []);
+  Assert.IsTrue(Has(ItemsAt(Text, 'class se'), 'sealed'));
+  Text := StringReplace(UnitHaupt, '  TFoo = class(TBasis)', '  TNeu = class ab'#10'  end;'#10 +
+    '  TFoo = class(TBasis)', []);
+  Assert.IsTrue(Has(ItemsAt(Text, 'class ab'), 'abstract'));
+  // Im Rumpf und vor "class procedure" nicht.
+  Text := StringReplace(UnitHaupt, '    Name: string;', '    se', []);
+  Assert.IsFalse(Has(ItemsAt(Text, '    se'), 'sealed'));
+  Text := StringReplace(UnitHaupt, '    Name: string;', '    class ab', []);
+  Assert.IsFalse(Has(ItemsAt(Text, 'class ab'), 'abstract'));
+end;
+
+procedure TLspCompletionContextTests.KeywordCountsPerSpot;
+
+  function CountOf(APlace: TCompletionPlace; ASpot: TCompletionSpot): Integer;
+  begin
+    Result := Integer(Length(TCompletionContexts.Keywords(APlace, ASpot)));
+  end;
+
+begin
+  // Anweisung: mitten in einem Ausdruck 37 (mit procedure und function), am Anfang 39 (dazu goto und asm).
+  Assert.AreEqual(37, CountOf(TCompletionPlace.Statement, TCompletionSpot.Plain), 'Ausdruck');
+  Assert.AreEqual(37, Integer(Length(TCompletionContexts.Keywords(TCompletionPlace.Statement))), 'ohne Spot');
+  Assert.AreEqual(39, CountOf(TCompletionPlace.Statement, TCompletionSpot.StatementStart), 'Anweisung');
+  // Deklaration: 19; hinter einem Routinenkopf im interface-Teil 32, im implementation-Teil 34.
+  Assert.AreEqual(19, CountOf(TCompletionPlace.Declaration, TCompletionSpot.Plain), 'Deklaration');
+  Assert.AreEqual(32, CountOf(TCompletionPlace.Declaration, TCompletionSpot.InterfaceRoutine), 'interface-Teil');
+  Assert.AreEqual(34, CountOf(TCompletionPlace.Declaration, TCompletionSpot.Routine), 'implementation-Teil');
+  // Klassenrumpf: 17, Klassenkopf 19, hinter einem Methodenkopf 35 (record 29, interface 27, dispinterface 18).
+  Assert.AreEqual(17, CountOf(TCompletionPlace.ClassBody, TCompletionSpot.Plain), 'Klassenrumpf');
+  Assert.AreEqual(19, CountOf(TCompletionPlace.ClassBody, TCompletionSpot.ClassHead), 'Klassenkopf');
+  Assert.AreEqual(35, CountOf(TCompletionPlace.ClassBody, TCompletionSpot.ClassMethod), 'Methode');
+  Assert.AreEqual(29, CountOf(TCompletionPlace.ClassBody, TCompletionSpot.RecordMethod), 'record');
+  Assert.AreEqual(27, CountOf(TCompletionPlace.ClassBody, TCompletionSpot.InterfaceMethod), 'interface');
+  Assert.AreEqual(18, CountOf(TCompletionPlace.ClassBody, TCompletionSpot.DispMethod), 'dispinterface');
+  // property-Deklaration: nur ihre Wörter.
+  Assert.AreEqual(7, CountOf(TCompletionPlace.ClassBody, TCompletionSpot.ClassProperty), 'property');
+  Assert.AreEqual(4, CountOf(TCompletionPlace.ClassBody, TCompletionSpot.OtherProperty), 'property im record');
+  Assert.AreEqual(3, CountOf(TCompletionPlace.ClassBody, TCompletionSpot.DispProperty), 'property im dispinterface');
 end;
 
 procedure TLspCompletionContextTests.DocumentationFollowsClientFormat;

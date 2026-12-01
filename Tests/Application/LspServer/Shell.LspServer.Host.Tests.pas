@@ -819,6 +819,12 @@ begin
     Assert.AreEqual(14, mItem.GetValue<Integer>('kind'));
     Assert.IsTrue(StartsStr('k', mItem.GetValue<string>('sortText')), 'Schlüsselwörter hinten');
     Assert.IsNull(ItemNamed(mResponse, 'program'), 'nur zur Stelle passende');
+    // Wie DelphiLSP auch procedure und function (anonyme Methoden), am Anfang einer Anweisung goto und asm; die
+    // Direktiven der Routinen nicht.
+    Assert.IsNotNull(ItemNamed(mResponse, 'function'), 'anonyme Methode');
+    Assert.IsNotNull(ItemNamed(mResponse, 'goto'), 'Anfang einer Anweisung');
+    Assert.IsNotNull(ItemNamed(mResponse, 'asm'), 'Anfang einer Anweisung');
+    Assert.IsNull(ItemNamed(mResponse, 'overload'), 'keine Direktive in einer Anweisung');
   finally
     mResponse.Free;
   end;
