@@ -15,6 +15,7 @@ interface
 uses
   Vcl.Controls,
   Winapi.Messages,
+  System.SysUtils,
   System.Classes,
   System.Types,
   Vcl.ExtCtrls,
@@ -67,6 +68,8 @@ type
     OnAccept: TDpccPositionEvent;
     OnWidthChanged: TDpccWidthEvent;
     OnSyntaxLine: TDpccSyntaxLineEvent;
+    /// <summary>Liste gezeigt, Auswahl bewegt, leerer Zustand oder Liste zu (Doku zum Eintrag, P1).</summary>
+    OnListChanged: TProc;
   end;
 
   /// <summary>Einstellungen der Darstellung (Beschreibung an den Eigenschaften von TDpccCompletionPopup).</summary>

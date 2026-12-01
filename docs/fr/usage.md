@@ -221,6 +221,28 @@ Si l'on accepte au milieu d'un mot, dpcc remplace le mot entier.
   de ne pas sauter pendant le filtrage.
 - Les lignes tronquées affichent le texte complet lorsque la souris s'y attarde 600 ms.
 
+### Documentation de l'entrée choisie
+
+À côté de la liste, une zone étroite affiche ce que la ligne de l'entrée choisie ne montre pas déjà :
+
+- la déclaration complète, si la ligne est tronquée ou si la déclaration contient davantage (directives comme
+  `overload` ou `virtual`, `read`/`write` d'une propriété, valeurs par défaut),
+- la remarque sur `deprecated`, `platform` ou `experimental` avec son texte,
+- le résumé de la XMLDoc (`<summary>`) ou le commentaire au-dessus de la déclaration, de la même source que
+  l'[infobulle](#survol),
+- pour les surcharges, leur nombre et jusqu'à trois autres déclarations.
+
+Si une entrée n'a rien de tout cela (par exemple un champ sans commentaire, un mot-clé), la zone n'apparaît pas. Elle
+apparaît environ 250 ms après la sélection ; parcourir rapidement la liste avec les flèches ne déclenche rien. Les
+données viennent du serveur intégré en arrière-plan ; l'IDE ne les attend jamais. Pendant le défilement, la zone reste
+en place et ne change que de contenu. Elle se place à droite de la liste, à gauche faute de place, jamais au-delà du
+bord de l'écran ; largeur et lignes sont limitées, une longue documentation se termine par « … » (l'infobulle la
+montre entière). Elle ne prend jamais le focus, les touches de la liste restent les mêmes, et elle se ferme avec la
+liste. Couleurs et niveau comme les autres fenêtres
+([Apparence des fenêtres contextuelles](settings.md#apparence-des-fenêtres-contextuelles)). Se désactive avec « Show
+documentation of the selected entry next to the list » ([Paramètres](settings.md#completion)). Mode Plugin uniquement ;
+en mode Server, la liste de l'IDE n'affiche pas de documentation pour l'entrée.
+
 ### Remarques dans la liste
 
 | Affichage | Signification |

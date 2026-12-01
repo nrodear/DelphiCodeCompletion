@@ -172,6 +172,8 @@ uses
   dpcc.Core.Completion.Sets.Tests in 'IDE\dpcc.Core.Completion.Sets.Tests.pas',
   dpcc.Core.Completion.Width in '..\Packages\dpcc.Core\Source\Completion\dpcc.Core.Completion.Width.pas',
   dpcc.Core.Completion.Width.Tests in 'IDE\dpcc.Core.Completion.Width.Tests.pas',
+  dpcc.Core.Completion.Docs in '..\Packages\dpcc.Core\Source\Completion\dpcc.Core.Completion.Docs.pas',
+  dpcc.Core.Completion.Docs.Tests in 'IDE\dpcc.Core.Completion.Docs.Tests.pas',
   dpcc.Core.Completion.Declare.Tests in 'IDE\dpcc.Core.Completion.Declare.Tests.pas',
   dpcc.Core.Completion.Usage in '..\Packages\dpcc.Core\Source\Completion\dpcc.Core.Completion.Usage.pas',
   dpcc.Core.Completion.Ranking.Tests in 'IDE\dpcc.Core.Completion.Ranking.Tests.pas',

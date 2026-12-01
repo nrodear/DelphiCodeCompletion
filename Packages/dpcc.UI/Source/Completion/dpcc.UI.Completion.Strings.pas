@@ -17,7 +17,9 @@ type
     ExceptionGroupGeneral, SyntaxLimited, SyntaxUnknown, SyntaxLine, TargetFooter, FavoritePinned, FavoriteUnpinned,
     FavoritesFull, FavoriteNotAllowed, AccessFavorite, CompletionRestHeader, CountHitsRest, UsesGroupProject,
     UsesGroupRtl, UsesGroupLibrary, UsesInInterface, UsesInImplementation, UsesCycleTag, InheritedSameTag,
-    InheritedOverloadTag, SameNameActiveTag, SameNameHiddenFooter, TagVariantBranch, IdeListAgain);
+    InheritedOverloadTag, SameNameActiveTag, SameNameHiddenFooter, TagVariantBranch, IdeListAgain,
+    // Doku zum gewählten Eintrag neben der Liste (P1).
+    DocOverloads, DocMoreOverloads, AccessDocs);
 
   TDpccCompletionStrings = class
   public
@@ -87,7 +89,10 @@ const
      'aktiv',
      '%s ausgeblendet',
      'Zweig %s',
-     'Strg+Leertaste erneut für die Liste der IDE'),
+     'Strg+Leertaste erneut für die Liste der IDE',
+     '%d Überladungen',
+     '+ %d weitere',
+     'Doku zum gewählten Eintrag'),
     ('Enter to accept · Esc to close',
      '%d of %d',
      'No matches for “%s”',
@@ -141,7 +146,10 @@ const
      'active',
      '%s hidden',
      'branch %s',
-     'Press Ctrl+Space again for the IDE list'));
+     'Press Ctrl+Space again for the IDE list',
+     '%d overloads',
+     '+ %d more',
+     'Documentation of the selected entry'));
 
 { TDpccCompletionStrings }
 

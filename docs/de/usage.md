@@ -208,6 +208,27 @@ Dazu kommen, je nach Einstellung:
   sie beim Filtern nicht springt.
 - Gekürzte Zeilen zeigen den vollen Text, wenn die Maus 600 ms darauf verweilt.
 
+### Doku zum gewählten Eintrag
+
+Neben der Liste steht in einem schmalen Bereich, was die Zeile des gewählten Eintrags nicht schon zeigt:
+
+- die volle Deklaration, wenn die Zeile gekürzt ist oder die Deklaration mehr enthält (Direktiven wie `overload`
+  oder `virtual`, `read`/`write` einer Eigenschaft, Vorgaben),
+- der Hinweis bei `deprecated`, `platform` oder `experimental` samt Text,
+- die Zusammenfassung aus der XMLDoc (`<summary>`) bzw. dem Kommentar über der Deklaration, aus derselben Quelle wie
+  der [Tooltip](#hover),
+- bei Überladungen ihre Zahl und bis zu drei weitere Deklarationen.
+
+Gibt es zu einem Eintrag nichts davon (etwa ein Feld ohne Kommentar, ein Schlüsselwort), bleibt der Bereich weg.
+Er erscheint etwa 250 ms nach dem Markieren; wer mit den Pfeiltasten schnell durch die Liste geht, löst nichts aus.
+Die Daten kommen im Hintergrund vom eingebauten Server, die IDE wartet nicht darauf. Beim Weiterblättern bleibt der
+Bereich stehen und wechselt nur den Inhalt. Er steht rechts neben der Liste, ohne Platz dort links, nie über dem
+Bildschirmrand; Breite und Zeilen sind begrenzt, lange Doku endet mit „…“ (die ganze zeigt der Tooltip). Er nimmt nie
+den Fokus, die Tasten der Liste bleiben gleich, und er schließt mit der Liste. Farben und Stufe wie die übrigen
+Fenster ([Darstellung der Popups](settings.md#darstellung-der-popups)). Abschalten mit „Doku zum gewählten Eintrag
+neben der Liste zeigen“ ([Einstellungen](settings.md#vervollständigung)). Nur in der Betriebsart Plugin; im
+Server-Betrieb zeigt die Liste der IDE keine Doku zum Eintrag.
+
 ### Hinweise in der Liste
 
 | Anzeige | Bedeutung |

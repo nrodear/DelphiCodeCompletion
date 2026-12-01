@@ -152,6 +152,7 @@
         <DCCReference Include="Source\Completion\dpcc.Core.Completion.Ranking.pas"/>
         <DCCReference Include="Source\Completion\dpcc.Core.Completion.Sets.pas"/>
         <DCCReference Include="Source\Completion\dpcc.Core.Completion.Width.pas"/>
+        <DCCReference Include="Source\Completion\dpcc.Core.Completion.Docs.pas"/>
         <DCCReference Include="Source\Completion\dpcc.Core.Completion.Usage.pas"/>
         <DCCReference Include="Source\Completion\dpcc.Core.Completion.Favorites.pas"/>
         <DCCReference Include="Source\Completion\Providers\dpcc.Core.Completion.Providers.XmlDoc.pas"/>

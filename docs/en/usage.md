@@ -206,6 +206,27 @@ If you accept in the middle of a word, dpcc replaces the whole word.
   does not jump while filtering.
 - Truncated rows show the full text when the mouse rests on them for 600 ms.
 
+### Documentation of the selected entry
+
+Next to the list, a narrow area shows what the row of the selected entry does not already show:
+
+- the full declaration, if the row is truncated or the declaration contains more (directives such as `overload` or
+  `virtual`, `read`/`write` of a property, default values),
+- the note on `deprecated`, `platform` or `experimental` including its text,
+- the summary from the XMLDoc (`<summary>`) or the comment above the declaration, from the same source as the
+  [tooltip](#hover),
+- for overloads, their number and up to three further declarations.
+
+If an entry has none of this (for example a field without a comment, a keyword), the area stays away. It appears
+about 250 ms after an entry is selected; moving quickly through the list with the arrow keys triggers nothing. The
+data comes from the built-in server in the background; the IDE never waits for it. While you keep moving, the area
+stays in place and only changes its content. It sits to the right of the list, to the left if there is no room, never
+beyond the screen edge; width and lines are limited, long documentation ends with “…” (the tooltip shows all of it).
+It never takes the focus, the keys of the list stay the same, and it closes with the list. Colors and level as the
+other windows ([Popup appearance](settings.md#popup-appearance)). Switch it off with “Show documentation of the
+selected entry next to the list” ([Settings](settings.md#completion)). Plugin mode only; in server mode the IDE list
+shows no documentation for the entry.
+
 ### Hints in the list
 
 | Display | Meaning |

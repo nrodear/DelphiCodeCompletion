@@ -11,7 +11,9 @@
 // Look.SelectionBack, nicht mehr auf der Auswahlfarbe des IDE-Themas. Fußzeile nur mit Tasten bzw. Hinweisen.
 // Zeichnen: dpcc.UI.Completion.PopupPainter, Farben der Zeilen: dpcc.UI.Completion.RowColors.
 // Das frühere Aussehen (Badges, Tags als Flächen, Filter-Chips, Sternspalte, Auswahlmarke, Griff, Zählung „n von
-// m“, Detailpanel mit Überladungen und XMLDoc) ist seit S7a entfernt.
+// m“, Detailpanel mit Überladungen und XMLDoc) ist seit S7a entfernt. Seit P1 steht die Doku zum gewählten Eintrag
+// in einem eigenen Fenster neben der Liste (dpcc.UI.Completion.DocTip); die Liste meldet dafür OnListChanged und
+// SelectedRowCut.
 //   - Gekürzte Zeilen zeigen nach 600 ms Verweilen mit der Maus den vollen Text (#420).
 //   - Breite (#416): Der rechte Rand ist mit der Maus ziehbar; Doppelklick unten rechts stellt die automatische
 //     Breite wieder her. Ohne gezogene Breite wächst die Liste mit dem breitesten Eintrag. Gezogen wird ohne
@@ -43,6 +45,7 @@
 interface
 
 uses
+  System.SysUtils,
   System.Classes,
   System.Types,
   Vcl.Controls,
@@ -61,6 +64,8 @@ type
     /// <summary>Mauszeiger über dem rechten Rand bzw. der Zeilenangabe der Warnleiste.</summary>
     procedure UpdateCursor(AX, AY: Integer);
     procedure AnnounceSelected;
+    /// <summary>OnListChanged melden.</summary>
+    procedure ListChanged;
     { IDpccAccessibleItems }
     function AccessibleCount: Integer;
     function AccessibleSelected: Integer;
@@ -95,6 +100,10 @@ type
     property OnAccept: TDpccPositionEvent read FEvents.OnAccept write FEvents.OnAccept;
     /// <summary>Klick auf die Zeilenangabe der Warnleiste (#457).</summary>
     property OnSyntaxLine: TDpccSyntaxLineEvent read FEvents.OnSyntaxLine write FEvents.OnSyntaxLine;
+    /// <summary>Nach ShowList, ShowEmpty und HideList (Doku zum gewählten Eintrag, P1).</summary>
+    property OnListChanged: TProc read FEvents.OnListChanged write FEvents.OnListChanged;
+    /// <summary>Ist die Zeile des gewählten Eintrags beim letzten Zeichnen gekürzt worden?</summary>
+    function SelectedRowCut: Boolean;
   end;
 
 implementation
@@ -182,6 +191,23 @@ begin
     end;
     AccessibleList.SelectionChanged;
   end;
+  ListChanged;
+end;
+
+procedure TDpccCompletionPopup.ListChanged;
+begin
+  if Assigned(FEvents.OnListChanged) then
+  begin
+    FEvents.OnListChanged();
+  end;
+end;
+
+function TDpccCompletionPopup.SelectedRowCut: Boolean;
+var
+  mRow: Integer;
+begin
+  mRow := FSelected - FTop;
+  Result := IsShown and (FSelected >= 0) and (mRow >= 0) and (mRow < Length(FTruncated)) and FTruncated[mRow];
 end;
 
 procedure TDpccCompletionPopup.AnnounceSelected;
@@ -244,6 +270,7 @@ begin
   FDrag.Active := False;
   FSyntax := Default(TDpccSyntaxNotice);
   FSyntaxLink := Rect(0, 0, 0, 0);
+  ListChanged;
 end;
 
 procedure TDpccCompletionPopup.ShowEmpty(const APrefix: string; ATotal: Integer);
@@ -268,6 +295,7 @@ begin
     Scale(cNoMatchesPadding)));
   Canvas.Font := Font;
   Relayout;
+  ListChanged;
 end;
 
 function TDpccCompletionPopup.CreateAccessible(ARole: Integer; const AName: string): TDpccAccessibleElement;

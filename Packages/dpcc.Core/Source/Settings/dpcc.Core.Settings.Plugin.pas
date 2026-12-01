@@ -26,6 +26,8 @@
 // completion.keywords in settings.json, der Server liest denselben Wert). Ihre Startwerte übernimmt dpcc einmal aus
 // den Code-Insight-Optionen der IDE (TDpccIdeStartValues in dpcc.Core.Settings.IdeCheck); was schon übernommen ist,
 // halten die Merker „IdeAdopted …“ fest. Sie schreibt nur SaveAdoption, nie Save (sie stehen nicht auf der Seite).
+// Seit P1 siebzehn Optionen: „Doku zum gewählten Eintrag neben der Liste zeigen“ (DWORD CompletionDocs, Vorgabe an,
+// nur Plugin). Die alten Werte des früheren Detailpanels (PanelWidth, PanelCollapsed) liest dpcc nicht.
 
 interface
 
@@ -112,6 +114,8 @@ type
     VisibleRows: Integer;
     /// <summary>Von Hand gezogene Breite der Liste, 0 = automatisch (#416, completion.listWidth).</summary>
     ListWidth: Integer;
+    /// <summary>Doku zum gewählten Eintrag neben der Liste (P1, completion.docs).</summary>
+    CompletionDocs: Boolean;
     /// <summary>Lernende Gewichtung (#418, completion.learning).</summary>
     Learning: Boolean;
     /// <summary>Klammern beim Übernehmen von Methoden (#430, completion.autoParentheses).</summary>
@@ -223,6 +227,7 @@ begin
   Result.CompletionListMode := cCompletionListModeNames[0];
   Result.VisibleRows := 9;
   Result.ListWidth := 0;
+  Result.CompletionDocs := True;
   Result.Learning := True;
   Result.AutoParentheses := True;
   Result.CommitCharacters := True;
@@ -320,6 +325,7 @@ begin
   AIo.Text('CompletionListMode', CompletionListMode); // completion.listMode
   AIo.Number('VisibleRows', VisibleRows); // completion.visibleRows
   AIo.Number('ListWidth', ListWidth); // completion.listWidth
+  AIo.Flag('CompletionDocs', CompletionDocs); // completion.docs
   if AIo.Writing then
   begin
     AIo.Flag(cKeywordsName, ShowKeywords); // completion.keywords (settings.json)

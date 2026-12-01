@@ -168,12 +168,12 @@ end;
 
 procedure TDpccSettingsPageTests.PageHasSixteenOptionsAndThreeButtonsInSections;
 const
-  cNames: array[0..19] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
-    'VisibleRows', 'ListWidth', 'CompletionKeywords', 'Learning', 'ResetHistory', 'AutoParentheses',
+  cNames: array[0..20] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
+    'VisibleRows', 'ListWidth', 'CompletionDocs', 'CompletionKeywords', 'Learning', 'ResetHistory', 'AutoParentheses',
     'CommitCharacters', 'AutoUses', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues', 'PopupLook',
     'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'Diagnose');
-  cSections: array[0..19] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
-    psCompletion, psCompletion, psCompletion, psCompletion, psCommit, psCommit, psCommit, psHints, psHints, psHints,
+  cSections: array[0..20] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
+    psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCommit, psCommit, psCommit, psHints, psHints, psHints,
     psHints, psIndex, psIndex, psIde, psIde);
   cTitles: array[TDpccPageSection] of string = ('', 'VERVOLLSTÄNDIGUNG', 'BEIM ÜBERNEHMEN',
     'PARAMETER-HINT UND TOOLTIP', 'INDEX', 'IDE');
@@ -234,7 +234,7 @@ begin
       end;
       Assert.AreEqual(Ord(mEntry.Item.Section), Ord(mFound), cNames[mIndex] + ': unter der Überschrift');
     end;
-    Assert.AreEqual(16, mOptions, 'Optionen');
+    Assert.AreEqual(17, mOptions, 'Optionen');
     Assert.AreEqual(3, mButtons, 'Knöpfe');
     // Art der Elemente.
     Assert.IsTrue(mPage.ControlOf('OperatingMode') = mPage.ModeButton[TDpccOperatingMode.Plugin], 'Betriebsart');
@@ -243,6 +243,7 @@ begin
     Assert.IsTrue(mPage.ControlOf('Diagnose') = mPage.DiagnoseLog, 'Ablauf protokollieren');
     Assert.IsTrue(mPage.ControlOf('PopupLook') = mPage.PopupLookChoice, 'Darstellung der Popups');
     Assert.IsTrue(mPage.ControlOf('ListWidth') = mPage.AutoWidth, 'Breite automatisch');
+    Assert.IsTrue(mPage.ControlOf('CompletionDocs') = mPage.CompletionDocs, 'Doku zum Eintrag');
     Assert.IsTrue(mPage.ControlOf('IndexExtraSourceFolders') is TEdit, 'Quellordner');
     Assert.IsTrue(mPage.ControlOf('CompletionListMode') = mPage.ListModeChoice, 'Listenmodus');
     Assert.IsTrue(mPage.ControlOf(cPageCheckIde) = mPage.CheckIde, 'Jetzt prüfen');
@@ -479,6 +480,7 @@ begin
   mLoaded.CompletionListMode := 'rest';
   mLoaded.VisibleRows := 13;
   mLoaded.ListWidth := 500;
+  mLoaded.CompletionDocs := False;
   mLoaded.Learning := False;
   mLoaded.AutoParentheses := False;
   mLoaded.CommitCharacters := False;
@@ -500,6 +502,7 @@ begin
     Assert.AreEqual(13 - TDpccPluginSettings.cMinVisibleRows, mPage.VisibleRowsChoice.Choice, 'Auswahl Zeilen');
     Assert.AreEqual(2, mPage.ListModeChoice.Choice, 'Listenmodus');
     Assert.IsFalse(mPage.AutoWidth.Checked, 'Breite automatisch');
+    Assert.IsFalse(mPage.CompletionDocs.Checked, 'Doku zum Eintrag');
     // Gespeichert in die Vorgabe mit abweichenden Werten, die die Seite nicht zeigt (seit OPT2 nur noch die nur
     // gelesenen): Die bleiben.
     mTarget := PluginDefaults;
@@ -514,6 +517,7 @@ begin
     Assert.AreEqual('rest', mTarget.CompletionListMode, 'CompletionListMode');
     Assert.AreEqual(13, mTarget.VisibleRows, 'VisibleRows');
     Assert.AreEqual(500, mTarget.ListWidth, 'ListWidth');
+    Assert.IsFalse(mTarget.CompletionDocs, 'CompletionDocs');
     Assert.IsFalse(mTarget.Learning, 'Learning');
     Assert.IsFalse(mTarget.AutoParentheses, 'AutoParentheses');
     Assert.IsFalse(mTarget.CommitCharacters, 'CommitCharacters');

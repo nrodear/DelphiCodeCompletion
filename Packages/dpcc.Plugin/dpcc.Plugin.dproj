@@ -125,6 +125,7 @@
         <DCCReference Include="Source\IDE\Completion\dpcc.IDE.Completion.EditorState.pas"/>
         <DCCReference Include="Source\IDE\Completion\dpcc.IDE.Completion.EditorOpen.pas"/>
         <DCCReference Include="Source\IDE\Completion\dpcc.IDE.Completion.EditorCommit.pas"/>
+        <DCCReference Include="Source\IDE\Completion\dpcc.IDE.Completion.Docs.pas"/>
         <DCCReference Include="Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.Paths.pas"/>
         <DCCReference Include="Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.Editors.pas"/>
         <DCCReference Include="Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.State.pas"/>

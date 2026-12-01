@@ -22,7 +22,7 @@ type
     SettingsEnabled, SettingsSectionCompletion, SettingsSectionCommit, SettingsSectionHints, SettingsSectionIndex,
     // Vervollständigung.
     SettingsAutoMinChars, SettingsListMode, SettingsListModeFilter, SettingsListModeAll, SettingsListModeRest,
-    SettingsRows, SettingsAutoWidth, SettingsLearning, SettingsResetHistory,
+    SettingsRows, SettingsAutoWidth, SettingsCompletionDocs, SettingsLearning, SettingsResetHistory,
     // Beim Übernehmen.
     SettingsParentheses, SettingsCommitChars, SettingsAutoUses,
     // Parameter-Hint und Tooltip; seit LOOK1 die Darstellung der Popups (in der Reihenfolge von TDpccLookLevel).
@@ -73,6 +73,7 @@ const
      'Treffer, darunter gedämpft der Rest',
      'Sichtbare Zeilen der Liste:',
      'Breite automatisch',
+     'Doku zum gewählten Eintrag neben der Liste zeigen',
      'Häufig und zuletzt gewählte Einträge nach oben',
      'Verlauf zurücksetzen',
      'Klammern bei Methoden ergänzen',
@@ -138,6 +139,7 @@ const
      'Matches, then the rest dimmed',
      'Visible rows of the list:',
      'Automatic width',
+     'Show documentation of the selected entry next to the list',
      'Frequently and recently chosen entries first',
      'Reset history',
      'Add parentheses to methods',

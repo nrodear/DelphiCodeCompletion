@@ -20,6 +20,11 @@
 // Befehl eines Eintrags (#473, perf1): RunCommand (IDpccCompletionCommandRunner) schickt
 // workspace/executeCommand im Hintergrund (RunInBackground, gezählt wie die Arbeiter von Fetch) und meldet
 // Antwort bzw. Fehler im Hauptthread. Vorher wartete der Hauptthread beim Übernehmen bis zu 3 s.
+//
+// Doku zum gewählten Eintrag (P1, IDpccCompletionDescriber): Describe fragt im Hintergrund textDocument/hover am
+// Fundort des Eintrags (data: file, line, character) – dieselbe Antwort wie der dpcc-Tooltip – und an den Fundorten
+// einiger weiterer Überladungen (nur deren Deklaration). Eine neuere Anfrage lässt die ältere vor der nächsten
+// Überladung aufhören und verwirft ihr Ergebnis; der Hauptthread wartet nie.
 
 interface
 
@@ -27,6 +32,7 @@ uses
   System.SysUtils,
   System.JSON,
   dpcc.Core.Completion.Contract,
+  dpcc.Core.Completion.Docs,
   dpcc.Core.Completion.Internals.Async,
   dpcc.Core.Lsp.Session;
 
@@ -51,7 +57,7 @@ type
   end;
 
   TDpccServerCompletionProvider = class(TDpccAsyncCompletionProvider, IDpccCompletionResolver,
-    IDpccCompletionCommandRunner)
+    IDpccCompletionCommandRunner, IDpccCompletionDescriber)
   public const
     cDefaultTimeoutMs = 2000;
   public
@@ -62,6 +68,7 @@ type
     FSession: TDpccSessionFunc;
     FTimeoutMs: Cardinal;
     FResolveGeneration: Integer;
+    FDescribeGeneration: Integer;
     FOnLog: TDpccProviderLog;
     procedure Log(const AMessage: string);
   protected
@@ -88,6 +95,13 @@ type
     class function DetailsFromLsp(AResponse: TJSONValue): TDpccItemDetails; static;
     { IDpccCompletionResolver }
     function Resolve(const AItem: TDpccCompletionItem; const ACallback: TDpccDetailsCallback): Boolean;
+    /// <summary>Fundort aus den Daten eines Eintrags (ResolveData bzw. OverloadData: file, line, character);
+    /// False ohne Datei.</summary>
+    class function SourceOf(const AData: string; out AFileName: string; out ALine, ACharacter: Integer): Boolean;
+      static;
+    { IDpccCompletionDescriber }
+    function Describe(const AItem: TDpccCompletionItem; AMaxOverloads: Integer;
+      const ACallback: TDpccDescribeCallback): Boolean;
     { IDpccCompletionCommandRunner }
     function RunCommand(const ACommand, AArgumentsJson: string; ATimeoutMs: Cardinal;
       const ADone: TDpccCommandDone): Boolean;
@@ -105,6 +119,7 @@ uses
   System.Generics.Collections,
   dpcc.Core.Completion.Placeholders,
   dpcc.Core.Documentation.Contract,
+  dpcc.Core.Hover.Contract,
   dpcc.Core.Diagnostics.Guard,
   dpcc.Core.Diagnostics.MainThread,
   dpcc.Core.Lsp.Client,
@@ -877,6 +892,138 @@ begin
             (TInterlocked.CompareExchange(mProvider.FResolveGeneration, 0, 0) = mGeneration) then
           begin
             mCallback(Details);
+          end;
+        end);
+    end);
+  Result := True;
+end;
+
+type
+  /// <summary>Fundort für Describe.</summary>
+  TPlace = record
+    FileName: string;
+    Line: Integer;
+    Character: Integer;
+  end;
+
+class function TDpccServerCompletionProvider.SourceOf(const AData: string; out AFileName: string; out ALine,
+  ACharacter: Integer): Boolean;
+var
+  mValue: TJSONValue;
+begin
+  AFileName := '';
+  ALine := 0;
+  ACharacter := 0;
+  if AData = '' then
+  begin
+    Exit(False);
+  end;
+  mValue := TJSONObject.ParseJSONValue(AData);
+  try
+    if mValue is TJSONObject then
+    begin
+      AFileName := TJSONObject(mValue).GetValue<string>('file', '');
+      ALine := TJSONObject(mValue).GetValue<Integer>('line', 0);
+      ACharacter := TJSONObject(mValue).GetValue<Integer>('character', 0);
+    end;
+  finally
+    mValue.Free;
+  end;
+  Result := AFileName <> '';
+end;
+
+function TDpccServerCompletionProvider.Describe(const AItem: TDpccCompletionItem; AMaxOverloads: Integer;
+  const ACallback: TDpccDescribeCallback): Boolean;
+var
+  mSession: TLspSession;
+  mMain: TPlace;
+  mOthers: TArray<TPlace>;
+  mOther: TPlace;
+  mData: string;
+  mGeneration: Integer;
+  mAliveToken: TDpccAliveToken;
+  mAliveRef: IInterface;
+  mProvider: TDpccServerCompletionProvider;
+  mCallback: TDpccDescribeCallback;
+  mTimeoutMs: Cardinal;
+begin
+  Result := False;
+  if not SourceOf(AItem.ResolveData, mMain.FileName, mMain.Line, mMain.Character) then
+  begin
+    Exit;
+  end;
+  mSession := nil;
+  if Assigned(FSession) then
+  begin
+    mSession := FSession();
+  end;
+  if mSession = nil then
+  begin
+    Exit;
+  end;
+  mOthers := nil;
+  for mData in AItem.OverloadData do
+  begin
+    if Length(mOthers) >= AMaxOverloads then
+    begin
+      Break;
+    end;
+    if SourceOf(mData, mOther.FileName, mOther.Line, mOther.Character) then
+    begin
+      mOthers := mOthers + [mOther];
+    end;
+  end;
+  mGeneration := TInterlocked.Increment(FDescribeGeneration);
+  mAliveToken := Token;
+  mAliveRef := TokenRef;
+  mProvider := Self;
+  mCallback := ACallback;
+  mTimeoutMs := FTimeoutMs;
+  RunInBackground(
+    procedure
+    var
+      mHover, mTwin: TDpccHoverData;
+      mOverloads: TArray<string>;
+      mPlace: TPlace;
+      mResult: TDpccHoverData;
+      mResultOverloads: TArray<string>;
+    begin
+      mHover := Default(TDpccHoverData);
+      mOverloads := nil;
+      try
+        mHover := mSession.HoverDataAt(mMain.FileName, mMain.Line, mMain.Character, mTimeoutMs);
+        for mPlace in mOthers do
+        begin
+          // Überholt (anderer Eintrag gewählt): keine weiteren Anfragen.
+          if TInterlocked.CompareExchange(mProvider.FDescribeGeneration, 0, 0) <> mGeneration then
+          begin
+            Exit;
+          end;
+          mTwin := mSession.HoverDataAt(mPlace.FileName, mPlace.Line, mPlace.Character, mTimeoutMs);
+          if mTwin.Declaration <> '' then
+          begin
+            mOverloads := mOverloads + [mTwin.Declaration];
+          end;
+        end;
+      except
+        // Server langsam oder weg: was da ist, zählt; ohne Hover bleibt der Bereich weg.
+        on E: Exception do
+        begin
+          if mProvider.IsFailure(E) then
+          begin
+            raise;
+          end;
+        end;
+      end;
+      mResult := mHover;
+      mResultOverloads := mOverloads;
+      TDpccMainThread.Queue(TDpccFeature.Completion,
+        procedure
+        begin
+          if mAliveToken.Alive and (mAliveRef <> nil) and
+            (TInterlocked.CompareExchange(mProvider.FDescribeGeneration, 0, 0) = mGeneration) then
+          begin
+            mCallback(mResult, mResultOverloads);
           end;
         end);
     end);

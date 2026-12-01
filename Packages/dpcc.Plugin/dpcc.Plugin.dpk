@@ -75,6 +75,7 @@ contains
   dpcc.IDE.Completion.EditorState in 'Source\IDE\Completion\dpcc.IDE.Completion.EditorState.pas',
   dpcc.IDE.Completion.EditorOpen in 'Source\IDE\Completion\dpcc.IDE.Completion.EditorOpen.pas',
   dpcc.IDE.Completion.EditorCommit in 'Source\IDE\Completion\dpcc.IDE.Completion.EditorCommit.pas',
+  dpcc.IDE.Completion.Docs in 'Source\IDE\Completion\dpcc.IDE.Completion.Docs.pas',
   dpcc.IDE.CodeInsight.Manager.Paths in 'Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.Paths.pas',
   dpcc.IDE.CodeInsight.Manager.Editors in 'Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.Editors.pas',
   dpcc.IDE.CodeInsight.Manager.State in 'Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.State.pas',

@@ -67,7 +67,8 @@ uses
   dpcc.Core.Settings.CompletionView,
   dpcc.IDE.Foundation.Settings,
   dpcc.IDE.Foundation.EditorBuffer,
-  dpcc.IDE.Foundation.EditorStyle;
+  dpcc.IDE.Foundation.EditorStyle,
+  dpcc.IDE.Completion.Docs;
 
 /// <summary>Plattform und Konfiguration des aktiven Projekts („Win32 · Debug“, #476); '' ohne Projekt.</summary>
 function ActiveTarget: string;
@@ -112,6 +113,11 @@ begin
   // der Darstellung (LOOK1), Schrift aus den Editoroptionen, Monitor-DPI und Zoom am Caret (#411, #412, #445).
   // Die gewählte Zeile nimmt Look.SelectionBack der Stufe, nicht mehr die Auswahlfarbe des IDE-Themas.
   Log(TDpccIdeStyle.Apply(FPopup, ACaret));
+  // Doku neben der Liste (P1) in denselben Farben, derselben Stufe und Dichte.
+  if FDocs <> nil then
+  begin
+    TDpccIdeStyle.Apply(FDocs.Tip, ACaret);
+  end;
 end;
 
 function TDpccEditorCompletionOpen.CaretRect(out AWindow: HWND; out ARect: TRect): Boolean;

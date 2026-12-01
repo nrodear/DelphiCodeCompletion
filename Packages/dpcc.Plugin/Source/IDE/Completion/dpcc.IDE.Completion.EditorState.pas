@@ -24,7 +24,9 @@ uses
   dpcc.Core.Editor.CloseRules,
   dpcc.Core.Lsp.Session,
   dpcc.IDE.Completion.Placeholders,
+  dpcc.Core.Completion.Docs,
   dpcc.UI.Completion.Popup,
+  dpcc.IDE.Completion.Docs,
   dpcc.IDE.Foundation.KeyHook;
 
 type
@@ -102,6 +104,8 @@ type
     FSources: TDpccCompletionSources;
     FPlaceholders: TDpccEditorPlaceholders;
     FPopup: TDpccCompletionPopup;
+    // Doku zum gewählten Eintrag neben der Liste (P1).
+    FDocs: TDpccEditorCompletionDocs;
     // Automatisch eingefügte ")" nach dem Übernehmen (#430).
     FAutoParen: TDpccAutoParen;
     FOnOpenSignature: TProc;
@@ -210,6 +214,8 @@ end;
 
 constructor TDpccEditorCompletionState.Create(const ASession: TDpccSessionFunc; const ALog: TDpccLogProc;
   const ASources: TDpccCompletionSourcesFactory);
+var
+  mDescriber: IDpccCompletionDescriber;
 begin
   inherited Create;
   FSession := ASession;
@@ -229,6 +235,20 @@ begin
   FPlaceholders := TDpccEditorPlaceholders.Create;
   FPopup := TDpccCompletionPopup.Create(nil);
   FController := TDpccCompletionController.Create(FProvidersRef, FPopup);
+  // Doku zum gewählten Eintrag neben der Liste (P1) über die Serverquelle; Einstellung bei jeder Änderung gelesen.
+  if not Supports(FSources.Server, IDpccCompletionDescriber, mDescriber) then
+  begin
+    mDescriber := nil;
+  end;
+  FDocs := TDpccEditorCompletionDocs.Create(FPopup, FController, mDescriber,
+    function: Boolean
+    begin
+      Result := TDpccIdeSettings.Current.Enabled and TDpccIdeSettings.Current.CompletionDocs;
+    end,
+    procedure(const AMessage: string)
+    begin
+      Log(AMessage);
+    end);
   WirePopup;
   FFallback := TDpccCompletionFallback.Create;
   WireFallback;
@@ -244,6 +264,9 @@ begin
   // Erst schließen und Anfragen beenden, solange die Zeitgeber noch bestehen; dann freigeben.
   Shutdown;
   RemoveKeyHook;
+  // Erst die Doku neben der Liste: Schließen der Liste meldet sich sonst bei ihr.
+  FPopup.OnListChanged := nil;
+  FreeAndNil(FDocs);
   FreeAndNil(FPlaceholders);
   FTimer.Free;
   FDelay.Timer.Free;
@@ -275,6 +298,14 @@ begin
     begin
       FController.Select(APosition);
       FController.CommitSelected;
+    end;
+  FPopup.OnListChanged :=
+    procedure
+    begin
+      if FDocs <> nil then
+      begin
+        FDocs.ListChanged;
+      end;
     end;
   WireSettings(FPopup);
 end;

@@ -153,11 +153,11 @@ const
   // Popups“ zuletzt im Abschnitt Parameter-Hint und Tooltip; seit LOG1 „Ablauf protokollieren (Log)“ zuletzt im
   // Abschnitt IDE; seit CI-OPT „Nach dem Punkt automatisch öffnen“ zuerst und „Reservierte Wörter in der Liste
   // zeigen“ vor dem Lernen im Abschnitt Vervollständigung.
-  cSections: array[0..19] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
-    psCompletion, psCompletion, psCompletion, psCompletion, psCommit, psCommit, psCommit, psHints, psHints, psHints,
+  cSections: array[0..20] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
+    psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCommit, psCommit, psCommit, psHints, psHints, psHints,
     psHints, psIndex, psIndex, psIde, psIde);
-  cNames: array[0..19] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
-    'VisibleRows', 'ListWidth', 'CompletionKeywords', 'Learning', 'ResetHistory', 'AutoParentheses',
+  cNames: array[0..20] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
+    'VisibleRows', 'ListWidth', 'CompletionDocs', 'CompletionKeywords', 'Learning', 'ResetHistory', 'AutoParentheses',
     'CommitCharacters', 'AutoUses', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues', 'PopupLook',
     'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'Diagnose');
 var
@@ -181,27 +181,27 @@ begin
       Inc(mOptions);
     end;
   end;
-  Assert.AreEqual(16, mOptions, 'Optionen unter dem Hauptschalter');
+  Assert.AreEqual(17, mOptions, 'Optionen unter dem Hauptschalter');
   Assert.AreEqual(3, mButtons, 'Knöpfe');
-  Assert.AreEqual(cPageResetHistory, cPageItems[8].Name);
-  Assert.AreEqual(cPageRebuildIndex, cPageItems[17].Name);
-  Assert.AreEqual(cPageCheckIde, cPageItems[18].Name);
+  Assert.AreEqual(cPageResetHistory, cPageItems[9].Name);
+  Assert.AreEqual(cPageRebuildIndex, cPageItems[18].Name);
+  Assert.AreEqual(cPageCheckIde, cPageItems[19].Name);
   // LOG1: „Ablauf protokollieren (Log)“ als Einstellung zuletzt im Abschnitt IDE, unter dem Registry-Namen Diagnose.
-  Assert.AreEqual('Diagnose', cPageItems[19].Name, 'Ablauf protokollieren');
-  Assert.AreEqual(Ord(psIde), Ord(cPageItems[19].Section), 'Diagnose: Abschnitt');
-  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[19].Kind), 'Diagnose: Einstellung');
+  Assert.AreEqual('Diagnose', cPageItems[20].Name, 'Ablauf protokollieren');
+  Assert.AreEqual(Ord(psIde), Ord(cPageItems[20].Section), 'Diagnose: Abschnitt');
+  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[20].Kind), 'Diagnose: Einstellung');
   // LOOK1: letzte Option im Abschnitt Parameter-Hint und Tooltip, direkt vor dem Abschnitt Index.
-  Assert.AreEqual('PopupLook', cPageItems[15].Name, 'Darstellung der Popups');
-  Assert.AreEqual(Ord(psHints), Ord(cPageItems[15].Section), 'PopupLook: Abschnitt');
-  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[15].Kind), 'PopupLook: Einstellung');
-  Assert.AreEqual(Ord(psIndex), Ord(cPageItems[16].Section), 'danach der Abschnitt Index');
+  Assert.AreEqual('PopupLook', cPageItems[16].Name, 'Darstellung der Popups');
+  Assert.AreEqual(Ord(psHints), Ord(cPageItems[16].Section), 'PopupLook: Abschnitt');
+  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[16].Kind), 'PopupLook: Einstellung');
+  Assert.AreEqual(Ord(psIndex), Ord(cPageItems[17].Section), 'danach der Abschnitt Index');
   // CI-OPT: die beiden Schalter im Abschnitt Vervollständigung, unter ihren Registry-Namen.
   Assert.AreEqual(TDpccPluginSettings.cOpenAfterDotName, cPageItems[1].Name, 'Nach dem Punkt');
-  Assert.AreEqual(TDpccPluginSettings.cKeywordsName, cPageItems[6].Name, 'Reservierte Wörter');
-  Assert.AreEqual(17, Integer(Length(TDpccCompletionView.SettingNames)), 'Einstellungen samt Hauptschalter');
+  Assert.AreEqual(TDpccPluginSettings.cKeywordsName, cPageItems[7].Name, 'Reservierte Wörter');
+  Assert.AreEqual(18, Integer(Length(TDpccCompletionView.SettingNames)), 'Einstellungen samt Hauptschalter');
   // Gespeichert werden genau die Einstellungen der Seite, jede einmal.
   mStored := TDpccPluginSettings.StoredNames;
-  Assert.AreEqual(17, Integer(Length(mStored)), 'gespeicherte Namen: ' + string.Join(', ', mStored));
+  Assert.AreEqual(18, Integer(Length(mStored)), 'gespeicherte Namen: ' + string.Join(', ', mStored));
   for mName in TDpccCompletionView.SettingNames do
   begin
     Assert.IsTrue(MatchText(mName, mStored), mName + ' gespeichert');
@@ -238,9 +238,9 @@ begin
   mRouted := TDpccRoutedSettingsStore.Create(mRegistry, cBefore);
   mStore := mRouted;
   mSettings.Save(mStore);
-  // Registry: genau die fünfzehn Werte der Seite (Hauptschalter und vierzehn Optionen samt PopupLook seit LOOK1,
-  // Diagnose seit LOG1 und OpenAfterDot seit CI-OPT; Quellordner und reservierte Wörter liegen in der Datei).
-  Assert.AreEqual(15, Integer(Length(mRegistry.Names)), 'Registry: ' + string.Join(', ', mRegistry.Names));
+  // Registry: genau die sechzehn Werte der Seite (Hauptschalter und fünfzehn Optionen samt PopupLook seit LOOK1,
+  // Diagnose seit LOG1, OpenAfterDot seit CI-OPT und CompletionDocs seit P1; Quellordner und reservierte Wörter liegen in der Datei).
+  Assert.AreEqual(16, Integer(Length(mRegistry.Names)), 'Registry: ' + string.Join(', ', mRegistry.Names));
   for mName in RegistryPageNames do
   begin
     Assert.IsTrue(MatchText(mName, mRegistry.Names), mName + ' in der Registry');
@@ -378,7 +378,7 @@ begin
   begin
     Assert.AreEqual('alt', mStore.Text(mName), mName + ' bleibt liegen');
   end;
-  Assert.AreEqual(Integer(Length(cOldIntegers) + Length(cOldStrings) + 17), Integer(Length(mStore.Names)),
+  Assert.AreEqual(Integer(Length(cOldIntegers) + Length(cOldStrings) + 18), Integer(Length(mStore.Names)),
     'nur die Seite dazu');
   // In einen leeren Speicher: keiner der alten Namen.
   mSaved := TDpccMemorySettingsStore.FromSettings(mSettings);
@@ -724,11 +724,13 @@ begin
   Assert.IsTrue(mLoaded.ShowKeywords, 'Vorgabe');
   Assert.IsFalse(mLoaded.KeywordsStored, 'kein eigener Wert');
   // Reihenfolge beim Speichern wie auf der Seite: Nach dem Punkt direkt nach der Betriebsart, Reservierte Wörter
-  // zwischen Breite und Lernen.
+  // zwischen Breite (seit P1 samt Doku zum Eintrag) und Lernen.
   mStored := TDpccPluginSettings.StoredNames;
   Assert.AreEqual(TDpccPluginSettings.cOpenAfterDotName, mStored[1], 'nach der Betriebsart');
   Assert.AreEqual('AutoMinChars', mStored[2], 'davor AutoMinChars');
-  Assert.AreEqual('ListWidth', mStored[IndexText(TDpccPluginSettings.cKeywordsName, mStored) - 1], 'nach ListWidth');
+  Assert.AreEqual('CompletionDocs', mStored[IndexText(TDpccPluginSettings.cKeywordsName, mStored) - 1],
+    'nach CompletionDocs');
+  Assert.AreEqual('ListWidth', mStored[IndexText('CompletionDocs', mStored) - 1], 'nach ListWidth');
   Assert.AreEqual('Learning', mStored[IndexText(TDpccPluginSettings.cKeywordsName, mStored) + 1], 'vor Learning');
   // Die Merker der Übernahme aus der IDE schreibt Save nicht; Load liest sie.
   Assert.IsFalse(MatchText(TDpccPluginSettings.AdoptedName(TDpccPluginSettings.cOpenAfterDotName), mStored),

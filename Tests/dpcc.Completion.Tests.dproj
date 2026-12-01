@@ -207,6 +207,8 @@
         <DCCReference Include="IDE\dpcc.Core.Completion.Sets.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Completion\dpcc.Core.Completion.Width.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Width.Tests.pas"/>
+        <DCCReference Include="..\Packages\dpcc.Core\Source\Completion\dpcc.Core.Completion.Docs.pas"/>
+        <DCCReference Include="IDE\dpcc.Core.Completion.Docs.Tests.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Declare.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Completion\dpcc.Core.Completion.Usage.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Ranking.Tests.pas"/>

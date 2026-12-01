@@ -117,6 +117,7 @@ type
     FListMode: TDpccChoiceBox;
     FVisibleRows: TDpccChoiceBox;
     FAutoWidth: TCheckBox;
+    FCompletionDocs: TCheckBox;
     FLearning: TCheckBox;
     FResetHistory: TButton;
     FAutoParentheses: TCheckBox;
@@ -226,6 +227,8 @@ type
     /// <summary>„Reservierte Wörter in der Liste zeigen“ (CI-OPT, TDpccPluginSettings.ShowKeywords).</summary>
     property Keywords: TCheckBox read FKeywords;
     property AutoWidth: TCheckBox read FAutoWidth;
+    /// <summary>„Doku zum gewählten Eintrag neben der Liste zeigen“ (P1, TDpccPluginSettings.CompletionDocs).</summary>
+    property CompletionDocs: TCheckBox read FCompletionDocs;
     property ListModeChoice: TDpccChoiceBox read FListMode;
     property AutoMinCharsChoice: TDpccChoiceBox read FAutoMinChars;
     property VisibleRowsChoice: TDpccChoiceBox read FVisibleRows;
@@ -504,6 +507,12 @@ begin
     FAutoWidth.Top := ScaleValue(3);
     FAutoWidth.Caption := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsAutoWidth);
     AddEntry(AItem, FAutoWidth, nil);
+  end
+  else if AItem.Name = 'CompletionDocs' then
+  begin
+    // Seit P1: Doku zum gewählten Eintrag neben der Liste.
+    FCompletionDocs := AddCheckRow(TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsCompletionDocs), cIndent);
+    AddEntry(AItem, FCompletionDocs, nil);
   end
   else if AItem.Name = 'Learning' then
   begin
@@ -1077,6 +1086,7 @@ begin
     TDpccPluginSettings.cMaxVisibleRows) - FVisibleRows.Tag;
   FListWidth := ASettings.ListWidth;
   FAutoWidth.Checked := ASettings.ListWidth = 0;
+  FCompletionDocs.Checked := ASettings.CompletionDocs;
   FLearning.Checked := ASettings.Learning;
   FAutoParentheses.Checked := ASettings.AutoParentheses;
   FCommitCharacters.Checked := ASettings.CommitCharacters;
@@ -1120,6 +1130,7 @@ begin
   begin
     ASettings.ListWidth := FListWidth;
   end;
+  ASettings.CompletionDocs := FCompletionDocs.Checked;
   ASettings.Learning := FLearning.Checked;
   ASettings.AutoParentheses := FAutoParentheses.Checked;
   ASettings.CommitCharacters := FCommitCharacters.Checked;

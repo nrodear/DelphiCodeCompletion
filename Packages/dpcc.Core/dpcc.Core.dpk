@@ -107,6 +107,7 @@ contains
   dpcc.Core.Completion.Ranking in 'Source\Completion\dpcc.Core.Completion.Ranking.pas',
   dpcc.Core.Completion.Sets in 'Source\Completion\dpcc.Core.Completion.Sets.pas',
   dpcc.Core.Completion.Width in 'Source\Completion\dpcc.Core.Completion.Width.pas',
+  dpcc.Core.Completion.Docs in 'Source\Completion\dpcc.Core.Completion.Docs.pas',
   dpcc.Core.Completion.Usage in 'Source\Completion\dpcc.Core.Completion.Usage.pas',
   dpcc.Core.Completion.Favorites in 'Source\Completion\dpcc.Core.Completion.Favorites.pas',
   dpcc.Core.Completion.Providers.XmlDoc in 'Source\Completion\Providers\dpcc.Core.Completion.Providers.XmlDoc.pas',

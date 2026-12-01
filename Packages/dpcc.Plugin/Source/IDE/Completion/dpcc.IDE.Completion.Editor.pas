@@ -14,6 +14,8 @@
 //   - Übernahme: ein Undo-Schritt (CreateUndoableWriter) für Name und uses-Ergänzung.
 //   - Das Detailpanel (#424) mit Überladungen (Alt+Pfeil, #425) und XMLDoc gibt es seit S7a nicht mehr; die
 //     schlichte Liste (S6) fragt keine Details beim Server nach. Strg+Q und Strg+C gehören wieder dem Editor.
+//     Seit P1 steht die Doku zum gewählten Eintrag in einem eigenen, schmalen Fenster neben der Liste
+//     (dpcc.IDE.Completion.Docs): verzögert, im Hintergrund über den Hover am Fundort, abschaltbar; ohne eigene Tasten.
 //   - Commit-Zeichen (#429): Wird hinter dem Wort "(", ";" oder "." getippt und trifft
 //     der gewählte Eintrag klar, wird er übernommen und das Zeichen bleibt stehen;
 //     sonst bleibt nur das Zeichen und das Popup schließt. Erkannt nach dem Tippen im
