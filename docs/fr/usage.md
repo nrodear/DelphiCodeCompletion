@@ -411,6 +411,37 @@ convient au type est proposé. Les instructions ne sont proposées que si l'expr
 | `var` | `var Name := X;` | type connu |
 | `exit` | `Exit(X);` | dans une fonction |
 
+### Modèles de code de l'IDE
+
+En mode Plugin, la liste affiche aussi les modèles de code de l'IDE (live templates comme `for`, `try..finally`,
+`case`, y compris vos propres modèles). Ils ne sont proposés qu'à partir d'un caractère saisi et seulement là où leur
+indication de contexte convient :
+
+| Contexte du modèle | Position |
+|---|---|
+| instruction (`methodbody`) | au début d'une instruction dans un corps |
+| déclaration de type (`typedecl`, par exemple `class`) | dans la section type, au début d'une déclaration |
+| membre (`memberdecl`) | dans le corps de la classe, au début d'un membre |
+| déclaration (`decl`, `methoddecl`) | dans la partie déclarations, au début d'une déclaration |
+
+dpcc ne propose pas les modèles sans indication de contexte (commentaires, XMLDoc, `region`, `todo`, `prop` …).
+Jamais après « . », au milieu d'une expression, dans `uses`, dans les commentaires ou les chaînes.
+
+- La liste affiche le type « template » (modèle), le nom en gras et, après lui, la description du modèle atténuée. La
+  documentation à côté de la liste montre son code en abrégé.
+- Ordre pour un même début de nom : après les mots-clés et les symboles valables sans autre action, avant les entrées
+  avec « + Unit ». Une correspondance exacte du nom (par exemple `forb`) est en tête. Si un modèle porte le nom d'un
+  mot-clé (`for`, `try`, `if`, `case`), les deux apparaissent, le mot-clé d'abord.
+- Entrée, Tab ou un double-clic insère le modèle par l'IDE : ses points et ses scripts (par exemple déclarer une
+  variable, remplir les branches de `case`) agissent comme dans l'IDE, Tab saute d'un point à l'autre. La complétion
+  de modèles propre à l'IDE ne se déclenche pas en plus. Si l'IDE ne peut pas insérer un modèle, dpcc insère son code
+  avec ses propres [espaces réservés](#espaces-réservés) (points comme espaces réservés, `|end|` comme position
+  finale, sans scripts).
+- Désactivable avec « Show the IDE's code templates in the list » (afficher les modèles de code de l'IDE dans la
+  liste ; prend effet après OK sans redémarrage, voir [Réglages](settings.md#completion)). dpcc ne modifie pas les
+  options de modèles de la boîte de dialogue Code Insight de l'IDE. En mode Server, les modèles restent l'affaire de
+  l'IDE.
+
 ## Espaces réservés
 
 Certaines entrées insèrent du texte avec des espaces réservés, par exemple les modèles postfixes ou le squelette

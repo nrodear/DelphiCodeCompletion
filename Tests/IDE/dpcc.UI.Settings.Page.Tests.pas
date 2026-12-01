@@ -9,7 +9,9 @@
 // Abschnitt Parameter-Hint und Tooltip die Auswahl „Darstellung der Popups“ (Intensiv, Dezent, Unscheinbar). Seit LOG1
 // vierzehn Optionen: zuletzt im Abschnitt IDE das Häkchen „Ablauf protokollieren (Log)“ (Diagnose), nicht am
 // Hauptschalter, mit der Protokolldatei im Hint. Seit CI-OPT sechzehn Optionen: im Abschnitt Vervollständigung zuerst
-// „Nach dem Punkt automatisch öffnen“ und vor dem Lernen „Reservierte Wörter in der Liste zeigen“, je mit Hint.
+// „Nach dem Punkt automatisch öffnen“ und vor dem Lernen „Reservierte Wörter in der Liste zeigen“, je mit Hint. Seit
+// P1 siebzehn, seit den IDE-Vorlagen achtzehn Optionen: hinter „Reservierte Wörter“ das Häkchen „Code-Vorlagen der IDE
+// in der Liste zeigen“ (nur Plugin) mit Hint.
 
 interface
 
@@ -35,6 +37,14 @@ type
     [TestCase('Deutsch', 'False')]
     [TestCase('Englisch', 'True')]
     procedure CompletionSwitchesCheckBoxes(AEnglish: Boolean);
+    /// <summary>IDE-Vorlagen: „Code-Vorlagen der IDE in der Liste zeigen“ (englisch „Show the IDE's code templates in
+    /// the list“) als Häkchen im Abschnitt Vervollständigung direkt hinter „Reservierte Wörter“ und vor dem Lernen,
+    /// eingerückt wie die übrigen; Vorgabe an; Hint sagt, ab wann er wirkt; geladen und gespeichert über
+    /// IdeTemplates; grau außerhalb der Betriebsart Plugin (auch in Server).</summary>
+    [Test]
+    [TestCase('Deutsch', 'False')]
+    [TestCase('Englisch', 'True')]
+    procedure IdeTemplatesCheckBox(AEnglish: Boolean);
     /// <summary>S1: „Unit automatisch in uses eintragen“ und „Reservierte Wörter in der Liste zeigen“ sind in Plugin
     /// und Server bedienbar, in Aus grau; alle übrigen Optionen nur in Plugin. Der Hint von AutoUses sagt, was im
     /// Server-Betrieb gilt. Mit OK im Server-Betrieb landen beide in settings.json, wo der Server sie liest.</summary>
@@ -176,13 +186,13 @@ end;
 
 procedure TDpccSettingsPageTests.PageHasSixteenOptionsAndThreeButtonsInSections;
 const
-  cNames: array[0..20] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
-    'VisibleRows', 'ListWidth', 'CompletionDocs', 'CompletionKeywords', 'Learning', 'ResetHistory', 'AutoParentheses',
-    'CommitCharacters', 'AutoUses', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues', 'PopupLook',
-    'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'Diagnose');
-  cSections: array[0..20] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
-    psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCommit, psCommit, psCommit, psHints, psHints, psHints,
-    psHints, psIndex, psIndex, psIde, psIde);
+  cNames: array[0..21] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
+    'VisibleRows', 'ListWidth', 'CompletionDocs', 'CompletionKeywords', 'IdeTemplates', 'Learning', 'ResetHistory',
+    'AutoParentheses', 'CommitCharacters', 'AutoUses', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues',
+    'PopupLook', 'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'Diagnose');
+  cSections: array[0..21] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
+    psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCommit, psCommit, psCommit,
+    psHints, psHints, psHints, psHints, psIndex, psIndex, psIde, psIde);
   cTitles: array[TDpccPageSection] of string = ('', 'VERVOLLSTÄNDIGUNG', 'BEIM ÜBERNEHMEN',
     'PARAMETER-HINT UND TOOLTIP', 'INDEX', 'IDE');
 var
@@ -242,12 +252,13 @@ begin
       end;
       Assert.AreEqual(Ord(mEntry.Item.Section), Ord(mFound), cNames[mIndex] + ': unter der Überschrift');
     end;
-    Assert.AreEqual(17, mOptions, 'Optionen');
+    Assert.AreEqual(18, mOptions, 'Optionen');
     Assert.AreEqual(3, mButtons, 'Knöpfe');
     // Art der Elemente.
     Assert.IsTrue(mPage.ControlOf('OperatingMode') = mPage.ModeButton[TDpccOperatingMode.Plugin], 'Betriebsart');
     Assert.IsTrue(mPage.ControlOf('OpenAfterDot') = mPage.OpenAfterDot, 'Nach dem Punkt');
     Assert.IsTrue(mPage.ControlOf('CompletionKeywords') = mPage.Keywords, 'Reservierte Wörter');
+    Assert.IsTrue(mPage.ControlOf('IdeTemplates') = mPage.IdeTemplates, 'Code-Vorlagen der IDE');
     Assert.IsTrue(mPage.ControlOf('Diagnose') = mPage.DiagnoseLog, 'Ablauf protokollieren');
     Assert.IsTrue(mPage.ControlOf('PopupLook') = mPage.PopupLookChoice, 'Darstellung der Popups');
     Assert.IsTrue(mPage.ControlOf('ListWidth') = mPage.AutoWidth, 'Breite automatisch');
@@ -489,6 +500,7 @@ begin
   mLoaded.VisibleRows := 13;
   mLoaded.ListWidth := 500;
   mLoaded.CompletionDocs := False;
+  mLoaded.IdeTemplates := False;
   mLoaded.Learning := False;
   mLoaded.AutoParentheses := False;
   mLoaded.CommitCharacters := False;
@@ -511,6 +523,7 @@ begin
     Assert.AreEqual(2, mPage.ListModeChoice.Choice, 'Listenmodus');
     Assert.IsFalse(mPage.AutoWidth.Checked, 'Breite automatisch');
     Assert.IsFalse(mPage.CompletionDocs.Checked, 'Doku zum Eintrag');
+    Assert.IsFalse(mPage.IdeTemplates.Checked, 'Code-Vorlagen der IDE');
     // Gespeichert in die Vorgabe mit abweichenden Werten, die die Seite nicht zeigt (seit OPT2 nur noch die nur
     // gelesenen): Die bleiben.
     mTarget := PluginDefaults;
@@ -526,6 +539,7 @@ begin
     Assert.AreEqual(13, mTarget.VisibleRows, 'VisibleRows');
     Assert.AreEqual(500, mTarget.ListWidth, 'ListWidth');
     Assert.IsFalse(mTarget.CompletionDocs, 'CompletionDocs');
+    Assert.IsFalse(mTarget.IdeTemplates, 'IdeTemplates');
     Assert.IsFalse(mTarget.Learning, 'Learning');
     Assert.IsFalse(mTarget.AutoParentheses, 'AutoParentheses');
     Assert.IsFalse(mTarget.CommitCharacters, 'CommitCharacters');
@@ -544,6 +558,7 @@ begin
     mPage.SaveTo(mTarget);
     Assert.IsTrue(mTarget.Enabled, 'Enabled Vorgabe');
     Assert.IsTrue(mTarget.OpenAfterDot and mTarget.ShowKeywords, 'Vorgabe der beiden Schalter an');
+    Assert.IsTrue(mTarget.IdeTemplates, 'IdeTemplates Vorgabe an');
     Assert.AreEqual(PluginDefaults.AutoMinChars, mTarget.AutoMinChars, 'AutoMinChars Vorgabe');
     Assert.AreEqual(PluginDefaults.VisibleRows, mTarget.VisibleRows, 'VisibleRows Vorgabe');
     Assert.AreEqual(PluginDefaults.CompletionListMode, mTarget.CompletionListMode, 'Listenmodus');
@@ -1011,8 +1026,9 @@ begin
     // der Zeile „Ablauf protokollieren (Log)“, vorher 610; seit der Betriebsart mit drei Optionsfeldern samt
     // erklärenden Sätzen und dem Hinweis zur fehlenden dpcc.LspServer.exe 900, vorher 640; seit CI-OPT mit zwei
     // Zeilen mehr im Abschnitt Vervollständigung 950; seit den Sätzen zu sofort bzw. nach dem Neustart je Delphi-Version
-    // 990). Der Bereich der IDE rollt, wenn er kleiner ist.
-    Assert.IsTrue(mPage.Height <= mPage.ScaleValue(990), 'Höhe ' + IntToStr(mPage.Height));
+    // 990; seit den IDE-Vorlagen mit einer Zeile mehr im Abschnitt Vervollständigung 1015). Der Bereich der IDE rollt,
+    // wenn er kleiner ist.
+    Assert.IsTrue(mPage.Height <= mPage.ScaleValue(1015), 'Höhe ' + IntToStr(mPage.Height));
     // CI-OPT: die beiden Häkchen eingerückt wie die übrigen Optionen.
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.OpenAfterDot.Left, 'Einrückung Nach dem Punkt');
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.Keywords.Left, 'Einrückung Reservierte Wörter');
@@ -1182,6 +1198,64 @@ begin
     end;
     mPage.Mode := TDpccOperatingMode.Plugin;
     Assert.IsTrue(mPage.OpenAfterDot.Enabled and mPage.Keywords.Enabled, 'Plugin: frei');
+  finally
+    mPage.Free;
+    TDpccStrings.Language := Low(TDpccLanguage);
+  end;
+end;
+
+procedure TDpccSettingsPageTests.IdeTemplatesCheckBox(AEnglish: Boolean);
+var
+  mPage: TDpccSettingsPage;
+  mSettings: TDpccPluginSettings;
+begin
+  if AEnglish then
+  begin
+    TDpccStrings.Language := High(TDpccLanguage);
+  end
+  else
+  begin
+    TDpccStrings.Language := Low(TDpccLanguage);
+  end;
+  mPage := TDpccSettingsPage.Create(nil);
+  try
+    // Lage: direkt hinter „Reservierte Wörter“, vor dem Lernen, eingerückt wie die übrigen Optionen.
+    Assert.IsTrue(mPage.ControlOf(TDpccPluginSettings.cIdeTemplatesName) = mPage.IdeTemplates, 'ControlOf');
+    Assert.IsTrue(mPage.IdeTemplates.Parent.Top > mPage.Keywords.Parent.Top, 'nach den reservierten Wörtern');
+    Assert.IsTrue(mPage.IdeTemplates.Parent.Top < mPage.ControlOf('Learning').Parent.Top, 'vor dem Lernen');
+    Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.IdeTemplates.Left, 'Einrückung');
+    if AEnglish then
+    begin
+      Assert.AreEqual('Show the IDE''s code templates in the list', mPage.IdeTemplates.Caption, 'Beschriftung');
+      Assert.IsTrue(ContainsText(mPage.IdeTemplates.Hint, 'without a restart'), mPage.IdeTemplates.Hint);
+    end
+    else
+    begin
+      Assert.AreEqual('Code-Vorlagen der IDE in der Liste zeigen', mPage.IdeTemplates.Caption, 'Beschriftung');
+      Assert.IsTrue(ContainsText(mPage.IdeTemplates.Hint, 'ohne Neustart'), mPage.IdeTemplates.Hint);
+    end;
+    Assert.IsTrue(mPage.IdeTemplates.ShowHint, 'Hint an');
+    // Vorgabe an; geladen und gespeichert.
+    mPage.LoadFrom(PluginDefaults);
+    Assert.IsTrue(mPage.IdeTemplates.Checked, 'Vorgabe an');
+    mSettings := PluginDefaults;
+    mSettings.IdeTemplates := False;
+    mPage.LoadFrom(mSettings);
+    Assert.IsFalse(mPage.IdeTemplates.Checked, 'geladen aus');
+    Assert.IsTrue(mPage.Keywords.Checked, 'unabhängig');
+    mPage.IdeTemplates.Checked := True;
+    mPage.SaveTo(mSettings);
+    Assert.IsTrue(mSettings.IdeTemplates, 'gespeichert an');
+    mPage.IdeTemplates.Checked := False;
+    mPage.SaveTo(mSettings);
+    Assert.IsFalse(mSettings.IdeTemplates, 'gespeichert aus');
+    // Nur Plugin: in Aus und Server grau.
+    mPage.Mode := TDpccOperatingMode.Off;
+    Assert.IsFalse(mPage.IdeTemplates.Enabled, 'Aus: grau');
+    mPage.Mode := TDpccOperatingMode.Server;
+    Assert.IsFalse(mPage.IdeTemplates.Enabled, 'Server: grau');
+    mPage.Mode := TDpccOperatingMode.Plugin;
+    Assert.IsTrue(mPage.IdeTemplates.Enabled, 'Plugin: frei');
   finally
     mPage.Free;
     TDpccStrings.Language := Low(TDpccLanguage);

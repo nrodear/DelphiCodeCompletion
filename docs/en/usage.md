@@ -389,6 +389,34 @@ the type is offered. Statements are offered only if the expression starts the li
 | `var` | `var Name := X;` | known type |
 | `exit` | `Exit(X);` | in a function |
 
+### IDE code templates
+
+In Plugin mode the list also shows the IDE's code templates (live templates such as `for`, `try..finally`, `case`,
+including your own). They are offered only after a typed character and only where their context fits:
+
+| Context of the template | Position |
+|---|---|
+| statement (`methodbody`) | at the start of a statement in a body |
+| type declaration (`typedecl`, e.g. `class`) | in the type section at the start of a declaration |
+| member (`memberdecl`) | in the class body at the start of a member |
+| declaration (`decl`, `methoddecl`) | in the declaration part at the start of a declaration |
+
+Templates without a context (comments, XMLDoc, `region`, `todo`, `prop` …) are not offered by dpcc. Never after “.”,
+in the middle of expressions, in `uses`, in comments or strings.
+
+- The list shows the kind “template”, the name in bold and the template's description dimmed after it. The
+  documentation next to the list shows its code in short form.
+- Order for the same start of the name: after keywords and symbols that apply without further action, before entries
+  with “+ Unit”. An exact name match (e.g. `forb`) is on top. If a template has the name of a keyword (`for`, `try`,
+  `if`, `case`), both appear, the keyword first.
+- Enter, Tab or double-click inserts the template through the IDE: its points and scripts (e.g. declare a variable,
+  fill in `case` branches) work as in the IDE, Tab jumps between the points. The IDE's own template completion does
+  not fire in addition. If the IDE cannot insert a template, dpcc inserts its code with its own
+  [placeholders](#placeholders) (points as placeholders, `|end|` as the end position, without scripts).
+- Can be turned off with “Show the IDE's code templates in the list” (takes effect after OK without a restart, see
+  [Settings](settings.md#completion)). dpcc does not change the template options in the IDE's Code Insight dialog. In
+  Server mode templates remain the IDE's business.
+
 ## Placeholders
 
 Some entries insert text with placeholders, for example postfix templates or the skeleton of an anonymous method.

@@ -11,7 +11,8 @@
 //   seit CI-OPT sechzehn Optionen: im Abschnitt Vervollständigung zuerst „Nach dem Punkt automatisch öffnen“
 //   (OpenAfterDot) und vor dem Lernen „Reservierte Wörter in der Liste zeigen“ (CompletionKeywords,
 //   completion.keywords in settings.json); seit P1 siebzehn Optionen, hinter der Breite „Doku zum gewählten Eintrag
-//   neben der Liste zeigen“ (CompletionDocs).
+//   neben der Liste zeigen“ (CompletionDocs); seit den IDE-Vorlagen achtzehn Optionen, hinter den reservierten
+//   Wörtern „Code-Vorlagen der IDE in der Liste zeigen“ (IdeTemplates, nur Plugin).
 //   Die Seite (dpcc.UI.Settings.Page) baut genau diese Liste, und TDpccPluginSettings speichert genau diese Optionen;
 //   die Tests prüfen beides gegeneinander.
 // - TDpccFixedSettings: Optionen, die es seit OPT1 nicht mehr auf der Seite gibt, gelten mit ihrer bisherigen Vorgabe.
@@ -50,8 +51,9 @@ const
   /// <summary>Aufbau der Seite „dpcc“ (OPT1): Hauptschalter, dreizehn Optionen in vier Abschnitten (seit LOOK1 mit
   /// „Darstellung der Popups“) und zwei Knöpfe; dazu der Abschnitt IDE mit „Jetzt prüfen“ (IDECHECK) und seit LOG1
   /// „Ablauf protokollieren (Log)“ (Diagnose). ListWidth ist „Breite automatisch“ (0 = automatisch) in der Zeile der
-  /// sichtbaren Zeilen. Seit CI-OPT sechzehn Optionen (OpenAfterDot, CompletionKeywords).</summary>
-  cPageItems: array[0..20] of TDpccPageItem = (
+  /// sichtbaren Zeilen. Seit CI-OPT sechzehn Optionen (OpenAfterDot, CompletionKeywords), seit P1 siebzehn
+  /// (CompletionDocs), seit den IDE-Vorlagen achtzehn (IdeTemplates).</summary>
+  cPageItems: array[0..21] of TDpccPageItem = (
     // Seit Stufe 2 von dpcc.LspServer.exe die Betriebsart (Aus, Plugin, Server) statt des Hauptschalters; der Name
     // ohne Version (TDpccOperatingModes.ValueName('')), gespeichert wird je Version „OperatingMode <Version>“.
     (Section: psMaster; Kind: pkSetting; Name: 'OperatingMode'),
@@ -63,6 +65,8 @@ const
     // Seit P1: Doku zum gewählten Eintrag neben der Liste.
     (Section: psCompletion; Kind: pkSetting; Name: 'CompletionDocs'),
     (Section: psCompletion; Kind: pkSetting; Name: 'CompletionKeywords'),
+    // Seit den IDE-Vorlagen: Code-Vorlagen der IDE als Einträge der Liste (nur Plugin).
+    (Section: psCompletion; Kind: pkSetting; Name: 'IdeTemplates'),
     (Section: psCompletion; Kind: pkSetting; Name: 'Learning'),
     (Section: psCompletion; Kind: pkButton; Name: cPageResetHistory),
     (Section: psCommit; Kind: pkSetting; Name: 'AutoParentheses'),

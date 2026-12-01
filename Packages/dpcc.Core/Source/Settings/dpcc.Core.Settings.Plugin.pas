@@ -28,6 +28,8 @@
 // halten die Merker „IdeAdopted …“ fest. Sie schreibt nur SaveAdoption, nie Save (sie stehen nicht auf der Seite).
 // Seit P1 siebzehn Optionen: „Doku zum gewählten Eintrag neben der Liste zeigen“ (DWORD CompletionDocs, Vorgabe an,
 // nur Plugin). Die alten Werte des früheren Detailpanels (PanelWidth, PanelCollapsed) liest dpcc nicht.
+// Seit den IDE-Vorlagen achtzehn Optionen: „Code-Vorlagen der IDE in der Liste zeigen“ (DWORD IdeTemplates, Vorgabe
+// an, nur Plugin), gespeichert nach den reservierten Wörtern und vor dem Lernen.
 
 interface
 
@@ -67,6 +69,8 @@ type
     /// <summary>Registry-Namen der beiden Schalter aus CI-OPT (CompletionKeywords liegt in settings.json).</summary>
     cOpenAfterDotName = 'OpenAfterDot';
     cKeywordsName = 'CompletionKeywords';
+    /// <summary>Registry-Name von „Code-Vorlagen der IDE in der Liste zeigen“ (DWORD, nur Plugin).</summary>
+    cIdeTemplatesName = 'IdeTemplates';
     /// <summary>Anfang der Merker „aus der IDE übernommen“ (DWORD 1): "IdeAdopted OpenAfterDot",
     /// "IdeAdopted CompletionKeywords" (je Schalter, für alle Delphi-Versionen) und "IdeAdopted &lt;Version&gt;
     /// IdeFeatures" (je Version: Funktionen der IDE in den Satz von dpcc übernommen).</summary>
@@ -94,6 +98,10 @@ type
     /// <summary>Reservierte Wörter (Schlüsselwörter) in der Liste (CI-OPT, completion.keywords in settings.json);
     /// Vorgabe an.</summary>
     ShowKeywords: Boolean;
+    /// <summary>Code-Vorlagen der IDE (Live Templates mit Kontextangabe, samt eigenen des Nutzers) als Einträge der
+    /// Liste (DWORD IdeTemplates, nur Plugin); eingesetzt über die IDE. Die Vorlagen-Optionen der IDE (Code Insight)
+    /// ändert dpcc nicht. Vorgabe an.</summary>
+    IdeTemplates: Boolean;
     /// <summary>Nach Load: Für OpenAfterDot bzw. completion.keywords stand schon ein Wert im Speicher (dann gilt er,
     /// und die Übernahme aus der IDE liest nichts). Nicht gespeichert.</summary>
     OpenAfterDotStored: Boolean;
@@ -218,6 +226,7 @@ begin
   Result.ModeFromDefault := False;
   Result.OpenAfterDot := True;
   Result.ShowKeywords := True;
+  Result.IdeTemplates := True;
   Result.OpenAfterDotStored := False;
   Result.KeywordsStored := False;
   Result.OpenAfterDotAdopted := False;
@@ -340,6 +349,7 @@ begin
       ShowKeywords := mStored <> 0;
     end;
   end;
+  AIo.Flag(cIdeTemplatesName, IdeTemplates); // nur Plugin, kein Schlüssel in settings.json
   AIo.Flag('Learning', Learning); // completion.learning
   AIo.Flag('AutoParentheses', AutoParentheses); // completion.autoParentheses
   AIo.Flag('CommitCharacters', CommitCharacters); // completion.commitCharacters

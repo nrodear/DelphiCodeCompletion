@@ -7,7 +7,8 @@
 // mit „Darstellung der Popups“), zwei Knöpfe
 // und die Meldungen von „Index neu aufbauen“; seit IDECHECK der Abschnitt „IDE“ mit „Jetzt prüfen“, seit LOG1 dort
 // „Ablauf protokollieren (Log)“ samt Hint und den Zeilen im Meldungsfenster; seit CI-OPT im Abschnitt
-// Vervollständigung „Nach dem Punkt automatisch öffnen“ und „Reservierte Wörter in der Liste zeigen“ samt Hint.
+// Vervollständigung „Nach dem Punkt automatisch öffnen“ und „Reservierte Wörter in der Liste zeigen“ samt Hint; seit
+// den IDE-Vorlagen dort „Code-Vorlagen der IDE in der Liste zeigen“ samt Hint.
 // Texte der Reiter, des Baums, der Suche, des Filters, der
 // Geändert-Markierung, der experimentellen Funktionen, der Favoritenliste und der fest verdrahteten Optionen sind
 // entfallen.
@@ -46,7 +47,9 @@ type
     // wann der Schalter wirkt).
     SettingsOpenAfterDot, SettingsOpenAfterDotHint, SettingsKeywords, SettingsKeywordsHint,
     // S1: Hint an „Unit automatisch in uses eintragen“ (was in Plugin und Server gilt).
-    SettingsAutoUsesHint);
+    SettingsAutoUsesHint,
+    // Vervollständigung: Code-Vorlagen der IDE in der Liste (nur Plugin), mit Hint.
+    SettingsIdeTemplates, SettingsIdeTemplatesHint);
 
   TDpccSettingsStrings = class
   public
@@ -135,7 +138,12 @@ const
      'Server-Betrieb ist der uses-Eintrag ein eigener Rückgängig-Schritt: Bis zum Stand vor dem Übernehmen sind es ' +
      'drei Schritte, wenn ein Wortanfang getippt war, sonst zwei. Aus: im ' +
      'Plugin-Betrieb nur der Name ohne uses-Eintrag, im Server-Betrieb keine Vorschläge aus nicht eingebundenen ' +
-     'Units. Liegt als completion.autoUses in settings.json; wirkt nach OK ohne Neustart ab der nächsten Liste.'),
+     'Units. Liegt als completion.autoUses in settings.json; wirkt nach OK ohne Neustart ab der nächsten Liste.',
+     'Code-Vorlagen der IDE in der Liste zeigen',
+     'Vorlagen wie for, try..finally oder case (samt eigenen) erscheinen ab einem getippten Zeichen an passender ' +
+     'Stelle, nie nach „.“; Übernehmen setzt sie über die IDE ein, Tab springt zwischen ihren Punkten. Vorlagen ' +
+     'ohne Kontextangabe fehlen. Die Vorlagen-Optionen der IDE (Code Insight) ändert dpcc nicht. Wirkt nach OK ' +
+     'ohne Neustart ab der nächsten Liste.'),
     ('Mode',
      'Completion',
      'When accepting',
@@ -207,7 +215,12 @@ const
      'entry is an undo step of its own: getting back to the state before accepting takes three steps if the start ' +
      'of the word was typed, otherwise two. Off: in Plugin mode only the name without a uses ' +
      'entry, in Server mode no suggestions from units that are not in uses. Stored as completion.autoUses in ' +
-     'settings.json; takes effect after OK without a restart, from the next list on.'));
+     'settings.json; takes effect after OK without a restart, from the next list on.',
+     'Show the IDE''s code templates in the list',
+     'Templates such as for, try..finally or case (including your own) appear after a typed character where they ' +
+     'fit, never after “.”; accepting inserts them through the IDE, Tab jumps between their points. Templates ' +
+     'without a context are left out. dpcc does not change the IDE''s template options (Code Insight). Takes effect ' +
+     'after OK without a restart, from the next list on.'));
 
 { TDpccSettingsStrings }
 

@@ -25,6 +25,11 @@ type
     procedure ValidEntriesBeforeImportsAtSameStart;
     [Test]
     procedure ServerGroupHeaderAndActionLast;
+    /// <summary>Code-Vorlagen der IDE (T3): bei gleichem Namensanfang hinter Schlüsselwörtern und Symbolen ohne
+    /// Zutun, vor Einträgen aus nicht eingebundenen Units; ein genauer Treffer steht oben; bei gleichem Namen wie
+    /// ein Schlüsselwort das Schlüsselwort zuerst.</summary>
+    [Test]
+    procedure TemplatesBetweenValidEntriesAndImports;
     [Test]
     procedure PostfixAfterMembers;
     [Test]
@@ -442,8 +447,34 @@ begin
   Assert.AreEqual('printf,Pred', Names(Items, TDpccRanking.Order(Items, 'pr', TDpccRankOptions.Defaults)));
 end;
 
-procedure TDpccRankingTests.PostfixAfterMembers;
+function Template(const AName: string): TDpccCompletionItem;
+begin
+  Result := Member(AName, '', 0, 0, TDpccItemKind.Snippet);
+  Result.UnitUsed := True;
+  Result.CodeTemplate := AName;
+  Result.Signature := 'Beispielvorlage';
+end;
+
+procedure TDpccRankingTests.TemplatesBetweenValidEntriesAndImports;
 var
+  Items: TDpccCompletionItems;
+  Order: TArray<Integer>;
+begin
+  Items := [Import('forFremd', 0), Template('forb'), Used('Format', 0, 5, TDpccItemKind.Function_),
+    Used('for', 0, 0, TDpccItemKind.Keyword), Template('for')];
+  Assert.AreEqual('for,Format,for,forb,forFremd', Names(Items, TDpccRanking.Order(Items, 'fo',
+    TDpccRankOptions.Defaults)));
+  // Genauer Treffer der Vorlage oben.
+  Items := [Used('forbidden', 0, 5, TDpccItemKind.Function_), Template('forb')];
+  Assert.AreEqual('forb,forbidden', Names(Items, TDpccRanking.Order(Items, 'forb', TDpccRankOptions.Defaults)));
+  // Gleicher Name wie das Schlüsselwort: beide, das Schlüsselwort zuerst.
+  Items := [Template('try'), Used('try', 0, 0, TDpccItemKind.Keyword)];
+  Order := TDpccRanking.Order(Items, 'try', TDpccRankOptions.Defaults);
+  Assert.AreEqual('try,try', Names(Items, Order));
+  Assert.AreEqual(Ord(TDpccItemKind.Keyword), Ord(Items[Order[0]].Kind));
+end;
+
+procedure TDpccRankingTests.PostfixAfterMembers;var
   Items: TDpccCompletionItems;
 begin
   // Postfix-Vorlagen (#188) stehen hinter allen echten Mitgliedern, auch wenn sie genauer passen.

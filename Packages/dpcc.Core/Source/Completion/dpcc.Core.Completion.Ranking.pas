@@ -639,8 +639,26 @@ begin
   Result := not AItem.UnitUsed and (Length(AItem.AdditionalEdits) > 0) and not AItem.IsAction;
 end;
 
-/// <summary>Güte (Stufe), dann Gültigkeit ohne Zutun vor Einträgen aus nicht eingebundenen Units, dann die
-/// Schreibweise, dann Bereich (#488), dann Gelerntes (#418).</summary>
+/// <summary>Gültigkeit (T3): 0 ohne Zutun (Symbole, Schlüsselwörter), 1 Code-Vorlage der IDE, 2 aus einer nicht
+/// eingebundenen Unit.</summary>
+function ValidityTier(const AItem: TDpccCompletionItem): Integer;
+begin
+  if NeedsUses(AItem) then
+  begin
+    Result := 2;
+  end
+  else if AItem.CodeTemplate <> '' then
+  begin
+    Result := 1;
+  end
+  else
+  begin
+    Result := 0;
+  end;
+end;
+
+/// <summary>Güte (Stufe), dann Gültigkeit ohne Zutun vor Code-Vorlagen der IDE vor Einträgen aus nicht
+/// eingebundenen Units, dann die Schreibweise, dann Bereich (#488), dann Gelerntes (#418).</summary>
 function TRanker.CompareScored(A, B: Integer): Integer;
 begin
   // Bei gleichem Namensanfang schlägt die Gültigkeit (lokal, eingebunden, Schlüsselwort der Stelle) die Feinheit
@@ -648,7 +666,7 @@ begin
   Result := MatchTier(FScores[B]) - MatchTier(FScores[A]);
   if Result = 0 then
   begin
-    Result := Ord(NeedsUses(FItems[A])) - Ord(NeedsUses(FItems[B]));
+    Result := ValidityTier(FItems[A]) - ValidityTier(FItems[B]);
   end;
   if Result = 0 then
   begin

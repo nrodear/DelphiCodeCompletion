@@ -34,6 +34,10 @@ type
     procedure WatchGuard(const AView: IOTAEditView; const AItem: TDpccCompletionItem; const ALineText: string);
     /// <summary>Die ")" steht direkt hinter dem Cursor (#430): ihre Lage verfolgen und den Hint öffnen.</summary>
     procedure WatchAutoParen(const AView: IOTAEditView);
+    /// <summary>Code-Vorlage der IDE (T3), das getippte Wort ist schon entfernt: gleich nach dem Übernehmen die
+    /// Vorlage über die IDE an der Cursorstelle einsetzen; scheitert das, ihren Code mit den eigenen Platzhaltern.
+    /// </summary>
+    procedure InsertTemplate(const AView: IOTAEditView; const AItem: TDpccCompletionItem);
   public
     /// <summary>Platzhalter-Modus für schon eingesetzten Text, etwa ein ///-Gerüst (#88). ABefore: Puffertext vor
     /// dem Einsetzen (gemeinsamer Undo-Schritt), AOffset: Anfang des Texts im Puffer (Zeichen).</summary>
@@ -55,11 +59,13 @@ uses
   dpcc.Core.Completion.Matching,
   dpcc.Core.Completion.Parentheses,
   dpcc.Core.Completion.Providers.Server,
+  dpcc.Core.Completion.Templates,
   dpcc.Core.Lsp.Session,
   dpcc.Core.Settings.CompletionView,
   dpcc.IDE.Foundation.Settings,
   dpcc.IDE.Foundation.EditorBuffer,
   dpcc.IDE.Completion.EditorState,
+  dpcc.IDE.Completion.Templates,
   dpcc.Text.Lines;
 
 const
@@ -446,6 +452,23 @@ begin
   // Das Übernehmen schreibt in die Zeile; auch ein einzelnes ergänztes Zeichen ist kein Tippen (L5).
   FTyping.Reset;
   mRun := TCommitRun.Create(Self, FOpen.View, AItem);
+  // Code-Vorlage der IDE (T3): nur mit Enter, Tab oder Doppelklick; ein Commit-Zeichen lässt das Getippte stehen.
+  if AItem.CodeTemplate <> '' then
+  begin
+    if FCommitChar.WordEnd < 0 then
+    begin
+      mRun.NewText := '';
+      mRun.CaretMarker := 0;
+      mRun.Write;
+      if mRun.CursorByte >= 0 then
+      begin
+        mRun.PlaceCursor;
+      end;
+      InsertTemplate(mRun.View, AItem);
+    end;
+    ActiveChanged;
+    Exit;
+  end;
   // Eintrag mit Platzhaltern (#51): eigener Weg mit Einrückung und Platzhalter-Modus.
   if AItem.PlaceholderText <> '' then
   begin
@@ -586,6 +609,51 @@ begin
   RunCommand(AItem);
   Log(Format('Eintrag mit Platzhaltern eingesetzt: %d Platzhalter, %d weitere Änderungen',
     [Integer(Length(mExpansion.Stops)), Integer(Length(AItem.AdditionalEdits))]));
+end;
+
+procedure TDpccEditorCompletionCommit.InsertTemplate(const AView: IOTAEditView; const AItem: TDpccCompletionItem);
+var
+  mView: IOTAEditView;
+  mItem: TDpccCompletionItem;
+begin
+  mView := AView;
+  mItem := AItem;
+  // Nicht im Tastatur-Hook bzw. im Ereignis des Übernehmens: Die IDE startet beim Einsetzen ihre Vorlagen-Sitzung
+  // (Sync Edit, Skripte) und öffnet womöglich selbst eine Liste.
+  TDpccMainThread.ForceQueue(TDpccFeature.Completion,
+    procedure
+    var
+      mTemplate: TDpccCodeTemplate;
+      mText, mLineText: string;
+      mCursor: TOTAEditPos;
+      mCharacter: Integer;
+    begin
+      if (FTemplates = nil) or (mView = nil) or (mView.Buffer = nil) then
+      begin
+        Exit;
+      end;
+      if FTemplates.Insert(mView, mItem) then
+      begin
+        Exit;
+      end;
+      // Rückfall: Code der Vorlage mit den Platzhaltern von dpcc; Skripte der Vorlage entfallen.
+      if not FTemplates.Store.Find(mItem.CodeTemplate, mItem.TemplateFile, mTemplate) then
+      begin
+        Exit;
+      end;
+      mItem.PlaceholderText := TDpccCodeTemplates.ToPlaceholders(mTemplate);
+      if mItem.PlaceholderText = '' then
+      begin
+        Exit;
+      end;
+      mText := TDpccEditorBuffer.Text(mView.Buffer);
+      mCursor := mView.CursorPos;
+      mLineText := TDpccEditorBuffer.LineText(mView, mCursor.Line);
+      mCharacter := TLspSession.ColumnToIndex(mLineText, mCursor.Col, TDpccEditorBuffer.TabStops(mView.Buffer));
+      FOpen.WordStart := mCharacter;
+      CommitPlaceholders(mView, mItem, mText, mLineText, mCursor.Line, mCharacter);
+      Log('Vorlage mit den Platzhaltern von dpcc eingesetzt: ' + mItem.CodeTemplate);
+    end);
 end;
 
 procedure TDpccEditorCompletionCommit.SkipAutoParen(const AView: IOTAEditView; ARemoveAt: Integer);

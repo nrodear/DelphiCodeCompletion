@@ -94,6 +94,7 @@ contains
   dpcc.IDE.Settings.PageOptions in 'Source\IDE\Settings\dpcc.IDE.Settings.PageOptions.pas',
   dpcc.IDE.Completion.History in 'Source\IDE\Completion\dpcc.IDE.Completion.History.pas',
   dpcc.IDE.Completion.Favorites in 'Source\IDE\Completion\dpcc.IDE.Completion.Favorites.pas',
+  dpcc.IDE.Completion.Templates in 'Source\IDE\Completion\dpcc.IDE.Completion.Templates.pas',
   dpcc.IDE.Completion.Adapters in 'Source\IDE\Completion\dpcc.IDE.Completion.Adapters.pas',
   dpcc.IDE.Completion.SaveNotifier in 'Source\IDE\Completion\dpcc.IDE.Completion.SaveNotifier.pas',
   dpcc.IDE.Foundation.Module in 'Source\IDE\Foundation\dpcc.IDE.Foundation.Module.pas',

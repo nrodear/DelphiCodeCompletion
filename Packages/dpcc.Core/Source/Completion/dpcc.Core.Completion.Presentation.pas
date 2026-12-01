@@ -341,6 +341,11 @@ begin
   begin
     Exit('type');
   end;
+  // Code-Vorlage der IDE (T3).
+  if AItem.CodeTemplate <> '' then
+  begin
+    Exit('template');
+  end;
   if (AItem.Kind in [TDpccItemKind.Method, TDpccItemKind.Function_, TDpccItemKind.Procedure_]) and
     LeadingRoutineWord(AItem.Signature, mWord, mRest) and (mWord <> 'property') and (mWord <> 'operator') then
   begin
@@ -391,7 +396,9 @@ begin
   Result.Kind := KindWord(AItem);
   Result.Trailer := ATrailer;
   // Signatur mit Namen: Parameter bzw. Typ direkt hinter dem Namen wie in der Liste der IDE; sonst das Detail.
-  if not SignatureTail(AItem.Name, AItem.Signature, Result.Params) then
+  // Code-Vorlagen der IDE (T3): Die Beschreibung ist nie eine Signatur, auch wenn sie mit dem Kürzel beginnt
+  // ("for (ohne begin/end)"); sie steht gedämpft als Detail.
+  if (AItem.CodeTemplate <> '') or not SignatureTail(AItem.Name, AItem.Signature, Result.Params) then
   begin
     Result.Detail := Trim(ADetail);
   end;

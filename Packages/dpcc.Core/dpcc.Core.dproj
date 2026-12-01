@@ -156,6 +156,7 @@
         <DCCReference Include="Source\Completion\dpcc.Core.Completion.Usage.pas"/>
         <DCCReference Include="Source\Completion\dpcc.Core.Completion.Favorites.pas"/>
         <DCCReference Include="Source\Completion\Providers\dpcc.Core.Completion.Providers.XmlDoc.pas"/>
+        <DCCReference Include="Source\Completion\dpcc.Core.Completion.Templates.pas"/>
         <DCCReference Include="Source\Completion\dpcc.Core.Completion.Placeholders.pas"/>
         <DCCReference Include="Source\Completion\dpcc.Core.Completion.Parentheses.pas"/>
         <DCCReference Include="Source\Build\dpcc.Core.Build.Events.pas"/>

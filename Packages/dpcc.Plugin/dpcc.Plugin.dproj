@@ -144,6 +144,7 @@
         <DCCReference Include="Source\IDE\Settings\dpcc.IDE.Settings.PageOptions.pas"/>
         <DCCReference Include="Source\IDE\Completion\dpcc.IDE.Completion.History.pas"/>
         <DCCReference Include="Source\IDE\Completion\dpcc.IDE.Completion.Favorites.pas"/>
+        <DCCReference Include="Source\IDE\Completion\dpcc.IDE.Completion.Templates.pas"/>
         <DCCReference Include="Source\IDE\Completion\dpcc.IDE.Completion.Adapters.pas"/>
         <DCCReference Include="Source\IDE\Completion\dpcc.IDE.Completion.SaveNotifier.pas"/>
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.Module.pas"/>

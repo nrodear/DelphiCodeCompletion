@@ -347,6 +347,8 @@ begin
       [ExtractFileExt(mContext.FileName), cSourceNames[ASource], mContext.Line + 1, mContext.Character,
       Length(mContext.Prefix)]));
   end;
+  // Code-Vorlagen der IDE (T3): Einstellung vor der Anfrage, nie ein Lesen in der Anfrage.
+  PrepareTemplates;
   FController.Start(mContext);
   ActiveChanged;
   Result := True;

@@ -111,6 +111,7 @@ contains
   dpcc.Core.Completion.Usage in 'Source\Completion\dpcc.Core.Completion.Usage.pas',
   dpcc.Core.Completion.Favorites in 'Source\Completion\dpcc.Core.Completion.Favorites.pas',
   dpcc.Core.Completion.Providers.XmlDoc in 'Source\Completion\Providers\dpcc.Core.Completion.Providers.XmlDoc.pas',
+  dpcc.Core.Completion.Templates in 'Source\Completion\dpcc.Core.Completion.Templates.pas',
   dpcc.Core.Completion.Placeholders in 'Source\Completion\dpcc.Core.Completion.Placeholders.pas',
   dpcc.Core.Completion.Parentheses in 'Source\Completion\dpcc.Core.Completion.Parentheses.pas',
   dpcc.Core.Build.Events in 'Source\Build\dpcc.Core.Build.Events.pas',

@@ -27,6 +27,7 @@ uses
   dpcc.Core.Completion.Docs,
   dpcc.UI.Completion.Popup,
   dpcc.IDE.Completion.Docs,
+  dpcc.IDE.Completion.Templates,
   dpcc.IDE.Foundation.KeyHook;
 
 type
@@ -108,6 +109,8 @@ type
     FDocs: TDpccEditorCompletionDocs;
     // Automatisch eingefügte ")" nach dem Übernehmen (#430).
     FAutoParen: TDpccAutoParen;
+    // Code-Vorlagen der IDE in der Liste (T3).
+    FTemplates: TDpccIdeTemplates;
     FOnOpenSignature: TProc;
     FController: TDpccCompletionController;
     FTimer: TTimer;
@@ -133,6 +136,8 @@ type
     /// Strg+Leertaste leer, zeigt die Fußzeile den Hinweis darauf (L3).</summary>
     procedure WireFallback;
     procedure Log(const AMessage: string);
+    /// <summary>Vor jedem Öffnen (Hauptthread): Einstellung IdeTemplates an die Vorlagen-Quelle (T3).</summary>
+    procedure PrepareTemplates;
     procedure CancelDelay;
     procedure ActiveChanged;
     procedure InstallKeyHook;
@@ -170,6 +175,7 @@ implementation
 uses
   System.Math,
   Vcl.Forms,
+  dpcc.Core.Completion.Templates,
   dpcc.Core.Settings.Plugin,
   dpcc.IDE.Foundation.Settings,
   dpcc.IDE.Foundation.Navigation,
@@ -232,6 +238,13 @@ begin
   FProviders.Add(FSources.Server);
   // XMLDoc-Tags in ///-Kommentaren (#435), lokal.
   FProviders.Add(FSources.XmlDoc);
+  // Code-Vorlagen der IDE (T3): Abschrift aus dem Hauptthread, Auswahl im Hintergrund.
+  FTemplates := TDpccIdeTemplates.Create(
+    procedure(const AMessage: string)
+    begin
+      Log(AMessage);
+    end);
+  FProviders.Add(TDpccTemplateCompletionProvider.Create(FTemplates.Store));
   FPlaceholders := TDpccEditorPlaceholders.Create;
   FPopup := TDpccCompletionPopup.Create(nil);
   FController := TDpccCompletionController.Create(FProvidersRef, FPopup);
@@ -240,6 +253,8 @@ begin
   begin
     mDescriber := nil;
   end;
+  // Vorlagen beschreibt ihr eigener Eintrag (Kurzform des Codes), alles andere die Serverquelle.
+  mDescriber := TDpccTemplateDescriber.Create(mDescriber);
   FDocs := TDpccEditorCompletionDocs.Create(FPopup, FController, mDescriber,
     function: Boolean
     begin
@@ -276,6 +291,8 @@ begin
   FKeys.Free;
   FSources := Default(TDpccCompletionSources);
   FProvidersRef := nil;
+  // Nach den Quellen: deren Arbeiter lesen die Abschrift der Vorlagen.
+  FreeAndNil(FTemplates);
   inherited;
 end;
 
@@ -345,6 +362,17 @@ begin
   if AView.Buffer <> nil then
   begin
     Result.FileName := AView.Buffer.FileName;
+  end;
+end;
+
+procedure TDpccEditorCompletionState.PrepareTemplates;
+var
+  mSettings: TDpccPluginSettings;
+begin
+  if FTemplates <> nil then
+  begin
+    mSettings := TDpccIdeSettings.Current;
+    FTemplates.Prepare(mSettings.Enabled and mSettings.IdeTemplates);
   end;
 end;
 

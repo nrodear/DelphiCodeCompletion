@@ -393,6 +393,35 @@ was zum Typ passt. Anweisungen gibt es nur, wenn der Ausdruck die Zeile beginnt.
 | `var` | `var Name := X;` | bekannter Typ |
 | `exit` | `Exit(X);` | in einer Funktion |
 
+### Code-Vorlagen der IDE
+
+Im Plugin-Betrieb zeigt die Liste auch die Code-Vorlagen der IDE (Live Templates wie `for`, `try..finally`, `case`,
+samt eigener Vorlagen). Angeboten werden sie nur ab einem getippten Zeichen und nur dort, wo ihre Kontextangabe passt:
+
+| Kontext der Vorlage | Stelle |
+|---|---|
+| Anweisung (`methodbody`) | am Anfang einer Anweisung in einem Rumpf |
+| Typdeklaration (`typedecl`, etwa `class`) | im type-Abschnitt am Anfang einer Deklaration |
+| Mitglied (`memberdecl`) | im Klassenrumpf am Anfang eines Mitglieds |
+| Deklaration (`decl`, `methoddecl`) | im Deklarationsteil am Anfang einer Deklaration |
+
+Vorlagen ohne Kontextangabe (Kommentare, XMLDoc, `region`, `todo`, `prop` …) bietet dpcc nicht an. Nie nach „.“,
+mitten in Ausdrücken, in `uses`, in Kommentaren oder Zeichenketten.
+
+- In der Liste steht die Art `template`, der Name fett, dahinter gedämpft die Beschreibung der Vorlage. Die Doku neben
+  der Liste zeigt ihren Code in Kurzform.
+- Rangfolge bei gleichem Namensanfang: hinter Schlüsselwörtern und Symbolen, die ohne Zutun gelten, vor Einträgen mit
+  „+ Unit“. Ein genauer Namenstreffer (etwa `forb`) steht oben. Heißt eine Vorlage wie ein Schlüsselwort (`for`,
+  `try`, `if`, `case`), erscheinen beide, das Schlüsselwort zuerst.
+- Enter, Tab oder Doppelklick setzt die Vorlage über die IDE ein: Ihre Punkte und Skripte (etwa Variable deklarieren,
+  `case`-Zweige füllen) wirken wie bei der IDE, Tab springt zwischen den Punkten. Die eigene
+  Vorlagen-Vervollständigung der IDE löst dabei nicht zusätzlich aus. Kann die IDE eine Vorlage nicht einsetzen,
+  setzt dpcc ihren Code mit eigenen [Platzhaltern](#platzhalter) ein (Punkte als Platzhalter, `|end|` als
+  Endposition, ohne Skripte).
+- Abschaltbar mit „Code-Vorlagen der IDE in der Liste zeigen“ (wirkt nach OK ohne Neustart, siehe
+  [Einstellungen](settings.md#vervollständigung)). Die Vorlagen-Optionen im Code-Insight-Dialog der IDE ändert dpcc
+  nicht. Im Server-Betrieb bleiben Vorlagen Sache der IDE.
+
 ## Platzhalter
 
 Manche Einträge setzen Text mit Platzhaltern ein, etwa Postfix-Vorlagen oder das Gerüst einer anonymen Methode.

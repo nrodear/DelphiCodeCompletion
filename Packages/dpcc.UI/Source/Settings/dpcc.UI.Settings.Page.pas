@@ -20,6 +20,8 @@
 // wirken. Grau ist alles außerhalb der Betriebsart Plugin, seit S1 außer „Reservierte Wörter in der Liste zeigen“ und
 // „Unit automatisch in uses eintragen“ (AutoUses, completion.autoUses) in der Betriebsart Server: Beide liest auch
 // dpcc.LspServer.exe aus settings.json.
+// Seit den IDE-Vorlagen hinter den reservierten Wörtern „Code-Vorlagen der IDE in der Liste zeigen“
+// (TDpccPluginSettings.IdeTemplates, nur Plugin) mit Hint.
 // Seit Stufe 2 von dpcc.LspServer.exe steht oben statt des Hauptschalters die Betriebsart als Dreifachwahl (Aus,
 // Plugin, Server; TDpccPluginSettings.Mode), je mit einem gedämpften Satz darunter. „Server“ ist nur wählbar, wenn die
 // IDE-Schicht den Ort von dpcc.LspServer.exe gesetzt hat (ServerExe); sonst steht darunter ein Hinweis.
@@ -114,6 +116,8 @@ type
     /// <summary>„Nach dem Punkt automatisch öffnen“ und „Reservierte Wörter in der Liste zeigen“ (CI-OPT).</summary>
     FOpenAfterDot: TCheckBox;
     FKeywords: TCheckBox;
+    /// <summary>„Code-Vorlagen der IDE in der Liste zeigen“ (nur Plugin).</summary>
+    FIdeTemplates: TCheckBox;
     /// <summary>Zahlen als Auswahl (0 bis 10 bzw. 5 bis 20): ohne Fenster nutzbar, ohne Tippfehler.</summary>
     FAutoMinChars: TDpccChoiceBox;
     FListMode: TDpccChoiceBox;
@@ -228,6 +232,8 @@ type
     property OpenAfterDot: TCheckBox read FOpenAfterDot;
     /// <summary>„Reservierte Wörter in der Liste zeigen“ (CI-OPT, TDpccPluginSettings.ShowKeywords).</summary>
     property Keywords: TCheckBox read FKeywords;
+    /// <summary>„Code-Vorlagen der IDE in der Liste zeigen“ (TDpccPluginSettings.IdeTemplates, nur Plugin).</summary>
+    property IdeTemplates: TCheckBox read FIdeTemplates;
     property AutoWidth: TCheckBox read FAutoWidth;
     /// <summary>„Doku zum gewählten Eintrag neben der Liste zeigen“ (P1, TDpccPluginSettings.CompletionDocs).</summary>
     property CompletionDocs: TCheckBox read FCompletionDocs;
@@ -477,6 +483,14 @@ begin
     FKeywords.ShowHint := True;
     FKeywords.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsKeywordsHint);
     AddEntry(AItem, FKeywords, nil);
+  end
+  else if AItem.Name = TDpccPluginSettings.cIdeTemplatesName then
+  begin
+    // Hinter den reservierten Wörtern: Code-Vorlagen der IDE als Einträge der Liste (nur Plugin).
+    FIdeTemplates := AddCheckRow(TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsIdeTemplates), cIndent);
+    FIdeTemplates.ShowHint := True;
+    FIdeTemplates.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsIdeTemplatesHint);
+    AddEntry(AItem, FIdeTemplates, nil);
   end
   else if AItem.Name = 'AutoMinChars' then
   begin
@@ -1086,6 +1100,7 @@ begin
   ShowMode(ASettings.Mode);
   FOpenAfterDot.Checked := ASettings.OpenAfterDot;
   FKeywords.Checked := ASettings.ShowKeywords;
+  FIdeTemplates.Checked := ASettings.IdeTemplates;
   FAutoMinChars.Choice := EnsureRange(ASettings.AutoMinChars, 0, TDpccPluginSettings.cMaxAutoMinChars) -
     FAutoMinChars.Tag;
   FListMode.Choice := Ord(TDpccListModes.ModeOf(ASettings.CompletionListMode));
@@ -1112,6 +1127,7 @@ begin
   ASettings.Mode := Mode;
   ASettings.OpenAfterDot := FOpenAfterDot.Checked;
   ASettings.ShowKeywords := FKeywords.Checked;
+  ASettings.IdeTemplates := FIdeTemplates.Checked;
   if FAutoMinChars.Choice >= 0 then
   begin
     ASettings.AutoMinChars := FAutoMinChars.Tag + FAutoMinChars.Choice;

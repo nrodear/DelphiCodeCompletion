@@ -231,6 +231,10 @@ type
     DataSource: string;
     /// <summary>Freigabe absichern (#489): Angebot nach dem ";" eines Konstruktors. Weitertippen verwirft es.</summary>
     Guard: Boolean;
+    /// <summary>Code-Vorlage der IDE (T3, nur Betriebsart Plugin): ihr Kürzel und ihre Datei; '' bei anderen
+    /// Einträgen. Übernehmen setzt die Vorlage über die IDE ein (dpcc.Core.Completion.Templates).</summary>
+    CodeTemplate: string;
+    TemplateFile: string;
     /// <summary>Eintrag mit Platzhaltern (#51, vom Server mit insertTextFormat 2): Text mit Platzhaltern
     /// (${1:Name}, $0, Format von TDpccPlaceholderText); '' sonst. Beim Übernehmen setzt der Editor ihn mit der
     /// Einrückung der Zeile ein und startet den Platzhalter-Modus.</summary>
