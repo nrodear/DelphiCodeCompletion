@@ -5,6 +5,8 @@
 // der Liste).
 // Ort der Einstellungen: index.extraSourceFolders (geschrieben) und hints.xmlDocMaxLines (nur gelesen) liegen in
 // %APPDATA%\dpcc\settings.json (TDpccRoutedSettingsStore); der Server liest die Datei selbst und beobachtet sie.
+// Seit S1 liegt dort auch completion.autoUses; einen DWORD AutoUses von vorher überträgt EnsureLoaded beim ersten
+// Laden einmal in die Datei (TakeOverLegacy), solange sie lesbar ist und den Schlüssel noch nicht hat.
 // Fest verdrahtet (OPT1): Die Optionen, die es auf der Seite nicht mehr gibt, lesen ihre Stellen aus
 // TDpccFixedSettings (dpcc.Core.Settings.CompletionView); alte Registry-Werte dazu bleiben liegen.
 // Seit OPT2 gibt es keine Schnellschalter-Sitzungswerte, Modul-Schalter, experimentellen Schalter, Umbenennungen,
@@ -271,15 +273,24 @@ end;
 class procedure TDpccIdeSettings.EnsureLoaded;
 var
   mContent: TDpccTextFileContent;
+  mRouted: TDpccRoutedSettingsStore;
   mStore: IDpccSettingsStore;
-  mServerMissing: Boolean;
+  mReadable, mServerMissing: Boolean;
 begin
   if GState.Loaded then
   begin
     Exit;
   end;
-  LoadGlobal(mContent);
-  mStore := TDpccRoutedSettingsStore.Create(TRegistryStore.Create(False), mContent.Text);
+  mReadable := LoadGlobal(mContent);
+  mRouted := TDpccRoutedSettingsStore.Create(TRegistryStore.Create(False), mContent.Text);
+  mStore := mRouted;
+  // S1: Ein DWORD AutoUses von vor der Umleitung einmal nach settings.json, damit dpcc.LspServer.exe ihn liest (in
+  // jeder Betriebsart, ohne dass die Seite geöffnet wird). Eine unlesbare Datei wird nicht geschrieben.
+  if mReadable and mRouted.TakeOverLegacy then
+  begin
+    SaveGlobal(mContent, mRouted.Text);
+    TDpccGuard.Log('Einstellungen: AutoUses aus der Registry nach settings.json übernommen (completion.autoUses)');
+  end;
   // Betriebsart je Delphi-Version (mit eigenem Registry-Profil je Profil und Version, IdeScope): Load liest
   // "OperatingMode <Version>", ohne ihn das frühere Enabled.
   GState.Settings.IdeVersion := IdeScope;

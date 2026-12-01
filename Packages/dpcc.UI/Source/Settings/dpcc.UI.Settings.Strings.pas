@@ -44,7 +44,9 @@ type
     SettingsModeServerInfo, SettingsModeServerMissing, SettingsModeServerFile,
     // Vervollständigung (CI-OPT): nach „.“ von selbst öffnen und reservierte Wörter in der Liste, je mit Hint (ab
     // wann der Schalter wirkt).
-    SettingsOpenAfterDot, SettingsOpenAfterDotHint, SettingsKeywords, SettingsKeywordsHint);
+    SettingsOpenAfterDot, SettingsOpenAfterDotHint, SettingsKeywords, SettingsKeywordsHint,
+    // S1: Hint an „Unit automatisch in uses eintragen“ (was in Plugin und Server gilt).
+    SettingsAutoUsesHint);
 
   TDpccSettingsStrings = class
   public
@@ -126,7 +128,14 @@ const
      'Neustart.',
      'Reservierte Wörter in der Liste zeigen',
      'Schlüsselwörter wie begin, if oder procedure, passend zur Stelle und erst ab einem getippten Zeichen, nie ' +
-     'nach „.“. Liegt als completion.keywords in settings.json; wirkt nach OK ohne Neustart ab der nächsten Liste.'),
+     'nach „.“. Im Server-Betrieb zeigt die Liste der IDE sie nur, wenn zusätzlich die IDE-Option „Reservierte ' +
+     'Wörter anzeigen“ an ist (dort auch ohne getipptes Zeichen); ist einer der beiden aus, fehlen sie. Liegt als ' +
+     'completion.keywords in settings.json; wirkt nach OK ohne Neustart ab der nächsten Liste.',
+     'Übernimmt man einen Namen aus einer Unit, die noch nicht im uses steht, trägt dpcc die Unit dort ein. Im ' +
+     'Server-Betrieb ist der uses-Eintrag ein eigener Rückgängig-Schritt: Bis zum Stand vor dem Übernehmen sind es ' +
+     'drei Schritte, wenn ein Wortanfang getippt war, sonst zwei. Aus: im ' +
+     'Plugin-Betrieb nur der Name ohne uses-Eintrag, im Server-Betrieb keine Vorschläge aus nicht eingebundenen ' +
+     'Units. Liegt als completion.autoUses in settings.json; wirkt nach OK ohne Neustart ab der nächsten Liste.'),
     ('Mode',
      'Completion',
      'When accepting',
@@ -191,8 +200,14 @@ const
      'restart.',
      'Show reserved words in the list',
      'Keywords such as begin, if or procedure, depending on the position and only after a typed character, never ' +
-     'after “.”. Stored as completion.keywords in settings.json; takes effect after OK without a restart, from the ' +
-     'next list on.'));
+     'after “.”. In Server mode the IDE''s list shows them only if the IDE option “Show reserved words” is on as ' +
+     'well (there also without a typed character); if either is off, they are missing. Stored as ' +
+     'completion.keywords in settings.json; takes effect after OK without a restart, from the next list on.',
+     'When you accept a name from a unit that is not in uses yet, dpcc adds the unit there. In Server mode the uses ' +
+     'entry is an undo step of its own: getting back to the state before accepting takes three steps if the start ' +
+     'of the word was typed, otherwise two. Off: in Plugin mode only the name without a uses ' +
+     'entry, in Server mode no suggestions from units that are not in uses. Stored as completion.autoUses in ' +
+     'settings.json; takes effect after OK without a restart, from the next list on.'));
 
 { TDpccSettingsStrings }
 

@@ -269,7 +269,7 @@ Ce qui apparaît dépend de l'endroit. Le serveur examine les cas dans un ordre 
 | après `Expression.` | membres du type, y compris hérités ; pour les unités, leurs symboles de la partie interface |
 | après `Expression.` avec un type connu | en plus, modèles postfixes (voir plus bas) |
 | ailleurs | tous les noms visibles : locaux, classe propre, unité propre, unités de `uses` ; en plus les unités elles-mêmes (l’unité propre et celles de `uses`, `System.SysUtils` comme une seule entrée) comme point d’entrée pour `Unit.`, pas aux positions de type |
-| à partir d'un caractère saisi (jamais après « . ») | en plus les mots-clés selon la position (`begin`, `if`, `procedure` …) : dans les instructions aussi `procedure` et `function` pour les méthodes anonymes, `goto` et `asm` seulement au début d’une instruction ; juste après un en-tête de routine les directives valables à cet endroit (dans un corps de classe `virtual`, `override`, `overload`, `stdcall` …, hors des types `external`, `inline` …, dans la partie implementation aussi `forward`) ; dans une déclaration de propriété seulement `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault` ; dans l’en-tête de classe (`TFoo = class |`) `sealed` et `abstract` ; désactivables avec « Show reserved words in the list » (`completion.keywords`, prend effet après OK sans redémarrage à partir de la liste suivante) |
+| à partir d'un caractère saisi (jamais après « . » ; en mode serveur aussi sans) | en plus les mots-clés selon la position (`begin`, `if`, `procedure` …) : dans les instructions aussi `procedure` et `function` pour les méthodes anonymes, `goto` et `asm` seulement au début d’une instruction ; juste après un en-tête de routine les directives valables à cet endroit (dans un corps de classe `virtual`, `override`, `overload`, `stdcall` …, hors des types `external`, `inline` …, dans la partie implementation aussi `forward`) ; dans une déclaration de propriété seulement `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault` ; dans l’en-tête de classe (`TFoo = class |`) `sealed` et `abstract` ; désactivables avec « Show reserved words in the list » (`completion.keywords`, utilisable en Plugin et en Server, prend effet après OK sans redémarrage à partir de la liste suivante) ; en mode serveur seulement si « Show reserved words » (`Show Reserved Words`) est aussi activé dans la boîte de dialogue Code Insight de l’IDE |
 | à partir de deux caractères saisis | aussi les symboles d'unités qui ne figurent pas encore dans `uses`, avec « + » et le nom de l'unité ; unités du projet avant les bibliothèques |
 | dans la section `uses` | unités connues par groupes : « Project » (projet), « RTL/VCL », « Third party » (tiers) ; remarque si une unité figure déjà dans l'autre section ; marque « Circular reference » (référence circulaire) |
 | après `inherited ` | méthodes des ancêtres ; la méthode de même nom d'abord, avec des arguments tirés des paramètres propres |
@@ -323,12 +323,39 @@ Si un identificateur se trouve dans une unité qui ne figure pas encore dans `us
 et le nom de cette unité, par exemple « + System.SysUtils » pour `FreeAndNil`. « + Unit » n'est donc pas un texte
 fixe ; dans cette documentation, « Unit » représente le nom. Lors de l'acceptation, dpcc ajoute l'unité dans `uses`
 (réglage « Add the unit to uses automatically », ajouter automatiquement l'unité à uses). Le nom et l'entrée `uses`
-forment une seule étape d'annulation.
+forment une seule étape d'annulation. Si le réglage est désactivé, les entrées restent et dpcc n'insère que le nom.
 
 « + Unit » propose aussi les valeurs des énumérations (par exemple `fsBold` de `Vcl.Graphics`). Les types génériques
 affichent leurs paramètres de type (`TList<T>`) ; seul le nom est inséré. Si un `<` suit déjà le mot, ils viennent
 avant les types du même nom sans paramètres de type, sinon après. Voir
 [Index et cache](index-cache.md#contenu-par-déclaration).
+
+### Unité dans uses en mode serveur
+
+En mode Server (voir [Interaction avec DelphiLSP](#interaction-avec-delphilsp)), la liste de l'IDE propose elle aussi
+des symboles d'unités qui ne figurent pas encore dans `uses` : à partir de deux caractères saisis, avec « + Unit » à la
+fin des indications après le nom (par exemple « + System.SysUtils »). Avec l'entrée, `dpcc.LspServer.exe` envoie
+l'entrée `uses` comme modification supplémentaire. Elle place l'unité devant le premier nom d'unité de la clause
+`uses` de la section où se trouve le curseur (interface ou implementation).
+
+- L'entrée `uses` est une étape d'annulation à part : pour revenir à l'état d'avant l'acceptation, il faut trois
+  étapes si un début de mot avait été saisi, sinon deux. La première retire l'entrée `uses`, la deuxième le nom
+  inséré, la troisième fait revenir le début de mot saisi.
+- L'IDE insère les modifications supplémentaires une colonne plus à droite qu'indiqué. Le serveur choisit donc un
+  emplacement dans l'espace blanc devant le premier nom d'unité, de sorte que le texte reste valide aux deux
+  positions ; les espaces autour de la nouvelle unité peuvent alors se placer autrement qu'à la main
+  (`uses System.SysUtils, System.Math;` devient `uses  System.Classes,System.SysUtils, System.Math;`). Là où un tel
+  emplacement n'existe pas, ou si une tabulation ou un caractère hors ASCII (par exemple un caractère accentué dans un
+  commentaire) le précède sur sa ligne, l'entrée manque dans la liste (voir
+  [Dépannage](troubleshooting.md#en-mode-serveur-la-proposition-dune-unité-non-incluse-manque)).
+- Vérifié dans Delphi 12 avec une unité par ligne, tout sur une ligne et `uses` avec la première unité sur une ligne,
+  chaque fois dans l'interface et dans l'implémentation ; seule la clause de la section concernée change. Dans
+  Delphi 13, le même comportement mesuré de l'IDE vaut pour les modifications supplémentaires ; l'acceptation
+  elle-même n'y a pas été revérifiée.
+- Si « Add the unit to uses automatically » est désactivé, ces entrées manquent entièrement en mode serveur : sans
+  l'entrée `uses`, l'IDE n'insérerait qu'un nom que le compilateur ne connaît pas (voir
+  [Réglages](settings.md#when-accepting)). Le réglage est aussi utilisable en mode serveur sur la page dpcc et
+  s'applique après OK sans redémarrage à partir de la liste suivante.
 
 ### FieldByName et fiches
 

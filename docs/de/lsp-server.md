@@ -182,7 +182,7 @@ damit aus wie mit dem Original, nur der Inhalt kann abweichen.
 | hover | `contents` ist **ein** HTML-String im Gerüst von Help Insight (`HelpInsight.css`): Kopfzeile wie `function TProbe.Twice(const A: Integer): Integer`, Verweis `Datei (Zeile)`, dann Zusammenfassung, Parameter, Rückgabe, Bemerkungen aus dem XMLDoc. Frühere Fassungen schickten hier Klartext, den die IDE als HTML zeigte (Zeilen liefen zusammen). |
 | signatureHelp | Kopfzeile mit Klasse bzw. Unit vor dem Namen (`function TProbe.Add(…)`, `function System.SysUtils.IntToStr(…)`; die eigene Unit nicht); je Parameter ein Eintrag mit Typ (`A: Integer`, Gruppen wie `A, B: Integer` aufgelöst), `documentation` als HTML (`kind` html) bzw. je Parameter `kind` xml; ein Standardwert steht wie im Parameter-Hint des Plugins zusätzlich in dessen Doku („optional, Standard 0“) |
 | definition, declaration, typeDefinition, implementation | **ein** Location-Objekt (kein Array); geöffnete Dateien mit derselben URI-Schreibweise wie in `didOpen`; definition und implementation auf eine Routine der Bibliothek springen wie DelphiLSP zu ihrem Rumpf |
-| completion | `kibitzkind` 2 nach `.`, 7 ohne Punkt, 15 in der uses-Klausel; `sortText` hexadezimal; Überladungen einzeln; `kind`, `detail` und `DCC_Flags` je Symbolart wie DelphiLSP; Zweige nicht aktiver `{$IFDEF}` fehlen; die ganze Liste (bis 5000 Einträge) statt der ersten 1000; in der Bezeichnerliste auch die eigene Unit und die aus `uses` (kind 17, `detail` `;`, `DCC_Flags` 0x4026, laufende Nummer wie DelphiLSP); mit `enableKeyWordCompletion` der IDE die zur Stelle passenden Schlüsselwörter (Anweisung, Deklaration, Klassenrumpf, Typ; genauer siehe [Bedienung](usage.md)), auch ohne Eingabe, alphabetisch am Ende der Bezeichnerliste (kind 14, `sortText` `k000` …), ohne die Einstellung keine |
+| completion | `kibitzkind` 2 nach `.`, 7 ohne Punkt, 15 in der uses-Klausel; `sortText` hexadezimal; Überladungen einzeln; `kind`, `detail` und `DCC_Flags` je Symbolart wie DelphiLSP; Zweige nicht aktiver `{$IFDEF}` fehlen; die ganze Liste (bis 5000 Einträge) statt der ersten 1000; in der Bezeichnerliste auch die eigene Unit und die aus `uses` (kind 17, `detail` `;`, `DCC_Flags` 0x4026, laufende Nummer wie DelphiLSP); die zur Stelle passenden Schlüsselwörter (Anweisung, Deklaration, Klassenrumpf, Typ; genauer siehe [Bedienung](usage.md)), auch ohne Eingabe, nie nach `.`, alphabetisch am Ende der Bezeichnerliste (kind 14, `sortText` `k000` …), nur wenn beides gilt: Die IDE meldet `enableKeyWordCompletion` = true (ihre Option „Reservierte Wörter anzeigen“, `Show Reserved Words`, ist an), und `completion.keywords` in `settings.json` ist an („Reservierte Wörter in der Liste zeigen“ auf der Seite dpcc, auch im Server-Betrieb bedienbar); ist eins von beiden aus, keine |
 | completionItem/resolve | derselbe Eintrag wie in der Liste, samt `DCC_Flags`, ohne `documentation` |
 | documentSymbol | mit uses-Abschnitt und Units; Aufzählungen und Typalias wie Records (kind 23), Konstruktoren wie Methoden (kind 6), Property mit Zugriffsteil als `detail` |
 
@@ -195,12 +195,43 @@ oder Tab; Leerzeichen, `.`, `;` und `(` schließen die Liste ohne Übernahme, `c
 übergeht sie. Eingesetzt wird `insertText`, sonst `label`; `textEdit`, `command` und Snippets (`insertTextFormat` 2
 landet als Rohtext) übergeht sie. Bei Routinen mit Parametern setzt sie die Klammern selbst und öffnet die
 Parameterhilfe. `additionalTextEdits` führt sie aus, aber eine Spalte zu weit rechts, ohne den Bereich zu ersetzen
-und als eigenen Rückgängig-Schritt; der Server schickt deshalb keine. Veraltete Einträge zeigt sie nur mit
-`deprecated: true` grau (das Bit 0x10000000 und `tags` ändern nichts); der Server schickt Bit und `deprecated`.
-`completionItem/resolve` fragt nur Delphi 13 an (bei jedem Markieren); eine dort gelieferte `documentation`, ein
-`detail` oder eine Änderung zeigt bzw. übernimmt keine der beiden Versionen, `labelDetails` ebenso wenig. Die IDE
-schickt kein `locale`; der Server nimmt für Texte wie „optional, Standard …“ die Sprache der Windows-Oberfläche, wenn
-`language` in `settings.json` nichts anderes sagt.
+und als eigenen Rückgängig-Schritt. Weiter gemessen in Delphi 12:
+
+- Die Spalte zählt in UTF-8-Bytes, nicht in Zeichen: Umlaute vor der Stelle in derselben Zeile verschieben die
+  Einfügung nach links.
+- Steht vor der Stelle ein Tabulator, fehlt der Versatz um eine Spalte (vermutlich zählt die IDE dann in
+  Tab-Spalten).
+- Liegt die Stelle am Zeilenende, füllt die IDE mit einem Leerzeichen auf.
+- Eine Einfügung in Spalte 0 zerreißt ein Wort, das ohne Einrückung am Zeilenanfang steht.
+- Mehrzeiliger `newText` wirkt nur mit CRLF; ein bloßes LF geht verloren. Die Folgezeile rückt die IDE selbst ein.
+- Zwei Änderungen in einer Zeile führt sie nacheinander aus, ohne die Stelle der zweiten um die erste zu verschieben.
+
+Der Server schickt `additionalTextEdits` deshalb nur für Symbole aus nicht eingebundenen Units (ab zwei getippten
+Zeichen, wie im Plugin; hinter dem Namen steht „+ Unit“, etwa „+ System.Classes“): Die Unit kommt als erster Eintrag
+der passenden `uses`-Klausel (interface oder implementation, je nach Cursor) vor den ersten Namen, vor dem kein
+`{$IFDEF}` offen ist, eingefügt vor dem Leerzeichen davor, so dass der Quelltext an der Stelle und eine Spalte weiter
+rechts gültig ist. Der `uses`-Eintrag ist ein eigener Rückgängig-Schritt: Bis zum Stand vor dem Übernehmen sind es
+drei Schritte, wenn ein Wortanfang getippt war, sonst zwei (erst der `uses`-Eintrag, dann der eingesetzte Name, dann
+kommt der getippte Wortanfang zurück; ohne getipptes Zeichen, etwa direkt nach „.“, entfällt der dritte). Kein
+solcher Eintrag kommt, wenn der Abschnitt noch keine `uses`-Klausel hat, der erste Name ganz links steht, direkt
+davor kein Leerzeichen steht (etwa `uses{Kommentar}A`) oder in seiner Zeile vor ihm ein Tabulator oder ein Zeichen
+außerhalb von ASCII steht (etwa ein Umlaut in `{Größe}`): Dort landete die Einfügung mitten im Text.
+
+Geprüft in Delphi 12: Das Übernehmen trägt die Unit in allen genannten Formen ein (eine Unit je Zeile, alles in einer
+Zeile, `uses` und erste Unit in einer Zeile), im interface wie in der implementation; nur die Klausel des eigenen
+Abschnitts ändert sich. Aus `uses System.SysUtils, System.Math;` wird
+`uses  System.Classes,System.SysUtils, System.Math;`: Die IDE fügt eine Spalte weiter rechts ein, das Ergebnis ist
+gültig. In Delphi 13 gilt dasselbe gemessene Verhalten der IDE bei Zusatzänderungen; das Übernehmen selbst ist dort
+nicht nachgeprüft.
+
+Die Einstellung „Unit automatisch in uses eintragen“ liest der Server als `completion.autoUses` aus `settings.json`,
+ohne Neustart ab der nächsten Liste; auf der Seite dpcc ist sie auch im Server-Betrieb bedienbar. Ist sie aus,
+schickt er solche Einträge gar nicht. Veraltete Einträge zeigt die IDE nur mit `deprecated: true` grau (das Bit
+0x10000000 und `tags` ändern nichts); der Server schickt Bit und `deprecated`. `completionItem/resolve` fragt nur
+Delphi 13 an (bei jedem Markieren); eine dort gelieferte `documentation`, ein `detail` oder eine Änderung zeigt bzw.
+übernimmt keine der beiden Versionen, `labelDetails` ebenso wenig. Die IDE schickt kein `locale`; der Server nimmt für
+Texte wie „optional, Standard …“ die Sprache der Windows-Oberfläche, wenn `language` in `settings.json` nichts
+anderes sagt.
 
 Delphi-Version: Der Server nimmt die Version der IDE, die ihn startet (aus `processId` in `initialize`), schon vor deren Projektdaten, auch wenn die .dproj zuletzt mit einer anderen Version gespeichert wurde. Units einer anderen Installation nimmt er weder in den Index noch aus einem Cache, ausgenommen Ordner, die das Projekt selbst nennt (wie im Plugin, siehe [Index und Cache](index-cache.md#andere-delphi-installationen)); in früheren Fassungen konnte Delphi 12 so etwa bei `TStringList` in die Quellen von Delphi 13 springen. Den Rumpf einer Bibliotheks-Routine bei definition und implementation liefert der gemeinsame Kern, im Plugin wie im Server.
 

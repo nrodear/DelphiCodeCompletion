@@ -51,6 +51,37 @@ type
     procedure SiteReadsIncompleteListAndOtherSection;
   end;
 
+  /// <summary>S1: uses-Eintrag für RAD Studio (TUsesClauses.AddUnitInGap). Je Form der Klausel das Ergebnis genau an
+  /// der Stelle und eine Spalte weiter rechts (so fügt die IDE additionalTextEdits ein): beide fehlerfrei, die Unit in
+  /// der richtigen Klausel.</summary>
+  [TestFixture]
+  TUsesGapTests = class
+  private
+    procedure CheckBoth(const AText, AMarker, AUnit: string; AInInterface: Boolean; const AExpected: string);
+    procedure CheckNone(const AText, AMarker: string);
+  public
+    [Test]
+    procedure OneUnitPerLine;
+    [Test]
+    procedure SeveralUnitsInOneLine;
+    [Test]
+    procedure UsesAndFirstUnitInOneLine;
+    [Test]
+    procedure WithComments;
+    [Test]
+    procedure WithConditionalBlock;
+    [Test]
+    procedure ProgramWithInClause;
+    [Test]
+    procedure ImplementationClause;
+    [Test]
+    procedure NoSafePlace;
+    /// <summary>Kein Eintrag bei Umlaut oder Tabulator vor der Einfügestelle in derselben Zeile; ASCII wie bisher.
+    /// </summary>
+    [Test]
+    procedure NonAsciiOrTabBeforeThePlace;
+  end;
+
 implementation
 
 uses
@@ -62,6 +93,9 @@ uses
   dpcc.Common.Configuration.Contract,
   dpcc.Common.Pascal.SyntaxTree,
   dpcc.Common.Pascal.Parser,
+  dpcc.Common.Pascal.Contract,
+  dpcc.Common.Pascal.Lexer,
+  dpcc.Common.Editing.UsesClause,
   dpcc.Common.Index.SymbolIndex,
   dpcc.Common.Index.Extractor,
   dpcc.Common.Lsp.Completion,
@@ -389,7 +423,167 @@ begin
   end;
 end;
 
+{ TUsesGapTests }
+
+/// <summary>Fügt AEdit ein, AShift Spalten weiter rechts (nur einfügen, wie die IDE).</summary>
+function ApplyShifted(const AText: string; const AEdit: TTextEdit; AShift: Integer): string;
+var
+  mIndex, mLine, mOffset: Integer;
+begin
+  mLine := 0;
+  mIndex := 1;
+  while (mLine < AEdit.Range.StartPos.Line) and (mIndex <= Length(AText)) do
+  begin
+    if AText[mIndex] = #10 then
+    begin
+      Inc(mLine);
+    end;
+    Inc(mIndex);
+  end;
+  mOffset := mIndex - 1 + AEdit.Range.StartPos.Character + AShift;
+  Result := Copy(AText, 1, mOffset) + AEdit.NewText + Copy(AText, mOffset + 1, MaxInt);
+end;
+
+procedure TUsesGapTests.CheckBoth(const AText, AMarker, AUnit: string; AInInterface: Boolean;
+  const AExpected: string);
+var
+  mEdit: TTextEdit;
+  mShift: Integer;
+  mResult: string;
+  mTree: TSyntaxTree;
+  mReference: TUsesReference;
+  mFound: Boolean;
+begin
+  Assert.IsTrue(TUsesClauses.AddUnitInGap(TPascalLexer.Tokenize(AText), AText, Pos(AMarker, AText) - 1, AUnit,
+    #13#10, mEdit), 'sichere Stelle gefunden');
+  for mShift := 0 to 1 do
+  begin
+    mResult := ApplyShifted(AText, mEdit, mShift);
+    if mShift = 0 then
+    begin
+      Assert.AreEqual(AExpected, mResult, 'genau an der Stelle');
+    end;
+    mTree := TPascalParser.Parse(mResult);
+    try
+      Assert.AreEqual(0, Length(mTree.Diagnostics), Format('fehlerfrei (Versatz %d): %s', [mShift, mResult]));
+    finally
+      mTree.Free;
+    end;
+    mFound := False;
+    for mReference in TUsesClauses.References(TPascalLexer.Tokenize(mResult)) do
+    begin
+      if SameText(mReference.Name, AUnit) then
+      begin
+        Assert.AreEqual(AInInterface, mReference.InInterface, Format('richtige Klausel (Versatz %d)', [mShift]));
+        mFound := True;
+      end;
+    end;
+    Assert.IsTrue(mFound, Format('Unit eingetragen (Versatz %d): %s', [mShift, mResult]));
+  end;
+end;
+
+procedure TUsesGapTests.CheckNone(const AText, AMarker: string);
+var
+  mEdit: TTextEdit;
+begin
+  Assert.IsFalse(TUsesClauses.AddUnitInGap(TPascalLexer.Tokenize(AText), AText, Pos(AMarker, AText) - 1,
+    'System.Types', #13#10, mEdit), 'kein Vorschlag: ' + AText);
+end;
+
+procedure TUsesGapTests.OneUnitPerLine;
+begin
+  CheckBoth('unit U;'#13#10'interface'#13#10'uses'#13#10'  System.SysUtils,'#13#10'  System.Classes;'#13#10 +
+    'type TA = Integer;'#13#10'implementation'#13#10'end.', 'type', 'System.Types', True,
+    'unit U;'#13#10'interface'#13#10'uses'#13#10'  System.Types, System.SysUtils,'#13#10 +
+    '  System.Classes;'#13#10'type TA = Integer;'#13#10'implementation'#13#10'end.');
+end;
+
+procedure TUsesGapTests.SeveralUnitsInOneLine;
+begin
+  CheckBoth('unit U;'#13#10'interface'#13#10'uses'#13#10'  System.SysUtils, System.Classes;'#13#10 +
+    'implementation'#13#10'end.', 'interface', 'System.Types', True,
+    'unit U;'#13#10'interface'#13#10'uses'#13#10'  System.Types, System.SysUtils, System.Classes;'#13#10 +
+    'implementation'#13#10'end.');
+end;
+
+procedure TUsesGapTests.UsesAndFirstUnitInOneLine;
+begin
+  CheckBoth('unit U;'#13#10'interface'#13#10'uses System.SysUtils,'#13#10'  System.Classes;'#13#10 +
+    'implementation'#13#10'end.', 'interface', 'System.Types', True,
+    'unit U;'#13#10'interface'#13#10'uses System.Types, System.SysUtils,'#13#10'  System.Classes;'#13#10 +
+    'implementation'#13#10'end.');
+end;
+
+procedure TUsesGapTests.WithComments;
+begin
+  CheckBoth('unit U;'#13#10'interface'#13#10'uses // Basis'#13#10'  { Laufzeit } System.SysUtils, // Text'#13#10 +
+    '  System.Classes;'#13#10'implementation'#13#10'end.', 'interface', 'System.Types', True,
+    'unit U;'#13#10'interface'#13#10'uses // Basis'#13#10'  { Laufzeit } System.Types, System.SysUtils, // Text' +
+    #13#10'  System.Classes;'#13#10'implementation'#13#10'end.');
+end;
+
+procedure TUsesGapTests.WithConditionalBlock;
+begin
+  // Der erste Name steht in {$IFDEF}: Die neue Unit kommt vor den ersten Namen dahinter, nicht in den Block.
+  CheckBoth('unit U;'#13#10'interface'#13#10'uses'#13#10'  {$IFDEF MSWINDOWS}'#13#10'  Winapi.Windows,'#13#10 +
+    '  {$ENDIF}'#13#10'  System.SysUtils;'#13#10'implementation'#13#10'end.', 'interface', 'System.Types', True,
+    'unit U;'#13#10'interface'#13#10'uses'#13#10'  {$IFDEF MSWINDOWS}'#13#10'  Winapi.Windows,'#13#10 +
+    '  {$ENDIF}'#13#10'  System.Types, System.SysUtils;'#13#10'implementation'#13#10'end.');
+end;
+
+procedure TUsesGapTests.ProgramWithInClause;
+begin
+  CheckBoth('program P;'#13#10'uses'#13#10'  Vcl.Forms,'#13#10'  uMain in ''uMain.pas'' {Form1};'#13#10 +
+    'begin'#13#10'end.', 'begin', 'System.Types', False,
+    'program P;'#13#10'uses'#13#10'  System.Types, Vcl.Forms,'#13#10'  uMain in ''uMain.pas'' {Form1};' +
+    #13#10'begin'#13#10'end.');
+end;
+
+procedure TUsesGapTests.ImplementationClause;
+begin
+  CheckBoth('unit U;'#13#10'interface'#13#10'uses System.SysUtils;'#13#10'implementation'#13#10'uses'#13#10 +
+    '  System.Classes;'#13#10'procedure X;'#13#10'begin'#13#10'end;'#13#10'end.', 'begin', 'System.Types', False,
+    'unit U;'#13#10'interface'#13#10'uses System.SysUtils;'#13#10'implementation'#13#10'uses'#13#10 +
+    '  System.Types, System.Classes;'#13#10'procedure X;'#13#10'begin'#13#10'end;'#13#10'end.');
+end;
+
+procedure TUsesGapTests.NoSafePlace;
+begin
+  // Ohne uses im Abschnitt (hinter "implementation" folgt das Zeilenende).
+  CheckNone('unit U;'#13#10'interface'#13#10'uses System.SysUtils;'#13#10'implementation'#13#10 +
+    'procedure X;'#13#10'begin'#13#10'end;'#13#10'end.', 'begin');
+  // Erster Name ganz links.
+  CheckNone('unit U;'#13#10'interface'#13#10'uses'#13#10'System.SysUtils;'#13#10'implementation'#13#10'end.',
+    'interface');
+  // Kein Leerzeichen vor dem ersten Namen.
+  CheckNone('unit U;'#13#10'interface'#13#10'uses {Basis}System.SysUtils;'#13#10'implementation'#13#10'end.',
+    'interface');
+  // Einrückung mit Tabulator: ungemessen, also nicht.
+  CheckNone('unit U;'#13#10'interface'#13#10'uses'#13#10#9'System.SysUtils;'#13#10'implementation'#13#10'end.',
+    'interface');
+end;
+
+procedure TUsesGapTests.NonAsciiOrTabBeforeThePlace;
+begin
+  // Die IDE zählt die Spalte in UTF-8-Bytes bzw. Tab-Spalten: Umlaut oder Tabulator vor der Stelle in derselben Zeile
+  // → kein Eintrag.
+  CheckNone('unit U;'#13#10'interface'#13#10'uses {Gr'#$00F6#$00DF'e} System.SysUtils;'#13#10'implementation' +
+    #13#10'end.', 'interface');
+  CheckNone('unit U;'#13#10'interface'#13#10'uses'#9'{Basis} System.SysUtils;'#13#10'implementation'#13#10'end.',
+    'interface');
+  // Dieselbe Zeile nur mit ASCII: Eintrag wie bisher.
+  CheckBoth('unit U;'#13#10'interface'#13#10'uses {Basis} System.SysUtils;'#13#10'implementation'#13#10'end.',
+    'interface', 'System.Types', True,
+    'unit U;'#13#10'interface'#13#10'uses {Basis} System.Types, System.SysUtils;'#13#10'implementation'#13#10'end.');
+  // Umlaut nur in einer Zeile davor: zählt nicht.
+  CheckBoth('unit U;'#13#10'interface'#13#10'uses // Gr'#$00F6#$00DF'e'#13#10'  System.SysUtils;'#13#10 +
+    'implementation'#13#10'end.', 'interface', 'System.Types', True,
+    'unit U;'#13#10'interface'#13#10'uses // Gr'#$00F6#$00DF'e'#13#10'  System.Types, System.SysUtils;'#13#10 +
+    'implementation'#13#10'end.');
+end;
+
 initialization
   TDUnitX.RegisterTestFixture(TCompletionUsesTests);
+  TDUnitX.RegisterTestFixture(TUsesGapTests);
 
 end.

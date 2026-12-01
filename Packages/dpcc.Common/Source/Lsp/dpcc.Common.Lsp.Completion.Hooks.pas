@@ -39,6 +39,8 @@ type
   TCompletionEnabledFunc = reference to function(const AUri: string): Boolean;
   /// <summary>Typen aus den Packages der IDE (dpcc/ideTypes) für die Vervollständigung.</summary>
   TCompletionIdeTypesFunc = reference to function: TArray<TIdeTypeEntry>;
+  /// <summary>Lädt der Index noch (S1)?</summary>
+  TCompletionIndexingFunc = reference to function: Boolean;
 
   /// <summary>Rückrufe und Schalter einer TLspCompletion. Die Felder setzt die Komposition vor der ersten Anfrage;
   /// Namensräume und eigene Postfix-Vorlagen können sich danach ändern und sind gesperrt.</summary>
@@ -73,6 +75,9 @@ type
     SymbolsFor: TConditionalContextFunc;
     /// <summary>Typen aus den Packages der IDE, auch ohne Quelltext; ohne Zuweisung keine.</summary>
     IdeTypesFor: TCompletionIdeTypesFunc;
+    /// <summary>Lädt der Index noch? Dann aus nicht eingebundenen Units nur Treffer am Namens- oder Wortanfang
+    /// (S1); ohne Zuweisung gilt er als geladen.</summary>
+    IndexingFor: TCompletionIndexingFunc;
     /// <summary>Für Teilergebnisse über $/progress (#616); ohne Zuweisung kommt alles in der Antwort.</summary>
     Notify: TCompletionNotifyProc;
     /// <summary>Zeiten je Anfrage (#616); ohne Zuweisung keine Messung.</summary>

@@ -136,6 +136,32 @@ server”, put the EXE from the ZIP next to the plugin or build it yourself (see
 - If dpcc finds nothing at a position, a second Ctrl+Space there opens the IDE list (see
   [Usage](usage.md#ide-list-when-dpcc-finds-nothing)).
 
+## In server mode the suggestion from a unit not yet in uses is missing
+
+In the Server mode, `dpcc.LspServer.exe` offers symbols from units that are not yet in `uses` (“+ Unit”) only if it
+can send the `uses` entry along at a safe spot (see [Usage](usage.md#unit-in-uses-in-server-mode)). Only from two
+typed characters on. No such suggestion comes if, in the section of the cursor (interface or implementation):
+
+- there is no `uses` clause yet. Remedy: create the clause with its first unit by hand.
+- the first unit name starts at the very left of its line. Remedy: indent it.
+- there is no space directly in front of the first unit name (for example `uses{comment}A`). Remedy: put a space in
+  front of it.
+- the line of the first unit name holds a tab or a non-ASCII character before it, for example an umlaut in a comment
+  (`uses {Größe} A`). The IDE counts the column of an additional edit in UTF-8 bytes or tab columns; the insertion
+  would otherwise land in the middle of the text. Remedy: take the umlaut or tab out of this line (for example move
+  the comment to a line of its own, indent with spaces) or add the unit by hand. Umlauts in other lines do no harm.
+- every unit name of the clause is inside a branch of `{$IF …}` or `{$IFDEF …}`. Remedy: name one unit outside the
+  branches, for example at the start of the clause.
+
+If such suggestions are always missing, “Add the unit to uses automatically” is off (see
+[Settings](settings.md#when-accepting)). The option can also be turned on in the Server mode on the **dpcc** page;
+after OK it applies without a restart from the next list on. It is stored as `completion.autoUses` in
+`%APPDATA%\dpcc\settings.json`.
+
+The `uses` entry is an undo step of its own: getting back to the state before accepting takes three steps if the start
+of a word was typed, otherwise two. The first removes the `uses` entry, the second the inserted name, the third brings
+back the typed word start.
+
 ## There are no suggestions for DUnitX
 
 DUnitX, DUnit and FireDAC come with the installation only as `.dcu`. Without source code dpcc knows their types from

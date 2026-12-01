@@ -401,6 +401,11 @@ type
     FreeStyle: TCompletionFreeStyle;
     /// <summary>Schlüsselwörter passend zur Stelle vorschlagen (#31).</summary>
     Keywords: Boolean;
+    /// <summary>Einträge aus nicht eingebundenen Units mit uses-Eintrag (completion.autoUses, „Unit automatisch in
+    /// uses eintragen“ der Optionsseite). Wirkt nur im Übersetzer für RAD Studio (dpcc.LspServer.exe): aus, fehlen
+    /// solche Einträge dort. Im Plugin entscheidet die Optionsseite selbst; der Kern liefert die Einträge immer.
+    /// </summary>
+    AutoUses: Boolean;
     /// <summary>Postfix-Vorlagen (.for, .notnil …) hinter Ausdrücken anbieten (#188).</summary>
     PostfixTemplates: Boolean;
     /// <summary>Nach "TFoo&lt;" nur Typen, die die Constraints erfüllen, mit Überschrift und Fußzeile (#450).
@@ -1402,6 +1407,7 @@ begin
   Result.OfferTryFinally := True;
   Result.FreeStyle := TCompletionFreeStyle.Free;
   Result.Keywords := True;
+  Result.AutoUses := True;
   Result.PostfixTemplates := True;
   Result.GenericConstraints := True;
   Result.NameSuggestions := True;

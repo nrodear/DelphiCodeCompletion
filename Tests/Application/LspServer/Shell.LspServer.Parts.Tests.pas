@@ -75,6 +75,10 @@ type
     /// kind 17; anderer Text und Befehle fallen weg, in der Bezeichnerliste weiter jedes textEdit.</summary>
     [Test]
     procedure CompletionUsesKeepsNameEdits;
+    /// <summary>S1: Mit completion.autoUses = false (AutoUsesFor) fehlen Einträge aus nicht eingebundenen Units ganz;
+    /// mit true (und ohne Haken) bleiben sie mit dem uses-Eintrag. Die übrigen Einträge ändern sich nicht.</summary>
+    [Test]
+    procedure CompletionUsesFollowsAutoUses;
     /// <summary>Bezeichnerliste: Units des Servers (kind 9, eigene und eingebundene, auch mit Punkt) wie DelphiLSP
     /// als kind 17, detail ";", DCC_Flags 0x4026 mit laufender Nummer.</summary>
     [Test]
@@ -1015,8 +1019,17 @@ begin
     try
       Assert.IsTrue(mResponse.GetValue<Boolean>('result.isIncomplete'), 'isIncomplete wie vom Server');
       Assert.AreEqual(2, mResponse.GetValue<Integer>('result.kibitzkind'), 'nach P.');
-      Assert.AreEqual(8, mResponse.GetValue<TJSONArray>('result.items').Count,
-        'ohne nicht geltenden Zweig und ohne Eintrag mit Änderungen, Add zweimal');
+      Assert.AreEqual(9, mResponse.GetValue<TJSONArray>('result.items').Count,
+        'ohne nicht geltenden Zweig, mit dem uses-Eintrag (S1), Add zweimal');
+      // S1: Der uses-Edit steht im Leerraum vor dem ersten Namen der Liste (" X," vor dem Leerzeichen davor), damit
+      // er auch eine Spalte weiter rechts (so fügt die IDE ein) gültig bleibt; hinter dem Namen „+ Unit“.
+      Assert.AreEqual('Mit uses', mResponse.GetValue<string>('result.items[6].label'), 'uses-Eintrag');
+      Assert.AreEqual('+ System.Types', mResponse.GetValue<string>('result.items[6].detail'), 'Unit sichtbar');
+      Assert.AreEqual(3, mResponse.GetValue<Integer>('result.items[6].additionalTextEdits[0].range.start.line'));
+      Assert.AreEqual(1, mResponse.GetValue<Integer>(
+        'result.items[6].additionalTextEdits[0].range.start.character'), 'vor dem Leerzeichen vor System.Classes');
+      Assert.AreEqual(' System.Types,', mResponse.GetValue<string>(
+        'result.items[6].additionalTextEdits[0].newText'), 'vor System.Classes');
       Assert.AreEqual('FName|5|: string;|$113|0', ItemText(mResponse, 0), 'Feld, private');
       Assert.AreEqual('Add|2|(A: Integer; B: Integer): Integer;|$4000035|1', ItemText(mResponse, 1),
         'erste Überladung');
@@ -1025,8 +1038,8 @@ begin
       Assert.AreEqual('Name|10|: string;|$4018|3', ItemText(mResponse, 3), 'Property');
       Assert.AreEqual('OnChange|23|: TNotifyEvent;|$14038|4', ItemText(mResponse, 4), 'Ereignis');
       Assert.AreEqual('Destroy|2|;|$40234|5', ItemText(mResponse, 5), 'Destruktor');
-      Assert.AreEqual('P|6|: TProbe;|$E3|6', ItemText(mResponse, 6), 'lokale Variable eines Klassentyps');
-      Assert.AreEqual('begin|14||$0|k000', ItemText(mResponse, 7), 'Schlüsselwort hinten');
+      Assert.AreEqual('P|6|: TProbe;|$E3|7', ItemText(mResponse, 7), 'lokale Variable eines Klassentyps');
+      Assert.AreEqual('begin|14||$0|k000', ItemText(mResponse, 8), 'Schlüsselwort hinten');
       Assert.IsNull(mResponse.FindValue('result.items[1].data'), 'kein data');
     finally
       mResponse.Free;
@@ -1429,6 +1442,68 @@ begin
       Assert.AreEqual(7, mResponse.GetValue<Integer>('result.kibitzkind'));
       Assert.AreEqual(1, mResponse.GetValue<TJSONArray>('result.items').Count, 'nur P');
       Assert.AreEqual('P', mResponse.GetValue<string>('result.items[0].label'));
+    finally
+      mResponse.Free;
+    end;
+  finally
+    mSession.Free;
+  end;
+end;
+
+procedure TLspServerPartsTests.CompletionUsesFollowsAutoUses;
+const
+  cItems = '{"label":"P","kind":6,"detail":"TProbe","sortText":"00000"},' +
+    '{"label":"Mit uses","kind":7,"sortText":"00001","additionalTextEdits":[{"range":{"start":{"line":3,' +
+    '"character":16},"end":{"line":3,"character":16}},"newText":", System.Types"}]}';
+var
+  mSession: TDialectSession;
+  mResponse: TJSONObject;
+  mAutoUses: Boolean;
+  mAsked: string;
+begin
+  mSession := TDialectSession.Create('RAD Studio');
+  try
+    mAutoUses := False;
+    mAsked := '';
+    mSession.Dialect.AutoUsesFor :=
+      function(const AUri: string): Boolean
+      begin
+        mAsked := AUri;
+        Result := mAutoUses;
+      end;
+    mSession.Open(cProbeUri, cProbeText);
+    // Aus: nur P, ohne Eintrag aus der nicht eingebundenen Unit.
+    mSession.FromIde(CompletionRequest(40, 8, 5)).Free;
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":40,"result":{"isIncomplete":false,"items":[' + cItems +
+      ']}}');
+    try
+      Assert.AreEqual(1, mResponse.GetValue<TJSONArray>('result.items').Count, 'nur P');
+      Assert.AreEqual('P', mResponse.GetValue<string>('result.items[0].label'));
+      Assert.IsNull(mResponse.FindValue('result.items[0].additionalTextEdits'), 'ohne uses-Eintrag');
+      Assert.AreEqual(cProbeUri, mAsked, 'für das Dokument der Anfrage gefragt');
+    finally
+      mResponse.Free;
+    end;
+    // An: der Eintrag mit „+ Unit“ und dem uses-Eintrag.
+    mAutoUses := True;
+    mSession.FromIde(CompletionRequest(41, 8, 5)).Free;
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":41,"result":{"isIncomplete":false,"items":[' + cItems +
+      ']}}');
+    try
+      Assert.AreEqual(2, mResponse.GetValue<TJSONArray>('result.items').Count, 'P und der uses-Eintrag');
+      Assert.AreEqual('Mit uses', mResponse.GetValue<string>('result.items[1].label'));
+      Assert.AreEqual('+ System.Types', mResponse.GetValue<string>('result.items[1].detail'), 'Unit sichtbar');
+      Assert.AreEqual(' System.Types,', mResponse.GetValue<string>('result.items[1].additionalTextEdits[0].newText'));
+    finally
+      mResponse.Free;
+    end;
+    // Ohne Haken gilt an (Vorgabe).
+    mSession.Dialect.AutoUsesFor := nil;
+    mSession.FromIde(CompletionRequest(42, 8, 5)).Free;
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":42,"result":{"isIncomplete":false,"items":[' + cItems +
+      ']}}');
+    try
+      Assert.AreEqual(2, mResponse.GetValue<TJSONArray>('result.items').Count, 'Vorgabe an');
     finally
       mResponse.Free;
     end;

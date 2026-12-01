@@ -17,7 +17,9 @@
 // Registry-Wert wie das frühere Diagnose = 1); sein Hint nennt die Protokolldatei (DiagnoseFile, von der IDE-Schicht).
 // Seit CI-OPT im Abschnitt Vervollständigung zuerst „Nach dem Punkt automatisch öffnen“ (OpenAfterDot) und vor dem
 // Lernen „Reservierte Wörter in der Liste zeigen“ (ShowKeywords, completion.keywords); beide mit Hint, ab wann sie
-// wirken, und wie die übrigen Optionen außerhalb der Betriebsart Plugin grau.
+// wirken. Grau ist alles außerhalb der Betriebsart Plugin, seit S1 außer „Reservierte Wörter in der Liste zeigen“ und
+// „Unit automatisch in uses eintragen“ (AutoUses, completion.autoUses) in der Betriebsart Server: Beide liest auch
+// dpcc.LspServer.exe aus settings.json.
 // Seit Stufe 2 von dpcc.LspServer.exe steht oben statt des Hauptschalters die Betriebsart als Dreifachwahl (Aus,
 // Plugin, Server; TDpccPluginSettings.Mode), je mit einem gedämpften Satz darunter. „Server“ ist nur wählbar, wenn die
 // IDE-Schicht den Ort von dpcc.LspServer.exe gesetzt hat (ServerExe); sonst steht darunter ein Hinweis.
@@ -545,6 +547,8 @@ begin
   else if AItem.Name = 'AutoUses' then
   begin
     FAutoUses := AddCheckRow(TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsAutoUses), cIndent);
+    FAutoUses.ShowHint := True;
+    FAutoUses.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsAutoUsesHint);
     AddEntry(AItem, FAutoUses, nil);
   end
   else if AItem.Name = 'ParameterHints' then
@@ -983,14 +987,16 @@ end;
 procedure TDpccSettingsPage.UpdateLocks;
 var
   mEntry: TDpccSettingsPageEntry;
-  mOn: Boolean;
+  mOn, mServer, mEnabled: Boolean;
 begin
   if not FBuilt then
   begin
     Exit;
   end;
-  // Die Optionen gelten nur für die Betriebsart Plugin (eigene Fenster von dpcc).
+  // Die Optionen gelten nur für die Betriebsart Plugin (eigene Fenster von dpcc); seit S1 bleiben die beiden, die
+  // dpcc.LspServer.exe aus settings.json liest, auch für Server bedienbar (TDpccCompletionView.ServerOption).
   mOn := Mode = TDpccOperatingMode.Plugin;
+  mServer := Mode = TDpccOperatingMode.Server;
   // „Server“ nur mit installierter dpcc.LspServer.exe; ist es schon gewählt, bleibt es sichtbar wählbar.
   FServerMissing.Visible := FServerExe = '';
   FModes[TDpccOperatingMode.Server].Enabled := (FServerExe <> '') or FModes[TDpccOperatingMode.Server].Checked;
@@ -1005,10 +1011,11 @@ begin
     begin
       Continue;
     end;
-    mEntry.Control.Enabled := mOn;
+    mEnabled := mOn or (mServer and TDpccCompletionView.ServerOption(mEntry.Item.Name));
+    mEntry.Control.Enabled := mEnabled;
     if mEntry.Caption <> nil then
     begin
-      mEntry.Caption.Enabled := mOn;
+      mEntry.Caption.Enabled := mEnabled;
     end;
   end;
   // Werte beim Debuggen zeigt nur der eigene Tooltip.

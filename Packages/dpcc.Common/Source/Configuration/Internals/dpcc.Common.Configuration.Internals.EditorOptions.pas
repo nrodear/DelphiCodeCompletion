@@ -571,6 +571,7 @@ function CompletionFlags(var ACompletion: TCompletionSettings): TArray<TFlagOpti
 begin
   // offerTryFinally, resourceStrings und assignAllFields gibt es seit Rückbau R2/R3 nicht mehr.
   Result := [TFlagOption.Create('keywords', ACompletion.Keywords),
+    TFlagOption.Create('autoUses', ACompletion.AutoUses),
     TFlagOption.Create('postfixTemplates', ACompletion.PostfixTemplates),
     TFlagOption.Create('genericConstraints', ACompletion.GenericConstraints),
     TFlagOption.Create('nameSuggestions', ACompletion.NameSuggestions),

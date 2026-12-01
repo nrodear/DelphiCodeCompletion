@@ -18,6 +18,8 @@
 // OpenAfterDot) und vor dem Lernen „Reservierte Wörter in der Liste zeigen“ (CompletionKeywords, umgeleitet nach
 // completion.keywords in settings.json); OK schreibt fünfzehn Werte in die Registry und zwei in settings.json. Die
 // Merker der Übernahme aus der IDE („IdeAdopted …“) schreibt nur SaveAdoption.
+// Seit S1 liegt auch „Unit automatisch in uses eintragen“ als completion.autoUses in settings.json (der Server liest
+// sie); OK schreibt vierzehn Werte in die Registry und drei in settings.json.
 
 interface
 
@@ -43,6 +45,11 @@ type
     /// eigener Wert stand, Reihenfolge beim Speichern; Merker „IdeAdopted …“ nur gelesen.</summary>
     [Test]
     procedure CompletionSwitchesStoredAndRouted;
+    /// <summary>S1: „Unit automatisch in uses eintragen“ liegt als completion.autoUses in settings.json (der Server
+    /// liest denselben Wert); ohne Eintrag in der Datei gilt der DWORD AutoUses von vorher, und TakeOverLegacy überträgt
+    /// ihn einmal in die Datei (nicht bei vorhandenem Eintrag, ohne Registry-Wert oder bei kaputter Datei).</summary>
+    [Test]
+    procedure AutoUsesRoutedAndTakenOver;
     /// <summary>LOOK1: Darstellung der Popups: Vorgabe Dezent; alle drei Stufen als Text gespeichert und wieder
     /// gelesen; ungültiger, leerer oder fehlender Text ergibt die Vorgabe; gespeichert nach „Werte beim Debuggen“.
     /// </summary>
@@ -238,15 +245,17 @@ begin
   mRouted := TDpccRoutedSettingsStore.Create(mRegistry, cBefore);
   mStore := mRouted;
   mSettings.Save(mStore);
-  // Registry: genau die sechzehn Werte der Seite (Hauptschalter und fünfzehn Optionen samt PopupLook seit LOOK1,
-  // Diagnose seit LOG1, OpenAfterDot seit CI-OPT und CompletionDocs seit P1; Quellordner und reservierte Wörter liegen in der Datei).
-  Assert.AreEqual(16, Integer(Length(mRegistry.Names)), 'Registry: ' + string.Join(', ', mRegistry.Names));
+  // Registry: genau die fünfzehn Werte der Seite (Hauptschalter und vierzehn Optionen samt PopupLook seit LOOK1,
+  // Diagnose seit LOG1, OpenAfterDot seit CI-OPT und CompletionDocs seit P1; Quellordner, reservierte Wörter und seit
+  // S1 AutoUses liegen in der Datei).
+  Assert.AreEqual(15, Integer(Length(mRegistry.Names)), 'Registry: ' + string.Join(', ', mRegistry.Names));
   for mName in RegistryPageNames do
   begin
     Assert.IsTrue(MatchText(mName, mRegistry.Names), mName + ' in der Registry');
   end;
   Assert.IsFalse(MatchText('IndexExtraSourceFolders', mRegistry.Names), 'Quellordner in der Registry');
   Assert.IsFalse(MatchText(TDpccPluginSettings.cKeywordsName, mRegistry.Names), 'reservierte Wörter in der Registry');
+  Assert.IsFalse(MatchText('AutoUses', mRegistry.Names), 'AutoUses in der Registry');
   Assert.AreEqual('12', mRegistry.Text('VisibleRows'), 'VisibleRows');
   // settings.json: nur index.extraSourceFolders und completion.keywords (Vorgabe an, wie es schon stand); das Übrige
   // bleibt, wie es war.
@@ -254,6 +263,7 @@ begin
   Assert.IsTrue(ContainsText(mRouted.Text, '// eigene Notiz'), 'Kommentar bleibt');
   Assert.AreEqual('"de"', JsonAt(mRouted.Text, 'language'), 'language bleibt');
   Assert.AreEqual('true', JsonAt(mRouted.Text, 'completion.keywords'), 'completion.keywords von der Seite');
+  Assert.AreEqual('true', JsonAt(mRouted.Text, 'completion.autoUses'), 'completion.autoUses von der Seite (S1)');
   mRoot := TDpccJsonText.Parse(mRouted.Text);
   try
     Assert.IsTrue(mRoot <> nil, 'gültiges JSON');
@@ -551,12 +561,13 @@ var
   mPath: string;
   mIssues: TArray<TConfigurationIssue>;
 begin
-  // Umgeleitet sind nur noch die Werte der Seite (seit CI-OPT auch completion.keywords) bzw. des Tooltips.
-  Assert.AreEqual(3, Integer(Length(TDpccSettingsScopes.Routed)), 'umgeleitete Werte');
+  // Umgeleitet sind nur noch die Werte der Seite (seit CI-OPT auch completion.keywords, seit S1 completion.autoUses)
+  // bzw. des Tooltips.
+  Assert.AreEqual(4, Integer(Length(TDpccSettingsScopes.Routed)), 'umgeleitete Werte');
   for mSetting in TDpccSettingsScopes.Routed do
   begin
     Assert.IsTrue(MatchText(mSetting.Path, ['hints.xmlDocMaxLines', 'index.extraSourceFolders',
-      'completion.keywords']), mSetting.Path);
+      'completion.keywords', 'completion.autoUses']), mSetting.Path);
   end;
   for mPath in ['SlashCommands', 'CodeLensMetrics', 'Metrics', 'ExperimentalEnabled', 'CompileOnSave',
     'ArchitectureEnabled', 'QueryEnabled', 'RuleChecksEnabled', 'HotspotsEnabled', 'ReferencesInferred', 'SymbolPath',
@@ -745,6 +756,81 @@ begin
   mLoaded.Save(mRegistry);
   Assert.AreEqual('1', mRegistry.Text('IdeAdopted CompletionKeywords'), 'Save lässt den Merker stehen');
   Assert.IsFalse(MatchText('IdeAdopted OpenAfterDot', mRegistry.Names), 'Save legt keinen Merker an');
+end;
+
+procedure TDpccCompletionViewTests.AutoUsesRoutedAndTakenOver;
+var
+  mRegistry: IDpccMemorySettingsStore;
+  mRouted: TDpccRoutedSettingsStore;
+  mStore: IDpccSettingsStore;
+  mSettings, mLoaded: TDpccPluginSettings;
+  mSetting: TDpccRoutedSetting;
+  mServer: TServerSettings;
+  mIssues: TArray<TConfigurationIssue>;
+  mText: string;
+begin
+  // Vorgaben: an, im Plugin wie im Server.
+  Assert.IsTrue(TDpccPluginSettings.Defaults.AutoUses, 'Vorgabe Plugin');
+  Assert.IsTrue(TServerSettings.Default.Completion.AutoUses, 'Vorgabe Server');
+  Assert.IsTrue(TDpccSettingsScopes.TryRouted('AutoUses', mSetting), 'umgeleitet');
+  Assert.AreEqual('completion.autoUses', mSetting.Path, 'Schlüssel');
+  Assert.IsTrue(mSetting.Flag and mSetting.Legacy and not mSetting.Text and not mSetting.ReadOnly,
+    'Wahrheitswert, geschrieben, früher in der Registry');
+  // Speichern: in die Datei, nicht in die Registry; der Server liest denselben Wert ohne Meldung.
+  mSettings := TDpccPluginSettings.Defaults;
+  mSettings.AutoUses := False;
+  mRegistry := TDpccMemorySettingsStore.Create;
+  mRouted := TDpccRoutedSettingsStore.Create(mRegistry, '{"language": "de"}');
+  mStore := mRouted;
+  mSettings.Save(mStore);
+  Assert.IsFalse(MatchText('AutoUses', mRegistry.Names), 'nicht in der Registry');
+  Assert.AreEqual('false', JsonAt(mRouted.Text, 'completion.autoUses'), 'in settings.json');
+  mServer := TConfigurationParser.Parse(mRouted.Text, mIssues);
+  Assert.AreEqual(0, Integer(Length(mIssues)), 'Meldungen: ' + IssuesText(mIssues));
+  Assert.IsFalse(mServer.Completion.AutoUses, 'Server: aus');
+  mLoaded := TDpccPluginSettings.Defaults;
+  mLoaded.Load(mStore);
+  Assert.IsFalse(mLoaded.AutoUses, 'geladen aus der Datei');
+  // Ohne Eintrag in der Datei gilt der alte DWORD (Plugin unverändert).
+  mRegistry := TDpccMemorySettingsStore.Create;
+  mRegistry.WriteInteger('AutoUses', 0);
+  mRouted := TDpccRoutedSettingsStore.Create(mRegistry, '{"language": "de"}');
+  mStore := mRouted;
+  mLoaded := TDpccPluginSettings.Defaults;
+  mLoaded.Load(mStore);
+  Assert.IsFalse(mLoaded.AutoUses, 'alter Registry-Wert');
+  // Übernahme: einmal in die Datei, die übrigen Schlüssel bleiben; ein zweiter Lauf ändert nichts.
+  Assert.IsTrue(mRouted.TakeOverLegacy, 'übernommen');
+  Assert.AreEqual('false', JsonAt(mRouted.Text, 'completion.autoUses'), 'aus in der Datei');
+  Assert.AreEqual('"de"', JsonAt(mRouted.Text, 'language'), 'language bleibt');
+  mText := mRouted.Text;
+  Assert.IsFalse(mRouted.TakeOverLegacy, 'zweiter Lauf');
+  Assert.AreEqual(mText, mRouted.Text, 'unverändert');
+  mServer := TConfigurationParser.Parse(mRouted.Text, mIssues);
+  Assert.IsFalse(mServer.Completion.AutoUses, 'Server sieht den alten Wert');
+  // Auch ohne Datei (leerer Text) und mit an.
+  mRegistry := TDpccMemorySettingsStore.Create;
+  mRegistry.WriteInteger('AutoUses', 1);
+  mRouted := TDpccRoutedSettingsStore.Create(mRegistry, '');
+  mStore := mRouted;
+  Assert.IsTrue(mRouted.TakeOverLegacy, 'ohne Datei');
+  Assert.AreEqual('true', JsonAt(mRouted.Text, 'completion.autoUses'), 'an in der Datei');
+  // Ein Eintrag in der Datei geht vor: nichts übernommen.
+  mRegistry := TDpccMemorySettingsStore.Create;
+  mRegistry.WriteInteger('AutoUses', 0);
+  mRouted := TDpccRoutedSettingsStore.Create(mRegistry, '{"completion": {"autoUses": true}}');
+  mStore := mRouted;
+  Assert.IsFalse(mRouted.TakeOverLegacy, 'Eintrag vorhanden');
+  Assert.AreEqual('true', JsonAt(mRouted.Text, 'completion.autoUses'), 'Eintrag bleibt');
+  // Ohne Registry-Wert nichts; eine kaputte Datei bleibt unangetastet.
+  mRouted := TDpccRoutedSettingsStore.Create(TDpccMemorySettingsStore.Create, '{"language": "de"}');
+  mStore := mRouted;
+  Assert.IsFalse(mRouted.TakeOverLegacy, 'ohne Registry-Wert');
+  Assert.AreEqual('{"language": "de"}', mRouted.Text, 'Text unverändert');
+  mRouted := TDpccRoutedSettingsStore.Create(mRegistry, '{"language": ');
+  mStore := mRouted;
+  Assert.IsFalse(mRouted.TakeOverLegacy, 'kaputte Datei');
+  Assert.AreEqual('{"language": ', mRouted.Text, 'kaputte Datei unverändert');
 end;
 
 initialization

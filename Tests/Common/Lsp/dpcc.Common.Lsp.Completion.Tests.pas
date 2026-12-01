@@ -78,6 +78,15 @@ type
     procedure IncompleteOnlyWhenMoreCanCome;
     [Test]
     procedure ImportLimitMarksIncomplete;
+    /// <summary>S1: Viele Namen, die "TSt" nur als Teilfolge treffen, stehen im Namensindex vor wenigen mit diesem
+    /// Anfang; die mit Namensanfang sind trotzdem alle in der Antwort, die schwächeren füllen bis zur Höchstzahl auf.
+    /// </summary>
+    [Test]
+    procedure ImportLimitKeepsNameStarts;
+    /// <summary>S1: Solange der Index lädt, aus nicht eingebundenen Units nur Treffer am Namens- oder Wortanfang.
+    /// </summary>
+    [Test]
+    procedure ImportsWhileIndexLoadsOnlyStrongMatches;
     [Test]
     procedure NameFilterSkipsIndexSymbols;
     [Test]
@@ -124,6 +133,7 @@ uses
   dpcc.Common.Lsp.Completion.Context,
   dpcc.Common.Lsp.Completion.Lists,
   dpcc.Common.Lsp.Completion.Values,
+  dpcc.Common.Lsp.Completion.Postfix,
   dpcc.Common.Lsp.IdeTypes;
 
 procedure TLspCompletionTests.Setup;
@@ -481,6 +491,97 @@ begin
   Items := ItemsAt(WithCode('  TTest'), '  TTest', TCompletionMatching.Fuzzy);
   Assert.AreEqual(Integer(TLspCompletion.cMaxImportItems), Integer(Length(Items.Items)));
   Assert.IsTrue(Items.Incomplete);
+end;
+
+/// <summary>Bibliotheks-Units für S1: ACount mit je einem Typ "LastStand&lt;n&gt;" (trifft "TSt" nur als Teilwort, weder am Namens- noch an Wortanfängen)
+/// unter den Namen A…, danach 5 mit "TStrX&lt;n&gt;" unter Z… (im Namensindex dahinter).</summary>
+procedure AddS1Units(const AIndex: ISymbolIndex; ACount: Integer);
+var
+  mUnit: TUnitIndex;
+  mIndex: Integer;
+begin
+  for mIndex := 1 to ACount do
+  begin
+    mUnit := TIndexExtractor.ExtractText(Format('unit AWeak%d;'#10'interface'#10'type LastStand%d = class end;'#10 +
+      'implementation'#10'end.', [mIndex, mIndex]), Format('C:\Lib\AWeak%d.pas', [mIndex]), nil);
+    mUnit.Library_ := True;
+    AIndex.AddUnit(mUnit);
+  end;
+  for mIndex := 1 to 5 do
+  begin
+    mUnit := TIndexExtractor.ExtractText(Format('unit ZStrong%d;'#10'interface'#10'type TStrX%d = class end;'#10 +
+      'implementation'#10'end.', [mIndex, mIndex]), Format('C:\Lib\ZStrong%d.pas', [mIndex]), nil);
+    mUnit.Library_ := True;
+    AIndex.AddUnit(mUnit);
+  end;
+end;
+
+/// <summary>Anzahl der Einträge, deren Name mit APrefix beginnt.</summary>
+function CountStarting(const AItems: TCompletionItems; const APrefix: string): Integer;
+var
+  mItem: TCompletionItem;
+begin
+  Result := 0;
+  for mItem in AItems.Items do
+  begin
+    if mItem.Name.StartsWith(APrefix, True) then
+    begin
+      Inc(Result);
+    end;
+  end;
+end;
+
+procedure TLspCompletionTests.ImportLimitKeepsNameStarts;
+var
+  Items: TCompletionItems;
+begin
+  AddS1Units(FIndex, TLspCompletion.cMaxImportItems + 50);
+  Items := ItemsAt(WithCode('  TSt'), '  TSt', TCompletionMatching.Fuzzy);
+  Assert.AreEqual(5, CountStarting(Items, 'TStrX'), Names(Items).Substring(0, 200));
+  Assert.AreEqual(Integer(TLspCompletion.cMaxImportItems) - 5, CountStarting(Items, 'LastStand'),
+    'schwächere Treffer füllen auf');
+  Assert.IsTrue(Items.Incomplete, 'gekappt');
+  // Ohne Kappung bleiben die schwächeren alle da, hinter denen mit Namensanfang.
+  Release;
+  Prepare;
+  AddS1Units(FIndex, 10);
+  Items := ItemsAt(WithCode('  TSt'), '  TSt', TCompletionMatching.Fuzzy);
+  Assert.AreEqual(5, CountStarting(Items, 'TStrX'), 'ohne Kappung: Namensanfang');
+  Assert.AreEqual(10, CountStarting(Items, 'LastStand'), 'ohne Kappung: Teilfolge');
+  Assert.IsTrue(Names(Items).IndexOf('TStrX') < Names(Items).IndexOf('LastStand'), Names(Items));
+end;
+
+procedure TLspCompletionTests.ImportsWhileIndexLoadsOnlyStrongMatches;
+var
+  Text: string;
+  Tree: TSyntaxTree;
+  Request: TCompletionRequest;
+  Postfix: TPostfixOptions;
+  Items: TCompletionItems;
+begin
+  AddS1Units(FIndex, TLspCompletion.cMaxImportItems + 50);
+  Text := WithCode('  TSt');
+  Tree := TPascalParser.Parse(Text);
+  try
+    Request := TCompletionRequest.Create('', HauptFile, PositionOf(Text, '  TSt'));
+    try
+      Request.Tree := Tree;
+      Request.Resolver := FResolver;
+      Request.Index := FIndex;
+      Request.Matching := TCompletionMatching.Fuzzy;
+      Request.IndexLoading := True;
+      Postfix := TPostfixOptions.Default;
+      Postfix.Enabled := False;
+      Items := TCompletionLists.Collect(Request, Postfix, nil);
+    finally
+      Request.Free;
+    end;
+  finally
+    Tree.Free;
+  end;
+  Assert.AreEqual(5, CountStarting(Items, 'TStrX'), Names(Items));
+  Assert.AreEqual(0, CountStarting(Items, 'LastStand'), 'keine schwächeren Treffer, solange der Index lädt');
+  Assert.IsFalse(Items.Incomplete, 'nicht gekappt');
 end;
 procedure TLspCompletionTests.NameFilterSkipsIndexSymbols;
 var

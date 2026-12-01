@@ -256,7 +256,7 @@ antwortet.
 | nach `Ausdruck.` | Mitglieder des Typs samt geerbter; bei Units deren interface-Symbole |
 | nach `Ausdruck.` mit bekanntem Typ | zusätzlich Postfix-Vorlagen (siehe unten) |
 | sonst | alle sichtbaren Namen: lokal, eigene Klasse, eigene Unit, Units aus `uses`; dazu die Units selbst (die eigene und die aus `uses`, `System.SysUtils` als ein Eintrag) als Einstieg für `Unit.`, nicht an Typpositionen |
-| ab einem getippten Zeichen (nie nach „.“) | dazu Schlüsselwörter passend zur Stelle (`begin`, `if`, `procedure` …): in Anweisungen auch `procedure` und `function` für anonyme Methoden, `goto` und `asm` nur am Anfang einer Anweisung; direkt hinter einem Routinenkopf die dort gültigen Direktiven (im Klassenrumpf `virtual`, `override`, `overload`, `stdcall` …, außerhalb von Typen `external`, `inline` …, im implementation-Teil auch `forward`); in einer property-Deklaration nur `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault`; im Klassenkopf (`TFoo = class |`) `sealed` und `abstract`; abschaltbar mit „Reservierte Wörter in der Liste zeigen“ (`completion.keywords`, wirkt nach OK ohne Neustart ab der nächsten Liste) |
+| ab einem getippten Zeichen (nie nach „.“; im Server-Betrieb auch ohne) | dazu Schlüsselwörter passend zur Stelle (`begin`, `if`, `procedure` …): in Anweisungen auch `procedure` und `function` für anonyme Methoden, `goto` und `asm` nur am Anfang einer Anweisung; direkt hinter einem Routinenkopf die dort gültigen Direktiven (im Klassenrumpf `virtual`, `override`, `overload`, `stdcall` …, außerhalb von Typen `external`, `inline` …, im implementation-Teil auch `forward`); in einer property-Deklaration nur `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault`; im Klassenkopf (`TFoo = class |`) `sealed` und `abstract`; abschaltbar mit „Reservierte Wörter in der Liste zeigen“ (`completion.keywords`, in Plugin und Server bedienbar, wirkt nach OK ohne Neustart ab der nächsten Liste); im Server-Betrieb nur, wenn zusätzlich „Reservierte Wörter anzeigen“ (`Show Reserved Words`) im Code-Insight-Dialog der IDE an ist |
 | ab zwei getippten Zeichen | auch Symbole aus Units, die noch nicht in `uses` stehen, mit „+“ und dem Namen der Unit; Projekt-Units vor Bibliotheken |
 | im `uses`-Abschnitt | bekannte Units in Gruppen: Projekt, RTL/VCL, Drittanbieter; Hinweis, wenn eine Unit schon im anderen Abschnitt steht; Kennzeichen „Zirkelbezug“ |
 | nach `inherited ` | Methoden der Vorfahren; die gleichnamige Methode zuerst, mit Argumenten aus den eigenen Parametern |
@@ -308,11 +308,38 @@ Nach einem Typnamen (`TFoo.`) zeigt die Liste nur, was über den Typ aufrufbar i
 Steht ein Bezeichner in einer Unit, die noch nicht in `uses` steht, zeigt die Zeile rechts „+“ und den Namen dieser
 Unit, etwa „+ System.SysUtils“ bei `FreeAndNil`. „+ Unit“ ist also kein fester Text; „Unit“ steht in dieser Doku für
 den Namen. Beim Übernehmen trägt dpcc die Unit in `uses` ein (Einstellung „Unit automatisch in uses eintragen“).
-Name und `uses`-Eintrag sind ein einziger Undo-Schritt.
+Name und `uses`-Eintrag sind ein einziger Undo-Schritt. Ist die Einstellung aus, bleiben die Einträge, und dpcc fügt
+nur den Namen ein.
 
 „+ Unit“ bietet auch Werte von Aufzählungen an (etwa `fsBold` aus `Vcl.Graphics`). Generische Typen zeigen ihre
 Typparameter (`TList<T>`), eingefügt wird nur der Name. Steht hinter dem Wort schon ein `<`, kommen sie vor
 gleichnamigen Typen ohne Typparameter, sonst danach. Siehe [Index und Cache](index-cache.md#inhalt-je-deklaration).
+
+### Unit in uses im Server-Betrieb
+
+In der Betriebsart Server (siehe [Zusammenspiel mit DelphiLSP](#zusammenspiel-mit-delphilsp)) bietet auch die Liste
+der IDE Symbole aus Units an, die noch nicht in `uses` stehen: ab zwei getippten Zeichen, mit „+ Unit“ am Ende der
+Angaben hinter dem Namen (etwa „+ System.SysUtils“). Zum Eintrag schickt `dpcc.LspServer.exe` den `uses`-Eintrag als
+Zusatzänderung mit. Sie setzt die Unit vor den ersten Unit-Namen der `uses`-Klausel des Abschnitts, in dem der Cursor
+steht (interface oder implementation).
+
+- Der `uses`-Eintrag ist ein eigener Rückgängig-Schritt: Bis zum Stand vor dem Übernehmen sind es drei Schritte,
+  wenn ein Wortanfang getippt war, sonst zwei. Der erste Schritt nimmt den `uses`-Eintrag zurück, der zweite den
+  eingesetzten Namen, der dritte bringt den getippten Wortanfang zurück.
+- Die IDE fügt Zusatzänderungen eine Spalte weiter rechts ein als angegeben. Der Server wählt die Stelle deshalb im
+  Leerraum vor dem ersten Unit-Namen, so dass der Text an beiden Stellen gültig bleibt; die Leerzeichen um die neue
+  Unit können dabei anders stehen als von Hand geschrieben (aus `uses System.SysUtils, System.Math;` wird
+  `uses  System.Classes,System.SysUtils, System.Math;`). Wo es eine solche Stelle nicht gibt oder in der Zeile davor
+  ein Tabulator oder ein Zeichen außerhalb von ASCII steht (etwa ein Umlaut in einem Kommentar), fehlt der Eintrag in
+  der Liste (siehe
+  [Fehlersuche](troubleshooting.md#im-server-betrieb-fehlt-der-vorschlag-aus-einer-nicht-eingebundenen-unit)).
+- Geprüft in Delphi 12, mit einer Unit je Zeile, allem in einer Zeile und `uses` mit der ersten Unit in einer Zeile,
+  je im interface und in der implementation; nur die Klausel des eigenen Abschnitts ändert sich. In Delphi 13 gilt
+  dasselbe gemessene Verhalten der IDE bei Zusatzänderungen; das Übernehmen selbst ist dort nicht nachgeprüft.
+- Ist „Unit automatisch in uses eintragen“ aus, fehlen solche Einträge im Server-Betrieb ganz: Ohne den
+  `uses`-Eintrag fügte die IDE nur einen Namen ein, den der Compiler nicht kennt (siehe
+  [Einstellungen](settings.md#beim-übernehmen)). Die Einstellung ist auch im Server-Betrieb auf der Seite dpcc
+  bedienbar und gilt nach OK ohne Neustart ab der nächsten Liste.
 
 ### FieldByName und Formulare
 

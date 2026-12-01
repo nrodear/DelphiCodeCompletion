@@ -180,7 +180,7 @@ windows thus look as they do with the original, only the content may differ.
 | hover | `contents` is **one** HTML string in the Help Insight frame (`HelpInsight.css`): a heading such as `function TProbe.Twice(const A: Integer): Integer`, a link `file (line)`, then summary, parameters, returns and remarks from the XMLDoc. Earlier versions sent plain text here, which the IDE rendered as HTML (lines ran together). |
 | signatureHelp | heading with the class or unit before the name (`function TProbe.Add(…)`, `function System.SysUtils.IntToStr(…)`; not the own unit); one entry per parameter with its type (`A: Integer`, groups such as `A, B: Integer` resolved), `documentation` as HTML (`kind` html), per parameter `kind` xml; a default value is also added to the parameter's documentation as in the plugin's parameter hint ("optional, default 0") |
 | definition, declaration, typeDefinition, implementation | **one** Location object (no array); open files with the same URI spelling as in `didOpen`; definition and implementation on a library routine jump to its body like DelphiLSP |
-| completion | `kibitzkind` 2 after `.`, 7 without a dot, 15 in the uses clause; `sortText` hexadecimal; overloads as separate entries; `kind`, `detail` and `DCC_Flags` per symbol kind like DelphiLSP; inactive `{$IFDEF}` branches are left out; the whole list (up to 5000 entries) instead of the first 1000; the identifier list also holds the own unit and those from `uses` (kind 17, `detail` `;`, `DCC_Flags` 0x4026, running number like DelphiLSP); with the IDE's `enableKeyWordCompletion` the keywords that fit the position (statement, declaration, class body, type; details in [Usage](usage.md)), also without typed input, sorted alphabetically at the end of the identifier list (kind 14, `sortText` `k000` …), none without that setting |
+| completion | `kibitzkind` 2 after `.`, 7 without a dot, 15 in the uses clause; `sortText` hexadecimal; overloads as separate entries; `kind`, `detail` and `DCC_Flags` per symbol kind like DelphiLSP; inactive `{$IFDEF}` branches are left out; the whole list (up to 5000 entries) instead of the first 1000; the identifier list also holds the own unit and those from `uses` (kind 17, `detail` `;`, `DCC_Flags` 0x4026, running number like DelphiLSP); the keywords that fit the position (statement, declaration, class body, type; details in [Usage](usage.md)), also without typed input, never after `.`, sorted alphabetically at the end of the identifier list (kind 14, `sortText` `k000` …), only if both hold: the IDE reports `enableKeyWordCompletion` = true (its option “Show reserved words”, `Show Reserved Words`, is on), and `completion.keywords` in `settings.json` is on (“Show reserved words in the list” on the dpcc page, which can also be used in the Server mode); if either is off, none |
 | completionItem/resolve | the same entry as in the list, including `DCC_Flags`, without `documentation` |
 | documentSymbol | with a uses section and its units; enums and type aliases like records (kind 23), constructors like methods (kind 6), property with its access part as `detail` |
 
@@ -192,8 +192,39 @@ as “TSL”, no `filterText`) and does not ask again, not even with `isIncomple
 and `(` close the list without accepting, `commitCharacters` and `preselect` are ignored. It inserts `insertText`,
 otherwise `label`; `textEdit`, `command` and snippets (`insertTextFormat` 2 ends up as raw text) are ignored. For
 routines with parameters it adds the parentheses itself and opens the parameter hint. It does apply
-`additionalTextEdits`, but one column too far to the right, without replacing the range and as a separate undo step;
-so the server sends none. Deprecated entries are only shown greyed out with `deprecated: true` (bit 0x10000000 and
+`additionalTextEdits`, but one column too far to the right, without replacing the range and as a separate undo step.
+Further measured in Delphi 12:
+
+- The column counts UTF-8 bytes, not characters: umlauts before the position on the same line shift the insertion
+  to the left.
+- With a tab before the position, the one-column offset is missing (presumably the IDE then counts tab columns).
+- At the end of the line the IDE pads with a space.
+- An insertion at column 0 tears apart a word that starts the line without indentation.
+- A multi-line `newText` only works with CRLF; a bare LF is lost. The IDE indents the following line itself.
+- Two edits on one line are applied one after the other, without shifting the second by the first.
+
+So the server only sends `additionalTextEdits` for symbols from units not yet used (from two typed characters on, as
+in the plugin; the name is followed by “+ unit”, e.g. “+ System.Classes”): the unit becomes the first entry of the
+matching `uses` clause (interface or implementation, depending on the cursor), before the first name with no open
+`{$IFDEF}`, inserted before the space in front of it, so the source stays valid both at that position and one column
+further right. The `uses` entry is an undo step of its own: getting back to the state before accepting takes three
+steps if the start of a word was typed, otherwise two (first the `uses` entry, then the inserted name, then the typed
+word start comes back; without a typed character, e.g. right after “.”, the third one does not occur). No such entry
+is offered when the section has no `uses` clause yet, the first name starts at column 0, there is no space directly
+in front of it (e.g. `uses{comment}A`) or its line holds a tab or a non-ASCII character before it (e.g. an umlaut in
+`{Größe}`): the insertion would land in the middle of the text there.
+
+Checked in Delphi 12: accepting adds the unit in all the forms named (one unit per line, everything on one line,
+`uses` and the first unit on one line), in the interface as well as in the implementation; only the clause of the
+own section changes. `uses System.SysUtils, System.Math;` becomes
+`uses  System.Classes,System.SysUtils, System.Math;`: the IDE inserts one column further right, and the result is
+valid. In Delphi 13 the same measured IDE behavior for additional edits applies; accepting itself has not been
+re-checked there.
+
+The server reads the setting “Add the unit to uses automatically” as `completion.autoUses` from `settings.json`,
+without a restart from the next list on; on the dpcc page it can also be used in the Server mode. When it is off, the
+server does not send such entries at all.
+Deprecated entries are only shown greyed out with `deprecated: true` (bit 0x10000000 and
 `tags` change nothing); the server sends the bit and `deprecated`. Only Delphi 13 sends `completionItem/resolve` (on
 every highlight); neither version shows or applies a `documentation`, `detail` or edit delivered there, nor
 `labelDetails`. The IDE sends no `locale`; for texts such as “optional, default …” the server uses the Windows display

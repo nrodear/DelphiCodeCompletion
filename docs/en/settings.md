@@ -10,9 +10,12 @@ The options are under **Tools › Options › Third Party › dpcc**. This is a 
 
 - The operating mode with three radio buttons is at the top, followed by the sections **Completion**, **When
   accepting**, **Parameter hint and tooltip**, **Index** and **IDE**.
-- The options below apply only to the Plugin mode. In the Off and Server modes they and the “Reset history” button
-  are grayed out. “Additional source folders”, “Rebuild index”, “Check now” and “Log the flow (log file)” remain
-  available.
+- The options below apply only to the Plugin mode. In the Off and Server modes they are grayed out, including
+  “Additional source folders” and the “Reset history” button. Only “Rebuild index”, “Check now” and “Log the flow (log
+  file)” remain available.
+- Exception: “Add the unit to uses automatically” and “Show reserved words in the list” can be used in the Plugin and
+  Server modes and are grayed out only in Off. `dpcc.LspServer.exe` reads both from `%APPDATA%\dpcc\settings.json`
+  (without a restart, from the next list on); OK in the Server mode writes them there as well.
 - “Show values while debugging” is grayed out as long as “Own tooltip when hovering identifiers” is off.
 
 Settings are saved with **OK**. Exceptions: “Reset history” and “Rebuild index” take effect immediately, “Check
@@ -77,7 +80,7 @@ The three radio buttons and their text on the page:
 | Visible rows of the list: | `VisibleRows` | `completion.visibleRows` | 9 | 5 to 20 rows. |
 | Automatic width | `ListWidth` | `completion.listWidth` | on (`ListWidth` = 0) | In the same row as “Visible rows of the list”. On: the list grows with the widest entry. Off: the width last dragged (240 to 720). Dragging the right edge of the list also sets the width. |
 | Show documentation of the selected entry next to the list | `CompletionDocs` | `completion.docs` | on | Next to the list, the selected entry shows what its row does not already show: full declaration, note on deprecated, summary from the XMLDoc or comment, overloads. Without such content the area stays away. Appears about 250 ms after selecting, loads in the background, never takes the focus. See [Usage](usage.md#documentation-of-the-selected-entry). Takes effect immediately after OK, without a restart. Disabled outside the Plugin operating mode. dpcc does not read the values `PanelWidth` and `PanelCollapsed` of the former detail panel. |
-| Show reserved words in the list | – | `completion.keywords` | on; start value taken once from the IDE (see [After updating](#after-updating)) | Keywords such as `begin`, `if` or `procedure` in the list, depending on the position and only after a typed character, never after “.”. Off: the server leaves them out. Stored in `%APPDATA%\dpcc\settings.json` under the key the server reads; a value already set there applies and shows on the page. Takes effect after OK without a restart, from the next list on: the server reads the file again as soon as it changes. Because `dpcc.LspServer.exe` reads the same file, the value also applies in the Server mode. Replaces “Show reserved words” in the IDE dialog. Locked outside the Plugin mode. |
+| Show reserved words in the list | – | `completion.keywords` | on; start value taken once from the IDE (see [After updating](#after-updating)) | Keywords such as `begin`, `if` or `procedure` in the list, depending on the position, never after “.”; in the plugin only after a typed character. Off: the server leaves them out. Stored in `%APPDATA%\dpcc\settings.json` under the key the server reads; a value already set there applies and shows on the page. Takes effect after OK without a restart, from the next list on: the server reads the file again as soon as it changes. In the plugin the option replaces “Show reserved words” in the IDE dialog. Because `dpcc.LspServer.exe` reads the same file, the value also applies in the Server mode. There the server sends keywords only if both are on: this option and “Show reserved words” (`Show Reserved Words`) in the IDE's Code Insight dialog (the IDE reports it as `enableKeyWordCompletion`); if either is off, none come. There they also come without a typed character. Can be used in the Plugin and Server modes, locked in Off; OK in the Server mode writes the value to `settings.json`. |
 | Frequently and recently chosen entries first | `Learning` | `completion.learning` | on | Learned ranking: accepted entries get a bonus in the ranking. From 5 acceptances on, an entry counts as “frequent”. Stored in `%APPDATA%\dpcc\usage.json`, at most 5,000 entries. |
 | Button “Reset history” | – | – | – | To the right of “Frequently and recently chosen entries first”. Clears the learned ranking immediately; after that the button stays grayed out until the dialog closes. |
 
@@ -87,7 +90,7 @@ The three radio buttons and their text on the page:
 |---|---|---|---|---|
 | Add parentheses to methods | `AutoParentheses` | `completion.autoParentheses` | on | Adds the parentheses when a routine with parameters is accepted and opens the parameter hint; a “)” typed directly before it skips the automatic one. |
 | Accept with “(”, “;” and “.” | `CommitCharacters` | `completion.commitCharacters` | on | Commit characters: if the selected entry is an unambiguous match, one of these characters accepts it; the character stays. Otherwise only the character remains, and the list closes. |
-| Add the unit to uses automatically | `AutoUses` | `completion.autoUses` | on | For entries that show “+” and the name of a unit on the right (for example “+ System.SysUtils”), dpcc adds that unit to `uses` when accepting, in the same undo step. |
+| Add the unit to uses automatically | – (formerly `AutoUses`) | `completion.autoUses` | on | For entries that show “+” and the name of a unit on the right (for example “+ System.SysUtils”), dpcc adds that unit to `uses` when accepting, in the plugin in the same undo step. Off: in the plugin these entries remain, only the name is inserted. Also applies in the Server mode: there `dpcc.LspServer.exe` offers symbols from units that are not yet included (the detail after the name ends with “+ Unit”) and sends the `uses` entry as a second change (an undo step of its own: back to the state before accepting takes three steps if the start of a word was typed, otherwise two; see [Usage](usage.md#unit-in-uses-in-server-mode)); when off, such entries are missing there entirely, because the IDE would otherwise insert only the name. Stored in `%APPDATA%\dpcc\settings.json` under the key the server reads; a value already set there applies and shows on the page. Takes effect after OK without a restart from the next list on. Can be used in the Plugin and Server modes, locked in Off; OK in the Server mode writes the value to `settings.json`. |
 
 ## Parameter hint and tooltip
 
@@ -114,7 +117,7 @@ decides the colors.
 
 | Option | Registry value | Key | Default | Effect |
 |---|---|---|---|---|
-| Additional source folders (separated by “;”, including subfolders): | – | `index.extraSourceFolders` | empty | Folders with the source code of libraries that otherwise only exist as `.dcu` (DUnitX, DUnit, FireDAC, components). Subfolders count too (without `.git`, `__history`, `__recovery`); `$(Name)` and `%Name%` are resolved. “+ Unit” suggests their units; they are loaded on demand and have a cache of their own. Stored in `%APPDATA%\dpcc\settings.json` (in the file also as a list), not in the registry; the server rebuilds the index without a restart. Replaces the former switch `index.officeAndWinRt`: the Office type libraries and WinRT are always in the catalog. See [Index and cache](index-cache.md#additional-source-folders). |
+| Additional source folders (separated by “;”, including subfolders): | – | `index.extraSourceFolders` | empty | Folders with the source code of libraries that otherwise only exist as `.dcu` (DUnitX, DUnit, FireDAC, components). Subfolders count too (without `.git`, `__history`, `__recovery`); `$(Name)` and `%Name%` are resolved. “+ Unit” suggests their units; they are loaded on demand and have a cache of their own. Stored in `%APPDATA%\dpcc\settings.json` (in the file also as a list), not in the registry; the server rebuilds the index without a restart. Replaces the former switch `index.officeAndWinRt`: the Office type libraries and WinRT are always in the catalog. Locked outside the Plugin mode. See [Index and cache](index-cache.md#additional-source-folders). |
 | Button “Rebuild index” | – | – | – | Asks for confirmation, deletes all index caches and rebuilds the index. Does not depend on the operating mode. See [Index and cache](index-cache.md#rebuilding-the-index). |
 
 ## IDE
@@ -212,6 +215,16 @@ These options are no longer on the page. They have fixed values, the former defa
   (see [IDE Code Insight](#ide-code-insight)). Markers that earlier versions created under Delphi 12 for
   `Code Insight\Borland.EditOptions.Pascal` are cleaned up by dpcc at the next start (value restored, or deleted if
   it did not exist before; in the log “aufgeräumt (alter Ort)”).
+- “Add the unit to uses automatically” is now stored as `completion.autoUses` in `settings.json` instead of the
+  registry value `AutoUses`, because `dpcc.LspServer.exe` reads it as well. dpcc copies an existing registry value
+  into the file once at the first start, in every operating mode and without the page being opened (in the log
+  “Einstellungen: AutoUses aus der Registry nach settings.json übernommen (completion.autoUses)”). If the key is
+  already in the file, it applies and dpcc copies nothing. The registry value stays in place and is no longer
+  written.
+- “Add the unit to uses automatically” and “Show reserved words in the list” can now also be used in the Server mode
+  (previously grayed out there), because `dpcc.LspServer.exe` reads both from `settings.json` (without a restart,
+  from the next list on); OK then writes them there. In Off they stay grayed out; all other options on the page can
+  still be used only in Plugin (see [The page](#the-page)).
 - “Finish incomplete properties” (`Finish properties`) is shared by all providers under `<base>\Class Completion`;
   dpcc does not touch it.
 
@@ -219,8 +232,8 @@ These options are no longer on the page. They have fixed values, the former defa
 
 | Location | Contents |
 |---|---|
-| `HKCU\Software\dpcc\IdePlugin` | all options on the page except `index.extraSourceFolders` and `completion.keywords`, among them `OpenAfterDot` (“Open automatically after the dot”). Also the markers of the one-time adoption from the IDE (`IdeAdopted OpenAfterDot`, `IdeAdopted CompletionKeywords`, `IdeAdopted 37.0 IdeFeatures`, DWORD 1; see [After updating](#after-updating)); OK does not write them. Switches and numbers as DWORD (switches 0/1), choices as text (`CompletionListMode`: `filter`, `all`, `rest`; `PopupLook`: `intense`, `subtle`, `plain`; the operating mode per version as `OperatingMode 23.0` or `OperatingMode 37.0`: `off`, `plugin`, `server`). The former master switch `Enabled` (DWORD, shared by all versions) is only read, see below. Also the markers for the IDE switches (below) and `PathOverrideBackup` from `Tools\IdePath.ps1`. Read only, never written: the support switch `LogNames` (see [Troubleshooting](troubleshooting.md)). `Diagnose` (“Log the flow (log file)”) is now one of the page's values; OK writes it as 0 or 1, a value set by hand still applies. Old values of the fixed and the removed options stay in place but have no effect; dpcc no longer writes them. |
-| `%APPDATA%\dpcc\settings.json` | `index.extraSourceFolders` and `completion.keywords` (both from the page) and `hints.xmlDocMaxLines` (adjustable only in the file). If `completion.keywords` is missing from the file, a registry value `CompletionKeywords` applies, otherwise on. The in-process server reads the file itself and watches it. dpcc only reads `hints.xmlDocMaxLines` and never writes the key; if it is missing from the file, a registry value `XmlDocMaxLines` from an older version applies, otherwise 0. dpcc does not touch other keys in the file. An old value `hints.xmlDocExpand` or `hints.xmlDocFull` has no effect. |
+| `HKCU\Software\dpcc\IdePlugin` | all options on the page except `index.extraSourceFolders`, `completion.keywords` and `completion.autoUses`, among them `OpenAfterDot` (“Open automatically after the dot”). Also the markers of the one-time adoption from the IDE (`IdeAdopted OpenAfterDot`, `IdeAdopted CompletionKeywords`, `IdeAdopted 37.0 IdeFeatures`, DWORD 1; see [After updating](#after-updating)); OK does not write them. Switches and numbers as DWORD (switches 0/1), choices as text (`CompletionListMode`: `filter`, `all`, `rest`; `PopupLook`: `intense`, `subtle`, `plain`; the operating mode per version as `OperatingMode 23.0` or `OperatingMode 37.0`: `off`, `plugin`, `server`). The former master switch `Enabled` (DWORD, shared by all versions) is only read, see below. Also the markers for the IDE switches (below) and `PathOverrideBackup` from `Tools\IdePath.ps1`. Read only, never written: the support switch `LogNames` (see [Troubleshooting](troubleshooting.md)). `Diagnose` (“Log the flow (log file)”) is now one of the page's values; OK writes it as 0 or 1, a value set by hand still applies. Old values of the fixed and the removed options stay in place but have no effect; dpcc no longer writes them. |
+| `%APPDATA%\dpcc\settings.json` | `index.extraSourceFolders`, `completion.keywords` and `completion.autoUses` (all from the page) and `hints.xmlDocMaxLines` (adjustable only in the file). If `completion.keywords` is missing from the file, a registry value `CompletionKeywords` applies, otherwise on. If `completion.autoUses` is missing, dpcc copies a registry value `AutoUses` into the file once at startup (see [After updating](#after-updating)); without one, on applies. The in-process server reads the file itself and watches it. dpcc only reads `hints.xmlDocMaxLines` and never writes the key; if it is missing from the file, a registry value `XmlDocMaxLines` from an older version applies, otherwise 0. dpcc does not touch other keys in the file. An old value `hints.xmlDocExpand` or `hints.xmlDocFull` has no effect. |
 | `%APPDATA%\dpcc\settings-history.json` | only from older versions: earlier states of the settings. dpcc no longer writes or reads the file; it can be deleted. |
 | `%APPDATA%\dpcc\usage.json` | history of the learned ranking |
 | `%APPDATA%\dpcc\favorites.json` | pinned favorites |
@@ -430,7 +443,8 @@ startup the log also has a line “Help Insight in der Registry (…)” with th
 Applies in the Plugin mode, when dpcc is selected as the provider under **Tools › Options › Editor › Language › Code
 Insight**. What dpcc does itself is set on the dpcc page; dpcc hides these fields in the IDE dialog. What the IDE does
 on its own stays there. The Off and Server modes do not change: there DelphiLSP is selected, and the dialog shows its
-fields.
+fields. In the Server mode its “Show reserved words” applies in addition to “Show reserved words in the list” (see
+[Completion](#completion)).
 
 | Field in the IDE dialog | Registry value | Handled by | In the dialog |
 |---|---|---|---|

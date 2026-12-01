@@ -165,6 +165,7 @@ begin
     FDialect.UnitSymbols := nil;
     FDialect.TypeLookup := nil;
     FDialect.OnInitialize := nil;
+    FDialect.AutoUsesFor := nil;
   end;
   FDialect := nil;
   FTransport := nil;
@@ -208,6 +209,17 @@ begin
       end;
       ASymbols := mUnit.Symbols;
       Result := True;
+    end;
+  // S1: „Unit automatisch in uses eintragen“ (completion.autoUses in settings.json, dort abgelegt vom Plugin); ohne
+  // Wurzel die Vorgabe an.
+  FDialect.AutoUsesFor :=
+    function(const AUri: string): Boolean
+    begin
+      Result := True;
+      if (FRoot <> nil) and (FRoot.Parts.Core <> nil) then
+      begin
+        Result := FRoot.Parts.Core.Settings.Completion(AUri).AutoUses;
+      end;
     end;
   // Typ einer Variablen, eines Felds oder einer Property nach Namen: Klasse, Record, Interface oder Prozedurtyp.
   FDialect.TypeLookup :=

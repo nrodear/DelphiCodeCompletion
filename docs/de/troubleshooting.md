@@ -131,6 +131,34 @@ Plugin legen oder sie selbst bauen (siehe [Installation](installation.md#lsp-ser
 - Findet dpcc an einer Stelle nichts, öffnet ein zweites Strg+Leertaste dort die Liste der IDE (siehe
   [Bedienung](usage.md#liste-der-ide-wenn-dpcc-nichts-findet)).
 
+## Im Server-Betrieb fehlt der Vorschlag aus einer nicht eingebundenen Unit
+
+In der Betriebsart Server bietet `dpcc.LspServer.exe` Symbole aus Units, die noch nicht in `uses` stehen („+ Unit“),
+nur an, wenn es den `uses`-Eintrag an einer sicheren Stelle mitschicken kann (siehe
+[Bedienung](usage.md#unit-in-uses-im-server-betrieb)). Erst ab zwei getippten Zeichen. Kein solcher Vorschlag kommt,
+wenn im Abschnitt des Cursors (interface oder implementation):
+
+- es noch keine `uses`-Klausel gibt. Abhilfe: die Klausel mit der ersten Unit von Hand anlegen.
+- der erste Unit-Name ganz links in seiner Zeile steht. Abhilfe: ihn einrücken.
+- direkt vor dem ersten Unit-Namen kein Leerzeichen steht (etwa `uses{Kommentar}A`). Abhilfe: ein Leerzeichen davor
+  setzen.
+- in der Zeile des ersten Unit-Namens vor ihm ein Tabulator oder ein Zeichen außerhalb von ASCII steht, etwa ein
+  Umlaut in einem Kommentar (`uses {Größe} A`). Die IDE zählt die Spalte einer Zusatzänderung in UTF-8-Bytes bzw. in
+  Tab-Spalten; die Einfügung landete sonst mitten im Text. Abhilfe: Umlaut bzw. Tabulator aus dieser Zeile nehmen
+  (etwa den Kommentar in eine eigene Zeile, mit Leerzeichen einrücken) oder die Unit von Hand eintragen. Umlaute in
+  anderen Zeilen stören nicht.
+- jeder Unit-Name der Klausel in einem Zweig von `{$IF …}` bzw. `{$IFDEF …}` steht. Abhilfe: eine Unit außerhalb der
+  Zweige nennen, etwa an den Anfang der Klausel.
+
+Fehlen solche Vorschläge immer, ist „Unit automatisch in uses eintragen“ aus (siehe
+[Einstellungen](settings.md#beim-übernehmen)). Die Option lässt sich auch in der Betriebsart Server auf der Seite
+**dpcc** einschalten; nach OK gilt sie ohne Neustart ab der nächsten Liste. Sie liegt als `completion.autoUses` in
+`%APPDATA%\dpcc\settings.json`.
+
+Der `uses`-Eintrag ist ein eigener Rückgängig-Schritt: Bis zum Stand vor dem Übernehmen sind es drei Schritte, wenn
+ein Wortanfang getippt war, sonst zwei. Der erste nimmt den `uses`-Eintrag zurück, der zweite den eingesetzten Namen,
+der dritte bringt den getippten Wortanfang zurück.
+
 ## Für DUnitX gibt es keine Vorschläge
 
 DUnitX, DUnit und FireDAC liegen der Installation nur als `.dcu` bei. Ohne Quelltext kennt dpcc ihre Typen aus den

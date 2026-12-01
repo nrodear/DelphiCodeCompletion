@@ -368,6 +368,10 @@ begin
     begin
       mRequest.IdeTypes := FHooks.IdeTypesFor();
     end;
+    if Assigned(FHooks.IndexingFor) then
+    begin
+      mRequest.IndexLoading := FHooks.IndexingFor();
+    end;
     mTrigger := '';
     if AParams <> nil then
     begin

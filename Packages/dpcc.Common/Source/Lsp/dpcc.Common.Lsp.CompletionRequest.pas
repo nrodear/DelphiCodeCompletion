@@ -292,6 +292,7 @@ type
     FUnitIndex: TUnitIndex;
     FUnitIndexReady: Boolean;
     FIdeTypes: TArray<TIdeTypeEntry>;
+    FIndexLoading: Boolean;
     procedure SetTree(AValue: TSyntaxTree);
     procedure SetResolver(AValue: TNameResolver);
   public
@@ -330,6 +331,9 @@ type
     property Trigger: string read FTrigger write FTrigger;
     /// <summary>Typen aus den Packages der IDE (dpcc/ideTypes), auch ohne Quelltext; nil ohne Plugin.</summary>
     property IdeTypes: TArray<TIdeTypeEntry> read FIdeTypes write FIdeTypes;
+    /// <summary>Der Index lädt noch (Bibliothek oder Projekt): Aus nicht eingebundenen Units kommen dann nur Treffer
+    /// am Namens- oder Wortanfang (S1), lieber weniger als beliebige.</summary>
+    property IndexLoading: Boolean read FIndexLoading write FIndexLoading;
   end;
 
 /// <summary>Zeilen von AText ohne Zeilenende (getrennt an LF, ein CR davor fällt weg).</summary>

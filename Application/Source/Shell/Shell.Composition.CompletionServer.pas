@@ -786,6 +786,13 @@ var
 begin
   mCore := Core;
   Completion := TShellCompletion.Create(CompletionServices);
+  // S1: Solange der Index lädt, aus nicht eingebundenen Units nur Treffer am Namens- oder Wortanfang (wie bei
+  // Definition.Indexing).
+  Completion.Completion.Hooks.IndexingFor :=
+    function: Boolean
+    begin
+      Result := (mCore.Workspaces.IndexLoading >= 0) or mCore.Workspaces.ProjectIndexPending;
+    end;
   Completion.Attach(Protocol.Dispatcher);
   Hover := TLspHover.Create(Documents, IndexArea.EditorIndex, ReadText, mCore.Folders.EnsureUnitFunc());
   Hover.VersionProvider := mCore.Language.DelphiVersionFor;

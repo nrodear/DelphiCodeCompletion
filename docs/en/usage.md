@@ -253,7 +253,7 @@ What appears depends on the position. The server checks the cases in a fixed ord
 | after `Expression.` | members of the type including inherited ones; for units their interface symbols |
 | after `Expression.` with a known type | in addition postfix templates (see below) |
 | otherwise | all visible names: local, own class, own unit, units from `uses`; also the units themselves (the own unit and those from `uses`, `System.SysUtils` as one entry) as an entry point for `Unit.`, not at type positions |
-| from one typed character on (never after “.”) | also keywords depending on the position (`begin`, `if`, `procedure` …): in statements also `procedure` and `function` for anonymous methods, `goto` and `asm` only at the start of a statement; right after a routine header the directives valid there (in a class body `virtual`, `override`, `overload`, `stdcall` …, outside types `external`, `inline` …, in the implementation section also `forward`); in a property declaration only `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault`; in a class header (`TFoo = class |`) `sealed` and `abstract`; can be turned off with “Show reserved words in the list” (`completion.keywords`, takes effect after OK without a restart from the next list on) |
+| from one typed character on (never after “.”; in server mode also without) | also keywords depending on the position (`begin`, `if`, `procedure` …): in statements also `procedure` and `function` for anonymous methods, `goto` and `asm` only at the start of a statement; right after a routine header the directives valid there (in a class body `virtual`, `override`, `overload`, `stdcall` …, outside types `external`, `inline` …, in the implementation section also `forward`); in a property declaration only `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault`; in a class header (`TFoo = class |`) `sealed` and `abstract`; can be turned off with “Show reserved words in the list” (`completion.keywords`, can be used in Plugin and Server, takes effect after OK without a restart from the next list on); in server mode only if “Show reserved words” (`Show Reserved Words`) in the IDE's Code Insight dialog is on as well |
 | from two typed characters on | also symbols from units that are not yet in `uses`, with “+” and the name of the unit; project units before libraries |
 | in the `uses` section | known units in groups: Project, RTL/VCL, Third party; a hint if a unit is already in the other section; tag “Circular reference” |
 | after `inherited ` | methods of the ancestors; the method with the same name first, with arguments from the own parameters |
@@ -305,11 +305,37 @@ After a type name (`TFoo.`) the list only shows what can be called through the t
 If an identifier is in a unit that is not yet in `uses`, the row shows “+” and the name of that unit on the right,
 for example “+ System.SysUtils” for `FreeAndNil`. So “+ Unit” is not a fixed text; in this documentation “Unit”
 stands for the name. When accepting, dpcc adds the unit to `uses` (setting “Add the unit to uses automatically”).
-The name and the `uses` entry are a single undo step.
+The name and the `uses` entry are a single undo step. If the setting is off, the entries remain and dpcc inserts only
+the name.
 
 “+ Unit” also offers values of enumerations (for example `fsBold` from `Vcl.Graphics`). Generic types show their type
 parameters (`TList<T>`); only the name is inserted. If a `<` already follows the word, they come before types of the
 same name without type parameters, otherwise after them. See [Index and cache](index-cache.md#content-per-declaration).
+
+### Unit in uses in server mode
+
+In the Server mode (see [Interaction with DelphiLSP](#interaction-with-delphilsp)) the IDE's list also offers symbols
+from units that are not yet in `uses`: from two typed characters on, with “+ Unit” at the end of the details after
+the name (for example “+ System.SysUtils”). With the entry, `dpcc.LspServer.exe` sends the `uses` entry as an
+additional edit. It puts the unit in front of the first unit name of the `uses` clause of the section the cursor is
+in (interface or implementation).
+
+- The `uses` entry is an undo step of its own: getting back to the state before accepting takes three steps if the
+  start of a word was typed, otherwise two. The first step removes the `uses` entry, the second the inserted name,
+  the third brings back the typed word start.
+- The IDE inserts additional edits one column further to the right than specified. The server therefore picks a spot
+  in the white space in front of the first unit name, so that the text stays valid at both positions; the spaces
+  around the new unit may end up differently than when written by hand (`uses System.SysUtils, System.Math;` becomes
+  `uses  System.Classes,System.SysUtils, System.Math;`). Where there is no such spot, or a tab or a non-ASCII
+  character (e.g. an umlaut in a comment) precedes it on its line, the entry is missing from the list (see
+  [Troubleshooting](troubleshooting.md#in-server-mode-the-suggestion-from-a-unit-not-yet-in-uses-is-missing)).
+- Checked in Delphi 12 with one unit per line, everything on one line and `uses` with the first unit on one line,
+  each in the interface and in the implementation; only the clause of the own section changes. In Delphi 13 the same
+  measured IDE behavior for additional edits applies; accepting itself has not been re-checked there.
+- If “Add the unit to uses automatically” is off, such entries are missing entirely in server mode: without the
+  `uses` entry the IDE would only insert a name the compiler does not know (see
+  [Settings](settings.md#when-accepting)). The setting can also be used on the dpcc page in server mode and applies
+  after OK without a restart from the next list on.
 
 ### FieldByName and forms
 

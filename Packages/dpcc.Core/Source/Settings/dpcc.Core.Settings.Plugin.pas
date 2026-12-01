@@ -343,7 +343,7 @@ begin
   AIo.Flag('Learning', Learning); // completion.learning
   AIo.Flag('AutoParentheses', AutoParentheses); // completion.autoParentheses
   AIo.Flag('CommitCharacters', CommitCharacters); // completion.commitCharacters
-  AIo.Flag('AutoUses', AutoUses); // completion.autoUses
+  AIo.Flag('AutoUses', AutoUses); // completion.autoUses (seit S1 settings.json, der Server liest denselben Wert)
   AIo.Flag('ParameterHints', ParameterHints); // completion.parameterHints
   AIo.Flag('HoverTooltip', HoverTooltip); // editor.hoverTooltip
   AIo.Flag('DebugHoverValues', DebugHoverValues); // debug.hoverValues

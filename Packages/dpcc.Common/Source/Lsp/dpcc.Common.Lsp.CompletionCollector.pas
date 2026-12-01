@@ -1205,8 +1205,20 @@ type
     /// <summary>Kann AEntry passen (Zeichenmaske) und gehört er zu einer Unit, die nicht eingebunden ist?
     /// </summary>
     function Candidate(const AEntry: TImportNameEntry): Boolean;
-    /// <summary>Soll ASymbol aus AUnitInfo erscheinen (gewünscht, neu, Art, Treffer, zugelassen)?</summary>
-    function Wants(const AUnitInfo: TCatalogUnit; const ASymbol: TCatalogSymbol): Boolean;
+    /// <summary>Kommt ASymbol in Frage (gewünscht, neu, Art, Treffer)? AScore ist dann seine Punktzahl. Den Filter
+    /// von SetAdmit prüft erst SymbolAdmitted, nach der Rangfolge (S1).</summary>
+    function Fits(const ASymbol: TCatalogSymbol; out AScore: Integer): Boolean;
+  end;
+
+  /// <summary>Treffer aus einer nicht eingebundenen Unit vor der Kappung auf cCompletionMaxImportItems (S1).
+  /// </summary>
+  TImportHit = record
+    /// <summary>Position in TImportNameIndex.Entries.</summary>
+    Entry: Integer;
+    /// <summary>0 = Name beginnt mit dem Getippten, 1 = Wortanfänge, 2 = schwächer (Teilwort, Teilfolge).</summary>
+    Rank: Integer;
+    Library_: Boolean;
+    Score: Integer;
   end;
 
 { TCompletionAncestry }
@@ -1733,14 +1745,54 @@ begin
   Result := UnitState[AEntry.UnitPos] = 2;
 end;
 
-function TImportScan.Wants(const AUnitInfo: TCatalogUnit; const ASymbol: TCatalogSymbol): Boolean;
+function TImportScan.Fits(const ASymbol: TCatalogSymbol; out AScore: Integer): Boolean;
 var
   mName: string;
 begin
+  AScore := TFuzzyMatch.cNoMatch;
   mName := UpperCase(ASymbol.Name);
   Result := ((Wanted = nil) or Wanted.ContainsKey(mName)) and
     (not Known.ContainsKey(mName) or (GenericFollows and (ASymbol.Arity > 0))) and
-    KindAllowed(Collector, ASymbol.Kind) and SymbolAdmitted(Collector, AUnitInfo, ASymbol);
+    KindAllowed(Collector, ASymbol.Kind);
+  if Result then
+  begin
+    AScore := MatchScore(ASymbol.Name, Collector.FContext.Prefix, Collector.FRequest.Matching);
+    Result := AScore <> TFuzzyMatch.cNoMatch;
+  end;
+end;
+
+/// <summary>Rang eines Treffers für die Auswahl aus nicht eingebundenen Units (S1): 0 = AName beginnt mit APrefix
+/// (ohne Groß-/Kleinschreibung), 1 = Wortanfänge ("bs" → btnSave), 2 = schwächer. Ohne Eingabe alle 0.</summary>
+function ImportRank(const AName, APrefix: string): Integer;
+begin
+  if (APrefix = '') or AName.StartsWith(APrefix, True) then
+  begin
+    Exit(0);
+  end;
+  if TTextFuzzy.MatchesWordStarts(APrefix, AName) then
+  begin
+    Exit(1);
+  end;
+  Result := 2;
+end;
+
+/// <summary>Reihenfolge der Import-Treffer vor der Kappung (S1): Rang, dann Projekt vor Bibliothek (#492), dann
+/// Punktzahl, sonst wie im Namensindex.</summary>
+function CompareImportHits(const A, B: TImportHit): Integer;
+begin
+  Result := A.Rank - B.Rank;
+  if Result = 0 then
+  begin
+    Result := Ord(A.Library_) - Ord(B.Library_);
+  end;
+  if Result = 0 then
+  begin
+    Result := B.Score - A.Score;
+  end;
+  if Result = 0 then
+  begin
+    Result := A.Entry - B.Entry;
+  end;
 end;
 
 /// <summary>Abzug für Symbole aus AUnitInfo: eingebundenes zuerst, dann Projekt-Units, dann RTL/VCL und andere
@@ -1883,9 +1935,11 @@ var
   mUnitInfo: TCatalogUnit;
   mSymbol: TCatalogSymbol;
   mEdit: TRuleEdit;
-  mAdded, mPosition: Integer;
+  mAdded, mPosition, mEntryPos, mScore, mCount: Integer;
   mGenericFollows: Boolean;
   mKey: string;
+  mHits: TArray<TImportHit>;
+  mHit, mLast: TImportHit;
 begin
   mScan := Default(TImportScan);
   mScan.Collector := ACollector;
@@ -1905,23 +1959,67 @@ begin
     mAdded := 0;
     mGenericFollows := GenericFollows(ACollector);
     mScan.GenericFollows := mGenericFollows;
-    for mEntry in mScan.Names.Entries do
+    // S1: erst alle Treffer sammeln und nach Rang ordnen, dann kappen. Vorher kappte die Schleife nach den ersten
+    // 200 Treffern in der Reihenfolge des Namensindex (Unit für Unit): Bei "TSt" füllten Teilfolgen aus Units, die
+    // früher im Katalog stehen (Vcl.ComCtrls, Typbibliotheken), die Höchstzahl, und TStringList aus System.Classes
+    // fehlte. Solange der Index lädt, nur Treffer am Namens- oder Wortanfang.
+    SetLength(mHits, 64);
+    mCount := 0;
+    for mEntryPos := 0 to High(mScan.Names.Entries) do
     begin
+      mEntry := mScan.Names.Entries[mEntryPos];
       if not mScan.Candidate(mEntry) then
       begin
         Continue;
       end;
       mUnitInfo := mScan.Names.Units[mEntry.UnitPos];
       mSymbol := mUnitInfo.Symbols[mEntry.SymbolPos];
-      if not mScan.Wants(mUnitInfo, mSymbol) then
+      if not mScan.Fits(mSymbol, mScore) then
       begin
         Continue;
       end;
+      mHit.Entry := mEntryPos;
+      mHit.Rank := ImportRank(mSymbol.Name, ACollector.FContext.Prefix);
+      if (mHit.Rank > 1) and ACollector.FRequest.IndexLoading then
+      begin
+        Continue;
+      end;
+      mHit.Library_ := mUnitInfo.Library_;
+      mHit.Score := mScore;
+      if mCount = Length(mHits) then
+      begin
+        SetLength(mHits, mCount * 2);
+      end;
+      mHits[mCount] := mHit;
+      Inc(mCount);
+    end;
+    SetLength(mHits, mCount);
+    TArray.Sort<TImportHit>(mHits, TComparer<TImportHit>.Construct(CompareImportHits));
+    mLast := Default(TImportHit);
+    for mHit in mHits do
+    begin
+      mEntry := mScan.Names.Entries[mHit.Entry];
+      mUnitInfo := mScan.Names.Units[mEntry.UnitPos];
+      mSymbol := mUnitInfo.Symbols[mEntry.SymbolPos];
       // Derselbe Vorschlag schon da (Überladung, gleichnamige Unit in einer zweiten Datei): nur zusammenführen.
       mKey := ImportKey(mUnitInfo.UnitName, mSymbol);
       if mScan.Added.TryGetValue(mKey, mPosition) then
       begin
         MergeImport(ACollector, mPosition, mSymbol);
+        Continue;
+      end;
+      if mAdded >= cCompletionMaxImportItems then
+      begin
+        ACollector.FImportsCapped := True;
+        // Überladungen des letzten Eintrags stehen gleichauf dahinter; danach ist Schluss.
+        if (mHit.Rank <> mLast.Rank) or (mHit.Library_ <> mLast.Library_) or (mHit.Score <> mLast.Score) then
+        begin
+          Exit;
+        end;
+        Continue;
+      end;
+      if not SymbolAdmitted(ACollector, mUnitInfo, mSymbol) then
+      begin
         Continue;
       end;
       // Fest #13#10 wie bisher (eigener Befund: uses-Eintrag in LF-Dateien, siehe CHANGELOG).
@@ -1935,11 +2033,7 @@ begin
         // AddImport hängt den Eintrag zuletzt an (eine Typkonvertierung steht davor).
         mScan.Added.Add(mKey, ACollector.FList.Count - 1);
         Inc(mAdded);
-        if mAdded >= cCompletionMaxImportItems then
-        begin
-          ACollector.FImportsCapped := True;
-          Exit;
-        end;
+        mLast := mHit;
       end;
     end;
   finally
@@ -2008,7 +2102,7 @@ var
   mType: TIdeTypeEntry;
   mUsed: TArray<string>;
   mOwn: string;
-  mAdded: Integer;
+  mAdded, mRank: Integer;
 begin
   if (Length(FRequest.IdeTypes) = 0) or not KindAllowed(Self, TIndexSymbolKind.ClassType) or
     (Assigned(FAdmit) and (Ancestry = nil)) then
@@ -2020,20 +2114,26 @@ begin
     mUsed := TUsesClauses.UsedUnits(FRequest.Tree.Tokens);
     mOwn := TUsesClauses.OwnName(FRequest.Tree.Tokens);
     mAdded := 0;
-    for mType in FRequest.IdeTypes do
+    // Wie AddImports (S1): erst Namensanfang, dann Wortanfänge, dann schwächere Treffer; gekappt nach dem Rang.
+    for mRank := 0 to 2 do
     begin
-      if mKnown.ContainsKey(UpperCase(mType.Name)) or SameText(mType.UnitName, mOwn) or
-        not IdeTypeAdmitted(Self, mType) or
-        not AddIdeType(Self, mType, TUsesClauses.IsUsed(mUsed, mType.UnitName, FRequest.Resolver.Namespaces)) then
+      for mType in FRequest.IdeTypes do
       begin
-        Continue;
-      end;
-      mKnown.AddOrSetValue(UpperCase(mType.Name), True);
-      Inc(mAdded);
-      if mAdded >= cCompletionMaxImportItems then
-      begin
-        FImportsCapped := True;
-        Exit;
+        if (MatchScore(mType.Name, FContext.Prefix, FRequest.Matching) = TFuzzyMatch.cNoMatch) or
+          (ImportRank(mType.Name, FContext.Prefix) <> mRank) or
+          mKnown.ContainsKey(UpperCase(mType.Name)) or SameText(mType.UnitName, mOwn) or
+          not IdeTypeAdmitted(Self, mType) or
+          not AddIdeType(Self, mType, TUsesClauses.IsUsed(mUsed, mType.UnitName, FRequest.Resolver.Namespaces)) then
+        begin
+          Continue;
+        end;
+        mKnown.AddOrSetValue(UpperCase(mType.Name), True);
+        Inc(mAdded);
+        if mAdded >= cCompletionMaxImportItems then
+        begin
+          FImportsCapped := True;
+          Exit;
+        end;
       end;
     end;
   finally

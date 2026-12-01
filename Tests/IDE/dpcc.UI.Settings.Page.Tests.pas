@@ -35,6 +35,11 @@ type
     [TestCase('Deutsch', 'False')]
     [TestCase('Englisch', 'True')]
     procedure CompletionSwitchesCheckBoxes(AEnglish: Boolean);
+    /// <summary>S1: „Unit automatisch in uses eintragen“ und „Reservierte Wörter in der Liste zeigen“ sind in Plugin
+    /// und Server bedienbar, in Aus grau; alle übrigen Optionen nur in Plugin. Der Hint von AutoUses sagt, was im
+    /// Server-Betrieb gilt. Mit OK im Server-Betrieb landen beide in settings.json, wo der Server sie liest.</summary>
+    [Test]
+    procedure ServerModeKeepsServerOptionsEditable;
     /// <summary>LOG1: „Ablauf protokollieren (Log)“ (englisch „Log the flow (log file)“) als Häkchen zuletzt im
     /// Abschnitt IDE; Vorgabe aus, geladen und gespeichert über TDpccPluginSettings.Diagnose; hängt nicht am
     /// Hauptschalter; der Hint nennt die Datei, sobald die IDE-Schicht sie setzt.</summary>
@@ -122,7 +127,10 @@ uses
   dpcc.UI.Strings,
   dpcc.UI.Settings.Strings,
   dpcc.UI.Settings.Page,
-  dpcc.Core.Style.Look;
+  dpcc.Core.Style.Look,
+  dpcc.Core.Settings.Scopes,
+  dpcc.Common.Configuration.Contract,
+  dpcc.Common.Configuration.Parser;
 
 function RowIndex(APage: TDpccSettingsPage; ARow: TWinControl): Integer;
 var
@@ -1023,6 +1031,83 @@ begin
   end;
 end;
 
+procedure TDpccSettingsPageTests.ServerModeKeepsServerOptionsEditable;
+var
+  mPage: TDpccSettingsPage;
+  mSettings: TDpccPluginSettings;
+  mEntry: TDpccSettingsPageEntry;
+  mMode: TDpccOperatingMode;
+  mAutoUses: TCheckBox;
+  mRouted: TDpccRoutedSettingsStore;
+  mStore: IDpccSettingsStore;
+  mServer: TServerSettings;
+  mIssues: TArray<TConfigurationIssue>;
+begin
+  Assert.IsTrue(TDpccCompletionView.ServerOption('AutoUses') and TDpccCompletionView.ServerOption('CompletionKeywords'),
+    'die beiden');
+  Assert.IsFalse(TDpccCompletionView.ServerOption('OpenAfterDot') or TDpccCompletionView.ServerOption('AutoParentheses'),
+    'sonst keine');
+  TDpccStrings.Language := Low(TDpccLanguage);
+  mPage := TDpccSettingsPage.Create(nil);
+  try
+    mPage.ServerExe := 'X:\dpcc\server\win64\dpcc.LspServer.exe';
+    mAutoUses := mPage.ControlOf('AutoUses') as TCheckBox;
+    Assert.IsTrue(mAutoUses.ShowHint, 'Hint an');
+    Assert.IsTrue(ContainsText(mAutoUses.Hint, 'eigener Rückgängig-Schritt'), mAutoUses.Hint);
+    Assert.IsTrue(ContainsText(mAutoUses.Hint, 'keine Vorschläge aus nicht eingebundenen Units'), mAutoUses.Hint);
+    Assert.IsTrue(ContainsText(mAutoUses.Hint, 'completion.autoUses'), mAutoUses.Hint);
+    // Sperrregeln je Betriebsart.
+    for mMode := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
+    begin
+      mSettings := PluginDefaults;
+      mSettings.Mode := mMode;
+      mPage.LoadFrom(mSettings);
+      for mEntry in mPage.Entries do
+      begin
+        if (mEntry.Item.Name = 'OperatingMode') or (mEntry.Item.Name = cPageRebuildIndex) or
+          (mEntry.Item.Name = cPageCheckIde) or (mEntry.Item.Name = 'Diagnose') or
+          (mEntry.Item.Name = cPageResetHistory) or (mEntry.Item.Name = 'DebugHoverValues') then
+        begin
+          Continue;
+        end;
+        Assert.IsTrue(((mMode = TDpccOperatingMode.Plugin) or ((mMode = TDpccOperatingMode.Server) and
+          TDpccCompletionView.ServerOption(mEntry.Item.Name))) = mEntry.Control.Enabled,
+          Format('%s in Betriebsart %d', [mEntry.Item.Name, Ord(mMode)]));
+        if mEntry.Caption <> nil then
+        begin
+          Assert.IsTrue(mEntry.Control.Enabled = mEntry.Caption.Enabled, mEntry.Item.Name + ': Beschriftung');
+        end;
+      end;
+    end;
+    // Speichern mit OK im Server-Betrieb: beide aus, in settings.json für den Server.
+    mSettings := PluginDefaults;
+    mSettings.Mode := TDpccOperatingMode.Server;
+    mPage.LoadFrom(mSettings);
+    Assert.IsTrue(mAutoUses.Checked and mPage.Keywords.Checked, 'Vorgabe an');
+    mAutoUses.Checked := False;
+    mPage.Keywords.Checked := False;
+    mPage.SaveTo(mSettings);
+    Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(mSettings.Mode), 'Betriebsart');
+    Assert.IsFalse(mSettings.AutoUses or mSettings.ShowKeywords, 'gespeichert aus');
+    mRouted := TDpccRoutedSettingsStore.Create(TDpccMemorySettingsStore.Create, '{"language": "de"}');
+    mStore := mRouted;
+    mSettings.Save(mStore);
+    mServer := TConfigurationParser.Parse(mRouted.Text, mIssues);
+    Assert.AreEqual(0, Integer(Length(mIssues)), mRouted.Text);
+    Assert.IsFalse(mServer.Completion.AutoUses, 'Server: completion.autoUses aus');
+    Assert.IsFalse(mServer.Completion.Keywords, 'Server: completion.keywords aus');
+    // Wieder an: die Datei folgt.
+    mAutoUses.Checked := True;
+    mPage.Keywords.Checked := True;
+    mPage.SaveTo(mSettings);
+    mSettings.Save(mStore);
+    mServer := TConfigurationParser.Parse(mRouted.Text, mIssues);
+    Assert.IsTrue(mServer.Completion.AutoUses and mServer.Completion.Keywords, 'wieder an: ' + mRouted.Text);
+  finally
+    mPage.Free;
+  end;
+end;
+
 procedure TDpccSettingsPageTests.CompletionSwitchesCheckBoxes(AEnglish: Boolean);
 var
   mPage: TDpccSettingsPage;
@@ -1081,11 +1166,20 @@ begin
     mSettings.OpenAfterDotAdopted := True;
     mPage.SaveTo(mSettings);
     Assert.IsTrue(mSettings.OpenAfterDotAdopted, 'Merker bleibt');
-    // Gesperrt außerhalb der Betriebsart Plugin, wie die übrigen Optionen.
+    // Gesperrt in Aus; „Nach dem Punkt“ auch in Server, „Reservierte Wörter“ dort seit S1 bedienbar.
     mPage.Mode := TDpccOperatingMode.Off;
     Assert.IsFalse(mPage.OpenAfterDot.Enabled or mPage.Keywords.Enabled, 'Aus: grau');
     mPage.Mode := TDpccOperatingMode.Server;
-    Assert.IsFalse(mPage.OpenAfterDot.Enabled or mPage.Keywords.Enabled, 'Server: grau');
+    Assert.IsFalse(mPage.OpenAfterDot.Enabled, 'Server: Nach dem Punkt grau');
+    Assert.IsTrue(mPage.Keywords.Enabled, 'Server: Reservierte Wörter bedienbar');
+    if AEnglish then
+    begin
+      Assert.IsTrue(ContainsText(mPage.Keywords.Hint, 'Show reserved words'), mPage.Keywords.Hint);
+    end
+    else
+    begin
+      Assert.IsTrue(ContainsText(mPage.Keywords.Hint, 'Reservierte Wörter anzeigen'), mPage.Keywords.Hint);
+    end;
     mPage.Mode := TDpccOperatingMode.Plugin;
     Assert.IsTrue(mPage.OpenAfterDot.Enabled and mPage.Keywords.Enabled, 'Plugin: frei');
   finally

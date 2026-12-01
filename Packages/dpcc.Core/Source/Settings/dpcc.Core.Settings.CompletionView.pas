@@ -83,6 +83,11 @@ type
     /// <summary>Namen der Einstellungen auf der Seite in der Reihenfolge von cPageItems (mit Hauptschalter).
     /// </summary>
     class function SettingNames: TArray<string>; static;
+    /// <summary>Wirkt die Einstellung AName der Seite auch in der Betriebsart Server, weil dpcc.LspServer.exe sie
+    /// aus settings.json liest? Seit S1 „Unit automatisch in uses eintragen“ (AutoUses, completion.autoUses) und
+    /// „Reservierte Wörter in der Liste zeigen“ (CompletionKeywords, completion.keywords); diese bleiben dort
+    /// bedienbar, alle übrigen Optionen gelten nur für Plugin.</summary>
+    class function ServerOption(const AName: string): Boolean; static;
   end;
 
   /// <summary>Optionen, die seit OPT1 nicht mehr auf der Seite stehen: Sie gelten fest mit ihrer bisherigen
@@ -124,6 +129,11 @@ begin
       Result := Result + [mItem.Name];
     end;
   end;
+end;
+
+class function TDpccCompletionView.ServerOption(const AName: string): Boolean;
+begin
+  Result := (AName = 'AutoUses') or (AName = 'CompletionKeywords');
 end;
 
 end.

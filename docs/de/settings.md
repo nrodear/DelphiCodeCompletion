@@ -10,9 +10,12 @@ Die Optionen stehen unter **Tools › Optionen › Drittanbieter › dpcc**. Das
 
 - Oben steht die Betriebsart mit drei Optionsfeldern, darunter folgen die Abschnitte **Vervollständigung**, **Beim
   Übernehmen**, **Parameter-Hint und Tooltip**, **Index** und **IDE**.
-- Die Optionen darunter gelten nur für die Betriebsart Plugin. In den Betriebsarten Aus und Server sind sie und der
-  Knopf „Verlauf zurücksetzen“ grau. „Zusätzliche Quellordner“, „Index neu aufbauen“, „Jetzt prüfen“ und „Ablauf
-  protokollieren (Log)“ bleiben bedienbar.
+- Die Optionen darunter gelten nur für die Betriebsart Plugin. In den Betriebsarten Aus und Server sind sie grau,
+  auch „Zusätzliche Quellordner“ und der Knopf „Verlauf zurücksetzen“. Bedienbar bleiben nur „Index neu aufbauen“,
+  „Jetzt prüfen“ und „Ablauf protokollieren (Log)“.
+- Ausnahme: „Unit automatisch in uses eintragen“ und „Reservierte Wörter in der Liste zeigen“ sind in den
+  Betriebsarten Plugin und Server bedienbar, nur in Aus grau. `dpcc.LspServer.exe` liest beide aus
+  `%APPDATA%\dpcc\settings.json` (ohne Neustart, ab der nächsten Liste); OK schreibt sie auch im Server-Betrieb dorthin.
 - „Werte beim Debuggen zeigen“ ist grau, solange „Eigener Tooltip beim Verweilen über Bezeichnern“ aus ist.
 
 Gespeichert wird mit **OK**. Ausnahmen: „Verlauf zurücksetzen“ und „Index neu aufbauen“ wirken sofort, „Jetzt
@@ -79,7 +82,7 @@ Die drei Optionsfelder und ihr Text auf der Seite:
 | Sichtbare Zeilen der Liste: | `VisibleRows` | `completion.visibleRows` | 9 | 5 bis 20 Zeilen. |
 | Breite automatisch | `ListWidth` | `completion.listWidth` | an (`ListWidth` = 0) | Steht in derselben Zeile wie „Sichtbare Zeilen der Liste“. An: Die Liste wächst mit dem breitesten Eintrag. Aus: die zuletzt gezogene Breite (240 bis 720). Ziehen am rechten Rand der Liste setzt die Breite ebenfalls. |
 | Doku zum gewählten Eintrag neben der Liste zeigen | `CompletionDocs` | `completion.docs` | an | Neben der Liste steht zum gewählten Eintrag, was die Zeile nicht schon zeigt: volle Deklaration, Hinweis bei deprecated, Zusammenfassung aus XMLDoc bzw. Kommentar, Überladungen. Ohne solchen Inhalt bleibt der Bereich weg. Erscheint etwa 250 ms nach dem Markieren, lädt im Hintergrund, nimmt nie den Fokus. Siehe [Bedienung](usage.md#doku-zum-gewählten-eintrag). Wirkt nach OK sofort, ohne Neustart. Gesperrt außerhalb der Betriebsart Plugin. Die Werte `PanelWidth` und `PanelCollapsed` des früheren Detailpanels liest dpcc nicht. |
-| Reservierte Wörter in der Liste zeigen | – | `completion.keywords` | an; Startwert einmal aus der IDE (siehe [Nach dem Update](#nach-dem-update)) | Schlüsselwörter wie `begin`, `if` oder `procedure` in der Liste, passend zur Stelle und erst ab einem getippten Zeichen, nie nach „.“. Aus: Der Server lässt sie weg. Liegt in `%APPDATA%\dpcc\settings.json` unter dem Schlüssel, den der Server liest; ein dort schon gesetzter Wert gilt und erscheint auf der Seite. Wirkt nach OK ohne Neustart ab der nächsten Liste: Der Server liest die Datei neu, sobald sie sich ändert. Weil `dpcc.LspServer.exe` dieselbe Datei liest, gilt der Wert auch in der Betriebsart Server. Tritt an die Stelle von „Reservierte Wörter anzeigen“ im Dialog der IDE. Gesperrt außerhalb der Betriebsart Plugin. |
+| Reservierte Wörter in der Liste zeigen | – | `completion.keywords` | an; Startwert einmal aus der IDE (siehe [Nach dem Update](#nach-dem-update)) | Schlüsselwörter wie `begin`, `if` oder `procedure` in der Liste, passend zur Stelle, nie nach „.“; im Plugin erst ab einem getippten Zeichen. Aus: Der Server lässt sie weg. Liegt in `%APPDATA%\dpcc\settings.json` unter dem Schlüssel, den der Server liest; ein dort schon gesetzter Wert gilt und erscheint auf der Seite. Wirkt nach OK ohne Neustart ab der nächsten Liste: Der Server liest die Datei neu, sobald sie sich ändert. Im Plugin tritt die Option an die Stelle von „Reservierte Wörter anzeigen“ im Dialog der IDE. Weil `dpcc.LspServer.exe` dieselbe Datei liest, gilt der Wert auch in der Betriebsart Server. Dort liefert der Server Schlüsselwörter nur, wenn beides an ist: diese Option und „Reservierte Wörter anzeigen“ (`Show Reserved Words`) im Code-Insight-Dialog der IDE (die IDE meldet sie als `enableKeyWordCompletion`); ist eins von beiden aus, kommen keine. Dort kommen sie auch ohne getipptes Zeichen. Bedienbar in den Betriebsarten Plugin und Server, gesperrt in Aus; OK im Server-Betrieb schreibt den Wert in `settings.json`. |
 | Häufig und zuletzt gewählte Einträge nach oben | `Learning` | `completion.learning` | an | Lernende Gewichtung: Übernommene Einträge bekommen einen Zuschlag in der Rangfolge. Ab 5 Übernahmen gilt ein Eintrag als „häufig“. Gespeichert in `%APPDATA%\dpcc\usage.json`, höchstens 5.000 Einträge. |
 | Knopf „Verlauf zurücksetzen“ | – | – | – | Steht rechts neben „Häufig und zuletzt gewählte Einträge nach oben“. Leert die lernende Gewichtung sofort; danach bleibt der Knopf grau, bis der Dialog schließt. |
 
@@ -89,7 +92,7 @@ Die drei Optionsfelder und ihr Text auf der Seite:
 |---|---|---|---|---|
 | Klammern bei Methoden ergänzen | `AutoParentheses` | `completion.autoParentheses` | an | Ergänzt beim Übernehmen einer Routine mit Parametern die Klammern und öffnet die Parameterhilfe; ein direkt davor getipptes „)“ überspringt die automatische. |
 | Übernehmen mit „(“, „;“ und „.“ | `CommitCharacters` | `completion.commitCharacters` | an | Commit-Zeichen: Trifft der gewählte Eintrag eindeutig, übernimmt eines dieser Zeichen ihn; das Zeichen bleibt stehen. Sonst bleibt nur das Zeichen, und die Liste schließt. |
-| Unit automatisch in uses eintragen | `AutoUses` | `completion.autoUses` | an | Bei Einträgen, die rechts „+“ und den Namen einer Unit zeigen (etwa „+ System.SysUtils“), trägt dpcc diese Unit beim Übernehmen in `uses` ein, im selben Undo-Schritt. |
+| Unit automatisch in uses eintragen | – (früher `AutoUses`) | `completion.autoUses` | an | Bei Einträgen, die rechts „+“ und den Namen einer Unit zeigen (etwa „+ System.SysUtils“), trägt dpcc diese Unit beim Übernehmen in `uses` ein, im Plugin im selben Undo-Schritt. Aus: Im Plugin bleiben diese Einträge, eingefügt wird nur der Name. Gilt auch in der Betriebsart Server: Dort bietet `dpcc.LspServer.exe` Symbole aus nicht eingebundenen Units an (die Angaben hinter dem Namen enden auf „+ Unit“) und schickt den `uses`-Eintrag als zweite Änderung mit (ein eigener Rückgängig-Schritt: bis zum Stand vor dem Übernehmen drei Schritte, wenn ein Wortanfang getippt war, sonst zwei; siehe [Bedienung](usage.md#unit-in-uses-im-server-betrieb)); aus, fehlen solche Einträge dort ganz, weil die IDE sonst nur den Namen einfügte. Liegt in `%APPDATA%\dpcc\settings.json` unter dem Schlüssel, den der Server liest; ein dort schon gesetzter Wert gilt und erscheint auf der Seite. Wirkt nach OK ohne Neustart ab der nächsten Liste. Bedienbar in den Betriebsarten Plugin und Server, gesperrt in Aus; OK im Server-Betrieb schreibt den Wert in `settings.json`. |
 
 ## Parameter-Hint und Tooltip
 
@@ -116,7 +119,7 @@ bestimmt die IDE die Farben.
 
 | Option | Registry-Wert | Schlüssel | Vorgabe | Wirkung |
 |---|---|---|---|---|
-| Zusätzliche Quellordner (mit „;“ getrennt, samt Unterordnern): | – | `index.extraSourceFolders` | leer | Ordner mit dem Quelltext von Bibliotheken, die sonst nur als `.dcu` vorliegen (DUnitX, DUnit, FireDAC, Komponenten). Unterordner zählen mit (ohne `.git`, `__history`, `__recovery`); `$(Name)` und `%Name%` werden aufgelöst. Ihre Units schlägt „+ Unit“ vor, geladen werden sie bei Bedarf; sie haben einen eigenen Cache. Liegt in `%APPDATA%\dpcc\settings.json` (in der Datei auch als Liste), nicht in der Registry; der Server baut den Index ohne Neustart um. Ersetzt den früheren Schalter `index.officeAndWinRt`: Office-Typbibliotheken und WinRT stehen immer im Katalog. Siehe [Index und Cache](index-cache.md#zusätzliche-quellordner). |
+| Zusätzliche Quellordner (mit „;“ getrennt, samt Unterordnern): | – | `index.extraSourceFolders` | leer | Ordner mit dem Quelltext von Bibliotheken, die sonst nur als `.dcu` vorliegen (DUnitX, DUnit, FireDAC, Komponenten). Unterordner zählen mit (ohne `.git`, `__history`, `__recovery`); `$(Name)` und `%Name%` werden aufgelöst. Ihre Units schlägt „+ Unit“ vor, geladen werden sie bei Bedarf; sie haben einen eigenen Cache. Liegt in `%APPDATA%\dpcc\settings.json` (in der Datei auch als Liste), nicht in der Registry; der Server baut den Index ohne Neustart um. Ersetzt den früheren Schalter `index.officeAndWinRt`: Office-Typbibliotheken und WinRT stehen immer im Katalog. Gesperrt außerhalb der Betriebsart Plugin. Siehe [Index und Cache](index-cache.md#zusätzliche-quellordner). |
 | Knopf „Index neu aufbauen“ | – | – | – | Fragt nach, löscht alle Index-Caches und baut den Index neu auf. Hängt nicht an der Betriebsart. Siehe [Index und Cache](index-cache.md#index-neu-aufbauen). |
 
 ## IDE
@@ -216,6 +219,16 @@ Diese Optionen stehen nicht mehr auf der Seite. Sie gelten fest mit ihrer bisher
   eingestellt hat (siehe [Code Insight der IDE](#code-insight-der-ide)). Merker, die frühere Fassungen unter Delphi 12
   für `Code Insight\Borland.EditOptions.Pascal` angelegt haben, räumt dpcc beim nächsten Start auf (Wert zurück bzw.
   gelöscht, wenn es ihn vorher nicht gab; im Protokoll „aufgeräumt (alter Ort)“).
+- „Unit automatisch in uses eintragen“ liegt seit dieser Fassung als `completion.autoUses` in `settings.json` statt
+  als Registry-Wert `AutoUses`, weil auch `dpcc.LspServer.exe` sie liest. Einen vorhandenen Registry-Wert überträgt
+  dpcc beim ersten Start einmal in die Datei, in jeder Betriebsart und ohne dass man die Seite öffnet (im Protokoll
+  „Einstellungen: AutoUses aus der Registry nach settings.json übernommen (completion.autoUses)“). Steht der Schlüssel
+  schon in der Datei, gilt er, und dpcc überträgt nichts. Der Registry-Wert bleibt liegen und wird nicht mehr
+  geschrieben.
+- „Unit automatisch in uses eintragen“ und „Reservierte Wörter in der Liste zeigen“ sind seit dieser Fassung auch in
+  der Betriebsart Server bedienbar (bisher dort grau), weil `dpcc.LspServer.exe` beide aus `settings.json` liest
+  (ohne Neustart, ab der nächsten Liste); OK schreibt sie dann dorthin. In Aus bleiben sie grau, alle übrigen
+  Optionen der Seite bleiben nur in Plugin bedienbar (siehe [Die Seite](#die-seite)).
 - „Unvollständige Eigenschaften abschließen“ (`Finish properties`) liegt für alle Anbieter gemeinsam unter
   `<Basis>\Class Completion`; dpcc fasst es nicht an.
 
@@ -223,8 +236,8 @@ Diese Optionen stehen nicht mehr auf der Seite. Sie gelten fest mit ihrer bisher
 
 | Ort | Inhalt |
 |---|---|
-| `HKCU\Software\dpcc\IdePlugin` | alle Optionen der Seite außer `index.extraSourceFolders` und `completion.keywords`, darunter `OpenAfterDot` („Nach dem Punkt automatisch öffnen“). Dazu die Merker der einmaligen Übernahme aus der IDE (`IdeAdopted OpenAfterDot`, `IdeAdopted CompletionKeywords`, `IdeAdopted 37.0 IdeFeatures`, DWORD 1; siehe [Nach dem Update](#nach-dem-update)); OK schreibt sie nicht. Schalter und Zahlen als DWORD (Schalter 0/1), Auswahlen als Text (`CompletionListMode`: `filter`, `all`, `rest`; `PopupLook`: `intense`, `subtle`, `plain`; die Betriebsart je Version als `OperatingMode 23.0` bzw. `OperatingMode 37.0`: `off`, `plugin`, `server`). Der frühere Hauptschalter `Enabled` (DWORD, für alle Versionen gemeinsam) wird nur noch gelesen, siehe unten. Dazu die Merker für die IDE-Schalter (unten) und `PathOverrideBackup` von `Tools\IdePath.ps1`. Nur gelesen, nie geschrieben: der Support-Schalter `LogNames` (siehe [Fehlersuche](troubleshooting.md)). `Diagnose` („Ablauf protokollieren (Log)“) gehört seit dieser Fassung zu den Werten der Seite; OK schreibt ihn als 0 oder 1, ein von Hand gesetzter Wert gilt weiter. Alte Werte der fest eingestellten und der entfernten Optionen bleiben liegen, wirken aber nicht; dpcc schreibt sie nicht mehr. |
-| `%APPDATA%\dpcc\settings.json` | `index.extraSourceFolders` und `completion.keywords` (beide von der Seite) und `hints.xmlDocMaxLines` (nur in der Datei einstellbar). Fehlt `completion.keywords` in der Datei, gilt ein Registry-Wert `CompletionKeywords`, sonst an. Der Server im IDE-Prozess liest die Datei selbst und beobachtet sie. dpcc liest `hints.xmlDocMaxLines` nur und schreibt den Schlüssel nie; fehlt er in der Datei, gilt ein Registry-Wert `XmlDocMaxLines` einer älteren Version, sonst 0. Andere Schlüssel der Datei fasst dpcc nicht an. Ein alter Wert `hints.xmlDocExpand` bzw. `hints.xmlDocFull` bleibt ohne Wirkung. |
+| `HKCU\Software\dpcc\IdePlugin` | alle Optionen der Seite außer `index.extraSourceFolders`, `completion.keywords` und `completion.autoUses`, darunter `OpenAfterDot` („Nach dem Punkt automatisch öffnen“). Dazu die Merker der einmaligen Übernahme aus der IDE (`IdeAdopted OpenAfterDot`, `IdeAdopted CompletionKeywords`, `IdeAdopted 37.0 IdeFeatures`, DWORD 1; siehe [Nach dem Update](#nach-dem-update)); OK schreibt sie nicht. Schalter und Zahlen als DWORD (Schalter 0/1), Auswahlen als Text (`CompletionListMode`: `filter`, `all`, `rest`; `PopupLook`: `intense`, `subtle`, `plain`; die Betriebsart je Version als `OperatingMode 23.0` bzw. `OperatingMode 37.0`: `off`, `plugin`, `server`). Der frühere Hauptschalter `Enabled` (DWORD, für alle Versionen gemeinsam) wird nur noch gelesen, siehe unten. Dazu die Merker für die IDE-Schalter (unten) und `PathOverrideBackup` von `Tools\IdePath.ps1`. Nur gelesen, nie geschrieben: der Support-Schalter `LogNames` (siehe [Fehlersuche](troubleshooting.md)). `Diagnose` („Ablauf protokollieren (Log)“) gehört seit dieser Fassung zu den Werten der Seite; OK schreibt ihn als 0 oder 1, ein von Hand gesetzter Wert gilt weiter. Alte Werte der fest eingestellten und der entfernten Optionen bleiben liegen, wirken aber nicht; dpcc schreibt sie nicht mehr. |
+| `%APPDATA%\dpcc\settings.json` | `index.extraSourceFolders`, `completion.keywords` und `completion.autoUses` (alle von der Seite) und `hints.xmlDocMaxLines` (nur in der Datei einstellbar). Fehlt `completion.keywords` in der Datei, gilt ein Registry-Wert `CompletionKeywords`, sonst an. Fehlt `completion.autoUses`, überträgt dpcc beim Start einen Registry-Wert `AutoUses` einmal in die Datei (siehe [Nach dem Update](#nach-dem-update)); ohne ihn gilt an. Der Server im IDE-Prozess liest die Datei selbst und beobachtet sie. dpcc liest `hints.xmlDocMaxLines` nur und schreibt den Schlüssel nie; fehlt er in der Datei, gilt ein Registry-Wert `XmlDocMaxLines` einer älteren Version, sonst 0. Andere Schlüssel der Datei fasst dpcc nicht an. Ein alter Wert `hints.xmlDocExpand` bzw. `hints.xmlDocFull` bleibt ohne Wirkung. |
 | `%APPDATA%\dpcc\settings-history.json` | nur aus älteren Versionen: frühere Stände der Einstellungen. dpcc schreibt und liest die Datei nicht mehr; sie kann gelöscht werden. |
 | `%APPDATA%\dpcc\usage.json` | Verlauf der lernenden Gewichtung |
 | `%APPDATA%\dpcc\favorites.json` | angeheftete Favoriten |
@@ -446,7 +459,8 @@ Registry (…)“ mit dem gelesenen Wert an den Orten von DelphiLSP, `Borland.Ed
 Gilt in der Betriebsart Plugin, wenn unter **Tools › Optionen › Editor › Sprache › Code Insight** dpcc als Anbieter
 gewählt ist. Was dpcc selbst macht, stellt man auf der Seite dpcc ein; im Dialog der IDE blendet dpcc diese Felder
 aus. Was die IDE allein macht, bleibt dort. Die Betriebsarten Aus und Server ändern sich dadurch nicht: Dort ist
-DelphiLSP gewählt, und der Dialog zeigt dessen Felder.
+DelphiLSP gewählt, und der Dialog zeigt dessen Felder. Im Server-Betrieb gilt dessen „Reservierte Wörter anzeigen“
+zusätzlich zu „Reservierte Wörter in der Liste zeigen“ (siehe [Vervollständigung](#vervollständigung)).
 
 | Feld im Dialog der IDE | Registry-Wert | Geregelt von | Im Dialog |
 |---|---|---|---|

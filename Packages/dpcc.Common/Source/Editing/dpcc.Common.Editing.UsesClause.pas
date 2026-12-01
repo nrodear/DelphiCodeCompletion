@@ -11,6 +11,12 @@
 // - Gibt es dort schon ein uses, kommt der Name vor dessen Semikolon; steht die
 //   Liste über mehrere Zeilen, in eine eigene Zeile mit gleicher Einrückung.
 //   Sonst entsteht hinter dem Abschnittswort ein neues uses.
+// - AddUnitInGap (S1, RAD Studio im Server-Betrieb): Die IDE fügt Zusatzänderungen eine Spalte zu weit rechts
+//   ein. Deshalb steht die neue Unit als " X," vor dem ersten Namen ohne {$IF…} davor, eingefügt vor dem
+//   Leerzeichen direkt vor diesem Namen, so dass beide Stellen gültigen Quelltext ergeben (einzeilig, wie
+//   gemessen). Ohne uses im Abschnitt, mit dem ersten Namen ganz links, ohne Leerzeichen davor oder mit einem
+//   Tabulator oder einem Zeichen außerhalb von ASCII vor der Einfügestelle in derselben Zeile (die IDE zählt die
+//   Spalte in UTF-8-Bytes bzw. Tab-Spalten) gibt es keinen Vorschlag.
 // - Eine Unit gilt als eingebunden, wenn sie in einem der beiden uses steht,
 //   auch ohne Namespace-Präfix (SysUtils für System.SysUtils, wenn "System"
 //   zu den Namespaces des Projekts gehört).
@@ -90,6 +96,13 @@ type
     /// False, wenn kein passender Abschnitt gefunden wird.</summary>
     class function AddUnit(const ATokens: TArray<TPascalToken>; AOffset: Integer; const AUnitName: string;
       const ALineBreak: string; out AEdit: TTextEdit): Boolean; static;
+    /// <summary>Wie AddUnit, aber für einen Client, der Zusatzänderungen eine Spalte zu weit rechts einfügt (RAD
+    /// Studio, gemessen in Delphi 12 und 13): Die Einfügestelle liegt vor dem Leerzeichen vor dem ersten Namen,
+    /// der Text (" X,", einzeilig) ist so gewählt, dass das Ergebnis an der Stelle UND eine Spalte weiter rechts gültig ist und die Unit in
+    /// der Liste des Abschnitts an AOffset steht (als erster Eintrag ohne {$IF…} davor, so verdeckt die neue Unit
+    /// keine Namen der übrigen). False, wenn es keine solche Stelle gibt (dann kein Eintrag anbieten).</summary>
+    class function AddUnitInGap(const ATokens: TArray<TPascalToken>; const AText: string; AOffset: Integer;
+      const AUnitName, ALineBreak: string; out AEdit: TTextEdit): Boolean; static;
     /// <summary>Räumt die uses-Listen auf (#182): doppelte Einträge entfernen, auch solche im
     /// implementation-uses, die schon im interface stehen; mit ASort alphabetisch sortieren.
     /// Listen mit Direktiven oder //-Kommentaren bleiben unangetastet. False ohne Änderung.</summary>
@@ -876,6 +889,141 @@ begin
   end;
   AEdit := TTextEdit.Create(TTextRange.Create(ATokens[mStart].EndPos, ATokens[mStart].EndPos),
     ALineBreak + ALineBreak + 'uses' + ALineBreak + '  ' + AUnitName + ';');
+  Result := True;
+end;
+
+/// <summary>+1 für {$IF…}, {$IFDEF}, {$IFNDEF}, {$IFOPT}; -1 für {$ENDIF}, {$IFEND}; sonst 0.</summary>
+function ConditionDepthChange(const AToken: TPascalToken): Integer;
+var
+  mText, mWord: string;
+  mIndex: Integer;
+begin
+  Result := 0;
+  if AToken.Kind <> TPascalTokenKind.Directive then
+  begin
+    Exit;
+  end;
+  mText := AToken.Text;
+  if mText.StartsWith('{$') then
+  begin
+    mIndex := 3;
+  end
+  else if mText.StartsWith('(*$') then
+  begin
+    mIndex := 4;
+  end
+  else
+  begin
+    Exit;
+  end;
+  mWord := '';
+  while (mIndex <= Length(mText)) and CharInSet(mText[mIndex], ['A'..'Z', 'a'..'z']) do
+  begin
+    mWord := mWord + mText[mIndex];
+    Inc(mIndex);
+  end;
+  mWord := UpperCase(mWord);
+  if (mWord = 'IF') or (mWord = 'IFDEF') or (mWord = 'IFNDEF') or (mWord = 'IFOPT') then
+  begin
+    Result := 1;
+  end
+  else if (mWord = 'ENDIF') or (mWord = 'IFEND') then
+  begin
+    Result := -1;
+  end;
+end;
+
+/// <summary>Index des ersten Namens der Liste ab AUses, vor dem kein {$IF…} offen ist; -1 ohne.</summary>
+function FirstPlainName(const ATokens: TArray<TPascalToken>; AUses, ASemicolon: Integer): Integer;
+var
+  mIndex, mDepth: Integer;
+  mAfterSeparator: Boolean;
+begin
+  mDepth := 0;
+  mAfterSeparator := True;
+  for mIndex := AUses + 1 to ASemicolon - 1 do
+  begin
+    if ATokens[mIndex].Kind = TPascalTokenKind.Directive then
+    begin
+      Inc(mDepth, ConditionDepthChange(ATokens[mIndex]));
+    end
+    else if ATokens[mIndex].Kind = TPascalTokenKind.Comment then
+    begin
+      Continue;
+    end
+    else if ATokens[mIndex].IsSymbol(',') then
+    begin
+      mAfterSeparator := True;
+    end
+    else if mAfterSeparator and (ATokens[mIndex].Kind = TPascalTokenKind.Identifier) then
+    begin
+      if mDepth = 0 then
+      begin
+        Exit(mIndex);
+      end;
+      mAfterSeparator := False;
+    end
+    else
+    begin
+      mAfterSeparator := False;
+    end;
+  end;
+  Result := -1;
+end;
+
+class function TUsesClauses.AddUnitInGap(const ATokens: TArray<TPascalToken>; const AText: string;
+  AOffset: Integer; const AUnitName, ALineBreak: string; out AEdit: TTextEdit): Boolean;
+var
+  mStart, mUsesIndex, mSemicolon, mName, mColumn, mLineStart, mLine, mIndex: Integer;
+  mNames: TArray<string>;
+begin
+  Result := False;
+  mStart := SectionStart(ATokens, AOffset);
+  if mStart < 0 then
+  begin
+    Exit;
+  end;
+  mUsesIndex := NextIndex(ATokens, mStart);
+  if (mUsesIndex > High(ATokens)) or not ATokens[mUsesIndex].IsKeyword('uses') then
+  begin
+    // Ohne uses im Abschnitt: Hinter dem Abschnittswort folgt fast immer das Zeilenende, und dort ist der Versatz
+    // um eine Spalte nicht sicher; also kein Eintrag (siehe docs, lsp-server.md).
+    Exit;
+  end;
+  mNames := nil;
+  mSemicolon := ReadNames(ATokens, mUsesIndex, mNames);
+  if mSemicolon < 0 then
+  begin
+    Exit;
+  end;
+  mName := FirstPlainName(ATokens, mUsesIndex, mSemicolon);
+  if mName < 0 then
+  begin
+    Exit;
+  end;
+  mColumn := ATokens[mName].StartPos.Character;
+  mLine := ATokens[mName].StartPos.Line;
+  mLineStart := ATokens[mName].Offset - mColumn;
+  // Offset zählt ab 0, AText ab 1: das Zeichen vor dem Namen ist AText[Offset].
+  if (mColumn < 1) or (mLineStart < 0) or (ATokens[mName].Offset > Length(AText)) or
+    (AText[ATokens[mName].Offset] <> ' ') then
+  begin
+    Exit;
+  end;
+  // Die IDE zählt die Spalte einer Zusatzänderung in UTF-8-Bytes und rückt Tabulatoren auf Tab-Spalten (gemessen in
+  // Delphi 12): Steht vor der Einfügestelle in derselben Zeile ein Zeichen außerhalb von ASCII oder ein Tabulator,
+  // landete die Einfügung mitten im Text; also kein Eintrag.
+  for mIndex := mLineStart + 1 to mLineStart + mColumn - 1 do
+  begin
+    if (Ord(AText[mIndex]) > 127) or (AText[mIndex] = #9) then
+    begin
+      Exit;
+    end;
+  end;
+  // Vor dem Namen steht ein Leerzeichen: " X," davor (genau an der Stelle) bzw. dahinter (eine Spalte weiter
+  // rechts). Nur einzeilig: Gemessen ist das Einfügen einer Zeile ohne Umbruch; ALineBreak bleibt deshalb
+  // ungenutzt, die neue Unit steht in der Zeile des ersten Namens.
+  AEdit := TTextEdit.Create(TTextRange.Create(mLine, mColumn - 1, mLine, mColumn - 1), ' ' + AUnitName + ',');
   Result := True;
 end;
 

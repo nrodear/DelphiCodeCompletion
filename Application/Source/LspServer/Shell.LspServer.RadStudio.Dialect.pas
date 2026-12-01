@@ -21,7 +21,11 @@
 //   lesbar, 0x10000 Ereignis, 0x20000 Konstruktor, 0x40000 Destruktor, 0x200000 Array-Property, 0x800000
 //   Klassenmethode bzw. globale Routine, 0x4000000 overload, 0x8000000 Interface, 0x10000000 deprecated; veraltete
 //   Einträge bekommen dazu deprecated: true (nur das zeigt die IDE: graue Zeile). Einträge, die zusätzliche
-//   Änderungen brauchen (uses ergänzen, Vorlagen, Befehle), fehlen. Gemessen am 30.11.2026 in Delphi 12 und 13: Die
+//   Änderungen brauchen (Vorlagen, Befehle), fehlen; Einträge aus nicht eingebundenen Units (uses ergänzen, S1)
+//   bleiben, wenn TUsesClauses.AddUnitInGap eine Einfügestelle im Leerraum findet, die auch eine Spalte weiter
+//   rechts gültig bleibt (Edit neu gesetzt, detail mit „+ Unit“); sonst fehlen sie, ebenso mit completion.autoUses
+//   = false (AutoUsesFor; „Unit automatisch in uses eintragen“ der Optionsseite). Gemessen am 30.11.2026 in
+//   Delphi 12 und 13: Die
 //   IDE setzt insertText bzw. label ein, übergeht textEdit, Snippets (Rohtext), command, commitCharacters, filterText
 //   und preselect; additionalTextEdits führt sie aus, aber eine Spalte zu weit rechts und ohne den Bereich zu
 //   ersetzen, als eigenen Rückgängig-Schritt.
@@ -74,6 +78,8 @@ type
   TRadTypeLookup = reference to function(const ATypeName: string; out ASymbol: TIndexSymbol): Boolean;
   /// <summary>Nach initialize: Name des Clients und processId (0 ohne).</summary>
   TRadInitializeEvent = reference to procedure(const AClientName: string; AProcessId: Cardinal);
+  /// <summary>Einstellung für das Dokument AUri (etwa completion.autoUses).</summary>
+  TRadUriFlag = reference to function(const AUri: string): Boolean;
 
   /// <summary>Routinenkopf, zerlegt aus "function Twice(const A, B: Integer): Integer; overload;".</summary>
   TRadRoutineHead = record
@@ -97,7 +103,8 @@ type
     /// <summary>completionItem/resolve: der Eintrag, wie die IDE ihn schickte (JSON), für den Rückfall, wenn er nicht
     /// mehr aus der letzten Liste stammt; '' ohne.</summary>
     ResolveEcho: string;
-    /// <summary>textDocument/definition und implementation: URI des Dokuments der Anfrage; '' ohne.</summary>
+    /// <summary>textDocument/completion, definition und implementation: URI des Dokuments der Anfrage; '' ohne.
+    /// </summary>
     Uri: string;
   end;
 
@@ -126,6 +133,7 @@ type
     FUnitSymbols: TRadUnitSymbols;
     FTypeLookup: TRadTypeLookup;
     FOnInitialize: TRadInitializeEvent;
+    FAutoUsesFor: TRadUriFlag;
     FDropped: Integer;
     /// <summary>enableKeyWordCompletion aus workspace/didChangeConfiguration.</summary>
     FKeywords: Boolean;
@@ -139,7 +147,8 @@ type
     function FixResolveParams(AMessage: TJSONObject): string;
     function TakePending(const AId: TJSONValue; out APending: TRadPendingRequest): Boolean;
     function Transform(const APending: TRadPendingRequest; AResult: TJSONValue): TJSONValue;
-    function CompletionAnswer(AResult: TJSONValue; AKibitz: Integer): TJSONValue;
+    /// <summary>Liste für die IDE; AUri: Dokument der Anfrage (für die uses-Einträge, S1).</summary>
+    function CompletionAnswer(AResult: TJSONValue; AKibitz: Integer; const AUri: string = ''): TJSONValue;
     function ResolveAnswer(AResult: TJSONValue; const AKey, AEcho: string): TJSONValue;
     function LocationAnswer(AResult: TJSONValue): TJSONValue;
     /// <summary>Zeigt ALocation (Location der IDE) auf die Deklaration einer Bibliotheks-Routine, deren Rumpf der
@@ -203,6 +212,9 @@ type
     property UnitSymbols: TRadUnitSymbols read FUnitSymbols write FUnitSymbols;
     property TypeLookup: TRadTypeLookup read FTypeLookup write FTypeLookup;
     property OnInitialize: TRadInitializeEvent read FOnInitialize write FOnInitialize;
+    /// <summary>completion.autoUses für ein Dokument (S1): False, dann fehlen Einträge aus nicht eingebundenen Units
+    /// (ohne den uses-Eintrag wären sie nutzlos). Nicht gesetzt: an. Vor dem ersten Lesen setzen.</summary>
+    property AutoUsesFor: TRadUriFlag read FAutoUsesFor write FAutoUsesFor;
   end;
 
 implementation
@@ -212,6 +224,10 @@ uses
   System.StrUtils,
   System.RegularExpressions,
   dpcc.Common.Documents.Uris,
+  dpcc.Common.Documents.Contract,
+  dpcc.Common.Pascal.Contract,
+  dpcc.Common.Pascal.Lexer,
+  dpcc.Common.Editing.UsesClause,
   dpcc.Common.Localization.Texts;
 
 const
@@ -1161,6 +1177,207 @@ begin
     TJSONObject(AItem.GetValue('data')).GetValue<Boolean>('unavailable', False);
 end;
 
+/// <summary>Unit eines uses-Edits des Kerns (", X", "," + Umbruch + Einrückung + "X" oder ein neues "uses … X;");
+/// '' bei anderer Form.</summary>
+function UnitOfUsesEdit(const ANewText: string): string;
+var
+  mText: string;
+  mIndex: Integer;
+begin
+  Result := '';
+  mText := Trim(ANewText);
+  if not (mText.StartsWith(',') or mText.StartsWith('uses', True)) then
+  begin
+    Exit;
+  end;
+  if mText.EndsWith(';') then
+  begin
+    mText := TrimRight(Copy(mText, 1, Length(mText) - 1));
+  end;
+  mIndex := Length(mText);
+  while (mIndex > 0) and not CharInSet(mText[mIndex], [',', ' ', #9, #10, #13]) do
+  begin
+    Dec(mIndex);
+  end;
+  Result := Copy(mText, mIndex + 1, MaxInt);
+  for mIndex := 1 to Length(Result) do
+  begin
+    if not (CharInSet(Result[mIndex], ['A'..'Z', 'a'..'z', '0'..'9', '_', '.']) or (Ord(Result[mIndex]) > 127)) then
+    begin
+      Exit('');
+    end;
+  end;
+end;
+
+/// <summary>Eintrag aus einer nicht eingebundenen Unit (#180): genau ein uses-Edit, sonst nur der Name. AUnit
+/// ist die Unit, AStart die Stelle des Edits des Kerns.</summary>
+function IsUsesImport(AItem: TJSONObject; out AUnit: string; out AStart: TTextPosition): Boolean;
+var
+  mEdits: TJSONArray;
+  mEdit: TJSONObject;
+begin
+  Result := False;
+  AUnit := '';
+  if (AItem.GetValue('textEdit') <> nil) or (AItem.GetValue('command') <> nil) or
+    (AItem.GetValue<Integer>('insertTextFormat', 1) = 2) or
+    not AItem.TryGetValue<TJSONArray>('additionalTextEdits', mEdits) or (mEdits.Count <> 1) or
+    not (mEdits.Items[0] is TJSONObject) then
+  begin
+    Exit;
+  end;
+  mEdit := TJSONObject(mEdits.Items[0]);
+  AUnit := UnitOfUsesEdit(mEdit.GetValue<string>('newText', ''));
+  AStart.Line := mEdit.GetValue<Integer>('range.start.line', -1);
+  AStart.Character := mEdit.GetValue<Integer>('range.start.character', -1);
+  Result := (AUnit <> '') and (AStart.Line >= 0) and (AStart.Character >= 0);
+end;
+
+/// <summary>Offset ab 0 der Position ALine/ACharacter in AText; -1, wenn es die Zeile nicht gibt.</summary>
+function OffsetOfPosition(const AText: string; ALine, ACharacter: Integer): Integer;
+var
+  mIndex, mLine: Integer;
+begin
+  mLine := 0;
+  mIndex := 1;
+  while (mLine < ALine) and (mIndex <= Length(AText)) do
+  begin
+    if AText[mIndex] = #10 then
+    begin
+      Inc(mLine);
+    end;
+    Inc(mIndex);
+  end;
+  if mLine < ALine then
+  begin
+    Exit(-1);
+  end;
+  Result := mIndex - 1 + ACharacter;
+end;
+
+function TextEditJson(const AEdit: TTextEdit): TJSONObject;
+
+  function PositionJson(const APosition: TTextPosition): TJSONObject;
+  begin
+    Result := TJSONObject.Create;
+    Result.AddPair('line', TJSONNumber.Create(APosition.Line));
+    Result.AddPair('character', TJSONNumber.Create(APosition.Character));
+  end;
+
+var
+  mRange: TJSONObject;
+begin
+  mRange := TJSONObject.Create;
+  mRange.AddPair('start', PositionJson(AEdit.Range.StartPos));
+  mRange.AddPair('end', PositionJson(AEdit.Range.EndPos));
+  Result := TJSONObject.Create;
+  Result.AddPair('range', mRange);
+  Result.AddPair('newText', AEdit.NewText);
+end;
+
+type
+  /// <summary>uses-Einträge einer Antwort an der Einfügestelle im Leerraum (S1): Die IDE fügt additionalTextEdits
+  /// eine Spalte zu weit rechts ein; TUsesClauses.AddUnitInGap wählt Stelle und Text so, dass beides gültig ist.
+  /// Der Text wird je Antwort einmal zerlegt, die Stelle je Abschnitt einmal bestimmt.</summary>
+  TRadUsesGaps = class
+  private
+    FText: string;
+    FLineBreak: string;
+    FTokens: TArray<TPascalToken>;
+    FTokenized: Boolean;
+    // Je Offset des Edits des Kerns: gefunden und der Edit mit #1 statt der Unit.
+    FGaps: TDictionary<Integer, TTextEdit>;
+    FMissing: TDictionary<Integer, Boolean>;
+  public
+    constructor Create(const AText: string);
+    destructor Destroy; override;
+    /// <summary>AItem mit dem uses-Edit im Leerraum (neues Objekt, gehört dem Aufrufer); nil, wenn AItem kein
+    /// uses-Eintrag ist oder es keine sichere Stelle gibt. AUnit: die Unit.</summary>
+    function Adjust(AItem: TJSONObject; out AUnit: string): TJSONObject;
+  end;
+
+constructor TRadUsesGaps.Create(const AText: string);
+begin
+  inherited Create;
+  FText := AText;
+  if Pos(#13#10, AText) > 0 then
+  begin
+    FLineBreak := #13#10;
+  end
+  else
+  begin
+    FLineBreak := #10;
+  end;
+  FGaps := TDictionary<Integer, TTextEdit>.Create;
+  FMissing := TDictionary<Integer, Boolean>.Create;
+end;
+
+destructor TRadUsesGaps.Destroy;
+begin
+  FMissing.Free;
+  FGaps.Free;
+  inherited;
+end;
+
+function TRadUsesGaps.Adjust(AItem: TJSONObject; out AUnit: string): TJSONObject;
+var
+  mStart: TTextPosition;
+  mOffset: Integer;
+  mEdit: TTextEdit;
+  mEdits: TJSONArray;
+begin
+  Result := nil;
+  if (FText = '') or not IsUsesImport(AItem, AUnit, mStart) then
+  begin
+    Exit;
+  end;
+  mOffset := OffsetOfPosition(FText, mStart.Line, mStart.Character);
+  if (mOffset < 0) or FMissing.ContainsKey(mOffset) then
+  begin
+    Exit;
+  end;
+  if not FGaps.TryGetValue(mOffset, mEdit) then
+  begin
+    if not FTokenized then
+    begin
+      FTokens := TPascalLexer.Tokenize(FText);
+      FTokenized := True;
+    end;
+    if not TUsesClauses.AddUnitInGap(FTokens, FText, mOffset, #1, FLineBreak, mEdit) then
+    begin
+      FMissing.Add(mOffset, True);
+      Exit;
+    end;
+    FGaps.Add(mOffset, mEdit);
+  end;
+  mEdit.NewText := StringReplace(mEdit.NewText, #1, AUnit, []);
+  Result := TJSONObject(AItem.Clone);
+  Result.RemovePair('additionalTextEdits').Free;
+  mEdits := TJSONArray.Create;
+  mEdits.AddElement(TextEditJson(mEdit));
+  Result.AddPair('additionalTextEdits', mEdits);
+end;
+
+/// <summary>Überträgt den uses-Edit von AServer auf den Eintrag der IDE und zeigt hinter dem Namen „+ Unit“ (die IDE
+/// stellt detail direkt hinter label).</summary>
+procedure AddUsesEdit(ARadItem, AServer: TJSONObject; const AUnit: string);
+var
+  mDetail: string;
+begin
+  ARadItem.RemovePair('additionalTextEdits').Free;
+  ARadItem.AddPair('additionalTextEdits', TJSONArray(AServer.GetValue('additionalTextEdits').Clone));
+  mDetail := ARadItem.GetValue<string>('detail', '');
+  ARadItem.RemovePair('detail').Free;
+  if mDetail = '' then
+  begin
+    mDetail := '+ ' + AUnit;
+  end
+  else
+  begin
+    mDetail := mDetail + ' + ' + AUnit;
+  end;
+  ARadItem.AddPair('detail', mDetail);
+end;
+
 /// <summary>Schlüsselwörter alphabetisch wie DelphiLSP (sortText k000 … in dieser Folge); ASources wird
 /// mitgetauscht. Die Listen sind kurz (höchstens einige Dutzend Wörter).</summary>
 procedure SortKeywords(AKeywords: TObjectList<TJSONObject>; ASources: TList<TJSONObject>);
@@ -1846,6 +2063,7 @@ begin
       else if mMethod = cCompletionMethod then
       begin
         mPending.Kibitz := KibitzOf(Result);
+        mPending.Uri := Result.GetValue<string>('params.textDocument.uri', '');
       end
       else if mMethod = cResolveMethod then
       begin
@@ -1993,7 +2211,7 @@ begin
   end;
   if mMethod = cCompletionMethod then
   begin
-    Result := CompletionAnswer(AResult, APending.Kibitz);
+    Result := CompletionAnswer(AResult, APending.Kibitz, APending.Uri);
   end
   else if mMethod = cResolveMethod then
   begin
@@ -2986,15 +3204,20 @@ begin
   end;
 end;
 
-function TRadStudioDialect.CompletionAnswer(AResult: TJSONValue; AKibitz: Integer): TJSONValue;
+function TRadStudioDialect.CompletionAnswer(AResult: TJSONValue; AKibitz: Integer; const AUri: string = ''):
+  TJSONValue;
 var
   mItems, mNewItems: TJSONArray;
   mItem: TJSONValue;
   mIncomplete: Boolean;
   mBuilder: TRadCompletionBuilder;
-  mRadItems, mKeywords: TObjectList<TJSONObject>;
+  mRadItems, mKeywords, mAdjusted: TObjectList<TJSONObject>;
   mSources, mKeywordSources: TList<TJSONObject>;
-  mIndex, mLast, mWidth: Integer;
+  mIndex, mLast, mWidth, mFirst: Integer;
+  mGaps: TRadUsesGaps;
+  mServer: TJSONObject;
+  mUnit, mText: string;
+  mAutoUses: Boolean;
 begin
   mIncomplete := False;
   if AResult is TJSONArray then
@@ -3019,20 +3242,58 @@ begin
     begin
       Exit;
     end;
+    mText := '';
+    if AUri <> '' then
+    begin
+      FLock.Enter;
+      try
+        FTexts.TryGetValue(TDocumentUris.Key(AUri), mText);
+      finally
+        FLock.Leave;
+      end;
+    end;
+    // „Unit automatisch in uses eintragen“ aus (completion.autoUses): keine Einträge aus nicht eingebundenen Units.
+    mAutoUses := not Assigned(FAutoUsesFor) or FAutoUsesFor(AUri);
     mBuilder := TRadCompletionBuilder.Create(FUnitSymbols, FTypeLookup);
     mRadItems := TObjectList<TJSONObject>.Create(True);
     mKeywords := TObjectList<TJSONObject>.Create(True);
+    mAdjusted := TObjectList<TJSONObject>.Create(True);
     mSources := TList<TJSONObject>.Create;
     mKeywordSources := TList<TJSONObject>.Create;
+    mGaps := TRadUsesGaps.Create(mText);
     try
       for mItem in mItems do
       begin
-        if not (mItem is TJSONObject) or NeedsEdits(TJSONObject(mItem), AKibitz = cKibitzUses) or
-          IsUnavailable(TJSONObject(mItem)) then
+        if not (mItem is TJSONObject) or IsUnavailable(TJSONObject(mItem)) then
         begin
           Continue;
         end;
-        mBuilder.Add(TJSONObject(mItem), mRadItems, mSources, mKeywords, mKeywordSources);
+        mServer := TJSONObject(mItem);
+        mUnit := '';
+        if NeedsEdits(mServer, AKibitz = cKibitzUses) then
+        begin
+          // Nur Einträge aus nicht eingebundenen Units, und nur mit einer Einfügestelle, die auch eine Spalte weiter
+          // rechts gültig bleibt (S1); alle übrigen mit Änderungen fehlen weiter, ohne completion.autoUses alle.
+          if not mAutoUses then
+          begin
+            Continue;
+          end;
+          mServer := mGaps.Adjust(mServer, mUnit);
+          if mServer = nil then
+          begin
+            Continue;
+          end;
+          mAdjusted.Add(mServer);
+        end;
+        mFirst := mRadItems.Count;
+        mBuilder.Add(mServer, mRadItems, mSources, mKeywords, mKeywordSources);
+        if mUnit <> '' then
+        begin
+          for mIndex := mFirst to mRadItems.Count - 1 do
+          begin
+            AddUsesEdit(mRadItems[mIndex], mServer, mUnit);
+          end;
+        end;
       end;
       if Keywords then
       begin
@@ -3074,8 +3335,10 @@ begin
         mNewItems.AddElement(mRadItems[mIndex]);
       end;
     finally
+      mGaps.Free;
       mKeywordSources.Free;
       mSources.Free;
+      mAdjusted.Free;
       mKeywords.Free;
       mRadItems.Free;
       mBuilder.Free;

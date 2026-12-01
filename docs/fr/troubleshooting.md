@@ -143,6 +143,35 @@ plugin ou la compiler soi-même (voir [Installation](installation.md#serveur-lsp
 - Si dpcc ne trouve rien à un endroit, un second Ctrl+Espace y ouvre la liste de l'IDE (voir
   [Utilisation](usage.md#liste-de-lide-quand-dpcc-ne-trouve-rien)).
 
+## En mode serveur, la proposition d'une unité non incluse manque
+
+En mode Server, `dpcc.LspServer.exe` ne propose des symboles d'unités qui ne figurent pas encore dans `uses`
+(« + Unit ») que s'il peut envoyer l'entrée `uses` à un emplacement sûr (voir
+[Utilisation](usage.md#unité-dans-uses-en-mode-serveur)). Seulement à partir de deux caractères saisis. Aucune
+proposition de ce type n'apparaît si, dans la section du curseur (interface ou implementation) :
+
+- il n'y a pas encore de clause `uses`. Remède : créer la clause avec sa première unité à la main.
+- le premier nom d'unité commence tout à gauche de sa ligne. Remède : l'indenter.
+- il n'y a pas d'espace juste devant le premier nom d'unité (par exemple `uses{commentaire}A`). Remède : mettre un
+  espace devant.
+- la ligne du premier nom d'unité contient avant lui une tabulation ou un caractère hors ASCII, par exemple un
+  caractère accentué dans un commentaire (`uses {Größe} A`). L'IDE compte la colonne d'une modification
+  supplémentaire en octets UTF-8 ou en colonnes de tabulation ; sinon l'insertion tomberait au milieu du texte.
+  Remède : retirer le caractère accentué ou la tabulation de cette ligne (par exemple mettre le commentaire sur une
+  ligne à part, indenter avec des espaces) ou ajouter l'unité à la main. Les caractères accentués sur d'autres lignes
+  ne gênent pas.
+- chaque nom d'unité de la clause se trouve dans une branche de `{$IF …}` ou `{$IFDEF …}`. Remède : citer une unité
+  hors des branches, par exemple au début de la clause.
+
+Si ces propositions manquent toujours, « Add the unit to uses automatically » est désactivé (voir
+[Réglages](settings.md#when-accepting)). L'option peut aussi être activée dans le mode Server sur la page
+**dpcc** ; après OK, elle s'applique sans redémarrage à partir de la liste suivante. Elle est stockée sous
+`completion.autoUses` dans `%APPDATA%\dpcc\settings.json`.
+
+L'entrée `uses` est une étape d'annulation à part : pour revenir à l'état d'avant l'acceptation, il faut trois étapes
+si un début de mot avait été saisi, sinon deux. La première retire l'entrée `uses`, la deuxième le nom inséré, la
+troisième fait revenir le début de mot saisi.
+
 ## Aucune proposition pour DUnitX
 
 DUnitX, DUnit et FireDAC ne sont livrés avec l'installation qu'en `.dcu`. Sans code source, dpcc connaît leurs types

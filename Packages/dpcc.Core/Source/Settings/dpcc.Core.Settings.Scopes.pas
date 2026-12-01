@@ -1,9 +1,12 @@
 ﻿unit dpcc.Core.Settings.Scopes;
 
-// Wo die Plugin-Einstellungen liegen (#227): fast alle in der Registry (HKCU\Software\dpcc\IdePlugin), drei in
+// Wo die Plugin-Einstellungen liegen (#227): fast alle in der Registry (HKCU\Software\dpcc\IdePlugin), vier in
 // %APPDATA%\dpcc\settings.json, weil der Server sie aus derselben Datei liest:
 // - index.extraSourceFolders (L2, Text mit ";"): Option der Seite „dpcc“, gelesen und geschrieben;
 // - completion.keywords (CI-OPT, true/false): „Reservierte Wörter in der Liste zeigen“, gelesen und geschrieben;
+// - completion.autoUses (S1, true/false): „Unit automatisch in uses eintragen“, gelesen und geschrieben; lag bis dahin
+//   als DWORD AutoUses in der Registry. TakeOverLegacy überträgt einen solchen Wert einmal in die Datei, damit
+//   dpcc.LspServer.exe ihn sieht, ohne dass der Nutzer die Seite öffnet;
 // - hints.xmlDocMaxLines: nur gelesen; über settings.json einstellbar, dpcc schreibt den Wert nicht.
 // TDpccRoutedSettingsStore leitet diese Namen in den Text von settings.json um, alle übrigen in die Registry. Steht
 // ein umgeleiteter Wert noch nicht in der Datei, gilt ein alter Registry-Wert (aus der Zeit vor der Umleitung), sonst
@@ -14,7 +17,8 @@
 // experimental.enabled schreibt das Plugin nicht mehr in settings.json. Werte, die dort schon stehen, bleiben liegen;
 // der Server kennt die Schlüssel weiter (keine Meldung) und nimmt ohne sie seine eigenen Vorgaben, die den früheren
 // des Plugins gleichen. Die einmalige Übernahme alter Registry-Werte in die Datei (Migrate) entfällt: Das Lesen fällt
-// ohnehin auf die Registry zurück.
+// ohnehin auf die Registry zurück. Ausnahme seit S1: AutoUses (TakeOverLegacy), weil dpcc.LspServer.exe die Registry
+// nicht liest.
 
 interface
 
@@ -34,6 +38,9 @@ type
     Text: Boolean;
     /// <summary>Nur gelesen: dpcc schreibt den Wert nie (hints.xmlDocMaxLines).</summary>
     ReadOnly: Boolean;
+    /// <summary>Erst nachträglich umgeleitet (AutoUses, S1): Ein Registry-Wert von vorher geht einmal in die Datei
+    /// (TDpccRoutedSettingsStore.TakeOverLegacy).</summary>
+    Legacy: Boolean;
   end;
 
   TDpccSettingsScopes = class
@@ -57,6 +64,10 @@ type
     procedure WriteInteger(const AName: string; AValue: Integer);
     function ReadString(const AName, ADefault: string): string;
     procedure WriteString(const AName, AValue: string);
+    /// <summary>Für jeden Wert mit Legacy, der noch nicht im Text steht, aber in AInner (Registry): einmal in den
+    /// Text übernehmen (Zahl bzw. Wahrheitswert). Eine kaputte Datei bleibt unangetastet. True, wenn sich der Text
+    /// geändert hat.</summary>
+    function TakeOverLegacy: Boolean;
     property Text: string read FText;
   end;
 
@@ -97,6 +108,12 @@ begin
   Result.ReadOnly := True;
 end;
 
+function LegacySetting(const AName, APath: string; AFlag: Boolean): TDpccRoutedSetting;
+begin
+  Result := Setting(AName, APath, AFlag);
+  Result.Legacy := True;
+end;
+
 { TDpccSettingsScopes }
 
 class function TDpccSettingsScopes.Routed: TArray<TDpccRoutedSetting>;
@@ -109,7 +126,10 @@ begin
     TextSetting('IndexExtraSourceFolders', 'index.extraSourceFolders'),
     // CI-OPT: „Reservierte Wörter in der Liste zeigen“ (true/false); der Server filtert damit seine Liste (ListCase)
     // und liest die Datei neu, sobald sie sich ändert.
-    Setting(TDpccPluginSettings.cKeywordsName, 'completion.keywords', True)];
+    Setting(TDpccPluginSettings.cKeywordsName, 'completion.keywords', True),
+    // S1: „Unit automatisch in uses eintragen“ (true/false); im Server-Betrieb fehlen ohne ihn die Einträge aus nicht
+    // eingebundenen Units. Bis dahin DWORD AutoUses in der Registry (Legacy).
+    LegacySetting('AutoUses', 'completion.autoUses', True)];
 end;
 
 class function TDpccSettingsScopes.TryRouted(const AName: string; out ASetting: TDpccRoutedSetting): Boolean;
@@ -297,6 +317,33 @@ begin
   begin
     FText := TDpccJsonText.SetValue(FText, mRouted.Path, mJson);
   end;
+end;
+
+function TDpccRoutedSettingsStore.TakeOverLegacy: Boolean;
+const
+  cMissing = Low(Integer);
+var
+  mRouted: TDpccRoutedSetting;
+  mBefore: string;
+  mValue: Integer;
+begin
+  mBefore := FText;
+  if Writable then
+  begin
+    for mRouted in TDpccSettingsScopes.Routed do
+    begin
+      if not mRouted.Legacy or mRouted.ReadOnly or mRouted.Text or (JsonValue(mRouted.Path) <> '') then
+      begin
+        Continue;
+      end;
+      mValue := FInner.ReadInteger(mRouted.Name, cMissing);
+      if mValue <> cMissing then
+      begin
+        WriteInteger(mRouted.Name, mValue);
+      end;
+    end;
+  end;
+  Result := FText <> mBefore;
 end;
 
 { TDpccSettingsFiles }
