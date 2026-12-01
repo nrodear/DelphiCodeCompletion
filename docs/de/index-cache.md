@@ -146,6 +146,9 @@ Vervollständigung, Hover oder Parameterhilfe sie brauchen.
 
 ### Zusätzliche Quellordner
 
+In der `uses`-Liste stehen Units nur als `.dcu` auch ohne Quelltext: Ihre Namen liest dpcc aus den Verzeichnislisten
+der Such- und Bibliothekspfade, einmal je Projekt im Hintergrund; sie liegen nur im Speicher, nicht im Index-Cache.
+
 Units, die die Installation nur als `.dcu` mitbringt (DUnitX, DUnit, FireDAC …), kennt dpcc aus der IDE nur mit ihren
 Typen (siehe [oben](#was-im-index-steht)). Liegt ihr Quelltext auf der Platte, nennt man seinen Ordner auf der Seite
 **dpcc** unter „Zusätzliche Quellordner“ (`index.extraSourceFolders` in `settings.json`, siehe

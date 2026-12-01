@@ -126,6 +126,7 @@ contains
   dpcc.Common.Lsp.CompletionExceptions in 'Source\Lsp\dpcc.Common.Lsp.CompletionExceptions.pas',
   dpcc.Common.Lsp.CompletionSyntax in 'Source\Lsp\dpcc.Common.Lsp.CompletionSyntax.pas',
   dpcc.Common.Lsp.CompletionUses in 'Source\Lsp\dpcc.Common.Lsp.CompletionUses.pas',
+  dpcc.Common.Lsp.CompiledUnits in 'Source\Lsp\dpcc.Common.Lsp.CompiledUnits.pas',
   dpcc.Common.Lsp.CompletionInherited in 'Source\Lsp\dpcc.Common.Lsp.CompletionInherited.pas',
   dpcc.Common.Lsp.CompletionSameNames in 'Source\Lsp\dpcc.Common.Lsp.CompletionSameNames.pas',
   dpcc.Common.Lsp.CompletionRequest in 'Source\Lsp\dpcc.Common.Lsp.CompletionRequest.pas',

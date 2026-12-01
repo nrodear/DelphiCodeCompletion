@@ -36,7 +36,9 @@
 //   In der uses-Klausel bleiben Units, deren textEdit nur ihren Namen einsetzt (der Server ersetzt damit den ganzen
 //   getippten Namen; vorher fiel so die ganze Liste weg): kind 17, detail ";", DCC_Flags 0x4026. Dieselbe Form haben
 //   die Units in der Bezeichnerliste (eigene und eingebundene, vom Server als kind 9 ohne Quelle), mit laufender
-//   Nummer wie DelphiLSP.
+//   Nummer wie DelphiLSP. Hinter einem Namensraum mit Punkt (uses System.|) heißen die Units nur wie der Rest hinter
+//   dem Getippten (SysUtils), weil die IDE nur das Wort hinter dem Punkt ersetzt (S3). Units nur als .dcu kommen vom
+//   Kern wie die übrigen.
 //   Schlüsselwörter (kind 14 des Servers) stehen hinten, alphabetisch, als kind 14, detail "", DCC_Flags 0, sortText
 //   "k000", "k001" … hexadezimal. Es sind die des Servers passend zur Stelle (Anweisung, Deklaration, Klassenrumpf,
 //   Typ), mit CompletionKeywordsWithoutPrefix auch ohne Eingabe; nur wenn die IDE in workspace/didChangeConfiguration
@@ -1421,6 +1423,96 @@ begin
     Dec(mIndex);
   end;
   Result := mIndex - mLineStart;
+end;
+
+/// <summary>Getippter Namensraum samt Punkt vor dem Wort am Cursor ("System." in "System.Sy|", "System.Generics." in
+/// "System.Generics.|"); '' ohne Punkt davor (S3).</summary>
+function QualifierAt(const AText: string; ALine, ACharacter: Integer): string;
+var
+  mLineStart, mWordStart, mIndex: Integer;
+begin
+  Result := '';
+  mWordStart := WordStartAt(AText, ALine, ACharacter);
+  if mWordStart <= 0 then
+  begin
+    Exit;
+  end;
+  mLineStart := OffsetOfPosition(AText, ALine, 0);
+  // Zeichen direkt vor dem Wort.
+  mIndex := mLineStart + mWordStart;
+  if AText[mIndex] <> '.' then
+  begin
+    Exit;
+  end;
+  while (mIndex > mLineStart) and (IsIdentChar(AText[mIndex]) or (AText[mIndex] = '.')) do
+  begin
+    Dec(mIndex);
+  end;
+  Result := Copy(AText, mIndex + 1, mLineStart + mWordStart - mIndex);
+end;
+
+/// <summary>Rest von AUnitName hinter AQualifier, wenn der Name damit beginnt ("SysUtils" für System.SysUtils hinter
+/// "System.", "Generics.Collections" für System.Generics.Collections); '' sonst (S3). Nur am Anfang: Ein späterer
+/// Namensteil ergäbe mit dem Getippten einen anderen Namen (hinter "System." aus Vendor.System.Utils System.Utils).
+/// </summary>
+function RestAfterQualifier(const AUnitName, AQualifier: string): string;
+begin
+  Result := '';
+  if (Length(AUnitName) > Length(AQualifier)) and StartsText(AQualifier, AUnitName) then
+  begin
+    Result := Copy(AUnitName, Length(AQualifier) + 1, MaxInt);
+  end;
+end;
+
+/// <summary>uses-Klausel hinter einem Namensraum mit Punkt (S3): Die IDE ersetzt beim Übernehmen nur das Wort am
+/// Cursor hinter dem Punkt (wie in jeder Liste). Jeder Eintrag heißt deshalb nur wie der Rest hinter dem getippten
+/// Namensraum (hinter "System." SysUtils statt System.SysUtils, sonst stünde System.System.SysUtils da). Units, die
+/// nicht mit dem Namensraum beginnen, und doppelte Reste fallen weg. ASources läuft mit.</summary>
+procedure KeepRestAfterQualifier(const AQualifier: string; ARadItems: TObjectList<TJSONObject>;
+  ASources: TList<TJSONObject>);
+var
+  mIndex: Integer;
+  mRest: string;
+  mSeen: TDictionary<string, Boolean>;
+  mItem: TJSONObject;
+  mPair: TJSONPair;
+begin
+  if AQualifier = '' then
+  begin
+    Exit;
+  end;
+  mSeen := TDictionary<string, Boolean>.Create;
+  try
+    mIndex := 0;
+    while mIndex < ARadItems.Count do
+    begin
+      mRest := RestAfterQualifier(ARadItems[mIndex].GetValue<string>('label', ''), AQualifier);
+      if (mRest = '') or mSeen.ContainsKey(UpperCase(mRest)) then
+      begin
+        ARadItems.Delete(mIndex);
+        ASources.Delete(mIndex);
+        Continue;
+      end;
+      mSeen.Add(UpperCase(mRest), True);
+      // Neues Objekt in derselben Reihenfolge der Felder; das alte gibt die Liste frei.
+      mItem := TJSONObject.Create;
+      for mPair in ARadItems[mIndex] do
+      begin
+        if mPair.JsonString.Value = 'label' then
+        begin
+          mItem.AddPair('label', mRest);
+        end
+        else
+        begin
+          mItem.AddPair(mPair.JsonString.Value, TJSONValue(mPair.JsonValue.Clone));
+        end;
+      end;
+      ARadItems[mIndex] := mItem;
+      Inc(mIndex);
+    end;
+  finally
+    mSeen.Free;
+  end;
 end;
 
 /// <summary>Ersetzt das textEdit von AItem nur das Wort am Cursor (ALine/ACharacter) durch einen Text in einer Zeile,
@@ -3488,6 +3580,11 @@ begin
             AddUsesEdit(mRadItems[mIndex], mServer, mUnit);
           end;
         end;
+      end;
+      if AKibitz = cKibitzUses then
+      begin
+        // Hinter "System." in der uses-Klausel nur der Rest der Namen (S3).
+        KeepRestAfterQualifier(QualifierAt(mText, ALine, ACharacter), mRadItems, mSources);
       end;
       if Keywords then
       begin

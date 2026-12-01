@@ -76,6 +76,11 @@ type
     /// am Cursor ersetzt.</summary>
     [Test]
     procedure CompletionUsesKeepsNameEdits;
+    /// <summary>S3: Hinter "System." in der uses-Klausel ersetzt die IDE nur das Wort hinter dem Punkt; die Units
+    /// heißen dort nur wie der Rest (SysUtils, Generics.Collections), andere fallen weg, Doppelte einmal. Ohne Punkt
+    /// bleibt der volle Name.</summary>
+    [Test]
+    procedure CompletionUsesAfterNamespaceNamesTheRest;
     /// <summary>S9: Ersetzt ein textEdit nur das Wort am Cursor durch eine Zeile Text (inherited mit Argumenten,
     /// Dateiname in {$I …}, Namensvorschlag, Feldname in FieldByName), kommt der Text als insertText; mit Text links
     /// vom Wort, mehrzeilig, mit Zusatzänderung oder als qualifizierte Variante eines gleichnamigen Symbols fällt der
@@ -1449,6 +1454,64 @@ begin
       Assert.AreEqual(7, mResponse.GetValue<Integer>('result.kibitzkind'));
       Assert.AreEqual(1, mResponse.GetValue<TJSONArray>('result.items').Count, 'nur P');
       Assert.AreEqual('P', mResponse.GetValue<string>('result.items[0].label'));
+    finally
+      mResponse.Free;
+    end;
+  finally
+    mSession.Free;
+  end;
+end;
+
+procedure TLspServerPartsTests.CompletionUsesAfterNamespaceNamesTheRest;
+const
+  cText =
+    'unit uMain;'#13#10 +
+    'interface'#13#10 +
+    'uses'#13#10 +
+    '  System.Classes, System.Sy'#13#10 +
+    'implementation'#13#10 +
+    'end.'#13#10;
+  cItems = '[{"label":"System.SysUtils","kind":9,"sortText":"0"},' +
+    '{"label":"System.Generics.Collections","kind":9,"sortText":"1"},' +
+    '{"label":"Winapi.Windows","kind":9,"sortText":"2"},' +
+    '{"label":"system.sysutils","kind":9,"sortText":"3"},' +
+    '{"label":"System","kind":9,"sortText":"4"}]';
+var
+  mSession: TDialectSession;
+  mResponse: TJSONObject;
+begin
+  mSession := TDialectSession.Create('RAD Studio');
+  try
+    mSession.Open(cProbeUri, cText);
+    // Cursor hinter "System.Sy" (Zeile 3, Spalte 27).
+    mSession.FromIde(CompletionRequest(40, 3, 27)).Free;
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":40,"result":{"isIncomplete":false,"items":' + cItems +
+      '}}');
+    try
+      Assert.AreEqual(15, mResponse.GetValue<Integer>('result.kibitzkind'));
+      Assert.AreEqual(2, mResponse.GetValue<TJSONArray>('result.items').Count, 'Winapi, Doppelte und System weg');
+      Assert.AreEqual('SysUtils|17|;|$4026|0', ItemText(mResponse, 0), 'nur der Rest, Form wie DelphiLSP');
+      Assert.AreEqual('Generics.Collections|17|;|$4026|1', ItemText(mResponse, 1));
+      Assert.IsNull(mResponse.FindValue('result.items[0].insertText'), 'eingesetzt wird label');
+    finally
+      mResponse.Free;
+    end;
+    // Direkt hinter dem Punkt ebenso.
+    mSession.FromIde(CompletionRequest(41, 3, 25)).Free;
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":41,"result":{"isIncomplete":false,"items":' + cItems +
+      '}}');
+    try
+      Assert.AreEqual('SysUtils|17|;|$4026|0', ItemText(mResponse, 0), 'hinter "System."');
+    finally
+      mResponse.Free;
+    end;
+    // Ohne Punkt vor dem Wort (hinter "Sy" von "System"): volle Namen.
+    mSession.FromIde(CompletionRequest(42, 3, 20)).Free;
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":42,"result":{"isIncomplete":false,"items":' + cItems +
+      '}}');
+    try
+      Assert.AreEqual(5, mResponse.GetValue<TJSONArray>('result.items').Count, 'alle');
+      Assert.AreEqual('System.SysUtils|17|;|$4026|0', ItemText(mResponse, 0));
     finally
       mResponse.Free;
     end;

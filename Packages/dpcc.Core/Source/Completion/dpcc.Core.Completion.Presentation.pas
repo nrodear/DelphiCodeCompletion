@@ -467,6 +467,11 @@ begin
     begin
       Exit('bereits im ' + AItem.UsesElsewhere + '-Teil');
     end;
+    // Unit nur als .dcu (S3): Der Server nennt die .dcu als Pfad.
+    if SameText(ExtractFileExt(AItem.Signature), '.dcu') then
+    begin
+      Exit('.dcu');
+    end;
     Exit('');
   end;
   Result := AItem.Signature;

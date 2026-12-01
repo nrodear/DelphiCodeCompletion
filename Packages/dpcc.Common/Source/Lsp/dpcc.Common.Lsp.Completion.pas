@@ -372,6 +372,8 @@ begin
     begin
       mRequest.IndexLoading := FHooks.IndexingFor();
     end;
+    // Erst die uses-Klausel fragt danach (S3).
+    mRequest.CompiledUnitsFor := FHooks.CompiledUnitsFor;
     mTrigger := '';
     if AParams <> nil then
     begin

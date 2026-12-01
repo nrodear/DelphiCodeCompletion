@@ -9,7 +9,8 @@ uses
   DUnitX.TestFramework,
   dpcc.Common.Index.Contract,
   dpcc.Common.Semantics.NameResolver,
-  dpcc.Common.Lsp.CompletionRequest;
+  dpcc.Common.Lsp.CompletionRequest,
+  dpcc.Common.Lsp.CompiledUnits;
 
 type
   [TestFixture]
@@ -19,6 +20,8 @@ type
     FResolver: TNameResolver;
     function ItemsAt(const AText, AMarker: string): TCompletionItems; overload;
     function ItemsAt(const AText, AMarker: string; AUsesDetails: Boolean): TCompletionItems; overload;
+    function ItemsWith(const AText, AMarker: string; AUsesDetails: Boolean;
+      const ACompiled: TCompletionCompiledUnitsFunc): TCompletionItems;
     function Names(const AItems: TCompletionItems): string;
     function Find(const AItems: TCompletionItems; const AName: string; out AItem: TCompletionItem): Boolean;
     procedure AddUnit(const AText, AFileName: string; ALibrary: Boolean);
@@ -49,6 +52,52 @@ type
     procedure GroupsAndShortPaths;
     [Test]
     procedure SiteReadsIncompleteListAndOtherSection;
+    /// <summary>S3: Units nur als .dcu als eigene Einträge (Gruppe nach Ordner, Pfad der .dcu, kein Zirkelbezug);
+    /// eine Unit mit Quelltext und .dcu einmal, mit ihrem Eintrag aus dem Index.</summary>
+    [Test]
+    procedure CompiledUnitsJoinTheList;
+    /// <summary>S3: Sammelt das Verzeichnis noch (Rückruf liefert nil), kommt die Liste wie bisher.</summary>
+    [Test]
+    procedure WhileCollectingListStaysAsBefore;
+    /// <summary>S3: Auch die schlichte Liste (completion.usesDetails aus) nennt die .dcu-Units, ohne Doppelte.</summary>
+    [Test]
+    procedure PlainListIncludesCompiledUnits;
+    /// <summary>S3: Hinweis auf den anderen Abschnitt und schon eingebundene Units wie bei Units mit Quelltext.
+    /// </summary>
+    [Test]
+    procedure CompiledUnitsKnowTheSections;
+  end;
+
+  /// <summary>S3: Verzeichnis der Units aus .dcu-Dateien (Temp-Ordner).</summary>
+  [TestFixture]
+  TCompiledUnitDirectoryTests = class
+  private
+    FRoot: string;
+    FCase: Integer;
+    /// <summary>Ordner AName mit leeren Dateien AFiles, je Test eigener Ordner.</summary>
+    function Folder(const AName: string; const AFiles: array of string): string;
+  public
+    /// <summary>Ein Temp-Ordner für alle Tests: Das erste TPath/TDirectory legt Zwischenspeicher der RTL an, die
+    /// sonst als Leck im Setup des ersten Tests zählen.</summary>
+    [SetupFixture]
+    procedure SetupFixture;
+    [TearDownFixture]
+    procedure TearDownFixture;
+    /// <summary>Namen aus *.dcu in Suchreihenfolge, Doppelte einmal (erste Fundstelle), keine anderen Dateien.
+    /// </summary>
+    [Test]
+    procedure ListsDcuNamesInSearchOrder;
+    /// <summary>Fehlende Ordner und leere Pfade: kein Fehler, keine Meldung.</summary>
+    [Test]
+    procedure MissingFolderIsNoError;
+    /// <summary>Im Hintergrund: Lookup antwortet sofort mit False und plant das Sammeln nur einmal.</summary>
+    [Test]
+    procedure LookupNeverWaits;
+    /// <summary>Neue .dcu erscheinen nach der Prüfung des Ordners (Zeitstempel).</summary>
+    [Test]
+    procedure ChangedFolderIsReadAgain;
+    [Test]
+    procedure UnitNames;
   end;
 
   /// <summary>S1: uses-Eintrag für RAD Studio (TUsesClauses.AddUnitInGap). Je Form der Klausel das Ergebnis genau an
@@ -87,6 +136,9 @@ implementation
 uses
   dpcc.Common.Lsp.Completion.Lists,
   System.SysUtils,
+  System.Classes,
+  System.IOUtils,
+  System.Diagnostics,
   System.JSON,
   System.Generics.Collections,
   dpcc.Common.Documents.Contract,
@@ -185,6 +237,12 @@ begin
 end;
 
 function TCompletionUsesTests.ItemsAt(const AText, AMarker: string; AUsesDetails: Boolean): TCompletionItems;
+begin
+  Result := ItemsWith(AText, AMarker, AUsesDetails, nil);
+end;
+
+function TCompletionUsesTests.ItemsWith(const AText, AMarker: string; AUsesDetails: Boolean;
+  const ACompiled: TCompletionCompiledUnitsFunc): TCompletionItems;
 var
   Tree: TSyntaxTree;
   Request: TCompletionRequest;
@@ -199,6 +257,7 @@ begin
     Settings := TCompletionSettings.Default;
     Settings.UsesDetails := AUsesDetails;
     Request.Settings := Settings;
+    Request.CompiledUnitsFor := ACompiled;
     Result := TCompletionLists.Collect(Request, TPostfixOptions.Default, nil);
   finally
     Request.Free;
@@ -423,6 +482,258 @@ begin
   end;
 end;
 
+const
+  BdsLib = 'C:\Program Files (x86)\Embarcadero\Studio\37.0\lib\Win32\release\';
+
+function CompiledUnit(const AUnitName, AFileName: string): TCompiledUnit;
+begin
+  Result.UnitName := AUnitName;
+  Result.FileName := AFileName;
+end;
+
+/// <summary>Verzeichnis wie aus Bibliothekspfad und Drittanbieter-Ordner; System.Classes gibt es auch als Quelltext.
+/// </summary>
+function CompiledSample: TCompletionCompiledUnitsFunc;
+begin
+  Result :=
+    function(const AFileName: string): TArray<TCompiledUnit>
+    begin
+      Result := [CompiledUnit('FireDAC.Comp.Client', BdsLib + 'FireDAC.Comp.Client.dcu'),
+        CompiledUnit('Vendor.Grid', 'C:\Libs\Vendor\Vendor.Grid.dcu'),
+        CompiledUnit('System.Classes', BdsLib + 'System.Classes.dcu')];
+    end;
+end;
+
+procedure TCompletionUsesTests.CompiledUnitsJoinTheList;
+var
+  Items: TCompletionItems;
+  Item: TCompletionItem;
+  Count: Integer;
+begin
+  Items := ItemsWith(StringReplace(UnitHaupt, 'Gener', 'Fire', []), 'Fire', True, CompiledSample());
+  Assert.IsTrue(Find(Items, 'FireDAC.Comp.Client', Item), Names(Items));
+  Assert.AreEqual('rtl', Item.UsesGroup, 'aus dem Installationsordner');
+  Assert.AreEqual('$(BDS)\lib\Win32\release\FireDAC.Comp.Client.dcu', Item.Detail);
+  Assert.AreEqual('FireDAC.Comp.Client', Item.TextEdit.NewText);
+  Assert.AreEqual(9, Item.Kind);
+  Assert.AreEqual('', Item.UsesCycle, 'ohne Quelltext nicht prüfbar');
+  Assert.AreEqual(0, Integer(Length(Item.UsesTypes)));
+  Assert.AreEqual('System.SysUtils', string.Join(' ', Item.UsesHidden));
+  Items := ItemsWith(StringReplace(UnitHaupt, 'Gener', 'Vend', []), 'Vend', True, CompiledSample());
+  Assert.IsTrue(Find(Items, 'Vendor.Grid', Item));
+  Assert.AreEqual('library', Item.UsesGroup, 'Drittanbieter');
+  Assert.AreEqual('C:\Libs\Vendor\Vendor.Grid.dcu', Item.Detail);
+  // Quelltext und .dcu: einmal, mit dem Eintrag des Index.
+  Items := ItemsWith(StringReplace(UnitHaupt, 'Gener', 'Classes', []), 'Classes', True, CompiledSample());
+  Count := 0;
+  for Item in Items.Items do
+  begin
+    if Item.Name = 'System.Classes' then
+    begin
+      Inc(Count);
+      Assert.AreEqual('$(BDS)\source\rtl\common\System.Classes.pas', Item.Detail);
+    end;
+  end;
+  Assert.AreEqual(1, Count);
+end;
+
+procedure TCompletionUsesTests.WhileCollectingListStaysAsBefore;
+var
+  Text: string;
+  Collecting: TCompletionCompiledUnitsFunc;
+begin
+  Text := StringReplace(UnitHaupt, 'Gener', 'S', []);
+  Collecting :=
+    function(const AFileName: string): TArray<TCompiledUnit>
+    begin
+      Result := nil;
+    end;
+  Assert.AreEqual(Names(ItemsAt(Text, ', S')), Names(ItemsWith(Text, ', S', True, Collecting)));
+end;
+
+procedure TCompletionUsesTests.PlainListIncludesCompiledUnits;
+var
+  Items: TCompletionItems;
+begin
+  Items := ItemsWith(StringReplace(UnitHaupt, 'Gener', 'Fire', []), 'Fire', False, CompiledSample());
+  Assert.AreEqual('FireDAC.Comp.Client', Names(Items));
+  Items := ItemsWith(StringReplace(UnitHaupt, 'Gener', 'System.Cla', []), 'System.Cla', False, CompiledSample());
+  Assert.AreEqual('System.Classes', Names(Items), 'einmal');
+end;
+
+procedure TCompletionUsesTests.CompiledUnitsKnowTheSections;
+var
+  Text: string;
+  Items: TCompletionItems;
+  Item: TCompletionItem;
+begin
+  Text := StringReplace(StringReplace(UnitHaupt, 'Gener', 'Vend', []), 'uses System.Generics.Defaults;',
+    'uses System.Generics.Defaults, Vendor.Grid;', []);
+  Items := ItemsWith(Text, 'Vend', True, CompiledSample());
+  Assert.IsTrue(Find(Items, 'Vendor.Grid', Item));
+  Assert.AreEqual('implementation', Item.UsesElsewhere);
+  Text := StringReplace(UnitHaupt, 'Gener', 'Vendor.Grid, Vend', []);
+  Items := ItemsWith(Text, 'Grid, Vend', True, CompiledSample());
+  Assert.IsFalse(Find(Items, 'Vendor.Grid', Item), 'schon eingebunden');
+end;
+
+{ TCompiledUnitDirectoryTests }
+
+procedure TCompiledUnitDirectoryTests.SetupFixture;
+begin
+  FRoot := TPath.Combine(TPath.GetTempPath, 'dpcc-dcu-' + TGUID.NewGuid.ToString.Replace('{', '').Replace('}', ''));
+  TDirectory.CreateDirectory(FRoot);
+end;
+
+procedure TCompiledUnitDirectoryTests.TearDownFixture;
+begin
+  if TDirectory.Exists(FRoot) then
+  begin
+    TDirectory.Delete(FRoot, True);
+  end;
+end;
+
+function TCompiledUnitDirectoryTests.Folder(const AName: string; const AFiles: array of string): string;
+var
+  FileName: string;
+begin
+  Inc(FCase);
+  Result := TPath.Combine(FRoot, IntToStr(FCase) + AName);
+  TDirectory.CreateDirectory(Result);
+  for FileName in AFiles do
+  begin
+    TFile.WriteAllText(TPath.Combine(Result, FileName), '');
+  end;
+end;
+
+/// <summary>Namen der Units, sortiert, mit Leerzeichen getrennt.</summary>
+function SortedNames(const AUnits: TArray<TCompiledUnit>): string;
+var
+  List: TStringList;
+  Entry: TCompiledUnit;
+begin
+  List := TStringList.Create;
+  try
+    for Entry in AUnits do
+    begin
+      List.Add(Entry.UnitName);
+    end;
+    List.Sort;
+    Result := string.Join(' ', List.ToStringArray);
+  finally
+    List.Free;
+  end;
+end;
+
+procedure TCompiledUnitDirectoryTests.ListsDcuNamesInSearchOrder;
+var
+  First, Second: string;
+  Directory: TCompiledUnitDirectory;
+  Units: TArray<TCompiledUnit>;
+  Entry: TCompiledUnit;
+begin
+  First := Folder('a', ['FireDAC.Comp.Client.dcu', 'Vendor.Grid.dcu', 'Liesmich.txt', 'kein name.dcu',
+    'Vendor.Grid.pas']);
+  Second := Folder('b', ['vendor.grid.dcu', 'Other.dcu']);
+  Directory := TCompiledUnitDirectory.Create(0);
+  try
+    Assert.IsTrue(Directory.Lookup([First, Second], Units));
+    Assert.AreEqual('FireDAC.Comp.Client Other Vendor.Grid', SortedNames(Units));
+    for Entry in Units do
+    begin
+      if SameText(Entry.UnitName, 'Vendor.Grid') then
+      begin
+        Assert.AreEqual(TPath.Combine(First, 'Vendor.Grid.dcu'), Entry.FileName, 'erste Fundstelle');
+      end;
+    end;
+  finally
+    Directory.Free;
+  end;
+end;
+
+procedure TCompiledUnitDirectoryTests.MissingFolderIsNoError;
+var
+  Existing: string;
+  Directory: TCompiledUnitDirectory;
+  Units: TArray<TCompiledUnit>;
+  Messages: TStringList;
+begin
+  Existing := Folder('a', ['Vendor.Grid.dcu']);
+  Messages := TStringList.Create;
+  Directory := TCompiledUnitDirectory.Create(0);
+  try
+    Directory.OnLog :=
+      procedure(const AText: string)
+      begin
+        if not AText.Contains('im Hintergrund') then
+        begin
+          Messages.Add(AText);
+        end;
+      end;
+    Assert.IsTrue(Directory.Lookup([TPath.Combine(FRoot, 'fehlt'), '', Existing], Units));
+    Assert.AreEqual('Vendor.Grid', SortedNames(Units));
+    Assert.AreEqual('', Messages.Text.Trim);
+    Assert.IsFalse(Directory.Lookup([], Units), 'ohne Ordner');
+  finally
+    Directory.Free;
+    Messages.Free;
+  end;
+end;
+
+procedure TCompiledUnitDirectoryTests.LookupNeverWaits;
+var
+  Existing: string;
+  Directory: TCompiledUnitDirectory;
+  Units: TArray<TCompiledUnit>;
+  Watch: TStopwatch;
+begin
+  Existing := Folder('a', ['Vendor.Grid.dcu']);
+  // Das Sammeln wäre erst nach einer Minute dran: Lookup darf darauf nicht warten.
+  Directory := TCompiledUnitDirectory.Create(60000);
+  try
+    Watch := TStopwatch.StartNew;
+    Assert.IsFalse(Directory.Lookup([Existing], Units), 'läuft noch');
+    Assert.AreEqual(0, Integer(Length(Units)));
+    Assert.IsFalse(Directory.Lookup([Existing], Units), 'weiter nicht fertig');
+    Assert.IsTrue(Watch.ElapsedMilliseconds < 500, 'sofort zurück');
+  finally
+    Watch := TStopwatch.StartNew;
+    Directory.Free;
+  end;
+  Assert.IsTrue(Watch.ElapsedMilliseconds < 2000, 'Beenden wartet nicht auf geplantes Sammeln');
+end;
+
+procedure TCompiledUnitDirectoryTests.ChangedFolderIsReadAgain;
+var
+  Existing: string;
+  Directory: TCompiledUnitDirectory;
+  Units: TArray<TCompiledUnit>;
+begin
+  Existing := Folder('a', ['Vendor.Grid.dcu']);
+  Directory := TCompiledUnitDirectory.Create(0);
+  try
+    Directory.RecheckMs := 0;
+    Assert.IsTrue(Directory.Lookup([Existing], Units));
+    Assert.AreEqual('Vendor.Grid', SortedNames(Units));
+    Sleep(30);
+    TFile.WriteAllText(TPath.Combine(Existing, 'Neu.dcu'), '');
+    Assert.IsTrue(Directory.Lookup([Existing], Units));
+    Assert.AreEqual('Neu Vendor.Grid', SortedNames(Units));
+  finally
+    Directory.Free;
+  end;
+end;
+
+procedure TCompiledUnitDirectoryTests.UnitNames;
+begin
+  Assert.IsTrue(TCompiledUnitDirectory.IsUnitName('System.SysUtils'));
+  Assert.IsTrue(TCompiledUnitDirectory.IsUnitName('_X.Y2'));
+  Assert.IsFalse(TCompiledUnitDirectory.IsUnitName('kein name'));
+  Assert.IsFalse(TCompiledUnitDirectory.IsUnitName('A..B'));
+  Assert.IsFalse(TCompiledUnitDirectory.IsUnitName('1A'));
+  Assert.IsFalse(TCompiledUnitDirectory.IsUnitName(''));
+end;
+
 { TUsesGapTests }
 
 /// <summary>Fügt AEdit ein, AShift Spalten weiter rechts (nur einfügen, wie die IDE).</summary>
@@ -585,5 +896,6 @@ end;
 initialization
   TDUnitX.RegisterTestFixture(TCompletionUsesTests);
   TDUnitX.RegisterTestFixture(TUsesGapTests);
+  TDUnitX.RegisterTestFixture(TCompiledUnitDirectoryTests);
 
 end.

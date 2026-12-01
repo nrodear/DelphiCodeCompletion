@@ -34,6 +34,7 @@ uses
   dpcc.Common.Lsp.Hover,
   dpcc.Common.Lsp.SignatureHelp,
   dpcc.Common.Lsp.Definition,
+  dpcc.Common.Lsp.CompiledUnits,
   Shell.Composition.Channel,
   Shell.Composition.Protocol,
   Shell.Composition.Session,
@@ -76,6 +77,9 @@ type
     function Queue(const AWork: TProc): Boolean;
     function NamingPrefixFor(const AUri: string; AKind: TNamingKind): string;
     function FormatRoutinesFor(const AUri: string): TArray<TFormatRoutine>;
+    /// <summary>Units nur als .dcu für die uses-Klausel (S3): aus Suchpfaden des Projekts und Bibliothekspfad der
+    /// Plattform; nil ohne Projekt oder solange CompiledUnits sammelt.</summary>
+    function CompiledUnitsFor(const AFileName: string): TArray<TCompiledUnit>;
     procedure Initialized;
   public
     /// <summary>Logger, Transport und Anonymisierer.</summary>
@@ -91,6 +95,8 @@ type
     Selection: TProjectSelection;
     FileChanges: TShellFileChanges;
     Completion: TShellCompletion;
+    /// <summary>Verzeichnis der Units nur als .dcu (S3); sammelt im eigenen Thread.</summary>
+    CompiledUnits: TCompiledUnitDirectory;
     Hover: TLspHover;
     SignatureHelp: TLspSignatureHelp;
     /// <summary>Sprungziele (NAV): Strg+Klick und „Deklaration suchen“, wenn dpcc der gewählte Anbieter ist.
@@ -195,6 +201,11 @@ begin
   begin
     Prewarm.Stop;
   end;
+  // Das Sammeln der .dcu-Units (S3) endet beim nächsten Ordner; freigegeben wird es mit den Features.
+  if CompiledUnits <> nil then
+  begin
+    CompiledUnits.Stop;
+  end;
   // Vor der Verbindung: Der Wächter der Einstellungen ruft Connection.
   if Core <> nil then
   begin
@@ -277,6 +288,8 @@ begin
   FreeAndNil(SignatureHelp);
   FreeAndNil(Hover);
   FreeAndNil(Completion);
+  // Nach der Vervollständigung, die es fragt.
+  FreeAndNil(CompiledUnits);
   FreeAndNil(FileChanges);
   FreeAndNil(Ide);
   FreeAndNil(Selection);
@@ -309,6 +322,7 @@ begin
   mLeft.Selection := Selection;
   mLeft.FileChanges := FileChanges;
   mLeft.Completion := Completion;
+  mLeft.CompiledUnits := CompiledUnits;
   mLeft.Hover := Hover;
   mLeft.SignatureHelp := SignatureHelp;
   mLeft.Definition := Definition;
@@ -323,6 +337,7 @@ begin
   Selection := nil;
   FileChanges := nil;
   Completion := nil;
+  CompiledUnits := nil;
   Hover := nil;
   SignatureHelp := nil;
   Definition := nil;
@@ -684,6 +699,34 @@ begin
   end;
 end;
 
+function TShellCompletionServerParts.CompiledUnitsFor(const AFileName: string): TArray<TCompiledUnit>;
+var
+  mWorkspace: TShellWorkspace;
+  mProject: TProjectInfo;
+  mLibraryPaths: TArray<string>;
+  mFound: Boolean;
+begin
+  Result := nil;
+  mLibraryPaths := nil;
+  System.TMonitor.Enter(Core.Workspaces.Lock);
+  try
+    mWorkspace := Core.Workspaces.Pick(AFileName);
+    mFound := (mWorkspace <> nil) and mWorkspace.State.Project(mProject);
+    if mFound then
+    begin
+      // Bibliothekspfad wie für den Compiler: aus der IDE (Plugin), aus -U der dccOptions (Server-Betrieb), sonst aus
+      // der Registry der Installation.
+      mLibraryPaths := mWorkspace.State.Install.LibraryPaths;
+    end;
+  finally
+    System.TMonitor.Exit(Core.Workspaces.Lock);
+  end;
+  if mFound and (CompiledUnits <> nil) then
+  begin
+    CompiledUnits.Lookup(mProject.SearchPaths + mLibraryPaths, Result);
+  end;
+end;
+
 function TShellCompletionServerParts.CompletionServices: TShellCompletionServices;
 var
   mCore: TShellCoreBase;
@@ -786,6 +829,14 @@ var
 begin
   mCore := Core;
   Completion := TShellCompletion.Create(CompletionServices);
+  // S3: Units nur als .dcu in der uses-Klausel; gesammelt im eigenen Thread, die Anfrage wartet nie.
+  CompiledUnits := TCompiledUnitDirectory.Create;
+  CompiledUnits.OnLog :=
+    procedure(const AText: string)
+    begin
+      Channel.Logger.Info(AText);
+    end;
+  Completion.Completion.Hooks.CompiledUnitsFor := CompiledUnitsFor;
   // S1: Solange der Index lädt, aus nicht eingebundenen Units nur Treffer am Namens- oder Wortanfang (wie bei
   // Definition.Indexing).
   Completion.Completion.Hooks.IndexingFor :=

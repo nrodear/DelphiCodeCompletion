@@ -12,6 +12,10 @@
 // - Im interface-Teil einer Unit: Bindet eine Projekt-Unit die eigene Unit über ihre interface-uses ein
 //   (direkt oder über weitere Units, soweit im Index), trägt sie den Zirkelbezug mit der Kette.
 // - Detailpanel: Pfad (unter RAD Studio als $(BDS)\…) und die ersten exportierten Typen.
+// - Units nur als .dcu (S3, Request.CompiledUnitsFor): aus den Such- und Bibliothekspfaden des Projekts, soweit der
+//   Index die Unit nicht schon kennt (dann gilt ihr Eintrag mit Gruppe); Gruppe nach Ordner und Namespace wie oben,
+//   Pfad der .dcu als Detail, ohne Typen und ohne Zirkelbezug (ohne Quelltext nicht prüfbar). Solange das
+//   Verzeichnis noch sammelt, kommt die Liste wie bisher nur aus dem Index.
 
 interface
 
@@ -25,7 +29,8 @@ uses
   dpcc.Common.Index.Contract,
   dpcc.Common.Configuration.Contract,
   dpcc.Common.Lsp.CompletionRequest,
-  dpcc.Common.Lsp.CompletionCollector;
+  dpcc.Common.Lsp.CompletionCollector,
+  dpcc.Common.Lsp.CompiledUnits;
 
 type
   TUsesGroup = (Project, Rtl, Library_);
@@ -65,6 +70,12 @@ type
     cMaxTypes = 6;
   public
     class function GroupOf(const AUnit: TUnitIndex): TUsesGroup; static;
+    /// <summary>Gruppe einer Bibliotheks-Unit nach Datei und Namespace (auch für .dcu).</summary>
+    class function LibraryGroupOf(const AUnitName, AFileName: string): TUsesGroup; static;
+    /// <summary>Units nur als .dcu aus ARequest.CompiledUnitsFor, die ANames (Großschreibung) nicht enthält; nil
+    /// ohne Rückruf oder solange das Verzeichnis sammelt.</summary>
+    class function CompiledOnly(ARequest: TCompletionRequest; ANames: TDictionary<string, Boolean>):
+      TArray<TCompiledUnit>; static;
     /// <summary>uses-Listen um APosition: Abschnitt, eingebundene Units hier und im anderen Abschnitt. Liest auch
     /// unvollständige Listen (ohne Semikolon) bis zum nächsten Schlüsselwort.</summary>
     class function SiteAt(const ATokens: TArray<TPascalToken>; const APosition: TTextPosition): TUsesSite; static;
@@ -127,22 +138,27 @@ end;
 { TCompletionUses }
 
 class function TCompletionUses.GroupOf(const AUnit: TUnitIndex): TUsesGroup;
-var
-  mNamespace, mPath, mKnown: string;
 begin
   if not AUnit.Library_ then
   begin
     Exit(TUsesGroup.Project);
   end;
-  mPath := LowerCase(AUnit.FileName.Replace('/', '\'));
+  Result := LibraryGroupOf(AUnit.UnitName, AUnit.FileName);
+end;
+
+class function TCompletionUses.LibraryGroupOf(const AUnitName, AFileName: string): TUsesGroup;
+var
+  mNamespace, mPath, mKnown: string;
+begin
+  mPath := LowerCase(AFileName.Replace('/', '\'));
   if Pos('\embarcadero\studio\', mPath) > 0 then
   begin
     Exit(TUsesGroup.Rtl);
   end;
   mNamespace := '';
-  if Pos('.', AUnit.UnitName) > 0 then
+  if Pos('.', AUnitName) > 0 then
   begin
-    mNamespace := Copy(AUnit.UnitName, 1, Pos('.', AUnit.UnitName) - 1);
+    mNamespace := Copy(AUnitName, 1, Pos('.', AUnitName) - 1);
   end;
   for mKnown in cRtlNamespaces do
   begin
@@ -631,17 +647,22 @@ type
     Cycles: TDictionary<string, string>;
     // Ersetzt wird der ganze getippte Name samt Punkten, auch der Rest hinter dem Cursor.
     Range: TTextRange;
-    /// <summary>Soll AUnitInfo erscheinen (nicht die eigene, nicht schon hier, passend)?</summary>
-    function Wanted(const AUnitInfo: TUnitIndex; out AFound: TUsesMatch): Boolean;
+    /// <summary>Soll die Unit AUnitName erscheinen (nicht die eigene, nicht schon hier, passend)?</summary>
+    function Wanted(const AUnitName: string; out AFound: TUsesMatch): Boolean;
     function Item(const AUnitInfo: TCatalogUnit; const AFound: TUsesMatch; AGroup: TUsesGroup): TCompletionItem;
+    /// <summary>Eintrag einer Unit nur als .dcu (S3): ohne Typen, ohne Zirkelbezug.</summary>
+    function CompiledItem(const AUnit: TCompiledUnit; const AFound: TUsesMatch; AGroup: TUsesGroup): TCompletionItem;
+    /// <summary>Gemeinsames beider Arten: Name, Art, Detail, Ersetzen, Filter, Gruppe, Hinweis, Fußzeile.</summary>
+    function BaseItem(const AUnitName, AFileName: string; const AFound: TUsesMatch;
+      AGroup: TUsesGroup): TCompletionItem;
     /// <summary>Hinweis „bereits im … -Teil“, wenn der andere Abschnitt AUnitName einbindet.</summary>
     function Elsewhere(const AUnitName: string): string;
   end;
 
-function TUsesItems.Wanted(const AUnitInfo: TUnitIndex; out AFound: TUsesMatch): Boolean;
+function TUsesItems.Wanted(const AUnitName: string; out AFound: TUsesMatch): Boolean;
 begin
-  Result := not SameText(AUnitInfo.UnitName, Own) and not TUsesClauses.IsUsed(Site.Here, AUnitInfo.UnitName,
-    Namespaces) and TCompletionUses.Match(AUnitInfo.UnitName, Prefix, Namespaces, Request.Matching, AFound);
+  Result := not SameText(AUnitName, Own) and not TUsesClauses.IsUsed(Site.Here, AUnitName, Namespaces) and
+    TCompletionUses.Match(AUnitName, Prefix, Namespaces, Request.Matching, AFound);
 end;
 
 function TUsesItems.Elsewhere(const AUnitName: string): string;
@@ -658,24 +679,31 @@ begin
   end;
 end;
 
-function TUsesItems.Item(const AUnitInfo: TCatalogUnit; const AFound: TUsesMatch;
+function TUsesItems.BaseItem(const AUnitName, AFileName: string; const AFound: TUsesMatch;
   AGroup: TUsesGroup): TCompletionItem;
-var
-  mChain: string;
 begin
   Result := Default(TCompletionItem);
-  Result.Name := AUnitInfo.UnitName;
+  Result.Name := AUnitName;
   Result.Kind := cKindModule;
-  Result.Detail := TCompletionUses.ShortPath(AUnitInfo.FileName);
+  Result.Detail := TCompletionUses.ShortPath(AFileName);
   Result.HasTextEdit := True;
-  Result.TextEdit := TTextEdit.Create(Range, AUnitInfo.UnitName);
-  if (Request.Matching = TCompletionMatching.Fuzzy) and not AUnitInfo.UnitName.StartsWith(Prefix, True) then
+  Result.TextEdit := TTextEdit.Create(Range, AUnitName);
+  if (Request.Matching = TCompletionMatching.Fuzzy) and not AUnitName.StartsWith(Prefix, True) then
   begin
     Result.FilterText := Prefix;
   end;
   Result.UsesGroup := TCompletionUses.cGroupNames[AGroup];
   Result.UsesFilter := AFound.Filter;
-  Result.UsesElsewhere := Elsewhere(AUnitInfo.UnitName);
+  Result.UsesElsewhere := Elsewhere(AUnitName);
+  Result.UsesHidden := HiddenUnits;
+end;
+
+function TUsesItems.Item(const AUnitInfo: TCatalogUnit; const AFound: TUsesMatch;
+  AGroup: TUsesGroup): TCompletionItem;
+var
+  mChain: string;
+begin
+  Result := BaseItem(AUnitInfo.UnitName, AUnitInfo.FileName, AFound, AGroup);
   if (Cycles <> nil) and Cycles.TryGetValue(UpperCase(AUnitInfo.UnitName), mChain) then
   begin
     Result.UsesCycle := mChain;
@@ -683,7 +711,13 @@ begin
   // Aus dem Katalog (Speicher-Optimierung Phase 3): auch für Units, deren Symbole nicht im Speicher sind.
   Result.UsesTypes := Copy(AUnitInfo.ExportedTypes, 0, TCompletionUses.cMaxTypes);
   Result.UsesTypeCount := AUnitInfo.ExportedTypeCount;
-  Result.UsesHidden := HiddenUnits;
+end;
+
+function TUsesItems.CompiledItem(const AUnit: TCompiledUnit; const AFound: TUsesMatch;
+  AGroup: TUsesGroup): TCompletionItem;
+begin
+  // Ohne Quelltext keine uses der Unit: ein Zirkelbezug ist nicht prüfbar, also kein Kennzeichen.
+  Result := BaseItem(AUnit.UnitName, AUnit.FileName, AFound, AGroup);
 end;
 
 /// <summary>Bereich des ganzen getippten Namens samt Punkten, auch des Rests hinter dem Cursor.</summary>
@@ -749,6 +783,45 @@ begin
   Result.Range := NameRange(ARequest, AContext.Prefix);
 end;
 
+class function TCompletionUses.CompiledOnly(ARequest: TCompletionRequest; ANames: TDictionary<string, Boolean>):
+  TArray<TCompiledUnit>;
+var
+  mUnit: TCompiledUnit;
+  mList: TList<TCompiledUnit>;
+begin
+  Result := nil;
+  if not Assigned(ARequest.CompiledUnitsFor) then
+  begin
+    Exit;
+  end;
+  mList := TList<TCompiledUnit>.Create;
+  try
+    for mUnit in ARequest.CompiledUnitsFor(ARequest.FileName) do
+    begin
+      // Mit Quelltext im Index gilt dessen Eintrag (eine Unit erscheint einmal, mit ihrer Gruppe).
+      if not ANames.ContainsKey(UpperCase(mUnit.UnitName)) then
+      begin
+        mList.Add(mUnit);
+      end;
+    end;
+    Result := mList.ToArray;
+  finally
+    mList.Free;
+  end;
+end;
+
+/// <summary>Namen der Units in Großschreibung.</summary>
+function NamesOf(const AUnits: TArray<TCatalogUnit>): TDictionary<string, Boolean>;
+var
+  mUnitInfo: TCatalogUnit;
+begin
+  Result := TDictionary<string, Boolean>.Create(Length(AUnits));
+  for mUnitInfo in AUnits do
+  begin
+    Result.AddOrSetValue(UpperCase(mUnitInfo.UnitName), True);
+  end;
+end;
+
 class procedure TCompletionUses.Collect(ARequest: TCompletionRequest; const AContext: TCompletionContext;
   ACollector: TCompletionCollector);
 var
@@ -758,6 +831,8 @@ var
   mHeader: TUnitIndex;
   mFound: TUsesMatch;
   mGroup: TUsesGroup;
+  mNames: TDictionary<string, Boolean>;
+  mCompiled: TCompiledUnit;
 begin
   if ARequest.Index = nil then
   begin
@@ -769,17 +844,30 @@ begin
   begin
     mItems.Cycles := Cycles(HeadersOf(mUnits), mItems.Own, mItems.Namespaces);
   end;
+  mNames := nil;
   try
     for mUnitInfo in mUnits do
     begin
       mHeader := mUnitInfo.Header;
-      if mItems.Wanted(mHeader, mFound) then
+      if mItems.Wanted(mHeader.UnitName, mFound) then
       begin
         mGroup := GroupOf(mHeader);
         ACollector.AddItem(mItems.Item(mUnitInfo, mFound, mGroup), mFound.Score - Ord(mGroup) * cGroupPenalty);
       end;
     end;
+    // S3: Units nur als .dcu, soweit der Index sie nicht kennt; immer Bibliothek.
+    mNames := NamesOf(mUnits);
+    for mCompiled in CompiledOnly(ARequest, mNames) do
+    begin
+      if mItems.Wanted(mCompiled.UnitName, mFound) then
+      begin
+        mGroup := LibraryGroupOf(mCompiled.UnitName, mCompiled.FileName);
+        ACollector.AddItem(mItems.CompiledItem(mCompiled, mFound, mGroup),
+          mFound.Score - Ord(mGroup) * cGroupPenalty);
+      end;
+    end;
   finally
+    mNames.Free;
     mItems.Cycles.Free;
   end;
 end;

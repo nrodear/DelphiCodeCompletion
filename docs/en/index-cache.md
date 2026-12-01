@@ -145,6 +145,10 @@ hover or parameter help need them.
 
 ### Additional source folders
 
+In the `uses` list, units that exist only as `.dcu` appear even without source: dpcc reads their names from the folder
+listings of the search and library paths, once per project in the background; they are kept in memory only, not in the
+index cache.
+
 dpcc knows units that the installation only ships as `.dcu` (DUnitX, DUnit, FireDAC …) from the IDE only with their
 types (see [above](#what-the-index-contains)). If their source code is on disk, name its folder on the **dpcc** page
 under “Additional source folders” (`index.extraSourceFolders` in `settings.json`, see [Settings](settings.md#index)):

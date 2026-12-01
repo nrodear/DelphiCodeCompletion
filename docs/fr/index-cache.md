@@ -159,6 +159,10 @@ charge les symboles d'une unité lorsque la complétion, le survol ou l'aide aux
 
 ### Dossiers source supplémentaires
 
+Dans la liste `uses`, les unités qui n'existent qu'en `.dcu` apparaissent quand même sans code source : dpcc lit leurs
+noms dans les listes des dossiers des chemins de recherche et de bibliothèque, une fois par projet, en arrière-plan ;
+ils restent en mémoire seulement, pas dans le cache d'index.
+
 Les unités que l'installation ne livre qu'en `.dcu` (DUnitX, DUnit, FireDAC …) ne sont connues de dpcc, par l'IDE,
 qu'avec leurs types (voir [plus haut](#contenu-de-lindex)). Si leur code source se trouve sur le disque, indiquez son
 dossier dans la page **dpcc** sous « Additional source folders » (dossiers source supplémentaires,

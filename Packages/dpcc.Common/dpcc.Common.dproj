@@ -171,6 +171,7 @@
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.CompletionExceptions.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.CompletionSyntax.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.CompletionUses.pas"/>
+        <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.CompiledUnits.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.CompletionInherited.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.CompletionSameNames.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.CompletionRequest.pas"/>

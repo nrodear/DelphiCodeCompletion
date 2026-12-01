@@ -78,6 +78,8 @@ type
     /// <summary>Lädt der Index noch? Dann aus nicht eingebundenen Units nur Treffer am Namens- oder Wortanfang
     /// (S1); ohne Zuweisung gilt er als geladen.</summary>
     IndexingFor: TCompletionIndexingFunc;
+    /// <summary>Units nur als .dcu für die uses-Klausel (S3); ohne Zuweisung nur die Units des Index.</summary>
+    CompiledUnitsFor: TCompletionCompiledUnitsFunc;
     /// <summary>Für Teilergebnisse über $/progress (#616); ohne Zuweisung kommt alles in der Antwort.</summary>
     Notify: TCompletionNotifyProc;
     /// <summary>Zeiten je Anfrage (#616); ohne Zuweisung keine Messung.</summary>

@@ -24,7 +24,8 @@ uses
   dpcc.Common.Rules.Contract,
   dpcc.Common.Semantics.NameResolver,
   dpcc.Common.Lsp.Documentation,
-  dpcc.Common.Lsp.IdeTypes;
+  dpcc.Common.Lsp.IdeTypes,
+  dpcc.Common.Lsp.CompiledUnits;
 
 type
   TCompletionContextKind = (None, Scope, Member, UsesClause);
@@ -271,6 +272,10 @@ type
 
   TCompletionReadText = TDocReadText;
 
+  /// <summary>Units nur als .dcu aus den Such- und Bibliothekspfaden des Projekts von AFileName (S3); nil, solange
+  /// sie noch gesammelt werden oder ohne Projekt.</summary>
+  TCompletionCompiledUnitsFunc = reference to function(const AFileName: string): TArray<TCompiledUnit>;
+
   /// <summary>Alles, was die Fälle der Vervollständigung je Anfrage brauchen (4.2 Schritt 4).
   /// Der Aufrufer besitzt das Objekt (try … finally Free); Baum, Resolver und Index gehören ihm nicht.
   /// Einmal berechnete Werte (Zeilen, Index der eigenen Unit) bleiben im Objekt.</summary>
@@ -293,6 +298,7 @@ type
     FUnitIndexReady: Boolean;
     FIdeTypes: TArray<TIdeTypeEntry>;
     FIndexLoading: Boolean;
+    FCompiledUnitsFor: TCompletionCompiledUnitsFunc;
     procedure SetTree(AValue: TSyntaxTree);
     procedure SetResolver(AValue: TNameResolver);
   public
@@ -334,6 +340,8 @@ type
     /// <summary>Der Index lädt noch (Bibliothek oder Projekt): Aus nicht eingebundenen Units kommen dann nur Treffer
     /// am Namens- oder Wortanfang (S1), lieber weniger als beliebige.</summary>
     property IndexLoading: Boolean read FIndexLoading write FIndexLoading;
+    /// <summary>Units nur als .dcu für die uses-Klausel (S3); nicht gesetzt: keine.</summary>
+    property CompiledUnitsFor: TCompletionCompiledUnitsFunc read FCompiledUnitsFor write FCompiledUnitsFor;
   end;
 
 /// <summary>Zeilen von AText ohne Zeilenende (getrennt an LF, ein CR davor fällt weg).</summary>

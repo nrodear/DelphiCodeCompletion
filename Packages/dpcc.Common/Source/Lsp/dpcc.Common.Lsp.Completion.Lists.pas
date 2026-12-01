@@ -59,8 +59,10 @@ uses
   System.SysUtils,
   System.StrUtils,
   System.Math,
+  System.Generics.Collections,
   dpcc.Common.Rules.Contract,
   dpcc.Common.Editing.Contract,
+  dpcc.Common.Lsp.CompiledUnits,
   dpcc.Common.Diagnostics.RequestScope,
   dpcc.Common.Lsp.FuzzyMatch,
   dpcc.Common.Lsp.CompletionCollector,
@@ -233,7 +235,10 @@ end;
 
 procedure TListBuilder.AddUnits;
 var
+  mUnits: TArray<TCatalogUnit>;
   mUnit: TCatalogUnit;
+  mCompiled: TCompiledUnit;
+  mNames: TDictionary<string, Boolean>;
 begin
   // Gruppen, Hinweise und Zirkelbezüge (#469); aus: alle Units als schlichte Liste (aus dem Katalog, auch verdrängte,
   // Speicher-Optimierung Phase 3).
@@ -242,9 +247,21 @@ begin
     TCompletionUses.Collect(FRequest, FContext, FCollector);
     Exit;
   end;
-  for mUnit in FRequest.Index.CatalogUnits do
-  begin
-    FCollector.Add(mUnit.UnitName, mUnit.FileName, cKindModule, Default(TResolvedSymbol));
+  mUnits := FRequest.Index.CatalogUnits;
+  mNames := TDictionary<string, Boolean>.Create;
+  try
+    for mUnit in mUnits do
+    begin
+      FCollector.Add(mUnit.UnitName, mUnit.FileName, cKindModule, Default(TResolvedSymbol));
+      mNames.AddOrSetValue(UpperCase(mUnit.UnitName), True);
+    end;
+    // S3: dazu die Units nur als .dcu.
+    for mCompiled in TCompletionUses.CompiledOnly(FRequest, mNames) do
+    begin
+      FCollector.Add(mCompiled.UnitName, mCompiled.FileName, cKindModule, Default(TResolvedSymbol));
+    end;
+  finally
+    mNames.Free;
   end;
 end;
 
