@@ -179,11 +179,12 @@ lifts this block.
 While you keep typing, dpcc filters the existing list itself, without a new request. Order of the matches:
 
 1. exact name,
-2. prefix with the same case,
-3. prefix,
-4. word starts (`TSL` finds `TStringList`),
-5. substring,
-6. subsequence.
+2. prefix; with the same prefix first what is valid as is (local, from used units, keywords of the position), then
+   entries with “+ Unit”, only within these the same case (`pr` puts `Pred` before `printf` from a unit not yet
+   used),
+3. word starts (`TSL` finds `TStringList`),
+4. substring,
+5. subsequence.
 
 Depending on the settings, in addition:
 
@@ -250,10 +251,10 @@ What appears depends on the position. The server checks the cases in a fixed ord
 
 | Position | Offer |
 |---|---|
-| after `Expression.` | members of the type including inherited ones; for units their interface symbols |
+| after `Expression.` | members of the type including inherited ones; for units their interface symbols, followed by the units from `uses` that start with this name (`System.` → `SysUtils`, `Classes` …; not if an identifier of the same name hides the unit) |
 | after `Expression.` with a known type | in addition postfix templates (see below) |
-| otherwise | all visible names: local, own class, own unit, units from `uses`; also the units themselves (the own unit and those from `uses`, `System.SysUtils` as one entry) as an entry point for `Unit.`, not at type positions |
-| from one typed character on (never after “.”; in server mode also without) | also keywords depending on the position (`begin`, `if`, `procedure` …): in statements also `procedure` and `function` for anonymous methods, `goto` and `asm` only at the start of a statement; right after a routine header the directives valid there (in a class body `virtual`, `override`, `overload`, `stdcall` …, outside types `external`, `inline` …, in the implementation section also `forward`); in a property declaration only `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault`; in a class header (`TFoo = class |`) `sealed` and `abstract`; can be turned off with “Show reserved words in the list” (`completion.keywords`, can be used in Plugin and Server, takes effect after OK without a restart from the next list on); in server mode only if “Show reserved words” (`Show Reserved Words`) in the IDE's Code Insight dialog is on as well |
+| otherwise | all visible names: local, own class, own unit, units from `uses`; also the units themselves (the own unit and those from `uses`, `System.SysUtils` as one entry) as an entry point for `Unit.`, also from a later name part (`SysU` → `System.SysUtils`), not at type positions |
+| from one typed character on (never after “.”; in server mode also without) | also keywords depending on the position (`begin`, `if`, `procedure` …): in statements also `procedure` and `function` for anonymous methods, `goto` and `asm` only at the start of a statement; right after a routine header the directives valid there (in a class body `virtual`, `override`, `overload`, `stdcall` …, outside types `external`, `inline` …, in the implementation section also `forward`); in a property declaration only `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault`; in a class header (`TFoo = class |`) `sealed` and `abstract`; at these three positions only these words, no names and no entries with “+ Unit” (after `read` or `write` the fields and methods come as before); can be turned off with “Show reserved words in the list” (`completion.keywords`, can be used in Plugin and Server, takes effect after OK without a restart from the next list on); in server mode only if “Show reserved words” (`Show Reserved Words`) in the IDE's Code Insight dialog is on as well |
 | from two typed characters on | also symbols from units that are not yet in `uses`, with “+” and the name of the unit; project units before libraries |
 | in the `uses` section | known units in groups: Project, RTL/VCL, Third party; a hint if a unit is already in the other section; tag “Circular reference” |
 | after `inherited ` | methods of the ancestors; the method with the same name first, with arguments from the own parameters |

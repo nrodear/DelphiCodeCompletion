@@ -32,6 +32,8 @@ const
   cUiaNavigatePreviousSibling = 2;
   cUiaNavigateFirstChild = 3;
   cUiaNavigateLastChild = 4;
+  /// <summary>Antwort von IDpccAccessibleItems.AccessibleId für eine Position außerhalb der Liste.</summary>
+  cDpccNoAccessibleId = Low(Integer);
 
 type
   /// <summary>UiaRect aus UIAutomationCore.h (Bildschirmkoordinaten).</summary>
@@ -91,7 +93,9 @@ type
     function get_SelectionContainer(out ARetVal: IDpccRawElementProvider): HResult; stdcall;
   end;
 
-  /// <summary>Einträge einer Liste für UI Automation (#447); Positionen in der Anzeigereihenfolge.</summary>
+  /// <summary>Einträge einer Liste für UI Automation (#447); Positionen in der Anzeigereihenfolge. Jede Abfrage
+  /// verträgt jede Position: außerhalb der Liste '' bzw. False bzw. cDpccNoAccessibleId statt einer Ausnahme.
+  /// </summary>
   IDpccAccessibleItems = interface
     ['{5C0F3E52-8A47-4D3B-9E61-2B7A4C1D9F08}']
     function AccessibleCount: Integer;
@@ -153,6 +157,9 @@ type
     procedure Detach; override;
     /// <summary>Element des Eintrags an APosition; nil außerhalb der Liste.</summary>
     function Item(APosition: Integer): IDpccRawElementProvider;
+    /// <summary>Element des gewählten Eintrags; nil ohne Auswahl (-1, passive Liste), bei einer Position außerhalb
+    /// der Liste und bei einer Überschrift. Fragt die Quelle nur nach Positionen innerhalb der Liste.</summary>
+    function SelectedItem: IDpccRawElementProvider;
     /// <summary>Auswahl hat gewechselt: ElementSelected für den gewählten Eintrag.</summary>
     procedure SelectionChanged;
     /// <summary>Einträge sind neu (gefiltert, neue Liste): Kinder neu einlesen lassen.</summary>
@@ -480,8 +487,8 @@ begin
   begin
     Exit(cUiaElementNotAvailable);
   end;
-  mSelected := Item(FSource.AccessibleSelected);
-  if (mSelected = nil) or FSource.AccessibleIsHeader(FSource.AccessibleSelected) then
+  mSelected := SelectedItem;
+  if mSelected = nil then
   begin
     ARetVal := SafeArrayCreateVector(cVarTypeUnknown, 0, 0);
     Exit;
@@ -512,6 +519,24 @@ begin
   inherited Detach;
 end;
 
+function TDpccAccessibleList.SelectedItem: IDpccRawElementProvider;
+var
+  mPosition: Integer;
+begin
+  Result := nil;
+  if FSource = nil then
+  begin
+    Exit;
+  end;
+  // Erst den Bereich prüfen, dann nach der Überschrift fragen: Ohne Auswahl ist die Position -1 (ERangeError in
+  // der Quelle, solange sie selbst nicht prüfte).
+  mPosition := FSource.AccessibleSelected;
+  if (mPosition >= 0) and (mPosition < FSource.AccessibleCount) and not FSource.AccessibleIsHeader(mPosition) then
+  begin
+    Result := Item(mPosition);
+  end;
+end;
+
 procedure TDpccAccessibleList.SelectionChanged;
 var
   mSelected: IDpccRawElementProvider;
@@ -520,11 +545,7 @@ begin
   begin
     Exit;
   end;
-  if FSource.AccessibleIsHeader(FSource.AccessibleSelected) then
-  begin
-    Exit;
-  end;
-  mSelected := Item(FSource.AccessibleSelected);
+  mSelected := SelectedItem;
   if mSelected <> nil then
   begin
     RaiseAutomationEvent(mSelected, cUiaElementSelectedEvent);
@@ -563,7 +584,7 @@ begin
     Exit;
   end;
   // Meist steht der Eintrag noch an derselben Stelle; nach dem Filtern wird er gesucht.
-  if (FPosition < mSource.AccessibleCount) and (mSource.AccessibleId(FPosition) = FId) then
+  if (FPosition >= 0) and (FPosition < mSource.AccessibleCount) and (mSource.AccessibleId(FPosition) = FId) then
   begin
     Exit(FPosition);
   end;

@@ -113,6 +113,11 @@ type
     /// class property, Konstanten, verschachtelte Typen, Enum-Werte).</summary>
     function MemberCandidatesAt(ATree: TSyntaxTree; const AFileName: string;
       const ASite: TResolverMemberSite): TArray<TResolvedSymbol>;
+    /// <summary>Steht vor dem Punkt an ASite eine Unit, deren Name der Anfang weiterer Units der Stelle ist
+    /// ("System." mit System.SysUtils in uses): der Rest dieser Namen (SysUtils, Generics.Collections), jeder
+    /// einmal; sonst nil. Nach MemberCandidatesAt aufrufen (gleiche Stelle).</summary>
+    function UnitContinuations(ATree: TSyntaxTree; const AFileName: string;
+      const ASite: TResolverMemberSite): TArray<string>;
     /// <summary>Wie ReceiverTypes für ASite (L3).</summary>
     function ReceiverTypesAt(ATree: TSyntaxTree; const AFileName: string;
       const ASite: TResolverMemberSite): TArray<TResolvedSymbol>;
@@ -893,6 +898,51 @@ begin
     end;
   finally
     mList.Free;
+  end;
+end;
+
+function TResolverCandidates.UnitContinuations(ATree: TSyntaxTree; const AFileName: string;
+  const ASite: TResolverMemberSite): TArray<string>;
+var
+  mLead, mName, mRest: string;
+  mNames: TArray<string>;
+  mOwner: TResolvedSymbol;
+  mTypeName, mAny: Boolean;
+begin
+  Result := nil;
+  if ASite.HasReceiver or ASite.Called or (Length(ASite.Names) = 0) then
+  begin
+    Exit;
+  end;
+  // Erst billig über die Namen: Nur wenn eine Unit der Stelle mit der Kette und Punkt beginnt, die Kette auflösen.
+  mLead := string.Join('.', ASite.Names) + '.';
+  mNames := ScopeUnitNames(True) + ScopeUnitNames(False);
+  mAny := False;
+  for mName in mNames do
+  begin
+    if StartsText(mLead, mName) then
+    begin
+      mAny := True;
+      Break;
+    end;
+  end;
+  // Steht dort ein gleichnamiger Bezeichner (Variable Data bei Data.DB in uses), gilt er und nicht die Unit.
+  if not mAny or not SiteOwner(ATree, AFileName, ASite, mOwner, mTypeName) or
+    (mOwner.Kind <> TResolvedKind.UnitName) then
+  begin
+    Exit;
+  end;
+  mLead := mOwner.UnitName + '.';
+  for mName in mNames do
+  begin
+    if StartsText(mLead, mName) and (Length(mName) > Length(mLead)) then
+    begin
+      mRest := Copy(mName, Length(mLead) + 1, MaxInt);
+      if IndexText(mRest, Result) < 0 then
+      begin
+        Result := Result + [mRest];
+      end;
+    end;
   end;
 end;
 

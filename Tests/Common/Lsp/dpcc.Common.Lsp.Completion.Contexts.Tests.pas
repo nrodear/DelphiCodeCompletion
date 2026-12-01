@@ -79,6 +79,11 @@ type
     /// <summary>Zahl der Schlüsselwörter je Stelle.</summary>
     [Test]
     procedure KeywordCountsPerSpot;
+    /// <summary>Hinter einem Routinenkopf, in einer property-Deklaration und im Klassenkopf nur die Wörter der
+    /// Stelle: keine Bezeichner, keine Einträge aus nicht eingebundenen Units; hinter read weiter die Felder.
+    /// </summary>
+    [Test]
+    procedure OnlyKeywordsWhereOnlyKeywordsFit;
     [Test]
     procedure DocumentationFollowsClientFormat;
   end;
@@ -824,6 +829,67 @@ begin
   Assert.AreEqual(7, CountOf(TCompletionPlace.ClassBody, TCompletionSpot.ClassProperty), 'property');
   Assert.AreEqual(4, CountOf(TCompletionPlace.ClassBody, TCompletionSpot.OtherProperty), 'property im record');
   Assert.AreEqual(3, CountOf(TCompletionPlace.ClassBody, TCompletionSpot.DispProperty), 'property im dispinterface');
+end;
+
+procedure TLspCompletionContextTests.OnlyKeywordsWhereOnlyKeywordsFit;
+
+  /// <summary>Nur Schlüsselwörter (kind 14) ohne uses-Eintrag?</summary>
+  function OnlyWords(const AItems: TCompletionItems): Boolean;
+  var
+    mItem: TCompletionItem;
+  begin
+    Result := Length(AItems.Items) > 0;
+    for mItem in AItems.Items do
+    begin
+      if (mItem.Kind <> 14) or (Length(mItem.AdditionalEdits) > 0) then
+      begin
+        Exit(False);
+      end;
+    end;
+  end;
+
+var
+  Text: string;
+  Items: TCompletionItems;
+begin
+  // Nicht eingebunden: Namen, die mit den getippten Anfängen beginnen.
+  FIndex.AddUnit(TIndexExtractor.ExtractText('unit Fremdteil;'#10'interface'#10'const'#10'  overFremd = 1;'#10 +
+    '  readFremd = 2;'#10'  sealFremd = 3;'#10'  forFremd = 4;'#10'implementation'#10'end.', 'C:\P\Fremdteil.pas',
+    nil));
+  // Gegenprobe: In einer Anweisung kommen die Importe.
+  Items := ItemsAt(InMethod('  ov'), '  ov');
+  Assert.IsTrue(Has(Items, 'overFremd'), Names(Items));
+  // Hinter einem Methodenkopf: overload und override, sonst nichts.
+  Text := StringReplace(UnitHaupt, '    procedure Bar;', '    procedure Bar; ov', []);
+  Items := ItemsAt(Text, 'Bar; ov');
+  Assert.IsTrue(Has(Items, 'overload'), Names(Items));
+  Assert.IsTrue(Has(Items, 'override'), Names(Items));
+  Assert.IsFalse(Has(Items, 'overFremd'), Names(Items));
+  Assert.IsTrue(OnlyWords(Items), Names(Items));
+  // Im implementation-Teil hinter einem Routinenkopf: forward, kein Import.
+  Text := StringReplace(UnitHaupt, 'procedure Frei;', 'procedure Hilfe; fo'#10'procedure Frei;', []);
+  Items := ItemsAt(Text, 'Hilfe; fo');
+  Assert.IsTrue(Has(Items, 'forward'), Names(Items));
+  Assert.IsFalse(Has(Items, 'forFremd'), Names(Items));
+  Assert.IsTrue(OnlyWords(Items), Names(Items));
+  // In der property-Deklaration an der Stelle eines ihrer Wörter: read, aber kein Import und kein Bezeichner.
+  Text := StringReplace(UnitHaupt, '    Name: string;', '    Name: string;'#10'    property Titel: string re', []);
+  Items := ItemsAt(Text, 'Titel: string re');
+  Assert.IsTrue(Has(Items, 'read'), Names(Items));
+  Assert.IsFalse(Has(Items, 'readFremd'), Names(Items));
+  Assert.IsTrue(OnlyWords(Items), Names(Items));
+  // Hinter read sind Bezeichner gültig und kommen weiter (hier ein Name aus der eingebundenen Unit).
+  Text := StringReplace(UnitHaupt, '    Name: string;', '    Name: string;'#10'    property Titel: string read TB',
+    []);
+  Items := ItemsAt(Text, 'string read TB');
+  Assert.IsTrue(Has(Items, 'TBasis'), Names(Items));
+  // Klassenkopf: sealed, kein Import.
+  Text := StringReplace(UnitHaupt, '  TFoo = class(TBasis)', '  TNeu = class se'#10'  end;'#10 +
+    '  TFoo = class(TBasis)', []);
+  Items := ItemsAt(Text, 'class se');
+  Assert.IsTrue(Has(Items, 'sealed'), Names(Items));
+  Assert.IsFalse(Has(Items, 'sealFremd'), Names(Items));
+  Assert.IsTrue(OnlyWords(Items), Names(Items));
 end;
 
 procedure TLspCompletionContextTests.DocumentationFollowsClientFormat;

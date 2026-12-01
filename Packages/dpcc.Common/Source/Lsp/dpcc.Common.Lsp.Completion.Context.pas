@@ -37,6 +37,10 @@ type
     /// einem Routinenkopf zusätzlich die dort gültigen Wörter, in einer property-Deklaration nur deren Wörter.
     /// Jedes Wort einmal.</summary>
     class function Keywords(APlace: TCompletionPlace; ASpot: TCompletionSpot): TArray<string>; overload; static;
+    /// <summary>Sind an ASpot nur Wörter gültig (Klassenkopf, hinter einem Routinenkopf, in einer
+    /// property-Deklaration an der Stelle eines ihrer Wörter)? Dann gehören weder Bezeichner noch Einträge aus
+    /// nicht eingebundenen Units in die Liste; der Beginn der nächsten Deklaration steht unter den Wörtern.</summary>
+    class function OnlyKeywords(ASpot: TCompletionSpot): Boolean; static;
   end;
 
 /// <summary>Negativ, wenn A vor B liegt, 0 bei Gleichheit, sonst positiv.</summary>
@@ -1291,6 +1295,11 @@ begin
   else
     // Plain: nur die Wörter der Stelle.
   end;
+end;
+
+class function TCompletionContexts.OnlyKeywords(ASpot: TCompletionSpot): Boolean;
+begin
+  Result := not (ASpot in [TCompletionSpot.Plain, TCompletionSpot.StatementStart]);
 end;
 
 end.

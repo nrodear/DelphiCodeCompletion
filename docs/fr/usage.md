@@ -193,11 +193,12 @@ et lève ce blocage.
 Pendant la saisie, dpcc filtre lui-même la liste existante, sans nouvelle requête. Ordre des résultats :
 
 1. nom exact,
-2. début avec la même casse,
-3. début,
-4. débuts de mots (`TSL` trouve `TStringList`),
-5. sous-chaîne,
-6. sous-séquence.
+2. début ; à début égal d’abord ce qui est valable tel quel (locaux, unités incluses, mots-clés de la position),
+   puis les entrées avec « + Unit », et seulement parmi elles la même casse (`pr` place `Pred` avant `printf` d’une
+   unité pas encore incluse),
+3. débuts de mots (`TSL` trouve `TStringList`),
+4. sous-chaîne,
+5. sous-séquence.
 
 S'y ajoutent, selon les réglages :
 
@@ -266,10 +267,10 @@ Ce qui apparaît dépend de l'endroit. Le serveur examine les cas dans un ordre 
 
 | Endroit | Proposition |
 |---|---|
-| après `Expression.` | membres du type, y compris hérités ; pour les unités, leurs symboles de la partie interface |
+| après `Expression.` | membres du type, y compris hérités ; pour les unités, leurs symboles de la partie interface, suivis des unités de `uses` qui commencent par ce nom (`System.` → `SysUtils`, `Classes` … ; pas si un identificateur du même nom masque l’unité) |
 | après `Expression.` avec un type connu | en plus, modèles postfixes (voir plus bas) |
-| ailleurs | tous les noms visibles : locaux, classe propre, unité propre, unités de `uses` ; en plus les unités elles-mêmes (l’unité propre et celles de `uses`, `System.SysUtils` comme une seule entrée) comme point d’entrée pour `Unit.`, pas aux positions de type |
-| à partir d'un caractère saisi (jamais après « . » ; en mode serveur aussi sans) | en plus les mots-clés selon la position (`begin`, `if`, `procedure` …) : dans les instructions aussi `procedure` et `function` pour les méthodes anonymes, `goto` et `asm` seulement au début d’une instruction ; juste après un en-tête de routine les directives valables à cet endroit (dans un corps de classe `virtual`, `override`, `overload`, `stdcall` …, hors des types `external`, `inline` …, dans la partie implementation aussi `forward`) ; dans une déclaration de propriété seulement `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault` ; dans l’en-tête de classe (`TFoo = class |`) `sealed` et `abstract` ; désactivables avec « Show reserved words in the list » (`completion.keywords`, utilisable en Plugin et en Server, prend effet après OK sans redémarrage à partir de la liste suivante) ; en mode serveur seulement si « Show reserved words » (`Show Reserved Words`) est aussi activé dans la boîte de dialogue Code Insight de l’IDE |
+| ailleurs | tous les noms visibles : locaux, classe propre, unité propre, unités de `uses` ; en plus les unités elles-mêmes (l’unité propre et celles de `uses`, `System.SysUtils` comme une seule entrée) comme point d’entrée pour `Unit.`, aussi à partir d’une partie ultérieure du nom (`SysU` → `System.SysUtils`), pas aux positions de type |
+| à partir d'un caractère saisi (jamais après « . » ; en mode serveur aussi sans) | en plus les mots-clés selon la position (`begin`, `if`, `procedure` …) : dans les instructions aussi `procedure` et `function` pour les méthodes anonymes, `goto` et `asm` seulement au début d’une instruction ; juste après un en-tête de routine les directives valables à cet endroit (dans un corps de classe `virtual`, `override`, `overload`, `stdcall` …, hors des types `external`, `inline` …, dans la partie implementation aussi `forward`) ; dans une déclaration de propriété seulement `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault` ; dans l’en-tête de classe (`TFoo = class |`) `sealed` et `abstract` ; à ces trois positions seulement ces mots, ni noms ni entrées avec « + Unit » (après `read` ou `write`, les champs et méthodes viennent comme avant) ; désactivables avec « Show reserved words in the list » (`completion.keywords`, utilisable en Plugin et en Server, prend effet après OK sans redémarrage à partir de la liste suivante) ; en mode serveur seulement si « Show reserved words » (`Show Reserved Words`) est aussi activé dans la boîte de dialogue Code Insight de l’IDE |
 | à partir de deux caractères saisis | aussi les symboles d'unités qui ne figurent pas encore dans `uses`, avec « + » et le nom de l'unité ; unités du projet avant les bibliothèques |
 | dans la section `uses` | unités connues par groupes : « Project » (projet), « RTL/VCL », « Third party » (tiers) ; remarque si une unité figure déjà dans l'autre section ; marque « Circular reference » (référence circulaire) |
 | après `inherited ` | méthodes des ancêtres ; la méthode de même nom d'abord, avec des arguments tirés des paramètres propres |

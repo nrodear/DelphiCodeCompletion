@@ -4,11 +4,15 @@
 // nach "inherited ", sonst eigener Gültigkeitsbereich, Units aus uses und Importe; dazu Typargumente (#450),
 // Attribute (#465), Exception-Klassen (#483), Postfix-Vorlagen (#188) und kontextabhängige Code-Vorlagen (#51).
 // Wo beliebige Namen stehen dürfen, sind auch die Units selbst Einträge (kind 9, Einstieg für "System.SysUtils."):
-// die eigene am Ende ihres Bereichs, die aus uses hinter deren Bezeichnern.
+// die eigene am Ende ihres Bereichs, die aus uses hinter deren Bezeichnern; sie passen auch ab einem späteren
+// Namensteil ("SysU" → System.SysUtils). Nach "System." stehen hinter den Symbolen der Unit die übrigen Units der
+// Stelle mit diesem Anfang (SysUtils, Classes …).
 // Schlüsselwörter (#31) passend zur Stelle (TCompletionContexts.Keywords): Anweisung (dazu procedure und function
 // für anonyme Methoden, am Anfang einer Anweisung auch goto und asm), Deklaration, Klassenrumpf; dazu im
 // Klassenkopf sealed und abstract, hinter einem Routinenkopf die dort gültigen Direktiven (overload, virtual,
 // stdcall, external …) und in einer property-Deklaration nur deren Wörter (read, write, default, stored …).
+// An diesen drei Stellen (Klassenkopf, hinter einem Routinenkopf, property) stehen nur die Wörter, keine Bezeichner
+// und keine Importe.
 // Für Plugin und dpcc.LspServer.exe dieselben Listen.
 // Aus dpcc.Common.Lsp.Completion herausgelöst.
 
@@ -247,6 +251,7 @@ end;
 procedure TListBuilder.AddMembers;
 var
   mSite: TResolverMemberSite;
+  mName: string;
 begin
   // Nur passende Namen aufbauen (#616); der Filter gilt nur beim Sammeln, nicht für die Typprüfungen in Add.
   // Die Postfix-Vorlagen brauchen die Mitglieder (GetEnumerator).
@@ -263,6 +268,12 @@ begin
     FCollector.SetNameFilter(False);
   end;
   FCollector.AddCandidates(FCandidates);
+  // Nach einer Unit, deren Name der Anfang weiterer Units der Stelle ist ("System."): deren Rest als Fortsetzung
+  // (SysUtils, Generics.Collections), damit "System.SysUtils." erreichbar ist.
+  for mName in FRequest.Resolver.Candidates.UnitContinuations(FRequest.Tree, FRequest.FileName, mSite) do
+  begin
+    FCollector.Add(mName, '', cKindModule, Default(TResolvedSymbol));
+  end;
   FCollector.AddUnavailableMembers(FCandidates);
   // Helper aus nicht eingebundenen Units mit uses-Eintrag (#456), wie Symbole bei #180.
   FCollector.AddHelpersFromOtherUnits(FRequest.Resolver.Candidates.ReceiverTypesAt(FRequest.Tree,
@@ -290,16 +301,35 @@ end;
 procedure TListBuilder.AddUnitNames(AOwn: Boolean);
 var
   mName: string;
+  mMatch: TUsesMatch;
+  mItem: TCompletionItem;
 begin
   // An Typpositionen, nach "raise", in Attributklammern und bei Typargumenten bleibt es bei den gefilterten Typen.
   if FContext.Filter <> TCompletionFilter.Any then
   begin
     Exit;
   end;
-  // Ohne Quelle (Unit-Name, kein Symbol): Add vergleicht selbst mit dem Getippten.
+  // Ohne Quelle (Unit-Name, kein Symbol). Wie im uses-Abschnitt passt das Getippte auch ab einem späteren
+  // Namensteil ("SysU" findet System.SysUtils); usesFilter nennt dem Plugin diesen Teil.
   for mName in FRequest.Resolver.Candidates.ScopeUnitNames(AOwn) do
   begin
-    FCollector.Add(mName, '', cKindModule, Default(TResolvedSymbol));
+    if not TCompletionUses.Match(mName, FContext.Prefix, nil, FRequest.Matching, mMatch) then
+    begin
+      Continue;
+    end;
+    mItem := Default(TCompletionItem);
+    mItem.Name := mName;
+    mItem.Kind := cKindModule;
+    // Der Editor filtert selbst nach dem getippten Wort; ohne passenden Anfang bekommt er es als filterText.
+    if (FRequest.Matching = TCompletionMatching.Fuzzy) and not mName.StartsWith(FContext.Prefix, True) then
+    begin
+      mItem.FilterText := FContext.Prefix;
+    end;
+    if not SameText(mMatch.Filter, mName) then
+    begin
+      mItem.UsesFilter := mMatch.Filter;
+    end;
+    FCollector.AddItem(mItem, mMatch.Score);
   end;
 end;
 
@@ -364,6 +394,13 @@ begin
   else if FContext.Filter = TCompletionFilter.InheritedCall then
   begin
     AddInherited;
+  end
+  else if (FContext.Filter = TCompletionFilter.Any) and TCompletionContexts.OnlyKeywords(FContext.Spot) then
+  begin
+    // Klassenkopf, hinter einem Routinenkopf, in einer property-Deklaration: Dort gilt kein Bezeichner, also auch
+    // keiner aus nicht eingebundenen Units, nur die Wörter der Stelle (hinter read bzw. write ist es keine solche
+    // Stelle, die Felder und Methoden kommen dort weiter).
+    FCollector.AddKeywords(KeywordsAt(FContext));
   end
   else
   begin

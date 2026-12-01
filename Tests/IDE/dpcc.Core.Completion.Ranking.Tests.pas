@@ -19,6 +19,10 @@ type
     procedure PrefixLiftsInheritedMatchWithoutHeaders;
     [Test]
     procedure BoostReordersButNeverBeatsBetterMatch;
+    /// <summary>Gleicher Namensanfang: Schlüsselwörter und eingebundene Symbole vor Einträgen aus nicht
+    /// eingebundenen Units, auch wenn deren Schreibweise genauer passt; darin weiter die Schreibweise.</summary>
+    [Test]
+    procedure ValidEntriesBeforeImportsAtSameStart;
     [Test]
     procedure ServerGroupHeaderAndActionLast;
     [Test]
@@ -392,6 +396,50 @@ begin
   Assert.AreEqual('AddObject,BeginUpdate,Add', Names(Items, TDpccRanking.Order(Items, '', Options)));
   // Genauer Treffer bleibt vor einem gelernten Präfix-Treffer.
   Assert.AreEqual('Add,AddObject', Names(Items, TDpccRanking.Order(Items, 'Add', Options)));
+end;
+
+/// <summary>Eintrag aus einer nicht eingebundenen Unit (#180): mit uses-Ergänzung, Bereich „andere Unit“.</summary>
+function Import(const AName: string; ARank: Integer): TDpccCompletionItem;
+var
+  mEdit: TDpccTextEdit;
+begin
+  Result := Member(AName, '', 0, ARank, TDpccItemKind.Constant);
+  Result.UnitUsed := False;
+  Result.Scope := 5;
+  mEdit := Default(TDpccTextEdit);
+  mEdit.NewText := ', Fremd';
+  Result.AdditionalEdits := [mEdit];
+end;
+
+function Used(const AName: string; ARank, AScope: Integer; AKind: TDpccItemKind): TDpccCompletionItem;
+begin
+  Result := Member(AName, '', 0, ARank, AKind);
+  Result.UnitUsed := True;
+  Result.Scope := AScope;
+end;
+
+procedure TDpccRankingTests.ValidEntriesBeforeImportsAtSameStart;
+var
+  Items: TDpccCompletionItems;
+begin
+  // Vorher: printf und procFremd (gleiche Schreibweise, Bereich 5) vor procedure (ohne Bereich) und Pred.
+  Items := [Import('printf', 0), Used('Pred', 1, 5, TDpccItemKind.Function_),
+    Used('procedure', 2, 0, TDpccItemKind.Keyword), Import('procFremd', 3)];
+  Assert.AreEqual('procedure,Pred,printf,procFremd', Names(Items, TDpccRanking.Order(Items, 'pr',
+    TDpccRankOptions.Defaults)));
+  // Anfang einer Anweisung: begin vor dem Import beep.
+  Items := [Import('beep', 0), Used('begin', 1, 0, TDpccItemKind.Keyword)];
+  Assert.AreEqual('begin,beep', Names(Items, TDpccRanking.Order(Items, 'be', TDpccRankOptions.Defaults)));
+  // Eingebundene Unit vor gleich anfangendem Import.
+  Items := [Import('SysFremd', 0), Used('System.SysUtils', 1, 0, TDpccItemKind.Unit_)];
+  Assert.AreEqual('System.SysUtils,SysFremd', Names(Items, TDpccRanking.Order(Items, 'Sys',
+    TDpccRankOptions.Defaults)));
+  // Ein genauer Treffer bleibt vorn, auch aus einer nicht eingebundenen Unit.
+  Items := [Used('ReadLn', 0, 5, TDpccItemKind.Procedure_), Import('Read', 1)];
+  Assert.AreEqual('Read,ReadLn', Names(Items, TDpccRanking.Order(Items, 'read', TDpccRankOptions.Defaults)));
+  // Ohne Importe entscheidet weiter die Schreibweise.
+  Items := [Used('Pred', 0, 5, TDpccItemKind.Function_), Used('printf', 1, 5, TDpccItemKind.Function_)];
+  Assert.AreEqual('printf,Pred', Names(Items, TDpccRanking.Order(Items, 'pr', TDpccRankOptions.Defaults)));
 end;
 
 procedure TDpccRankingTests.PostfixAfterMembers;

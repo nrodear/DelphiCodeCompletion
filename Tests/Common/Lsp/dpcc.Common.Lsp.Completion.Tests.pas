@@ -111,6 +111,12 @@ type
     /// Eintrag, jede einmal; nicht an Typpositionen. Nach "Bib.Mathe." die Mitglieder der Unit.</summary>
     [Test]
     procedure ScopeOffersUnitNames;
+    /// <summary>Eine eingebundene Unit passt auch ab einem späteren Namensteil ("Mat" → Bib.Mathe, usesFilter
+    /// Mathe); nach "Bib." (selbst eine Unit) stehen hinter ihren Symbolen die eingebundenen Units mit diesem
+    /// Anfang als Fortsetzung, "Bib.Mathe." bringt deren Mitglieder; ein gleichnamiger Bezeichner verdeckt sie.
+    /// </summary>
+    [Test]
+    procedure UnitNamesMatchLaterPartAndContinue;
     /// <summary>Schlüsselwörter passend zur Stelle erst ab einem Zeichen, mit CompletionKeywordsWithoutPrefix (nur
     /// dpcc.LspServer für RAD Studio) auch ohne Eingabe.</summary>
     [Test]
@@ -1113,6 +1119,53 @@ begin
   Items := ItemsAt(WithCode('  if Wert is '), 'is ');
   Assert.AreEqual(0, FindItem(Items, 'Werkzeug', Item), Names(Items));
   Assert.AreEqual(0, FindItem(Items, 'Haupt', Item), Names(Items));
+end;
+procedure TLspCompletionTests.UnitNamesMatchLaterPartAndContinue;
+const
+  cUses = 'uses Werkzeug, Bib, Bib.Mathe, Bib.Text.Format;';
+var
+  Text: string;
+  Items: TCompletionItems;
+  Item: TCompletionItem;
+begin
+  FIndex.AddUnit(TIndexExtractor.ExtractText('unit Bib;'#10'interface'#10'procedure Starte;'#10 +
+    'implementation'#10'procedure Starte; begin end;'#10'end.', 'C:\Bib\Bib.pas', nil));
+  FIndex.AddUnit(TIndexExtractor.ExtractText('unit Bib.Mathe;'#10'interface'#10'procedure Berechne;'#10 +
+    'implementation'#10'procedure Berechne; begin end;'#10'end.', 'C:\Bib\Bib.Mathe.pas', nil));
+  FIndex.AddUnit(TIndexExtractor.ExtractText('unit Bib.Text.Format;'#10'interface'#10'procedure Forme;'#10 +
+    'implementation'#10'procedure Forme; begin end;'#10'end.', 'C:\Bib\Bib.Text.Format.pas', nil));
+  // Ab einem späteren Namensteil, auch beim Abgleich nach dem Anfang.
+  Text := StringReplace(WithCode('  Mat'), 'uses Werkzeug;', cUses, []);
+  Items := ItemsAt(Text, '  Mat');
+  Assert.AreEqual(1, FindItem(Items, 'Bib.Mathe', Item), Names(Items));
+  Assert.AreEqual(9, Item.Kind);
+  Assert.AreEqual('Mathe', Item.UsesFilter);
+  Text := StringReplace(WithCode('  Form'), 'uses Werkzeug;', cUses, []);
+  Items := ItemsAt(Text, '  Form');
+  Assert.AreEqual(1, FindItem(Items, 'Bib.Text.Format', Item), Names(Items));
+  Assert.AreEqual('Format', Item.UsesFilter);
+  // Vom Anfang an: kein eigener Filter.
+  Text := StringReplace(WithCode('  Bib'), 'uses Werkzeug;', cUses, []);
+  Items := ItemsAt(Text, '  Bib');
+  Assert.AreEqual(1, FindItem(Items, 'Bib.Mathe', Item), Names(Items));
+  Assert.AreEqual('', Item.UsesFilter);
+  // Nach "Bib.": die Symbole der Unit, dahinter die Fortsetzungen (Marken mit zwei Leerzeichen: nicht in uses).
+  Text := StringReplace(WithCode('  Bib.'), 'uses Werkzeug;', cUses, []);
+  Items := ItemsAt(Text, '  Bib.');
+  Assert.AreEqual(1, FindItem(Items, 'Starte', Item), Names(Items));
+  Assert.AreEqual(1, FindItem(Items, 'Mathe', Item), Names(Items));
+  Assert.AreEqual(9, Item.Kind);
+  Assert.AreEqual(1, FindItem(Items, 'Text.Format', Item), Names(Items));
+  Assert.IsTrue(IndexOfItem(Items, 'Starte') < IndexOfItem(Items, 'Mathe'), Names(Items));
+  Text := StringReplace(WithCode('  Bib.Ma'), 'uses Werkzeug;', cUses, []);
+  Assert.AreEqual('Mathe', Names(ItemsAt(Text, '  Bib.Ma')));
+  // Die Fortsetzung führt weiter.
+  Text := StringReplace(WithCode('  Bib.Mathe.'), 'uses Werkzeug;', cUses, []);
+  Assert.AreEqual('Berechne', Names(ItemsAt(Text, '  Bib.Mathe.')));
+  // Ein lokaler Bezeichner Bib verdeckt die Unit: keine Fortsetzung.
+  Text := StringReplace(StringReplace(WithCode('  Bib.'), 'uses Werkzeug;', cUses, []), #10'begin'#10,
+    #10'var'#10'  Bib: Integer;'#10'begin'#10, []);
+  Assert.AreEqual(0, FindItem(ItemsAt(Text, '  Bib.'), 'Mathe', Item));
 end;
 procedure TLspCompletionTests.KeywordsWithoutPrefixOnRequest;
 var

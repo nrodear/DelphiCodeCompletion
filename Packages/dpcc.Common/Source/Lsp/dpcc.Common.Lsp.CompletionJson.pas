@@ -421,6 +421,11 @@ var
 begin
   if AItem.UsesGroup = '' then
   begin
+    // Unit als Eintrag der Bezeichnerliste: gefiltert wird ab dem passenden Namensteil ("SysUtils").
+    if AItem.UsesFilter <> '' then
+    begin
+      AData.AddPair('usesFilter', AItem.UsesFilter);
+    end;
     Exit;
   end;
   AData.AddPair('usesGroup', AItem.UsesGroup);
@@ -542,7 +547,8 @@ begin
     AItem.Hint or (AItem.Form <> '') or
     (AItem.Sender <> '') or (AItem.DataSet <> '') or (AItem.Guard <> '') or (AItem.TypeParam <> '') or
     (Length(AItem.Bindings) > 0) or (AItem.Conversion <> '') or (AItem.Lossy <> '') or
-    (Length(AItem.Assignments) > 0) or (AItem.UsesGroup <> '') or (AItem.InheritedMatch <> '') or
+    (Length(AItem.Assignments) > 0) or (AItem.UsesGroup <> '') or (AItem.UsesFilter <> '') or
+    (AItem.InheritedMatch <> '') or
     (Length(AItem.InheritedAbstract) > 0) or (Length(AItem.SameNameUnits) > 0) or AItem.Attribute or
     (AItem.MethodRef <> '') or (AItem.ExceptionGroup <> '') or (AItem.Unreachable <> '');
 end;

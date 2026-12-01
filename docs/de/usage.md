@@ -181,11 +181,12 @@ Nach dem Schließen mit Esc öffnet ein automatischer Start im selben Wort die L
 Beim Weitertippen filtert dpcc die vorhandene Liste selbst, ohne neue Anfrage. Reihenfolge der Treffer:
 
 1. genauer Name,
-2. Anfang mit gleicher Schreibweise,
-3. Anfang,
-4. Wortanfänge (`TSL` findet `TStringList`),
-5. Teilstring,
-6. Teilfolge.
+2. Anfang; bei gleichem Anfang zuerst, was ohne Zutun gilt (lokal, aus eingebundenen Units, Schlüsselwörter der
+   Stelle), dann Einträge mit „+ Unit“, erst darin die gleiche Schreibweise (`pr` bringt `Pred` vor `printf` aus
+   einer nicht eingebundenen Unit),
+3. Wortanfänge (`TSL` findet `TStringList`),
+4. Teilstring,
+5. Teilfolge.
 
 Dazu kommen, je nach Einstellung:
 
@@ -253,10 +254,10 @@ antwortet.
 
 | Stelle | Angebot |
 |---|---|
-| nach `Ausdruck.` | Mitglieder des Typs samt geerbter; bei Units deren interface-Symbole |
+| nach `Ausdruck.` | Mitglieder des Typs samt geerbter; bei Units deren interface-Symbole, dahinter die Units aus `uses`, die mit diesem Namen beginnen (`System.` → `SysUtils`, `Classes` …; nicht, wenn ein gleichnamiger Bezeichner die Unit verdeckt) |
 | nach `Ausdruck.` mit bekanntem Typ | zusätzlich Postfix-Vorlagen (siehe unten) |
-| sonst | alle sichtbaren Namen: lokal, eigene Klasse, eigene Unit, Units aus `uses`; dazu die Units selbst (die eigene und die aus `uses`, `System.SysUtils` als ein Eintrag) als Einstieg für `Unit.`, nicht an Typpositionen |
-| ab einem getippten Zeichen (nie nach „.“; im Server-Betrieb auch ohne) | dazu Schlüsselwörter passend zur Stelle (`begin`, `if`, `procedure` …): in Anweisungen auch `procedure` und `function` für anonyme Methoden, `goto` und `asm` nur am Anfang einer Anweisung; direkt hinter einem Routinenkopf die dort gültigen Direktiven (im Klassenrumpf `virtual`, `override`, `overload`, `stdcall` …, außerhalb von Typen `external`, `inline` …, im implementation-Teil auch `forward`); in einer property-Deklaration nur `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault`; im Klassenkopf (`TFoo = class |`) `sealed` und `abstract`; abschaltbar mit „Reservierte Wörter in der Liste zeigen“ (`completion.keywords`, in Plugin und Server bedienbar, wirkt nach OK ohne Neustart ab der nächsten Liste); im Server-Betrieb nur, wenn zusätzlich „Reservierte Wörter anzeigen“ (`Show Reserved Words`) im Code-Insight-Dialog der IDE an ist |
+| sonst | alle sichtbaren Namen: lokal, eigene Klasse, eigene Unit, Units aus `uses`; dazu die Units selbst (die eigene und die aus `uses`, `System.SysUtils` als ein Eintrag) als Einstieg für `Unit.`, auch ab einem späteren Namensteil (`SysU` → `System.SysUtils`), nicht an Typpositionen |
+| ab einem getippten Zeichen (nie nach „.“; im Server-Betrieb auch ohne) | dazu Schlüsselwörter passend zur Stelle (`begin`, `if`, `procedure` …): in Anweisungen auch `procedure` und `function` für anonyme Methoden, `goto` und `asm` nur am Anfang einer Anweisung; direkt hinter einem Routinenkopf die dort gültigen Direktiven (im Klassenrumpf `virtual`, `override`, `overload`, `stdcall` …, außerhalb von Typen `external`, `inline` …, im implementation-Teil auch `forward`); in einer property-Deklaration nur `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault`; im Klassenkopf (`TFoo = class |`) `sealed` und `abstract`; an diesen drei Stellen nur diese Wörter, keine Namen und keine Einträge mit „+ Unit“ (hinter `read` bzw. `write` kommen die Felder und Methoden wie bisher); abschaltbar mit „Reservierte Wörter in der Liste zeigen“ (`completion.keywords`, in Plugin und Server bedienbar, wirkt nach OK ohne Neustart ab der nächsten Liste); im Server-Betrieb nur, wenn zusätzlich „Reservierte Wörter anzeigen“ (`Show Reserved Words`) im Code-Insight-Dialog der IDE an ist |
 | ab zwei getippten Zeichen | auch Symbole aus Units, die noch nicht in `uses` stehen, mit „+“ und dem Namen der Unit; Projekt-Units vor Bibliotheken |
 | im `uses`-Abschnitt | bekannte Units in Gruppen: Projekt, RTL/VCL, Drittanbieter; Hinweis, wenn eine Unit schon im anderen Abschnitt steht; Kennzeichen „Zirkelbezug“ |
 | nach `inherited ` | Methoden der Vorfahren; die gleichnamige Methode zuerst, mit Argumenten aus den eigenen Parametern |

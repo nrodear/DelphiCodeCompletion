@@ -66,6 +66,9 @@ type
     procedure AnnounceSelected;
     /// <summary>OnListChanged melden.</summary>
     procedure ListChanged;
+    /// <summary>Liegt APosition in der gezeigten Reihenfolge (und zeigt sie auf einen Eintrag bzw. eine
+    /// Überschrift)? UI Automation fragt auch mit -1 bzw. alten Positionen nach dem Neufiltern.</summary>
+    function ValidPosition(APosition: Integer): Boolean;
     { IDpccAccessibleItems }
     function AccessibleCount: Integer;
     function AccessibleSelected: Integer;
@@ -161,7 +164,13 @@ begin
   FEmpty.Showing := False;
   FItems := AItems;
   FOrder := AOrder;
+  // Die Auswahl muss zur neuen Reihenfolge passen, bevor Ansage und UI Automation sie lesen: -1 heißt keine
+  // (passive Liste, #471), eine Position hinter dem Ende einer gekürzten Liste ebenso.
   FSelected := ASelected;
+  if not ValidPosition(FSelected) then
+  begin
+    FSelected := -1;
+  end;
   FPattern := APattern;
   FRestFrom := -1;
   for mIndex := 0 to High(FOrder) do
@@ -312,6 +321,12 @@ begin
   end;
 end;
 
+function TDpccCompletionPopup.ValidPosition(APosition: Integer): Boolean;
+begin
+  Result := (APosition >= 0) and (APosition <= High(FOrder)) and
+    (TDpccRanking.IsHeader(FOrder[APosition]) or ((FOrder[APosition] >= 0) and (FOrder[APosition] <= High(FItems))));
+end;
+
 function TDpccCompletionPopup.AccessibleCount: Integer;
 begin
   Result := 0;
@@ -321,20 +336,35 @@ begin
   end;
 end;
 
+// Alle Accessible…-Abfragen prüfen die Position (ValidPosition) und antworten außerhalb neutral ('' bzw. False bzw.
+// keine Kennung) statt mit einer Ausnahme: Eine ERangeError hier schaltete die Vervollständigung nach drei Fehlern ab.
+
 function TDpccCompletionPopup.AccessibleSelected: Integer;
 begin
   Result := FSelected;
+  if not ValidPosition(Result) then
+  begin
+    Result := -1;
+  end;
 end;
 
 function TDpccCompletionPopup.AccessibleId(APosition: Integer): Integer;
 begin
   // Index in FItems bleibt beim Filtern gleich; Überschriften sind negativ und kommen je Liste einmal vor.
-  Result := FOrder[APosition];
+  Result := cDpccNoAccessibleId;
+  if ValidPosition(APosition) then
+  begin
+    Result := FOrder[APosition];
+  end;
 end;
 
 function TDpccCompletionPopup.AccessibleName(APosition: Integer): string;
 begin
-  if TDpccRanking.IsHeader(FOrder[APosition]) then
+  if not ValidPosition(APosition) then
+  begin
+    Result := '';
+  end
+  else if TDpccRanking.IsHeader(FOrder[APosition]) then
   begin
     Result := TDpccCompletionTexts.HeaderText(FItems, FOrder, APosition);
   end
@@ -350,7 +380,7 @@ var
   mTag: TDpccTag;
 begin
   Result := '';
-  if TDpccRanking.IsHeader(FOrder[APosition]) then
+  if not ValidPosition(APosition) or TDpccRanking.IsHeader(FOrder[APosition]) then
   begin
     Exit;
   end;
@@ -383,7 +413,7 @@ end;
 function TDpccCompletionPopup.AccessibleHelp(APosition: Integer): string;
 begin
   Result := '';
-  if not TDpccRanking.IsHeader(FOrder[APosition]) then
+  if ValidPosition(APosition) and not TDpccRanking.IsHeader(FOrder[APosition]) then
   begin
     Result := TDpccCompletionTexts.DetailText(FItems[FOrder[APosition]]);
   end;
@@ -391,12 +421,12 @@ end;
 
 function TDpccCompletionPopup.AccessibleIsHeader(APosition: Integer): Boolean;
 begin
-  Result := TDpccRanking.IsHeader(FOrder[APosition]);
+  Result := ValidPosition(APosition) and TDpccRanking.IsHeader(FOrder[APosition]);
 end;
 
 function TDpccCompletionPopup.AccessibleBounds(APosition: Integer; out ARect: TRect): Boolean;
 begin
-  Result := IsShown and (APosition >= FTop) and (APosition < FTop + RowCount) and (APosition <= High(FOrder));
+  Result := IsShown and ValidPosition(APosition) and (APosition >= FTop) and (APosition < FTop + RowCount);
   if not Result then
   begin
     ARect := TRect.Empty;
@@ -410,7 +440,7 @@ end;
 procedure TDpccCompletionPopup.AccessibleSelect(APosition: Integer);
 begin
   // Wie ein Klick auf die Zeile: Der Controller wählt und zeigt die Liste neu.
-  if Assigned(FEvents.OnSelect) then
+  if ValidPosition(APosition) and Assigned(FEvents.OnSelect) then
   begin
     FEvents.OnSelect(APosition);
   end;

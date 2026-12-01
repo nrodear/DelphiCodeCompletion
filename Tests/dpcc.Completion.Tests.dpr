@@ -206,6 +206,7 @@ uses
   dpcc.UI.Hover.Tip in '..\Packages\dpcc.UI\Source\Hover\dpcc.UI.Hover.Tip.pas',
   dpcc.UI.Signature.Hint in '..\Packages\dpcc.UI\Source\Signature\dpcc.UI.Signature.Hint.pas',
   dpcc.UI.Popup.Render.Tests in 'IDE\dpcc.UI.Popup.Render.Tests.pas',
+  dpcc.UI.Completion.Popup.Accessibility.Tests in 'IDE\dpcc.UI.Completion.Popup.Accessibility.Tests.pas',
   dpcc.Core.Completion.Providers.XmlDoc in '..\Packages\dpcc.Core\Source\Completion\Providers\dpcc.Core.Completion.Providers.XmlDoc.pas',
   dpcc.Core.Completion.Placeholders in '..\Packages\dpcc.Core\Source\Completion\dpcc.Core.Completion.Placeholders.pas',
   dpcc.Core.Completion.Placeholders.Tests in 'IDE\dpcc.Core.Completion.Placeholders.Tests.pas',

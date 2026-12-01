@@ -3,6 +3,10 @@
 // Reihenfolge der Liste (#229, #418, #419, #422), ohne Fenster:
 //   - Treffer nach Güte (TDpccCompletionMatcher), dazu ein Lernzuschlag unter
 //     100 Punkten, damit ein besserer Treffer immer vor einem gelernten bleibt.
+//     Namensanfang mit und ohne gleiche Schreibweise ist eine Stufe: Darin
+//     stehen Einträge, die ohne Zutun gelten (lokal, eingebunden, Schlüssel-
+//     wörter), vor denen aus nicht eingebundenen Units („+ Unit“, #180); erst
+//     dann zählt die gleiche Groß-/Kleinschreibung.
 //   - Ohne getipptes Präfix und mit GroupInherited: eigene Member zuerst, dann
 //     je Vorfahr eine Gruppe mit Überschrift (in der Reihenfolge ein -1 vor dem
 //     ersten Eintrag der Gruppe). Mit Präfix keine Überschriften; bei gleicher
@@ -618,10 +622,38 @@ begin
   end;
 end;
 
-/// <summary>Güte, dann Bereich (#488), dann Gelerntes (#418).</summary>
+/// <summary>Treffergüte ohne die Schreibweise: Namensanfang mit und ohne gleiche Groß-/Kleinschreibung sind eine
+/// Stufe.</summary>
+function MatchTier(AScore: Integer): Integer;
+begin
+  Result := AScore;
+  if Result = TDpccCompletionMatcher.cScorePrefixCase then
+  begin
+    Result := TDpccCompletionMatcher.cScorePrefix;
+  end;
+end;
+
+/// <summary>Kommt AItem aus einer nicht eingebundenen Unit, die erst in uses eingetragen wird (#180)?</summary>
+function NeedsUses(const AItem: TDpccCompletionItem): Boolean;
+begin
+  Result := not AItem.UnitUsed and (Length(AItem.AdditionalEdits) > 0) and not AItem.IsAction;
+end;
+
+/// <summary>Güte (Stufe), dann Gültigkeit ohne Zutun vor Einträgen aus nicht eingebundenen Units, dann die
+/// Schreibweise, dann Bereich (#488), dann Gelerntes (#418).</summary>
 function TRanker.CompareScored(A, B: Integer): Integer;
 begin
-  Result := FScores[B] - FScores[A];
+  // Bei gleichem Namensanfang schlägt die Gültigkeit (lokal, eingebunden, Schlüsselwort der Stelle) die Feinheit
+  // der Schreibweise: "pr" bringt Pred aus System vor printf aus einer nicht eingebundenen Unit.
+  Result := MatchTier(FScores[B]) - MatchTier(FScores[A]);
+  if Result = 0 then
+  begin
+    Result := Ord(NeedsUses(FItems[A])) - Ord(NeedsUses(FItems[B]));
+  end;
+  if Result = 0 then
+  begin
+    Result := FScores[B] - FScores[A];
+  end;
   if Result = 0 then
   begin
     Result := ScopeRank(FItems[A]) - ScopeRank(FItems[B]);

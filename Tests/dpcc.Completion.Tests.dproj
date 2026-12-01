@@ -245,6 +245,7 @@
         <DCCReference Include="..\Packages\dpcc.UI\Source\Hover\dpcc.UI.Hover.Tip.pas"/>
         <DCCReference Include="..\Packages\dpcc.UI\Source\Signature\dpcc.UI.Signature.Hint.pas"/>
         <DCCReference Include="IDE\dpcc.UI.Popup.Render.Tests.pas"/>
+        <DCCReference Include="IDE\dpcc.UI.Completion.Popup.Accessibility.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Completion\Providers\dpcc.Core.Completion.Providers.XmlDoc.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Completion\dpcc.Core.Completion.Placeholders.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Placeholders.Tests.pas"/>
