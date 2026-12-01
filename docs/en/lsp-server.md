@@ -232,6 +232,40 @@ language unless `language` in `settings.json` says otherwise.
 
 Delphi version: the server takes the version of the IDE that starts it (from `processId` in `initialize`) even before its project data, also when the .dproj was last saved by another version. It neither keeps units of another installation in the index nor takes them from a cache, except folders the project itself names (as in the plugin, see [Index and cache](index-cache.md#other-delphi-installations)); in earlier versions Delphi 12 could jump into the Delphi 13 sources this way, for example for `TStringList`. The body of a library routine for definition and implementation comes from the shared core, in the plugin as in the server.
 
+### Special positions
+
+What the IDE list receives at the special positions from [Usage › What the list offers](usage.md#what-the-list-offers)
+(measured on 1.12.2026 directly against `dpcc.LspServer.exe` with the IDE's handshake, Win32 and Win64). Entries whose
+edit only replaces the word at the cursor with one line of text are sent as `insertText`; the IDE inserts that itself.
+Anything that needs a second edit, placeholders, a command or replacing text left of the word is only available in
+the Plugin mode.
+
+| Position | Server mode |
+|---|---|
+| `case X of` with an enumerated type | values of the enumeration as in the plugin |
+| inserting all or the missing values as `case` branches | plugin only (multi-line template) |
+| expected enumeration (assignment, argument, comparison) | values of the enumeration as in the plugin |
+| set constructor `[…]` | values of the enumeration; the set mode with check boxes is plugin only |
+| attributes `[…]` before a declaration | names without the `Attribute` suffix as in the plugin |
+| after `{$` | directives with their description, also when “Show reserved words” is off (new; before only as keywords without description) |
+| `{$IFDEF …}` etc. | conditional symbols as in the plugin |
+| `{$I …}`, `{$INCLUDE …}` | file names (new), kind 17 with the folder as `detail` |
+| `property … read` / `write` | matching fields and methods; creating a new access method plugin only |
+| `inherited` | the method of the same name with the own arguments as one text, e.g. `DoIt(A, B)` (new; before it was missing entirely), followed by the other methods of the ancestors |
+| `raise`, `on E:` | exception classes, after `raise` with a constructor call; from units not yet used with “+ unit” when the section already has a `uses` clause |
+| `procedure` / `function` in a class body (override) | plugin only (body in the implementation section) |
+| empty line of a class with an interface | plugin only (declaration and body) |
+| expected method reference type | matching methods; “New method …” and the skeleton of an anonymous method plugin only (additional edits or placeholders) |
+| postfix templates | plugin only (they replace the expression before the dot) |
+| `FieldByName('…')`, `FindField('…')`, `ParamByName('…')` | field and parameter names (new) |
+| after `<` of a generic type | type arguments as in the plugin |
+| name position of a declaration | name suggestions (new), with the type as `detail` |
+| `///` block | “Synchronize parameters” plugin only (several edits) |
+| name declared in several units | the variant the compiler picks; the others (inserted with their unit, e.g. `System.Classes.TList`) plugin only |
+
+Not re-checked in the IDE: whether it requests the list inside a directive and inside a string at all, and whether it
+adds parentheses of its own after `DoIt(A, B)`.
+
 ## See also
 
 - [Settings › Operating mode](settings.md#operating-mode)

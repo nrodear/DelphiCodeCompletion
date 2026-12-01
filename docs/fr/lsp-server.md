@@ -244,6 +244,41 @@ Delphi 13 envoie `completionItem/resolve` (à chaque sélection) ; aucune des de
 
 Version de Delphi : le serveur prend la version de l’IDE qui le lance (d’après `processId` dans `initialize`) dès avant ses données de projet, même si le .dproj a été enregistré en dernier par une autre version. Il ne garde dans l’index ni ne reprend d’un cache des unités d’une autre installation, sauf les dossiers que le projet nomme lui-même (comme le plugin, voir [Index et cache](index-cache.md#autres-installations-de-delphi)) ; dans les versions précédentes, Delphi 12 pouvait ainsi sauter dans les sources de Delphi 13, par exemple pour `TStringList`. Le corps d’une routine de bibliothèque pour definition et implementation vient du noyau commun, dans le plugin comme dans le serveur.
 
+### Positions particulières
+
+Ce que la liste de l’IDE reçoit aux positions particulières de
+[Utilisation › Ce que la liste propose](usage.md#ce-que-la-liste-propose) (mesuré le 1.12.2026 directement sur
+`dpcc.LspServer.exe` avec l’échange d’initialisation de l’IDE, Win32 et Win64). Les entrées dont la modification remplace
+seulement le mot au curseur par une ligne de texte arrivent en `insertText` ; l’IDE l’insère elle-même. Tout ce qui
+demande une deuxième modification, des espaces réservés, une commande ou le remplacement de texte à gauche du mot
+n’existe qu’en mode Plugin.
+
+| Position | Mode Server |
+|---|---|
+| `case X of` avec un type énuméré | valeurs de l’énumération comme dans le plugin |
+| insérer toutes les valeurs ou les valeurs manquantes comme branches de `case` | plugin seulement (modèle sur plusieurs lignes) |
+| énumération attendue (affectation, argument, comparaison) | valeurs de l’énumération comme dans le plugin |
+| constructeur d’ensemble `[…]` | valeurs de l’énumération ; le mode ensemble avec cases à cocher en plugin seulement |
+| attributs `[…]` avant une déclaration | noms sans le suffixe `Attribute` comme dans le plugin |
+| après `{$` | directives avec leur description, même quand « Afficher les mots réservés » (`Show Reserved Words`) est désactivé (nouveau ; avant seulement comme mots-clés sans description) |
+| `{$IFDEF …}` etc. | symboles conditionnels comme dans le plugin |
+| `{$I …}`, `{$INCLUDE …}` | noms de fichiers (nouveau), kind 17 avec le dossier comme `detail` |
+| `property … read` / `write` | champs et méthodes adaptés ; créer une nouvelle méthode d’accès en plugin seulement |
+| `inherited` | la méthode du même nom avec ses propres arguments en un seul texte, par exemple `DoIt(A, B)` (nouveau ; avant, elle manquait entièrement), suivie des autres méthodes des ancêtres |
+| `raise`, `on E:` | classes d’exception, après `raise` avec appel du constructeur ; d’unités pas encore utilisées avec « + unité » quand la section a déjà une clause `uses` |
+| `procedure` / `function` dans le corps d’une classe (redéfinir) | plugin seulement (corps dans la partie implementation) |
+| ligne vide d’une classe avec interface | plugin seulement (déclaration et corps) |
+| type de référence de méthode attendu | méthodes adaptées ; « Nouvelle méthode … » et le squelette d’une méthode anonyme en plugin seulement (modifications supplémentaires ou espaces réservés) |
+| modèles postfixes | plugin seulement (ils remplacent l’expression avant le point) |
+| `FieldByName('…')`, `FindField('…')`, `ParamByName('…')` | noms de champs et de paramètres (nouveau) |
+| après `<` d’un type générique | arguments de type comme dans le plugin |
+| position du nom d’une déclaration | suggestions de noms (nouveau), avec le type comme `detail` |
+| bloc `///` | « Synchronize parameters » en plugin seulement (plusieurs modifications) |
+| nom déclaré dans plusieurs unités | la variante que choisit le compilateur ; les autres (insérées avec leur unité, par exemple `System.Classes.TList`) en plugin seulement |
+
+Pas revérifié dans l’IDE : si elle demande la liste dans une directive et dans une chaîne, et si elle ajoute ses
+propres parenthèses après `DoIt(A, B)`.
+
 ## Voir aussi
 
 - [Réglages › Mode de fonctionnement](settings.md#mode-de-fonctionnement)

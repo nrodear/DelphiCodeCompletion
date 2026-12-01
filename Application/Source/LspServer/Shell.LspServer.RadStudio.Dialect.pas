@@ -21,7 +21,11 @@
 //   lesbar, 0x10000 Ereignis, 0x20000 Konstruktor, 0x40000 Destruktor, 0x200000 Array-Property, 0x800000
 //   Klassenmethode bzw. globale Routine, 0x4000000 overload, 0x8000000 Interface, 0x10000000 deprecated; veraltete
 //   Einträge bekommen dazu deprecated: true (nur das zeigt die IDE: graue Zeile). Einträge, die zusätzliche
-//   Änderungen brauchen (Vorlagen, Befehle), fehlen; Einträge aus nicht eingebundenen Units (uses ergänzen, S1)
+//   Änderungen brauchen (Vorlagen, Befehle), fehlen. Ersetzt das textEdit eines Eintrags nur das Wort am Cursor durch
+//   eine Zeile Text (Dateiname in {$I …}, inherited mit Argumenten, Namensvorschlag, Feldname in FieldByName), kommt
+//   der Text als insertText (IsWordEdit, WordEditItem; nicht die qualifizierte Variante gleichnamiger Symbole wie
+//   "System.Classes.TList"); Namen von Direktiven nach "{$" (kind 14 des Servers) sind
+//   keine Schlüsselwörter: mit Beschreibung als detail und auch ohne enableKeyWordCompletion (S9). Einträge aus nicht eingebundenen Units (uses ergänzen, S1)
 //   bleiben, wenn TUsesClauses.AddUnitInGap eine Einfügestelle im Leerraum findet, die auch eine Spalte weiter
 //   rechts gültig bleibt (Edit neu gesetzt, detail mit „+ Unit“); sonst fehlen sie, ebenso mit completion.autoUses
 //   = false (AutoUsesFor; „Unit automatisch in uses eintragen“ der Optionsseite). Gemessen am 30.11.2026 in
@@ -106,6 +110,9 @@ type
     /// <summary>textDocument/completion, definition und implementation: URI des Dokuments der Anfrage; '' ohne.
     /// </summary>
     Uri: string;
+    /// <summary>textDocument/completion: Position der Anfrage (ab 0); -1 ohne.</summary>
+    Line: Integer;
+    Character: Integer;
   end;
 
   TRadStudioDialect = class(TInterfacedObject, IJsonRpcTransport)
@@ -148,7 +155,8 @@ type
     function TakePending(const AId: TJSONValue; out APending: TRadPendingRequest): Boolean;
     function Transform(const APending: TRadPendingRequest; AResult: TJSONValue): TJSONValue;
     /// <summary>Liste für die IDE; AUri: Dokument der Anfrage (für die uses-Einträge, S1).</summary>
-    function CompletionAnswer(AResult: TJSONValue; AKibitz: Integer; const AUri: string = ''): TJSONValue;
+    function CompletionAnswer(AResult: TJSONValue; AKibitz: Integer; const AUri: string = ''; ALine: Integer = -1;
+      ACharacter: Integer = -1): TJSONValue;
     function ResolveAnswer(AResult: TJSONValue; const AKey, AEcho: string): TJSONValue;
     function LocationAnswer(AResult: TJSONValue): TJSONValue;
     /// <summary>Zeigt ALocation (Location der IDE) auf die Deklaration einer Bibliotheks-Routine, deren Rumpf der
@@ -248,6 +256,7 @@ const
   cDidCloseMethod = 'textDocument/didClose';
   cDidChangeConfigurationMethod = 'workspace/didChangeConfiguration';
   // Arten des Servers (LSP), die eigens übersetzt werden.
+  cServerKindField = 5;
   cServerKindVariable = 6;
   cServerKindModule = 9;
   cServerKindKeyword = 14;
@@ -1378,6 +1387,169 @@ begin
   ARadItem.AddPair('detail', mDetail);
 end;
 
+/// <summary>Spalte (ab 0), an der das Wort vor ACharacter in Zeile ALine von AText beginnt (Zeichen eines
+/// Bezeichners, wie die IDE es beim Übernehmen ersetzt); ACharacter ohne Wort, -1 ohne diese Stelle.</summary>
+function WordStartAt(const AText: string; ALine, ACharacter: Integer): Integer;
+var
+  mLineStart, mOffset, mIndex: Integer;
+begin
+  Result := -1;
+  if (ALine < 0) or (ACharacter < 0) then
+  begin
+    Exit;
+  end;
+  mLineStart := OffsetOfPosition(AText, ALine, 0);
+  if mLineStart < 0 then
+  begin
+    Exit;
+  end;
+  mOffset := mLineStart + ACharacter;
+  if mOffset > Length(AText) then
+  begin
+    Exit;
+  end;
+  for mIndex := mLineStart + 1 to mOffset do
+  begin
+    if CharInSet(AText[mIndex], [#13, #10]) then
+    begin
+      Exit;
+    end;
+  end;
+  mIndex := mOffset;
+  while (mIndex > mLineStart) and IsIdentChar(AText[mIndex]) do
+  begin
+    Dec(mIndex);
+  end;
+  Result := mIndex - mLineStart;
+end;
+
+/// <summary>Ersetzt das textEdit von AItem nur das Wort am Cursor (ALine/ACharacter) durch einen Text in einer Zeile,
+/// ohne weitere Änderung, Vorlage oder Befehl? Dann setzt die IDE mit diesem Text als insertText dasselbe ein (sie
+/// ersetzt das Wort am Cursor selbst). ANewText ist der Text. Dateinamen in {$I …}, inherited mit Argumenten,
+/// Namensvorschläge, Feldnamen in FieldByName('…') (S9).</summary>
+function IsWordEdit(AItem: TJSONObject; const AText: string; ALine, ACharacter: Integer;
+  out ANewText: string): Boolean;
+var
+  mEdit: TJSONObject;
+  mEdits: TJSONArray;
+  mLabel: string;
+begin
+  Result := False;
+  ANewText := '';
+  if (AText = '') or (ALine < 0) or (ACharacter < 0) or not (AItem.GetValue('textEdit') is TJSONObject) or
+    (AItem.GetValue('command') <> nil) or (AItem.GetValue<Integer>('insertTextFormat', 1) = 2) or
+    (AItem.TryGetValue<TJSONArray>('additionalTextEdits', mEdits) and (mEdits.Count > 0)) then
+  begin
+    Exit;
+  end;
+  mEdit := TJSONObject(AItem.GetValue('textEdit'));
+  if not mEdit.TryGetValue<string>('newText', ANewText) or (ANewText = '') or
+    (ANewText.IndexOfAny([#13, #10]) >= 0) then
+  begin
+    ANewText := '';
+    Exit;
+  end;
+  // Die qualifizierte Variante eines gleichnamigen Symbols ("System.Classes.TList" neben TList aus
+  // System.Generics.Collections) bleibt weg: In der IDE stünde sie als zweites "TList" ohne Art des Symbols.
+  mLabel := AItem.GetValue<string>('label', '');
+  if (mLabel <> '') and not SameText(ANewText, mLabel) and EndsText('.' + mLabel, ANewText) then
+  begin
+    ANewText := '';
+    Exit;
+  end;
+  Result := (mEdit.GetValue<Integer>('range.start.line', -1) = ALine) and
+    (mEdit.GetValue<Integer>('range.end.line', -1) = ALine) and
+    (mEdit.GetValue<Integer>('range.end.character', -1) = ACharacter) and
+    (mEdit.GetValue<Integer>('range.start.character', -2) = WordStartAt(AText, ALine, ACharacter));
+end;
+
+/// <summary>Eintrag der IDE zu einem Eintrag aus IsWordEdit: label wie beim Server, insertText der Text. Name mit
+/// Typ (Feld bzw. Variable, Parameter) wie eine lokale Variable (": TStringList;", DCC_Flags 0x13 bzw. 0x3); ohne Typ
+/// (Feld bzw. Parameter einer Datenmenge) detail leer. Include-Datei als kind 17 mit dem Ordner als detail. Sonst
+/// kind und detail des Servers (inherited: die Klasse).</summary>
+function WordEditItem(AServer: TJSONObject; const ANewText: string): TJSONObject;
+var
+  mKind: Integer;
+  mDetail: string;
+begin
+  mKind := AServer.GetValue<Integer>('kind', 1);
+  mDetail := AServer.GetValue<string>('detail', '');
+  Result := TJSONObject.Create;
+  Result.AddPair('label', AServer.GetValue<string>('label', ''));
+  if (mKind = cServerKindField) or (mKind = cServerKindVariable) then
+  begin
+    if mKind = cServerKindField then
+    begin
+      Result.AddPair('kind', TJSONNumber.Create(cRadKindField));
+    end
+    else
+    begin
+      Result.AddPair('kind', TJSONNumber.Create(cRadKindVariable));
+    end;
+    if mDetail <> '' then
+    begin
+      Result.AddPair('detail', ': ' + mDetail + ';');
+      if mKind = cServerKindField then
+      begin
+        Result.AddPair('DCC_Flags', TJSONNumber.Create($13));
+      end
+      else
+      begin
+        Result.AddPair('DCC_Flags', TJSONNumber.Create($3));
+      end;
+    end
+    else
+    begin
+      Result.AddPair('detail', '');
+    end;
+  end
+  else if mKind = cServerKindModule then
+  begin
+    Result.AddPair('kind', TJSONNumber.Create(cRadKindUnit));
+    Result.AddPair('detail', mDetail);
+  end
+  else
+  begin
+    Result.AddPair('kind', TJSONNumber.Create(mKind));
+    Result.AddPair('detail', mDetail);
+  end;
+  Result.AddPair('insertText', ANewText);
+end;
+
+/// <summary>Steht ALine/ACharacter in einer Compilerdirektive ("{$" davor in der Zeile, ohne "}" dazwischen)?
+/// </summary>
+function InDirectiveAt(const AText: string; ALine, ACharacter: Integer): Boolean;
+var
+  mLineStart, mStart: Integer;
+  mBefore: string;
+begin
+  Result := False;
+  mStart := WordStartAt(AText, ALine, ACharacter);
+  if mStart < 0 then
+  begin
+    Exit;
+  end;
+  mLineStart := OffsetOfPosition(AText, ALine, 0);
+  mBefore := Copy(AText, mLineStart + 1, ACharacter);
+  mStart := mBefore.LastIndexOf('{$');
+  Result := (mStart >= 0) and (mBefore.IndexOf('}', mStart) < 0);
+end;
+
+/// <summary>Name einer Compilerdirektive (kind 14 des Servers nach "{$"): kein Schlüsselwort, also auch ohne
+/// „Reservierte Wörter anzeigen“ in der Liste, mit der Beschreibung des Servers als detail (S9).</summary>
+function DirectiveItem(AServer: TJSONObject): TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('label', AServer.GetValue<string>('label', ''));
+  Result.AddPair('kind', TJSONNumber.Create(cRadKindKeyword));
+  Result.AddPair('detail', AServer.GetValue<string>('detail', ''));
+  Result.AddPair('DCC_Flags', TJSONNumber.Create(0));
+  if AServer.GetValue('insertText') <> nil then
+  begin
+    Result.AddPair('insertText', AServer.GetValue<string>('insertText', ''));
+  end;
+end;
+
 /// <summary>Schlüsselwörter alphabetisch wie DelphiLSP (sortText k000 … in dieser Folge); ASources wird
 /// mitgetauscht. Die Listen sind kurz (höchstens einige Dutzend Wörter).</summary>
 procedure SortKeywords(AKeywords: TObjectList<TJSONObject>; ASources: TList<TJSONObject>);
@@ -2050,6 +2222,8 @@ begin
     mPending.ResolveKey := '';
     mPending.ResolveEcho := '';
     mPending.Uri := '';
+    mPending.Line := -1;
+    mPending.Character := -1;
     if Active then
     begin
       if (mMethod = cDidOpenMethod) or (mMethod = cDidChangeMethod) or (mMethod = cDidCloseMethod) then
@@ -2064,6 +2238,8 @@ begin
       begin
         mPending.Kibitz := KibitzOf(Result);
         mPending.Uri := Result.GetValue<string>('params.textDocument.uri', '');
+        mPending.Line := Result.GetValue<Integer>('params.position.line', -1);
+        mPending.Character := Result.GetValue<Integer>('params.position.character', -1);
       end
       else if mMethod = cResolveMethod then
       begin
@@ -2142,6 +2318,8 @@ begin
     mPending.ResolveKey := '';
     mPending.ResolveEcho := '';
     mPending.Uri := '';
+    mPending.Line := -1;
+    mPending.Character := -1;
   end;
   mResult := AMessage.GetValue('result');
   if (mResult = nil) or ((mPending.Method <> cInitializeMethod) and not Active) then
@@ -2211,7 +2389,7 @@ begin
   end;
   if mMethod = cCompletionMethod then
   begin
-    Result := CompletionAnswer(AResult, APending.Kibitz, APending.Uri);
+    Result := CompletionAnswer(AResult, APending.Kibitz, APending.Uri, APending.Line, APending.Character);
   end
   else if mMethod = cResolveMethod then
   begin
@@ -3204,8 +3382,8 @@ begin
   end;
 end;
 
-function TRadStudioDialect.CompletionAnswer(AResult: TJSONValue; AKibitz: Integer; const AUri: string = ''):
-  TJSONValue;
+function TRadStudioDialect.CompletionAnswer(AResult: TJSONValue; AKibitz: Integer; const AUri: string = '';
+  ALine: Integer = -1; ACharacter: Integer = -1): TJSONValue;
 var
   mItems, mNewItems: TJSONArray;
   mItem: TJSONValue;
@@ -3216,8 +3394,8 @@ var
   mIndex, mLast, mWidth, mFirst: Integer;
   mGaps: TRadUsesGaps;
   mServer: TJSONObject;
-  mUnit, mText: string;
-  mAutoUses: Boolean;
+  mUnit, mText, mNewText: string;
+  mAutoUses, mInDirective: Boolean;
 begin
   mIncomplete := False;
   if AResult is TJSONArray then
@@ -3254,7 +3432,8 @@ begin
     end;
     // „Unit automatisch in uses eintragen“ aus (completion.autoUses): keine Einträge aus nicht eingebundenen Units.
     mAutoUses := not Assigned(FAutoUsesFor) or FAutoUsesFor(AUri);
-    mBuilder := TRadCompletionBuilder.Create(FUnitSymbols, FTypeLookup);
+    mInDirective := InDirectiveAt(mText, ALine, ACharacter);
+    mBuilder :=TRadCompletionBuilder.Create(FUnitSymbols, FTypeLookup);
     mRadItems := TObjectList<TJSONObject>.Create(True);
     mKeywords := TObjectList<TJSONObject>.Create(True);
     mAdjusted := TObjectList<TJSONObject>.Create(True);
@@ -3269,6 +3448,21 @@ begin
           Continue;
         end;
         mServer := TJSONObject(mItem);
+        if (AKibitz <> cKibitzUses) and IsWordEdit(mServer, mText, ALine, ACharacter, mNewText) then
+        begin
+          // Ersetzt nur das Wort am Cursor: als reiner Text (S9).
+          mRadItems.Add(WordEditItem(mServer, mNewText));
+          mSources.Add(mServer);
+          Continue;
+        end;
+        if mInDirective and (mServer.GetValue<Integer>('kind', 0) = cServerKindKeyword) and
+          not NeedsEdits(mServer, False) then
+        begin
+          // Name einer Direktive nach "{$": kein Schlüsselwort der Sprache (S9).
+          mRadItems.Add(DirectiveItem(mServer));
+          mSources.Add(mServer);
+          Continue;
+        end;
         mUnit := '';
         if NeedsEdits(mServer, AKibitz = cKibitzUses) then
         begin

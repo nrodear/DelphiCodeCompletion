@@ -72,9 +72,16 @@ type
     [Test]
     procedure CompletionSortTextAndKibitz;
     /// <summary>uses-Klausel: Units, deren textEdit nur den Namen einsetzt (so liefert sie der Server), bleiben als
-    /// kind 17; anderer Text und Befehle fallen weg, in der Bezeichnerliste weiter jedes textEdit.</summary>
+    /// kind 17; anderer Text und Befehle fallen weg, in der Bezeichnerliste jedes textEdit, das nicht nur das Wort
+    /// am Cursor ersetzt.</summary>
     [Test]
     procedure CompletionUsesKeepsNameEdits;
+    /// <summary>S9: Ersetzt ein textEdit nur das Wort am Cursor durch eine Zeile Text (inherited mit Argumenten,
+    /// Dateiname in {$I …}, Namensvorschlag, Feldname in FieldByName), kommt der Text als insertText; mit Text links
+    /// vom Wort, mehrzeilig, mit Zusatzänderung oder als qualifizierte Variante eines gleichnamigen Symbols fällt der
+    /// Eintrag weiter weg. Direktiven nach "{$" kommen mit Beschreibung auch ohne Schlüsselwörter.</summary>
+    [Test]
+    procedure CompletionWordEditsAsPlainText;
     /// <summary>S1: Mit completion.autoUses = false (AutoUsesFor) fehlen Einträge aus nicht eingebundenen Units ganz;
     /// mit true (und ohne Haken) bleiben sie mit dem uses-Eintrag. Die übrigen Einträge ändern sich nicht.</summary>
     [Test]
@@ -1442,6 +1449,114 @@ begin
       Assert.AreEqual(7, mResponse.GetValue<Integer>('result.kibitzkind'));
       Assert.AreEqual(1, mResponse.GetValue<TJSONArray>('result.items').Count, 'nur P');
       Assert.AreEqual('P', mResponse.GetValue<string>('result.items[0].label'));
+    finally
+      mResponse.Free;
+    end;
+  finally
+    mSession.Free;
+  end;
+end;
+
+/// <summary>textEdit in Zeile ALine von AStart bis AEnd mit ANewText (schon für JSON maskiert).</summary>
+function WordEditJson(ALine, AStart, AEnd: Integer; const ANewText: string): string;
+begin
+  Result := Format('"textEdit":{"range":{"start":{"line":%d,"character":%d},"end":{"line":%d,"character":%d}},' +
+    '"newText":"%s"}', [ALine, AStart, ALine, AEnd, ANewText]);
+end;
+
+procedure TLspServerPartsTests.CompletionWordEditsAsPlainText;
+const
+  cText =
+    'unit uMain;'#13#10 +                        // 0
+    'interface'#13#10 +                          // 1
+    'implementation'#13#10 +                     // 2
+    'procedure TProbe.DoIt(A, B: Integer);'#13#10 + // 3
+    'begin'#13#10 +                              // 4
+    '  inherited Do'#13#10 +                     // 5: Wort ab Spalte 12, Cursor 14
+    '  {$I pro'#13#10 +                          // 6: Wort ab 6, Cursor 9
+    '  {$'#13#10 +                               // 7: Cursor 4
+    '  var : TStringList;'#13#10 +               // 8: Cursor 6
+    '  Q.FieldByName(''NA'#13#10 +               // 9: Wort ab 17, Cursor 19
+    'end;'#13#10 +                               // 10
+    'end.'#13#10;
+  cDirectives = '{"label":"ALIGN","kind":14,"detail":"Ausrichtung der Felder"},' +
+    '{"label":"DEFINE","kind":14,"detail":"Symbol definieren"}';
+var
+  mSession: TDialectSession;
+  mResponse: TJSONObject;
+begin
+  mSession := TDialectSession.Create('RAD Studio');
+  try
+    mSession.Open(cProbeUri, cText);
+    Assert.IsFalse(mSession.Dialect.Keywords, 'ohne Schlüsselwörter');
+    // inherited: die gleichnamige Methode mit den eigenen Argumenten als Text.
+    mSession.FromIde(CompletionRequest(70, 5, 14)).Free;
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":70,"result":{"isIncomplete":false,"items":[' +
+      '{"label":"DoIt(A, B)","kind":2,"detail":"TBase","filterText":"DoIt",' + WordEditJson(5, 12, 14, 'DoIt(A, B)') +
+      ',"sortText":"00000","data":{"container":"TBase","depth":1,"inheritedMatch":"same"}},' +
+      '{"label":"Davor","kind":15,' + WordEditJson(5, 2, 14, 'x') + '},' +
+      '{"label":"Zweizeilig","kind":15,' + WordEditJson(5, 12, 14, 'a\r\nb') + '},' +
+      '{"label":"Vorlage","kind":15,"insertTextFormat":2,' + WordEditJson(5, 12, 14, 'DoIt($0)') + '},' +
+      '{"label":"Mit Zusatz","kind":2,' + WordEditJson(5, 12, 14, 'Mit') + ',"additionalTextEdits":[{"range":' +
+      '{"start":{"line":3,"character":0},"end":{"line":3,"character":0}},"newText":"x"}]},' +
+      '{"label":"Bis hinter den Cursor","kind":2,' + WordEditJson(5, 12, 15, 'DoIt') + '},' +
+      '{"label":"TList","kind":7,"detail":"System.Classes",' + WordEditJson(5, 12, 14, 'System.Classes.TList') +
+      '},' +
+      '{"label":"DisposeOf","kind":2,"detail":"TObject"},' + cDirectives + ']}}');
+    try
+      Assert.AreEqual(2, mResponse.GetValue<TJSONArray>('result.items').Count,
+        'DoIt(A, B) und DisposeOf; Text links vom Wort, mehrzeilig, Vorlage, Zusatzänderung, qualifizierte Variante ' +
+        'und Schlüsselwörter weg');
+      Assert.AreEqual('DoIt(A, B)|2|TBase|-|0', ItemText(mResponse, 0), 'Methode des Vorfahren');
+      Assert.AreEqual('DoIt(A, B)', mResponse.GetValue<string>('result.items[0].insertText'), 'als reiner Text');
+      Assert.IsNull(mResponse.FindValue('result.items[0].textEdit'), 'ohne textEdit');
+      Assert.AreEqual('DisposeOf', mResponse.GetValue<string>('result.items[1].label'));
+    finally
+      mResponse.Free;
+    end;
+    // {$I …}: Dateiname als Text, der Ordner als detail.
+    mSession.FromIde(CompletionRequest(71, 6, 9)).Free;
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":71,"result":{"isIncomplete":false,"items":[' +
+      '{"label":"probe.inc","kind":9,"detail":"C:\\Projekt","filterText":"probe.inc",' +
+      WordEditJson(6, 6, 9, 'probe.inc') + '}]}}');
+    try
+      Assert.AreEqual('probe.inc|17|C:\Projekt|-|0', ItemText(mResponse, 0), 'Include-Datei');
+      Assert.AreEqual('probe.inc', mResponse.GetValue<string>('result.items[0].insertText'));
+    finally
+      mResponse.Free;
+    end;
+    // Nach "{$": die Direktiven mit Beschreibung, obwohl Schlüsselwörter aus sind.
+    mSession.FromIde(CompletionRequest(72, 7, 4)).Free;
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":72,"result":{"isIncomplete":false,"items":[' +
+      cDirectives + ']}}');
+    try
+      Assert.AreEqual(2, mResponse.GetValue<TJSONArray>('result.items').Count, 'beide Direktiven');
+      Assert.AreEqual('ALIGN|14|Ausrichtung der Felder|$0|0', ItemText(mResponse, 0));
+      Assert.AreEqual('DEFINE|14|Symbol definieren|$0|1', ItemText(mResponse, 1));
+    finally
+      mResponse.Free;
+    end;
+    // Namensposition: Vorschläge mit dem Typ wie eine Variable bzw. ein Feld.
+    mSession.FromIde(CompletionRequest(73, 8, 6)).Free;
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":73,"result":{"isIncomplete":false,"items":[' +
+      '{"label":"StringList","kind":6,"detail":"TStringList",' + WordEditJson(8, 6, 6, 'StringList') + '},' +
+      '{"label":"FStrings","kind":5,"detail":"TStringList",' + WordEditJson(8, 6, 6, 'FStrings') + '}]}}');
+    try
+      Assert.AreEqual('StringList|6|: TStringList;|$3|0', ItemText(mResponse, 0), 'Variable');
+      Assert.AreEqual('FStrings|5|: TStringList;|$13|1', ItemText(mResponse, 1), 'Feld');
+      Assert.AreEqual('StringList', mResponse.GetValue<string>('result.items[0].insertText'));
+    finally
+      mResponse.Free;
+    end;
+    // FieldByName('NA…'): Feld- und Parameternamen ohne Typ.
+    mSession.FromIde(CompletionRequest(74, 9, 19)).Free;
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":74,"result":{"isIncomplete":false,"items":[' +
+      '{"label":"NAME","kind":5,' + WordEditJson(9, 17, 19, 'NAME') + ',"data":{"dataSet":"Q"}},' +
+      '{"label":"ORT","kind":6,' + WordEditJson(9, 17, 19, 'ORT') + '}]}}');
+    try
+      Assert.AreEqual('NAME|5||-|0', ItemText(mResponse, 0), 'Feld der Datenmenge');
+      Assert.AreEqual('ORT|6||-|1', ItemText(mResponse, 1), 'Parameter');
+      Assert.AreEqual('NAME', mResponse.GetValue<string>('result.items[0].insertText'));
     finally
       mResponse.Free;
     end;

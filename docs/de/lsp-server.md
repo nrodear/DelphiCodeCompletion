@@ -235,6 +235,40 @@ anderes sagt.
 
 Delphi-Version: Der Server nimmt die Version der IDE, die ihn startet (aus `processId` in `initialize`), schon vor deren Projektdaten, auch wenn die .dproj zuletzt mit einer anderen Version gespeichert wurde. Units einer anderen Installation nimmt er weder in den Index noch aus einem Cache, ausgenommen Ordner, die das Projekt selbst nennt (wie im Plugin, siehe [Index und Cache](index-cache.md#andere-delphi-installationen)); in früheren Fassungen konnte Delphi 12 so etwa bei `TStringList` in die Quellen von Delphi 13 springen. Den Rumpf einer Bibliotheks-Routine bei definition und implementation liefert der gemeinsame Kern, im Plugin wie im Server.
 
+### Besondere Stellen
+
+Was die Liste der IDE an den besonderen Stellen aus [Bedienung › Was die Liste anbietet](usage.md#was-die-liste-anbietet)
+bekommt (gemessen am 1.12.2026 direkt an `dpcc.LspServer.exe` mit dem Handshake der IDE, Win32 und Win64). Einträge,
+deren Änderung nur das Wort am Cursor durch eine Zeile Text ersetzt, schickt der Server als `insertText`; das setzt die
+IDE selbst ein. Alles, was eine zweite Änderung, Platzhalter, einen Befehl oder das Ersetzen von Text links vom Wort
+braucht, gibt es nur im Plugin-Betrieb.
+
+| Stelle | Server-Betrieb |
+|---|---|
+| `case X of` mit Aufzählungstyp | Werte der Aufzählung wie im Plugin |
+| alle bzw. die fehlenden Werte als `case`-Zweige einfügen | nur im Plugin (mehrzeilige Vorlage) |
+| erwartete Aufzählung (Zuweisung, Argument, Vergleich) | Werte der Aufzählung wie im Plugin |
+| Mengenkonstruktor `[…]` | Werte der Aufzählung; der Mengenmodus mit Kontrollkästchen nur im Plugin |
+| Attribute `[…]` vor einer Deklaration | Namen ohne die Endung `Attribute` wie im Plugin |
+| nach `{$` | Direktiven mit ihrer Beschreibung, auch wenn „Reservierte Wörter anzeigen“ aus ist (neu; vorher nur als Schlüsselwörter ohne Beschreibung) |
+| `{$IFDEF …}` usw. | bedingte Symbole wie im Plugin |
+| `{$I …}`, `{$INCLUDE …}` | Dateinamen (neu), kind 17 mit dem Ordner als `detail` |
+| `property … read` / `write` | passende Felder und Methoden; eine neue Zugriffsmethode anlegen nur im Plugin |
+| `inherited` | die gleichnamige Methode mit den eigenen Argumenten als ein Text, etwa `DoIt(A, B)` (neu; vorher fehlte sie ganz), dahinter die übrigen Methoden der Vorfahren |
+| `raise`, `on E:` | Exception-Klassen, bei `raise` mit Konstruktoraufruf; aus nicht eingebundenen Units mit „+ Unit“, wenn der Abschnitt schon eine `uses`-Klausel hat |
+| `procedure` / `function` im Klassenrumpf (überschreiben) | nur im Plugin (Rumpf im implementation-Teil) |
+| leere Zeile einer Klasse mit Interface | nur im Plugin (Deklaration und Rumpf) |
+| erwarteter Methodenreferenztyp | passende Methoden; „Neue Methode …“ und das Gerüst einer anonymen Methode nur im Plugin (Zusatzänderungen bzw. Platzhalter) |
+| Postfix-Vorlagen | nur im Plugin (ersetzen den Ausdruck vor dem Punkt) |
+| `FieldByName('…')`, `FindField('…')`, `ParamByName('…')` | Feld- bzw. Parameternamen (neu) |
+| nach `<` eines generischen Typs | Typargumente wie im Plugin |
+| Namensposition einer Deklaration | Namensvorschläge (neu), mit dem Typ als `detail` |
+| `///`-Block | „Parameter abgleichen“ nur im Plugin (mehrere Änderungen) |
+| Name in mehreren Units deklariert | die Variante, die der Compiler wählt; die übrigen (eingesetzt mit Unit, etwa `System.Classes.TList`) nur im Plugin |
+
+Nicht in der IDE nachgeprüft: ob sie die Liste in einer Direktive und in einer Zeichenkette überhaupt anfragt und ob
+sie hinter `DoIt(A, B)` noch eigene Klammern setzt.
+
 ## Siehe auch
 
 - [Einstellungen › Betriebsart](settings.md#betriebsart)

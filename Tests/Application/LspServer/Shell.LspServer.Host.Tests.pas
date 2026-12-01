@@ -87,6 +87,11 @@ type
     /// </summary>
     [Test]
     procedure StandardClientKeepsLsp;
+    /// <summary>S9: Nach "inherited Ma" kommt die gleichnamige Methode des Vorfahren mit den eigenen Argumenten (und
+    /// dem fehlenden ";") als reiner Text (insertText, ohne textEdit), wie ihn die Liste der IDE einsetzen kann.
+    /// </summary>
+    [Test]
+    procedure InheritedCallAsPlainText;
     /// <summary>Eingabe zu ohne shutdown (hartes Ende der IDE): Run endet zügig mit 1.</summary>
     [Test]
     procedure ClosedInputEndsServer;
@@ -961,6 +966,78 @@ begin
   Notify('exit', TJSONObject.Create);
   Assert.IsTrue(StopServer(10000), 'Run endet nach exit');
   Assert.AreEqual(0, FExitCode);
+end;
+
+procedure TLspServerHostTests.InheritedCallAsPlainText;
+const
+  cInherited =
+    'unit uDemo;'#10 +                                                  // 0
+    ''#10 +                                                             // 1
+    'interface'#10 +                                                    // 2
+    ''#10 +                                                             // 3
+    'type'#10 +                                                         // 4
+    '  TBasis = class'#10 +                                             // 5
+    '  public'#10 +                                                     // 6
+    '    procedure Mache(A: Integer; const B: string); virtual;'#10 +   // 7
+    '  end;'#10 +                                                       // 8
+    '  TKind = class(TBasis)'#10 +                                      // 9
+    '  public'#10 +                                                     // 10
+    '    procedure Mache(A: Integer; const B: string); override;'#10 +  // 11
+    '  end;'#10 +                                                       // 12
+    ''#10 +                                                             // 13
+    'implementation'#10 +                                               // 14
+    ''#10 +                                                             // 15
+    'procedure TBasis.Mache(A: Integer; const B: string);'#10 +         // 16
+    'begin'#10 +                                                        // 17
+    'end;'#10 +                                                         // 18
+    ''#10 +                                                             // 19
+    'procedure TKind.Mache(A: Integer; const B: string);'#10 +          // 20
+    'begin'#10 +                                                        // 21
+    '  inherited Ma'#10 +                                               // 22
+    'end;'#10 +                                                         // 23
+    ''#10 +                                                             // 24
+    'end.'#10;
+var
+  mResponse, mItem: TJSONObject;
+  mStarted: UInt64;
+  mId: Integer;
+begin
+  WriteProject;
+  TFile.WriteAllText(FUnitFile, cInherited, TEncoding.UTF8);
+  StartServer;
+  mResponse := Call('1', 'initialize', InitializeParams('RAD Studio'));
+  mResponse.Free;
+  Notify('initialized', TJSONObject.Create);
+  OpenUnit(cInherited);
+  Notify('workspace/didChangeConfiguration', Settings);
+  mResponse := nil;
+  mId := 10;
+  mStarted := TThread.GetTickCount64;
+  repeat
+    FreeAndNil(mResponse);
+    mResponse := Call(IntToStr(mId), 'textDocument/completion', DocumentParams('{"line":22,"character":14}'));
+    mItem := ItemNamed(mResponse, 'Mache(A, B)');
+    Inc(mId);
+    if mItem = nil then
+    begin
+      TThread.Sleep(200);
+    end;
+  until (mItem <> nil) or (TThread.GetTickCount64 - mStarted > cIndexWaitMs);
+  try
+    Assert.IsNotNull(mItem, 'Mache(A, B) in der Liste: ' + mResponse.ToJSON);
+    // Ohne ";" dahinter setzt der Kern ihn mit ein.
+    Assert.AreEqual('Mache(A, B);', mItem.GetValue<string>('insertText'), 'Aufruf mit den eigenen Argumenten');
+    Assert.IsNull(mItem.GetValue('textEdit'), 'ohne textEdit');
+    Assert.IsNull(mItem.GetValue('additionalTextEdits'), 'ohne Zusatzänderung');
+    Assert.AreEqual(2, mItem.GetValue<Integer>('kind'), 'Methode');
+    Assert.AreEqual('TBasis', mItem.GetValue<string>('detail'), 'Klasse des Vorfahren');
+  finally
+    mResponse.Free;
+  end;
+  mResponse := Call('3', 'shutdown', nil);
+  mResponse.Free;
+  Notify('exit', TJSONObject.Create);
+  Assert.IsTrue(StopServer(10000), 'Run endet nach exit');
 end;
 
 procedure TLspServerHostTests.ClosedInputEndsServer;
