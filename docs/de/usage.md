@@ -193,6 +193,23 @@ Dazu kommen, je nach Einstellung:
 - **Favoriten** stehen vor allen anderen, wenn sie zum Getippten passen.
 - **Häufig und zuletzt gewählte Einträge** bekommen einen Zuschlag. Ein besserer Treffer bleibt trotzdem vorn.
 - **Erwarteter Typ**: Passende Einträge stehen oben unter der Überschrift „Passt zu …“, darunter die übrigen.
+  Erkannt wird er
+  - im Argument eines Aufrufs (Typ des Parameters), bei einer Zuweisung (auch `Result :=`), nach `=` und `<>`, am
+    Anfang eines `case`-Zweigs und bei typisierten Konstanten,
+  - in Bedingungen: nach `if`, `while`, `until`, nach `not`, `and`, `or` darin und im Bedingungsteil eines
+    `if`-Ausdrucks gilt Boolean; passend sind boolesche Variablen, Felder, Properties, Funktionen sowie `True` und
+    `False`. In `I := I and |` rechnet `and` mit Ganzzahlen, dort gilt der Typ von `I`,
+  - in `Exit(|)`: der Rückgabetyp der Funktion,
+  - in Mengen und Arrays: in `[|]` der Elementtyp der erwarteten Menge bzw. des Arrays (Zuweisung, Argument, auch
+    offene Arrays wie `array of Integer`), in `X in [|` der Typ von `X`, in `X in |` eine Menge dieses Typs, in
+    `A[|` der Indextyp (Aufzählung, Bereich, Integer, bei Strings Integer), bei Index-Properties der Typ des
+    Parameters,
+  - in `for I := 0 to |` der Typ der Laufvariablen, rechts von `+ - * div mod` und `< > <= >=` der Typ des linken
+    Operanden (nach `/` Double).
+
+  Wo der Typ unklar ist, gilt keiner und die Liste bleibt ungruppiert: nach einem Vergleich vor `and`
+  (`if X = 1 and |`), bei Überladungen mit verschiedenen Typen für eine Menge oder ein Array im Argument, bei
+  Variant, Default-Properties und hinter Ausdrücken wie `F(X)[`. In Bedingungen bietet dpcc keine Umwandlungen an.
 - **Geerbte Member**: Ohne getippten Anfang stehen die eigenen Member zuerst, dann je Vorfahr eine Gruppe
   „Geerbt von …“.
 - **Listenmodus**: Wahlweise bleiben in Mitgliederlisten nach „.“ beim Tippen auch Einträge ohne Treffer sichtbar.

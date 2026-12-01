@@ -15,6 +15,10 @@ type
   /// <summary>Vorschläge, die Code erzeugen: Überschreiben, Ereignisse, case-Zweige, Felder, Deklarationen, Formularkomponenten.</summary>
   [TestFixture]
   TLspCompletionProposalTests = class(TLspCompletionTestCase)
+  private
+    /// <summary>T2: Erwarteter Typ an ALine im Rumpf einer Funktion mit Ergebnis Boolean; jeder Name aus AFit ist
+    /// passend, keiner aus ANotFit; passende stehen vorn, in Bedingungen ohne Umwandlungseinträge.</summary>
+    procedure CheckExpected(const ALine, AExpected, AFit, ANotFit: string);
   public
     [Setup]
     procedure Setup;
@@ -55,6 +59,21 @@ type
     procedure OffersGenericInterfaceMethods;
     [Test]
     procedure GroupsByExpectedType;
+    /// <summary>T2: Nach if, while, until, not, and, or (auch im if-Ausdruck) ist Boolean erwartet; True, False und
+    /// boolesche Mitglieder passen. and bei Ganzzahlen und nach einem Vergleich nicht.</summary>
+    [Test]
+    procedure ExpectsBooleanInConditions;
+    /// <summary>T2: Exit(…) erwartet den Rückgabetyp der umgebenden Funktion.</summary>
+    [Test]
+    procedure ExpectsResultTypeInExit;
+    /// <summary>T2: Elementtyp in Mengen- und Array-Konstruktoren, Menge nach "in", Indextyp in "A[".
+    /// Überladungen mit verschiedenen Parametertypen: kein erwarteter Typ.</summary>
+    [Test]
+    procedure ExpectsElementAndIndexTypes;
+    /// <summary>T2: for … to, Rechenzeichen und Größenvergleich erwarten den Typ der Laufvariablen bzw. des linken
+    /// Operanden.</summary>
+    [Test]
+    procedure ExpectsTypeAfterLoopsAndOperators;
     /// <summary>Collect mit vom Aufrufer gepinntem Baum liefert dasselbe.</summary>
     [Test]
     procedure CollectWithOuterPinSameItems;
@@ -1359,6 +1378,152 @@ begin
   Assert.AreEqual('Integer', Check('Result := L.', 'Integer', 'Count IndexOf'));
   // Ohne erwarteten Typ keine Gruppierung.
   Assert.AreEqual('', Check('L.', '', ''));
+end;
+procedure TLspCompletionProposalTests.CheckExpected(const ALine, AExpected, AFit, ANotFit: string);
+const
+  cHead =
+    'unit Haupt;'#13#10 +
+    'interface'#13#10 +
+    'type'#13#10 +
+    '  TFarbe = (fRot, fGruen, fBlau);'#13#10 +
+    '  TFarben = set of TFarbe;'#13#10 +
+    '  TTabelle = array[TFarbe] of Integer;'#13#10 +
+    '  TListe = class'#13#10 +
+    '  public'#13#10 +
+    '    function Leer: Boolean;'#13#10 +
+    '    function Count: Integer;'#13#10 +
+    '    function Name: string;'#13#10 +
+    '    function Farbe: TFarbe;'#13#10 +
+    '    function Farben: TFarben;'#13#10 +
+    '    property Aktiv: Boolean read FAktiv;'#13#10 +
+    '    property Zeilen[Index: Integer]: string read GetZeile;'#13#10 +
+    '  end;'#13#10 +
+    'function Pruefe(L: TListe): Boolean;'#13#10 +
+    'procedure Male(const AFarben: TFarben);'#13#10 +
+    'procedure Zeige(const AWerte: array of Integer);'#13#10 +
+    'procedure Setze(const AWerte: array of Integer); overload;'#13#10 +
+    'procedure Setze(const AWerte: array of string); overload;'#13#10 +
+    'implementation'#13#10 +
+    'function Pruefe(L: TListe): Boolean;'#13#10 +
+    'var'#13#10 +
+    '  I: Integer;'#13#10 +
+    '  B: Boolean;'#13#10 +
+    '  F: TFarbe;'#13#10 +
+    '  S: string;'#13#10 +
+    '  Tab: TTabelle;'#13#10 +
+    'begin'#13#10;
+  cTail =
+    'end;'#13#10 +
+    'end.';
+var
+  Text, Fits, Entry: string;
+  Tree: TSyntaxTree;
+  Resolver: TNameResolver;
+  Items: TCompletionItems;
+  Item: TCompletionItem;
+  Position: TTextPosition;
+  Fitting: Boolean;
+begin
+  Text := cHead + '  ' + ALine + #13#10 + cTail;
+  Position := PositionOf(Text, ALine);
+  Tree := TPascalParser.Parse(Text);
+  Resolver := TNameResolver.Create(FIndex);
+  try
+    Assert.AreEqual(AExpected, TCompletionContexts.ExpectedType(Resolver, Tree, HauptFile, Position), ALine);
+    Items := TCompletionLists.Collect(Resolver, FIndex, Tree, HauptFile, Position);
+    Fits := ' ';
+    Fitting := True;
+    for Item in Items.Items do
+    begin
+      if Item.Fits then
+      begin
+        Assert.IsTrue(Fitting, ALine + ': ' + Item.Name + ' steht hinter nicht passenden');
+        Fits := Fits + Item.Name + ' ';
+      end
+      else
+      begin
+        Fitting := False;
+      end;
+      // In Bedingungen keine erfundenen Umwandlungen nach Boolean.
+      if AExpected = 'Boolean' then
+      begin
+        Assert.AreEqual('', Item.Conversion, ALine + ': ' + Item.Name);
+      end;
+    end;
+    for Entry in AFit.Split([' '], TStringSplitOptions.ExcludeEmpty) do
+    begin
+      Assert.IsTrue(Pos(' ' + Entry + ' ', Fits) > 0, ALine + ': ' + Entry + ' passt nicht, passend:' + Fits);
+    end;
+    for Entry in ANotFit.Split([' '], TStringSplitOptions.ExcludeEmpty) do
+    begin
+      Assert.IsFalse(Pos(' ' + Entry + ' ', Fits) > 0, ALine + ': ' + Entry + ' passt, passend:' + Fits);
+    end;
+    // Ohne erwarteten Typ bleibt die Liste ungruppiert.
+    if AExpected = '' then
+    begin
+      Assert.AreEqual(' ', Fits, ALine);
+    end;
+  finally
+    Resolver.Free;
+    Tree.Free;
+  end;
+end;
+procedure TLspCompletionProposalTests.ExpectsBooleanInConditions;
+begin
+  CheckExpected('if L.', 'Boolean', 'Leer Aktiv', 'Count Name Farbe');
+  CheckExpected('while not L.', 'Boolean', 'Leer Aktiv', 'Count');
+  CheckExpected('repeat until L.', 'Boolean', 'Leer', 'Name');
+  CheckExpected('if B and L.', 'Boolean', 'Aktiv', 'Count');
+  CheckExpected('if (I > 0) or L.', 'Boolean', 'Leer', 'Count');
+  CheckExpected('if not (B or L.', 'Boolean', 'Leer', 'Count');
+  // Bedingungsteil eines if-Ausdrucks, auch wenn das Ziel eine Zahl ist.
+  CheckExpected('I := if L.', 'Boolean', 'Leer', 'Count');
+  // Ohne Punkt: boolesche Variablen, True und False.
+  CheckExpected('if ', 'Boolean', 'B', 'I S F');
+  CheckExpected('while Tr', 'Boolean', 'True', '');
+  // Gegenproben: and mit Ganzzahlen rechnet bitweise; nach einem Vergleich ist der Typ unklar.
+  CheckExpected('I := I and L.', 'Integer', 'Count', 'Leer');
+  CheckExpected('if I = 1 and L.', '', '', '');
+  CheckExpected('L.', '', '', '');
+end;
+procedure TLspCompletionProposalTests.ExpectsResultTypeInExit;
+begin
+  CheckExpected('Exit(L.', 'Boolean', 'Leer Aktiv', 'Count');
+  CheckExpected('Exit(not L.', 'Boolean', 'Leer', 'Count');
+  // Ausdruck im Argument: wie sonst nach dem Operator.
+  CheckExpected('Exit(I + L.', 'Integer', 'Count', 'Leer');
+end;
+procedure TLspCompletionProposalTests.ExpectsElementAndIndexTypes;
+begin
+  // Menge als Argument: der Elementtyp, auch nach einem Element.
+  CheckExpected('Male([L.', 'TFarbe', 'Farbe', 'Farben Count');
+  CheckExpected('Male([fRot, ', 'TFarbe', 'fGruen F', 'I');
+  // "X in [": Typ von X; "X in": die Menge.
+  CheckExpected('F in [L.', 'TFarbe', 'Farbe', 'Count');
+  CheckExpected('if F in L.', 'set of TFarbe', 'Farben', 'Farbe Leer');
+  // Offenes Array.
+  CheckExpected('Zeige([L.', 'Integer', 'Count', 'Name');
+  CheckExpected('Zeige([1, L.', 'Integer', 'Count', 'Name');
+  // Index: Aufzählung, Index-Property, String.
+  CheckExpected('Tab[L.', 'TFarbe', 'Farbe', 'Count');
+  CheckExpected('I := Tab[', 'TFarbe', 'fRot F', 'I');
+  CheckExpected('L.Zeilen[L.', 'Integer', 'Count', 'Name');
+  CheckExpected('S[L.', 'Integer', 'Count', 'Name');
+  // Gegenproben: das Argument selbst bleibt die Menge; Überladungen mit verschiedenen Typen: keiner.
+  CheckExpected('Male(L.', 'TFarben', 'Farben', 'Farbe');
+  CheckExpected('Setze([L.', '', '', '');
+end;
+procedure TLspCompletionProposalTests.ExpectsTypeAfterLoopsAndOperators;
+begin
+  CheckExpected('for I := L.', 'Integer', 'Count', 'Name');
+  CheckExpected('for I := 0 to L.', 'Integer', 'Count', 'Name');
+  CheckExpected('for I := L.Count downto L.', 'Integer', 'Count', 'Leer');
+  CheckExpected('I := I + L.', 'Integer', 'Count', 'Name');
+  CheckExpected('I := I div L.', 'Integer', 'Count', 'Name');
+  CheckExpected('S := S + L.', 'string', 'Name', 'Leer');
+  CheckExpected('if I < L.', 'Integer', 'Count', 'Leer');
+  // Gegenprobe: Vorzeichen ohne linken Operanden.
+  CheckExpected('B := -L.', '', '', '');
 end;
 procedure TLspCompletionProposalTests.OffersDataFieldNames;
 const

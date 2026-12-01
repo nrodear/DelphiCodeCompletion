@@ -304,6 +304,7 @@ uses
   dpcc.Common.Editing.InterfaceStubs,
   dpcc.Common.Lsp.FuzzyMatch,
   dpcc.Common.Lsp.CompletionSameNames,
+  dpcc.Common.Semantics.SystemIntrinsics,
   dpcc.Text.Fuzzy,
   dpcc.Common.Localization.Texts;
 
@@ -605,6 +606,78 @@ begin
   inherited;
 end;
 
+/// <summary>Typ eines Eintrags von System ohne Quelltext (T2): True und False sind Boolean, eingebaute Funktionen
+/// liefern ihr Ergebnis, wenn alle Überladungen denselben einfachen Typ nennen (Assigned: Boolean); '' sonst.
+/// </summary>
+function IntrinsicType(const AName: string): string;
+var
+  mIntrinsic: TSystemIntrinsic;
+  mText, mType: string;
+  mColon: Integer;
+begin
+  Result := '';
+  if SameText(AName, 'True') or SameText(AName, 'False') then
+  begin
+    Exit('Boolean');
+  end;
+  for mIntrinsic in TSystemIntrinsics.Find(AName) do
+  begin
+    mText := Trim(mIntrinsic.Declaration);
+    if (mIntrinsic.Kind <> TIndexSymbolKind.Routine) or not StartsText('function ', mText) then
+    begin
+      Exit('');
+    end;
+    if EndsText(';', mText) then
+    begin
+      SetLength(mText, Length(mText) - 1);
+    end;
+    mColon := LastDelimiter(':', mText);
+    if mColon <= LastDelimiter(')', mText) then
+    begin
+      Exit('');
+    end;
+    mType := Trim(Copy(mText, mColon + 1, MaxInt));
+    if not IsValidIdent(mType) or ((Result <> '') and not SameText(Result, mType)) then
+    begin
+      Exit('');
+    end;
+    Result := mType;
+  end;
+end;
+
+/// <summary>Erwartet ist eine Menge ("set of TFarbe" bei "X in |", T2): Passt ein Wert vom Typ ATypeText bzw. eine
+/// anonyme Menge an AMember mit demselben Elementtyp? Je Typname einmal aufgelöst (FDescends).</summary>
+function SetTypeFits(ACollector: TCompletionCollector; const AMember: TResolvedSymbol;
+  const ATypeText: string): Boolean;
+var
+  mElement, mKey: string;
+  mSymbol, mType: TResolvedSymbol;
+begin
+  mElement := PlainType(Copy(ACollector.FExpected, 8, MaxInt));
+  if ATypeText = '' then
+  begin
+    Exit(SameText(AMember.TargetForm, 'set of') and (PlainType(AMember.TargetType) = mElement));
+  end;
+  if PlainType(ATypeText) = PlainType(ACollector.FExpected) then
+  begin
+    Exit(True);
+  end;
+  if ACollector.FRequest.Tree = nil then
+  begin
+    Exit(False);
+  end;
+  mKey := 'set:' + LowerCase(ATypeText);
+  if ACollector.FDescends.TryGetValue(mKey, Result) then
+  begin
+    Exit;
+  end;
+  mSymbol := ACollector.FRequest.Resolver.ResolveChain(ACollector.FRequest.Tree, ACollector.FRequest.FileName,
+    ATypeText.Split(['.']), ACollector.FContext.Offset);
+  Result := mSymbol.Found and mSymbol.IsType and ACollector.FRequest.Resolver.TypeOf(mSymbol, mType) and
+    SameText(mType.TargetForm, 'set of') and (PlainType(mType.TargetType) = mElement);
+  ACollector.FDescends.AddOrSetValue(mKey, Result);
+end;
+
 function TCompletionCollector.MemberFits(const AMember: TResolvedSymbol): Boolean;
 var
   mTypeText: string;
@@ -622,6 +695,15 @@ begin
   else
   begin
     mTypeText := AMember.TypeName;
+    // System ohne Quelltext (T2): True, False und Funktionen wie Assigned.
+    if (mTypeText = '') and AMember.Builtin then
+    begin
+      mTypeText := IntrinsicType(AMember.Name);
+    end;
+  end;
+  if StartsText('set of ', FExpected) then
+  begin
+    Exit(SetTypeFits(Self, AMember, mTypeText));
   end;
   Result := TypeFits(mTypeText, FExpected, mCheckDescent);
   if Result or not mCheckDescent then

@@ -191,6 +191,23 @@ Depending on the settings, in addition:
 - **Favorites** come before all others if they match what you typed.
 - **Frequently and recently chosen entries** get a bonus. A better match still stays in front.
 - **Expected type**: Matching entries are at the top under the heading “Matches …”, the others below.
+  It is recognized
+  - in the argument of a call (type of the parameter), in an assignment (including `Result :=`), after `=` and
+    `<>`, at the start of a `case` branch and in typed constants,
+  - in conditions: after `if`, `while`, `until`, after `not`, `and`, `or` inside them and in the condition of an
+    `if` expression, Boolean applies; matching are Boolean variables, fields, properties, functions and `True` and
+    `False`. In `I := I and |`, `and` works on integers, so the type of `I` applies,
+  - in `Exit(|)`: the return type of the function,
+  - in sets and arrays: in `[|]` the element type of the expected set or array (assignment, argument, also open
+    arrays such as `array of Integer`), in `X in [|` the type of `X`, in `X in |` a set of that type, in `A[|` the
+    index type (enumeration, range, Integer, Integer for strings), for indexed properties the type of the
+    parameter,
+  - in `for I := 0 to |` the type of the loop variable, right of `+ - * div mod` and `< > <= >=` the type of the
+    left operand (Double after `/`).
+
+  Where the type is unclear, none applies and the list stays ungrouped: after a comparison before `and`
+  (`if X = 1 and |`), for overloads with different types for a set or array in the argument, for Variant, default
+  properties and after expressions such as `F(X)[`. In conditions dpcc offers no conversions.
 - **Inherited members**: Without a typed prefix, the class's own members come first, then one group “Inherited from
   …” per ancestor.
 - **List mode**: Optionally, entries without a match stay visible while typing in member lists after “.”. If there

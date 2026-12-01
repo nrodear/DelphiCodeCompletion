@@ -58,6 +58,7 @@ implementation
 
 uses
   System.SysUtils,
+  System.StrUtils,
   dpcc.Common.Index.Contract,
   dpcc.Common.Pascal.DirectiveNames,
   dpcc.Common.Editing.InterfaceStubs,
@@ -996,6 +997,12 @@ begin
   begin
     Exit;
   end;
+  // Exit(…) ist kein gewöhnlicher Aufruf: Den Typ bestimmt die umgebende Funktion (T2, ExpectedAfter).
+  if (mSite.NameIndex >= 0) and (mSite.NameIndex <= High(ATree.Tokens)) and
+    SameText(ATree.Tokens[mSite.NameIndex].Text, 'Exit') then
+  begin
+    Exit(False);
+  end;
   mCallee := AResolver.Resolve(ATree, AFileName, mSite.NamePosition);
   // Mitglied einer generischen Instanz (TBox<TKunde>.Where): Typparameter der Klasse einsetzen (#468).
   if mCallee.Found and (mSite.ActiveParameter < Length(mCallee.ParamTypes)) then
@@ -1004,9 +1011,9 @@ begin
   end;
 end;
 
-/// <summary>"Ziel := A.B.Anf|": Index des ":=" rückwärts über die Kette rechts; -1 ohne Zuweisung,
-/// cBrokenChain, wenn vor einem Punkt kein Bezeichner steht.</summary>
-function AssignmentBefore(const ATokens: TArray<TPascalToken>; const APosition: TTextPosition): Integer;
+/// <summary>Token vor der Kette am Cursor ("if A.B.Anf|" → if); -1 am Anfang, cBrokenChain, wenn vor einem Punkt
+/// kein Bezeichner steht.</summary>
+function OperandBefore(const ATokens: TArray<TPascalToken>; const APosition: TTextPosition): Integer;
 begin
   Result := PreviousIndex(ATokens, LastTokenBefore(ATokens, APosition) + 1);
   if (Result >= 0) and (ATokens[Result].Kind in [TPascalTokenKind.Identifier, TPascalTokenKind.Keyword]) and
@@ -1023,6 +1030,13 @@ begin
     end;
     Result := PreviousIndex(ATokens, Result);
   end;
+end;
+
+/// <summary>"Ziel := A.B.Anf|": Index des ":=" rückwärts über die Kette rechts; -1 ohne Zuweisung,
+/// cBrokenChain, wenn vor einem Punkt kein Bezeichner steht.</summary>
+function AssignmentBefore(const ATokens: TArray<TPascalToken>; const APosition: TTextPosition): Integer;
+begin
+  Result := OperandBefore(ATokens, APosition);
   if (Result >= 0) and not ATokens[Result].IsSymbol(':=') then
   begin
     Result := -1;
@@ -1104,40 +1118,634 @@ begin
   end;
 end;
 
+const
+  /// <summary>Grenze für die Suche nach dem erwarteten Typ über Klammern und Operatoren (T2).</summary>
+  cMaxExpectedDepth = 8;
+
 /// <summary>Erwarteter Typ am Cursor (siehe TCompletionContexts.ExpectedType); mit AWithArgs bei Zuweisungen samt
 /// Typargumenten der Variablen.</summary>
 function ExpectedTypeOf(AResolver: TNameResolver; ATree: TSyntaxTree; const AFileName: string;
+  const APosition: TTextPosition; AWithArgs: Boolean): string; forward;
+
+/// <summary>Typ des Ziels der Zuweisung an AIndex (":="), bei Result der Rückgabetyp der umgebenden Funktion; mit
+/// AWithArgs samt Typargumenten. '' ohne.</summary>
+function AssignedType(AResolver: TNameResolver; ATree: TSyntaxTree; const AFileName: string; AIndex: Integer;
   const APosition: TTextPosition; AWithArgs: Boolean): string;
 var
-  mTokens: TArray<TPascalToken>;
-  mIndex: Integer;
   mNames: TArray<string>;
 begin
   Result := '';
-  if (ATree = nil) or ArgumentType(AResolver, ATree, AFileName, APosition, Result) then
-  begin
-    Exit;
-  end;
-  mTokens := ATree.Tokens;
-  mIndex := AssignmentBefore(mTokens, APosition);
-  if mIndex = -1 then
-  begin
-    Exit(ComparedType(AResolver, ATree, AFileName, APosition));
-  end;
-  mNames := nil;
-  if mIndex >= 0 then
-  begin
-    mNames := TargetNames(mTokens, mIndex);
-  end;
+  mNames := TargetNames(ATree.Tokens, AIndex);
   if mNames = nil then
   begin
     Exit;
   end;
-  Result := TargetType(AResolver.ResolveChain(ATree, AFileName, mNames, mTokens[mIndex].Offset), AWithArgs);
+  Result := TargetType(AResolver.ResolveChain(ATree, AFileName, mNames, ATree.Tokens[AIndex].Offset), AWithArgs);
   // Result: Rückgabetyp der umgebenden Funktion.
   if (Result = '') and (Length(mNames) = 1) and SameText(mNames[0], 'Result') then
   begin
     Result := ResultTypeAt(AResolver, ATree, AFileName, APosition);
+  end;
+end;
+
+/// <summary>AType als erwarteter Typ an den Stellen aus T2; '' bei Variant, "const" (array of const) und allem, was
+/// kein einfacher, auch qualifizierter Name ist (Teilbereiche, Typargumente): lieber keiner als ein falscher.
+/// </summary>
+function Settled(const AType: string): string;
+begin
+  Result := Trim(AType);
+  if not IsValidIdent(Result, True) or MatchText(Result, ['Variant', 'OleVariant', 'const']) then
+  begin
+    Result := '';
+  end;
+end;
+
+/// <summary>Vergleich: =, &lt;&gt;, &lt;, &gt;, &lt;=, &gt;=, in, is.</summary>
+function IsRelational(const AToken: TPascalToken): Boolean;
+begin
+  Result := AToken.IsSymbol('=') or AToken.IsSymbol('<>') or AToken.IsSymbol('<') or AToken.IsSymbol('>') or
+    AToken.IsSymbol('<=') or AToken.IsSymbol('>=') or IsKeywordIn(AToken, ['in', 'is']);
+end;
+
+/// <summary>Kann AToken im linken Operanden von and, or, xor stehen (Namen, Literale, Rechenzeichen, not …)?
+/// </summary>
+function InOperand(const AToken: TPascalToken): Boolean;
+begin
+  Result := (AToken.Kind in [TPascalTokenKind.Identifier, TPascalTokenKind.Number, TPascalTokenKind.StringLiteral,
+    TPascalTokenKind.CharLiteral]) or AToken.IsSymbol('.') or AToken.IsSymbol('^') or AToken.IsSymbol('@') or
+    AToken.IsSymbol('+') or AToken.IsSymbol('-') or AToken.IsSymbol('*') or AToken.IsSymbol('/') or
+    IsKeywordIn(AToken, ['not', 'and', 'or', 'xor', 'div', 'mod', 'shl', 'shr', 'nil', 'as']);
+end;
+
+/// <summary>Token vor dem linken Operanden des Operators an AIndex ("if A and |" → if), über Klammerpaare hinweg;
+/// -1 bei einem Vergleich davor ("if X = 1 and |" ist unklar) und ohne Anfang.</summary>
+function OperandStop(const ATokens: TArray<TPascalToken>; AIndex: Integer): Integer;
+begin
+  Result := PreviousIndex(ATokens, AIndex);
+  while Result >= 0 do
+  begin
+    if ATokens[Result].IsSymbol(')') then
+    begin
+      Result := MatchingOpener(ATokens, Result, '(', ')');
+    end
+    else if ATokens[Result].IsSymbol(']') then
+    begin
+      Result := MatchingOpener(ATokens, Result, '[', ']');
+    end
+    else if IsRelational(ATokens[Result]) then
+    begin
+      Exit(-1);
+    end
+    else if not InOperand(ATokens[Result]) then
+    begin
+      Exit;
+    end;
+    if Result < 0 then
+    begin
+      Exit(-1);
+    end;
+    Result := PreviousIndex(ATokens, Result);
+  end;
+end;
+
+/// <summary>Gehört die runde Klammer an AIndex zu einem Aufruf (Name, Typargumente oder Ausdruck davor)?</summary>
+function IsCallParen(const ATokens: TArray<TPascalToken>; AIndex: Integer): Boolean;
+var
+  mPrevious: Integer;
+begin
+  mPrevious := PreviousIndex(ATokens, AIndex);
+  Result := (mPrevious >= 0) and ((ATokens[mPrevious].Kind = TPascalTokenKind.Identifier) or
+    ATokens[mPrevious].IsSymbol(')') or ATokens[mPrevious].IsSymbol(']') or ATokens[mPrevious].IsSymbol('>') or
+    ATokens[mPrevious].IsSymbol('^'));
+end;
+
+/// <summary>Ist AIndex die runde Klammer von "Exit("?</summary>
+function IsExitParen(const ATokens: TArray<TPascalToken>; AIndex: Integer): Boolean;
+var
+  mName, mBefore: Integer;
+begin
+  Result := False;
+  if (AIndex < 0) or not ATokens[AIndex].IsSymbol('(') then
+  begin
+    Exit;
+  end;
+  mName := PreviousIndex(ATokens, AIndex);
+  if (mName < 0) or (ATokens[mName].Kind <> TPascalTokenKind.Identifier) or
+    not SameText(ATokens[mName].Text, 'Exit') then
+  begin
+    Exit;
+  end;
+  mBefore := PreviousIndex(ATokens, mName);
+  Result := (mBefore < 0) or not ATokens[mBefore].IsSymbol('.');
+end;
+
+/// <summary>Erwarteter Typ eines Operanden, der hinter dem Token AIndex beginnt (T2): nach if, while, until (auch
+/// im Bedingungsteil eines if-Ausdrucks) Boolean; nach not, and, or, xor der Typ des ganzen Ausdrucks (Bedingung
+/// oder Zuweisung, bei Ganzzahlen also Integer); in einer Klammer um einen Teilausdruck der Typ um die Klammer; in
+/// "Exit(" der Rückgabetyp der umgebenden Funktion. '' wenn unklar, etwa in einem Aufruf.</summary>
+function ExpectedAfter(AResolver: TNameResolver; ATree: TSyntaxTree; const AFileName: string; AIndex,
+  ADepth: Integer; AWithArgs: Boolean): string;
+var
+  mToken: TPascalToken;
+begin
+  Result := '';
+  if (AIndex < 0) or (ADepth > cMaxExpectedDepth) then
+  begin
+    Exit;
+  end;
+  mToken := ATree.Tokens[AIndex];
+  if IsKeywordIn(mToken, ['if', 'while', 'until']) then
+  begin
+    Result := 'Boolean';
+  end
+  else if mToken.IsKeyword('not') then
+  begin
+    Result := ExpectedAfter(AResolver, ATree, AFileName, PreviousIndex(ATree.Tokens, AIndex), ADepth + 1,
+      AWithArgs);
+  end
+  else if IsKeywordIn(mToken, ['and', 'or', 'xor']) then
+  begin
+    Result := ExpectedAfter(AResolver, ATree, AFileName, OperandStop(ATree.Tokens, AIndex), ADepth + 1, AWithArgs);
+  end
+  else if IsExitParen(ATree.Tokens, AIndex) then
+  begin
+    Result := ResultTypeAt(AResolver, ATree, AFileName, mToken.StartPos);
+  end
+  else if mToken.IsSymbol('(') and not IsCallParen(ATree.Tokens, AIndex) then
+  begin
+    Result := ExpectedAfter(AResolver, ATree, AFileName, PreviousIndex(ATree.Tokens, AIndex), ADepth + 1,
+      AWithArgs);
+  end
+  else if mToken.IsSymbol(':=') then
+  begin
+    Result := AssignedType(AResolver, ATree, AFileName, AIndex, mToken.StartPos, AWithArgs);
+  end;
+end;
+
+/// <summary>Innerste offene Klammer ("(" oder "[") ab AIndex rückwärts in derselben Anweisung; -1 ohne.</summary>
+function OpenBracket(const ATokens: TArray<TPascalToken>; AIndex: Integer): Integer;
+var
+  mDepth: Integer;
+begin
+  mDepth := 0;
+  Result := AIndex;
+  while Result >= 0 do
+  begin
+    if ATokens[Result].IsSymbol(')') or ATokens[Result].IsSymbol(']') then
+    begin
+      Inc(mDepth);
+    end
+    else if ATokens[Result].IsSymbol('(') or ATokens[Result].IsSymbol('[') then
+    begin
+      if mDepth = 0 then
+      begin
+        Exit;
+      end;
+      Dec(mDepth);
+    end
+    else if ATokens[Result].IsSymbol(';') or IsKeywordIn(ATokens[Result], ['begin', 'end', 'then', 'do', 'else',
+      'of', 'repeat', 'until', 'try', 'finally', 'except']) then
+    begin
+      Break;
+    end;
+    Result := PreviousIndex(ATokens, Result);
+  end;
+  Result := -1;
+end;
+
+/// <summary>Erstes Token der Kette A.B.C, die vor AIndex endet; AIndex, wenn davor kein Bezeichner steht.</summary>
+function ChainFirst(const ATokens: TArray<TPascalToken>; AIndex: Integer): Integer;
+var
+  mIndex: Integer;
+begin
+  Result := AIndex;
+  mIndex := PreviousIndex(ATokens, AIndex);
+  while (mIndex >= 0) and (ATokens[mIndex].Kind = TPascalTokenKind.Identifier) do
+  begin
+    Result := mIndex;
+    mIndex := PreviousIndex(ATokens, mIndex);
+    if (mIndex < 0) or not ATokens[mIndex].IsSymbol('.') then
+    begin
+      Break;
+    end;
+    mIndex := PreviousIndex(ATokens, mIndex);
+  end;
+end;
+
+/// <summary>Typ des linken Operanden zum Operator an AOperator (T2): Literal, Kette oder Ausdruck, den die
+/// Namensauflösung typisiert; AFirst ist sein erstes Token. '' ohne linken Operanden (Vorzeichen) oder unbekannt.
+/// </summary>
+function LeftOperandType(AResolver: TNameResolver; ATree: TSyntaxTree; const AFileName: string;
+  AOperator: Integer; out AFirst: Integer): string;
+var
+  mLast: Integer;
+begin
+  Result := '';
+  AFirst := -1;
+  mLast := PreviousIndex(ATree.Tokens, AOperator);
+  if (mLast < 0) or not ((ATree.Tokens[mLast].Kind = TPascalTokenKind.Identifier) or
+    IsReceiverEnd(ATree.Tokens[mLast])) then
+  begin
+    Exit;
+  end;
+  AFirst := ExpressionStart(ATree.Tokens, mLast);
+  Result := TLspSignatureHelp.ArgumentType(AResolver, ATree, AFileName, AFirst, mLast);
+end;
+
+/// <summary>"for I := 0 to |" (T2): Typ der Laufvariablen (bei "for var I: T :=" der angegebene); '' außerhalb
+/// einer for-Schleife.</summary>
+function LoopType(AResolver: TNameResolver; ATree: TSyntaxTree; const AFileName: string; ATo: Integer): string;
+var
+  mTokens: TArray<TPascalToken>;
+  mIndex, mDepth, mBefore: Integer;
+begin
+  Result := '';
+  mTokens := ATree.Tokens;
+  mDepth := 0;
+  mIndex := PreviousIndex(mTokens, ATo);
+  while (mIndex >= 0) and not ((mDepth = 0) and mTokens[mIndex].IsSymbol(':=')) do
+  begin
+    if mTokens[mIndex].IsSymbol(')') or mTokens[mIndex].IsSymbol(']') then
+    begin
+      Inc(mDepth);
+    end
+    else if mTokens[mIndex].IsSymbol('(') or mTokens[mIndex].IsSymbol('[') then
+    begin
+      Dec(mDepth);
+    end
+    else if mTokens[mIndex].IsSymbol(';') or IsKeywordIn(mTokens[mIndex], ['begin', 'do', 'then', 'for']) then
+    begin
+      Exit;
+    end;
+    if mDepth < 0 then
+    begin
+      Exit;
+    end;
+    mIndex := PreviousIndex(mTokens, mIndex);
+  end;
+  if mIndex < 0 then
+  begin
+    Exit;
+  end;
+  mBefore := PreviousIndex(mTokens, ChainFirst(mTokens, mIndex));
+  if (mBefore >= 0) and mTokens[mBefore].IsSymbol(':') then
+  begin
+    Result := string.Join('.', TargetNames(mTokens, mIndex));
+  end
+  else if (mBefore >= 0) and IsKeywordIn(mTokens[mBefore], ['for', 'var']) then
+  begin
+    Result := AssignedType(AResolver, ATree, AFileName, mIndex, mTokens[mIndex].StartPos, False);
+  end;
+end;
+
+/// <summary>Erwarteter Typ hinter dem Operator an ABefore (T2): "X in |" die Menge des Typs von X, to/downto der Typ
+/// der Laufvariablen, + - * div mod und &lt; &gt; &lt;= &gt;= der Typ des linken Operanden (Zeichen + … string,
+/// Zeiger keiner), "/" Double bei Zahlen. '' sonst.</summary>
+function OperatorType(AResolver: TNameResolver; ATree: TSyntaxTree; const AFileName: string;
+  ABefore: Integer): string;
+var
+  mToken: TPascalToken;
+  mFirst, mBefore: Integer;
+begin
+  Result := '';
+  mToken := ATree.Tokens[ABefore];
+  if mToken.IsKeyword('in') then
+  begin
+    Result := Settled(LeftOperandType(AResolver, ATree, AFileName, ABefore, mFirst));
+    // for X in Liste: eine Sammlung, keine Menge.
+    mBefore := -1;
+    if mFirst >= 0 then
+    begin
+      mBefore := PreviousIndex(ATree.Tokens, mFirst);
+    end;
+    if (Result <> '') and (mBefore >= 0) and not IsKeywordIn(ATree.Tokens[mBefore], ['for', 'var']) then
+    begin
+      Result := 'set of ' + Result;
+    end
+    else
+    begin
+      Result := '';
+    end;
+  end
+  else if IsKeywordIn(mToken, ['to', 'downto']) then
+  begin
+    Result := Settled(LoopType(AResolver, ATree, AFileName, ABefore));
+  end
+  else if mToken.IsSymbol('/') then
+  begin
+    if MatchText(LeftOperandType(AResolver, ATree, AFileName, ABefore, mFirst), ['Integer', 'Cardinal', 'Int64',
+      'UInt64', 'NativeInt', 'NativeUInt', 'Byte', 'Word', 'ShortInt', 'SmallInt', 'LongInt', 'LongWord', 'Double',
+      'Single', 'Extended', 'Currency', 'Real']) then
+    begin
+      Result := 'Double';
+    end;
+  end
+  else if IsKeywordIn(mToken, ['div', 'mod']) or mToken.IsSymbol('+') or mToken.IsSymbol('-') or
+    mToken.IsSymbol('*') or mToken.IsSymbol('<') or mToken.IsSymbol('>') or mToken.IsSymbol('<=') or
+    mToken.IsSymbol('>=') then
+  begin
+    Result := Settled(LeftOperandType(AResolver, ATree, AFileName, ABefore, mFirst));
+    if mToken.IsSymbol('+') and MatchText(Result, ['Char', 'WideChar', 'AnsiChar']) then
+    begin
+      Result := 'string';
+    end
+    else if MatchText(Result, ['Pointer', 'PChar', 'PWideChar', 'PAnsiChar', 'PByte']) then
+    begin
+      Result := '';
+    end;
+  end;
+end;
+
+/// <summary>Elementtyp des Mengen- bzw. Array-Typs AType (set of T, array of T, TArray&lt;T&gt;, benannte Typen
+/// über die Namensauflösung); '' sonst.</summary>
+function ElementOfType(AResolver: TNameResolver; ATree: TSyntaxTree; const AFileName, AType: string;
+  AOffset: Integer): string;
+var
+  mText: string;
+  mSymbol, mType: TResolvedSymbol;
+begin
+  Result := '';
+  mText := Trim(AType);
+  if StartsText('set of ', mText) then
+  begin
+    Exit(Trim(Copy(mText, 8, MaxInt)));
+  end;
+  if StartsText('array of ', mText) then
+  begin
+    Exit(Trim(Copy(mText, 10, MaxInt)));
+  end;
+  if StartsText('TArray<', mText) and EndsText('>', mText) then
+  begin
+    Exit(Trim(Copy(mText, 8, Length(mText) - 8)));
+  end;
+  if not IsValidIdent(mText, True) then
+  begin
+    Exit;
+  end;
+  mSymbol := AResolver.ResolveChain(ATree, AFileName, mText.Split(['.']), AOffset);
+  if mSymbol.Found and mSymbol.IsType and AResolver.TypeOf(mSymbol, mType) and
+    (SameText(mType.TargetForm, 'set of') or StartsText('array', mType.TargetForm)) then
+  begin
+    Result := TInterfaceStubs.SubstituteWords(mType.TargetType, mType.Bindings);
+  end;
+end;
+
+/// <summary>Haben alle gleich guten Überladungen des Aufrufs um APosition denselben Typ am aktiven Parameter? True
+/// außerhalb eines Aufrufs (T2: im Zweifel kein erwarteter Typ).</summary>
+function SameParameterTypes(AResolver: TNameResolver; ATree: TSyntaxTree; const AFileName: string;
+  const APosition: TTextPosition): Boolean;
+var
+  mSite: TCallSite;
+  mCandidate: TResolvedSymbol;
+  mType, mFirst: string;
+  mSeen: Boolean;
+begin
+  Result := True;
+  mSite := TLspSignatureHelp.CallSiteAt(ATree, APosition);
+  if not mSite.Found then
+  begin
+    Exit;
+  end;
+  mSeen := False;
+  mFirst := '';
+  for mCandidate in AResolver.ResolveAll(ATree, AFileName, mSite.NamePosition) do
+  begin
+    mType := '';
+    if mSite.ActiveParameter < Length(mCandidate.ParamTypes) then
+    begin
+      mType := TInterfaceStubs.SubstituteWords(mCandidate.ParamTypes[mSite.ActiveParameter], mCandidate.Bindings);
+    end;
+    if mSeen and not SameText(mType.Replace(' ', ''), mFirst.Replace(' ', '')) then
+    begin
+      Exit(False);
+    end;
+    mFirst := mType;
+    mSeen := True;
+  end;
+end;
+
+/// <summary>Elementtyp im Mengen- bzw. Array-Konstruktor ab AOpen (T2): bei "X in [" der Typ von X, sonst das
+/// Element des Typs, der an der Klammer erwartet wird (Zuweisung, Argument, Operator); '' bei Überladungen mit
+/// verschiedenen Parametertypen.</summary>
+function ConstructorElement(AResolver: TNameResolver; ATree: TSyntaxTree; const AFileName: string;
+  AOpen: Integer): string;
+var
+  mPrevious, mFirst: Integer;
+  mBracket: TTextPosition;
+begin
+  Result := '';
+  mPrevious := PreviousIndex(ATree.Tokens, AOpen);
+  if mPrevious < 0 then
+  begin
+    Exit;
+  end;
+  if ATree.Tokens[mPrevious].IsKeyword('in') then
+  begin
+    Exit(LeftOperandType(AResolver, ATree, AFileName, mPrevious, mFirst));
+  end;
+  mBracket := ATree.Tokens[AOpen].StartPos;
+  if (ATree.Tokens[mPrevious].IsSymbol('(') or ATree.Tokens[mPrevious].IsSymbol(',')) and
+    not SameParameterTypes(AResolver, ATree, AFileName, mBracket) then
+  begin
+    Exit;
+  end;
+  Result := ElementOfType(AResolver, ATree, AFileName, ExpectedTypeOf(AResolver, ATree, AFileName, mBracket, False),
+    ATree.Tokens[AOpen].Offset);
+end;
+
+/// <summary>Kommas auf oberster Ebene zwischen AOpen und ALast: Nummer des Index (0 = erster).</summary>
+function CommasBetween(const ATokens: TArray<TPascalToken>; AOpen, ALast: Integer): Integer;
+var
+  mIndex, mDepth: Integer;
+begin
+  Result := 0;
+  mDepth := 0;
+  for mIndex := AOpen + 1 to ALast do
+  begin
+    if ATokens[mIndex].IsSymbol('(') or ATokens[mIndex].IsSymbol('[') then
+    begin
+      Inc(mDepth);
+    end
+    else if ATokens[mIndex].IsSymbol(')') or ATokens[mIndex].IsSymbol(']') then
+    begin
+      Dec(mDepth);
+    end
+    else if (mDepth = 0) and ATokens[mIndex].IsSymbol(',') then
+    begin
+      Inc(Result);
+    end;
+  end;
+end;
+
+/// <summary>Typ einer Grenze aus "array[…]": ein Typname (TFarbe, Byte), bei Bereichen aus Zahlen Integer, aus
+/// Zeichen Char; '' sonst (auch bei Bereichen aus Aufzählungswerten).</summary>
+function BoundType(const ABound: string): string;
+var
+  mLow: string;
+begin
+  Result := '';
+  if Pos('..', ABound) = 0 then
+  begin
+    if IsValidIdent(ABound, True) then
+    begin
+      Result := ABound;
+    end;
+    Exit;
+  end;
+  mLow := Trim(Copy(ABound, 1, Pos('..', ABound) - 1));
+  if mLow = '' then
+  begin
+    Exit;
+  end;
+  if CharInSet(mLow[1], ['0'..'9', '-', '$']) then
+  begin
+    Result := 'Integer';
+  end
+  else if CharInSet(mLow[1], ['''', '#']) then
+  begin
+    Result := 'Char';
+  end;
+end;
+
+/// <summary>Indextyp des Arrays bzw. Strings AShape am Index AArgument; '' sonst.</summary>
+function IndexOfShape(const AShape: TResolvedSymbol; AArgument: Integer): string;
+var
+  mForm: string;
+  mBounds: TArray<string>;
+begin
+  Result := '';
+  mForm := AShape.TargetForm;
+  if StartsText('array[', mForm) and (LastDelimiter(']', mForm) > 7) then
+  begin
+    mBounds := Copy(mForm, 7, LastDelimiter(']', mForm) - 7).Split([',']);
+    if AArgument < Length(mBounds) then
+    begin
+      Result := BoundType(Trim(mBounds[AArgument]));
+    end;
+  end
+  else if SameText(mForm, 'array of') or (AShape.Builtin and MatchText(AShape.Name, ['string', 'UnicodeString',
+    'AnsiString', 'WideString', 'ShortString', 'RawByteString', 'UTF8String'])) then
+  begin
+    Result := 'Integer';
+  end;
+end;
+
+/// <summary>"A[|", "L.Zeilen[|" (T2): bei Index-Properties der Typ des Parameters, bei Arrays der Indextyp
+/// (Aufzählung, Bereich, Integer), bei Strings Integer; '' sonst (auch bei Default-Properties).</summary>
+function IndexType(AResolver: TNameResolver; ATree: TSyntaxTree; const AFileName: string;
+  AOpen, ALast: Integer): string;
+var
+  mNames: TArray<string>;
+  mSymbol, mShape: TResolvedSymbol;
+  mArgument: Integer;
+begin
+  Result := '';
+  mNames := TargetNames(ATree.Tokens, AOpen);
+  if mNames = nil then
+  begin
+    Exit;
+  end;
+  mSymbol := AResolver.ResolveChain(ATree, AFileName, mNames, ATree.Tokens[AOpen].Offset);
+  if not mSymbol.Found or mSymbol.IsType or (mSymbol.SymbolKind in [TIndexSymbolKind.Routine,
+    TIndexSymbolKind.Method]) then
+  begin
+    Exit;
+  end;
+  mArgument := CommasBetween(ATree.Tokens, AOpen, ALast);
+  if (mSymbol.SymbolKind = TIndexSymbolKind.Property_) and (Length(mSymbol.ParamTypes) > 0) then
+  begin
+    if mArgument < Length(mSymbol.ParamTypes) then
+    begin
+      Result := TInterfaceStubs.SubstituteWords(mSymbol.ParamTypes[mArgument], mSymbol.Bindings);
+    end;
+    Exit;
+  end;
+  if mSymbol.TargetForm <> '' then
+  begin
+    mShape := mSymbol;
+  end
+  else if not AResolver.TypeOf(mSymbol, mShape) then
+  begin
+    // Eingebaute Typen (string) auch ohne Auflösung.
+    mShape := TResolvedSymbol.BuiltinOf(Trim(mSymbol.TypeName));
+  end;
+  Result := IndexOfShape(mShape, mArgument);
+end;
+
+/// <summary>In eckigen Klammern ab AOpen (T2): hinter einem Namen der Indextyp, sonst (Mengen- und
+/// Array-Konstruktor) der Elementtyp; '' hinter anderen Ausdrücken ("F(X)[").</summary>
+function BracketType(AResolver: TNameResolver; ATree: TSyntaxTree; const AFileName: string;
+  AOpen, ALast: Integer): string;
+var
+  mPrevious: Integer;
+begin
+  Result := '';
+  mPrevious := PreviousIndex(ATree.Tokens, AOpen);
+  if mPrevious < 0 then
+  begin
+    Exit;
+  end;
+  if ATree.Tokens[mPrevious].Kind = TPascalTokenKind.Identifier then
+  begin
+    Result := IndexType(AResolver, ATree, AFileName, AOpen, ALast);
+  end
+  else if not IsReceiverEnd(ATree.Tokens[mPrevious]) then
+  begin
+    Result := ConstructorElement(AResolver, ATree, AFileName, AOpen);
+  end;
+  Result := Settled(Result);
+end;
+
+function ExpectedTypeOf(AResolver: TNameResolver; ATree: TSyntaxTree; const AFileName: string;
+  const APosition: TTextPosition; AWithArgs: Boolean): string;
+var
+  mTokens: TArray<TPascalToken>;
+  mBefore, mOpen, mIndex: Integer;
+begin
+  Result := '';
+  if ATree = nil then
+  begin
+    Exit;
+  end;
+  mTokens := ATree.Tokens;
+  mBefore := OperandBefore(mTokens, APosition);
+  if mBefore >= 0 then
+  begin
+    // Bedingungen, Teilausdrücke in Klammern und Exit(…) (T2): vor dem Aufruf, der sie umschließen kann.
+    if IsKeywordIn(mTokens[mBefore], ['if', 'while', 'until', 'not', 'and', 'or', 'xor']) or
+      mTokens[mBefore].IsSymbol('(') then
+    begin
+      Result := ExpectedAfter(AResolver, ATree, AFileName, mBefore, 0, AWithArgs);
+      if Result <> '' then
+      begin
+        Exit;
+      end;
+    end;
+    // In eckigen Klammern: Index bzw. Element (T2).
+    mOpen := OpenBracket(mTokens, mBefore);
+    if (mOpen >= 0) and mTokens[mOpen].IsSymbol('[') then
+    begin
+      Exit(BracketType(AResolver, ATree, AFileName, mOpen, LastTokenBefore(mTokens, APosition)));
+    end;
+  end;
+  if ArgumentType(AResolver, ATree, AFileName, APosition, Result) then
+  begin
+    Exit;
+  end;
+  mIndex := AssignmentBefore(mTokens, APosition);
+  if mIndex = -1 then
+  begin
+    Result := ComparedType(AResolver, ATree, AFileName, APosition);
+    // Weitere Operatoren (T2): in, to/downto, Rechenzeichen, Größenvergleich.
+    if (Result = '') and (mBefore >= 0) then
+    begin
+      Result := OperatorType(AResolver, ATree, AFileName, mBefore);
+    end;
+    Exit;
+  end;
+  if mIndex >= 0 then
+  begin
+    Result := AssignedType(AResolver, ATree, AFileName, mIndex, APosition, AWithArgs);
   end;
 end;
 

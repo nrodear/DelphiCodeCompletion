@@ -205,7 +205,24 @@ S'y ajoutent, selon les réglages :
 - Les **favoris** passent avant tous les autres s'ils correspondent à la saisie.
 - Les **entrées choisies fréquemment et récemment** reçoivent un bonus. Un meilleur résultat reste malgré tout devant.
 - **Type attendu** : les entrées qui conviennent sont en haut sous l'en-tête « Matches … » (convient à …), les autres
-  en dessous.
+  en dessous. Il est reconnu
+  - dans l'argument d'un appel (type du paramètre), dans une affectation (y compris `Result :=`), après `=` et
+    `<>`, au début d'une branche `case` et dans les constantes typées,
+  - dans les conditions : après `if`, `while`, `until`, après `not`, `and`, `or` à l'intérieur et dans la condition
+    d'une expression `if`, Boolean s'applique ; conviennent les variables, champs, propriétés et fonctions booléens
+    ainsi que `True` et `False`. Dans `I := I and |`, `and` calcule sur des entiers, le type de `I` s'applique,
+  - dans `Exit(|)` : le type de retour de la fonction,
+  - dans les ensembles et tableaux : dans `[|]` le type d'élément de l'ensemble ou du tableau attendu (affectation,
+    argument, aussi tableaux ouverts comme `array of Integer`), dans `X in [|` le type de `X`, dans `X in |` un
+    ensemble de ce type, dans `A[|` le type d'indice (énumération, intervalle, Integer, Integer pour les chaînes),
+    pour les propriétés indexées le type du paramètre,
+  - dans `for I := 0 to |` le type de la variable de boucle, à droite de `+ - * div mod` et `< > <= >=` le type de
+    l'opérande gauche (Double après `/`).
+
+  Là où le type n'est pas clair, aucun ne s'applique et la liste reste sans groupes : après une comparaison avant
+  `and` (`if X = 1 and |`), pour des surcharges aux types différents pour un ensemble ou un tableau en argument,
+  pour Variant, les propriétés par défaut et après des expressions comme `F(X)[`. Dans les conditions, dpcc ne
+  propose pas de conversions.
 - **Membres hérités** : sans début saisi, les membres propres viennent d'abord, puis un groupe
   « Inherited from … » (hérité de …) par ancêtre.
 - **Mode de liste** : au choix, dans les listes des membres après « . », les entrées sans correspondance restent
