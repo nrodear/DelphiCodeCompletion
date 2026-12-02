@@ -45,6 +45,13 @@ type
     [TestCase('Deutsch', 'False')]
     [TestCase('Englisch', 'True')]
     procedure IdeTemplatesCheckBox(AEnglish: Boolean);
+    /// <summary>K1: Schalter für den Befehl „Anweisung vervollständigen“ (englisch „“Complete statement” command“)
+    /// zuletzt im Abschnitt Vervollständigung, eingerückt wie die übrigen; Vorgabe an; Hint sagt, wo und ab wann er
+    /// wirkt; geladen und gespeichert über StatementCommand; frei in Plugin und Server, grau in Aus.</summary>
+    [Test]
+    [TestCase('Deutsch', 'False')]
+    [TestCase('Englisch', 'True')]
+    procedure CompleteStatementCheckBox(AEnglish: Boolean);
     /// <summary>S1: „Unit automatisch in uses eintragen“ und „Reservierte Wörter in der Liste zeigen“ sind in Plugin
     /// und Server bedienbar, in Aus grau; alle übrigen Optionen nur in Plugin. Der Hint von AutoUses sagt, was im
     /// Server-Betrieb gilt. Mit OK im Server-Betrieb landen beide in settings.json, wo der Server sie liest.</summary>
@@ -186,13 +193,13 @@ end;
 
 procedure TDpccSettingsPageTests.PageHasSixteenOptionsAndThreeButtonsInSections;
 const
-  cNames: array[0..21] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
+  cNames: array[0..22] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
     'VisibleRows', 'ListWidth', 'CompletionDocs', 'CompletionKeywords', 'IdeTemplates', 'Learning', 'ResetHistory',
-    'AutoParentheses', 'CommitCharacters', 'AutoUses', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues',
-    'PopupLook', 'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'Diagnose');
-  cSections: array[0..21] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
-    psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCommit, psCommit, psCommit,
-    psHints, psHints, psHints, psHints, psIndex, psIndex, psIde, psIde);
+    'StatementCommand', 'AutoParentheses', 'CommitCharacters', 'AutoUses', 'ParameterHints', 'HoverTooltip',
+    'DebugHoverValues', 'PopupLook', 'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'Diagnose');
+  cSections: array[0..22] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
+    psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCommit,
+    psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex, psIndex, psIde, psIde);
   cTitles: array[TDpccPageSection] of string = ('', 'VERVOLLSTÄNDIGUNG', 'BEIM ÜBERNEHMEN',
     'PARAMETER-HINT UND TOOLTIP', 'INDEX', 'IDE');
 var
@@ -252,10 +259,11 @@ begin
       end;
       Assert.AreEqual(Ord(mEntry.Item.Section), Ord(mFound), cNames[mIndex] + ': unter der Überschrift');
     end;
-    Assert.AreEqual(18, mOptions, 'Optionen');
+    Assert.AreEqual(19, mOptions, 'Optionen');
     Assert.AreEqual(3, mButtons, 'Knöpfe');
     // Art der Elemente.
     Assert.IsTrue(mPage.ControlOf('OperatingMode') = mPage.ModeButton[TDpccOperatingMode.Plugin], 'Betriebsart');
+    Assert.IsTrue(mPage.ControlOf('StatementCommand') = mPage.CompleteStatement, 'Anweisung vervollständigen');
     Assert.IsTrue(mPage.ControlOf('OpenAfterDot') = mPage.OpenAfterDot, 'Nach dem Punkt');
     Assert.IsTrue(mPage.ControlOf('CompletionKeywords') = mPage.Keywords, 'Reservierte Wörter');
     Assert.IsTrue(mPage.ControlOf('IdeTemplates') = mPage.IdeTemplates, 'Code-Vorlagen der IDE');
@@ -502,6 +510,7 @@ begin
   mLoaded.CompletionDocs := False;
   mLoaded.IdeTemplates := False;
   mLoaded.Learning := False;
+  mLoaded.CompleteStatement := False;
   mLoaded.AutoParentheses := False;
   mLoaded.CommitCharacters := False;
   mLoaded.AutoUses := False;
@@ -524,6 +533,7 @@ begin
     Assert.IsFalse(mPage.AutoWidth.Checked, 'Breite automatisch');
     Assert.IsFalse(mPage.CompletionDocs.Checked, 'Doku zum Eintrag');
     Assert.IsFalse(mPage.IdeTemplates.Checked, 'Code-Vorlagen der IDE');
+    Assert.IsFalse(mPage.CompleteStatement.Checked, 'Anweisung vervollständigen');
     // Gespeichert in die Vorgabe mit abweichenden Werten, die die Seite nicht zeigt (seit OPT2 nur noch die nur
     // gelesenen): Die bleiben.
     mTarget := PluginDefaults;
@@ -541,6 +551,7 @@ begin
     Assert.IsFalse(mTarget.CompletionDocs, 'CompletionDocs');
     Assert.IsFalse(mTarget.IdeTemplates, 'IdeTemplates');
     Assert.IsFalse(mTarget.Learning, 'Learning');
+    Assert.IsFalse(mTarget.CompleteStatement, 'CompleteStatement');
     Assert.IsFalse(mTarget.AutoParentheses, 'AutoParentheses');
     Assert.IsFalse(mTarget.CommitCharacters, 'CommitCharacters');
     Assert.IsFalse(mTarget.AutoUses, 'AutoUses');
@@ -559,6 +570,7 @@ begin
     Assert.IsTrue(mTarget.Enabled, 'Enabled Vorgabe');
     Assert.IsTrue(mTarget.OpenAfterDot and mTarget.ShowKeywords, 'Vorgabe der beiden Schalter an');
     Assert.IsTrue(mTarget.IdeTemplates, 'IdeTemplates Vorgabe an');
+    Assert.IsTrue(mTarget.CompleteStatement, 'CompleteStatement Vorgabe an');
     Assert.AreEqual(PluginDefaults.AutoMinChars, mTarget.AutoMinChars, 'AutoMinChars Vorgabe');
     Assert.AreEqual(PluginDefaults.VisibleRows, mTarget.VisibleRows, 'VisibleRows Vorgabe');
     Assert.AreEqual(PluginDefaults.CompletionListMode, mTarget.CompletionListMode, 'Listenmodus');
@@ -1026,9 +1038,9 @@ begin
     // der Zeile „Ablauf protokollieren (Log)“, vorher 610; seit der Betriebsart mit drei Optionsfeldern samt
     // erklärenden Sätzen und dem Hinweis zur fehlenden dpcc.LspServer.exe 900, vorher 640; seit CI-OPT mit zwei
     // Zeilen mehr im Abschnitt Vervollständigung 950; seit den Sätzen zu sofort bzw. nach dem Neustart je Delphi-Version
-    // 990; seit den IDE-Vorlagen mit einer Zeile mehr im Abschnitt Vervollständigung 1015). Der Bereich der IDE rollt,
-    // wenn er kleiner ist.
-    Assert.IsTrue(mPage.Height <= mPage.ScaleValue(1015), 'Höhe ' + IntToStr(mPage.Height));
+    // 990; seit den IDE-Vorlagen mit einer Zeile mehr im Abschnitt Vervollständigung 1015; seit K1 mit dem Schalter
+    // für „Anweisung vervollständigen“ 1040). Der Bereich der IDE rollt, wenn er kleiner ist.
+    Assert.IsTrue(mPage.Height <= mPage.ScaleValue(1040), 'Höhe ' + IntToStr(mPage.Height));
     // CI-OPT: die beiden Häkchen eingerückt wie die übrigen Optionen.
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.OpenAfterDot.Left, 'Einrückung Nach dem Punkt');
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.Keywords.Left, 'Einrückung Reservierte Wörter');
@@ -1256,6 +1268,67 @@ begin
     Assert.IsFalse(mPage.IdeTemplates.Enabled, 'Server: grau');
     mPage.Mode := TDpccOperatingMode.Plugin;
     Assert.IsTrue(mPage.IdeTemplates.Enabled, 'Plugin: frei');
+  finally
+    mPage.Free;
+    TDpccStrings.Language := Low(TDpccLanguage);
+  end;
+end;
+
+procedure TDpccSettingsPageTests.CompleteStatementCheckBox(AEnglish: Boolean);
+var
+  mPage: TDpccSettingsPage;
+  mSettings: TDpccPluginSettings;
+begin
+  if AEnglish then
+  begin
+    TDpccStrings.Language := High(TDpccLanguage);
+  end
+  else
+  begin
+    TDpccStrings.Language := Low(TDpccLanguage);
+  end;
+  mPage := TDpccSettingsPage.Create(nil);
+  try
+    // Lage: zuletzt im Abschnitt Vervollständigung, unter dem Lernen, vor „Klammern bei Methoden ergänzen“.
+    Assert.IsTrue(mPage.ControlOf(TDpccPluginSettings.cCompleteStatementName) = mPage.CompleteStatement, 'ControlOf');
+    Assert.IsTrue(mPage.CompleteStatement.Parent.Top > mPage.ControlOf('Learning').Parent.Top, 'nach dem Lernen');
+    Assert.IsTrue(mPage.CompleteStatement.Parent.Top < mPage.ControlOf('AutoParentheses').Parent.Top,
+      'vor Beim Übernehmen');
+    Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.CompleteStatement.Left, 'Einrückung');
+    if AEnglish then
+    begin
+      Assert.AreEqual('“Complete statement” command (Alt+Enter)', mPage.CompleteStatement.Caption, 'Beschriftung');
+      Assert.IsTrue(ContainsText(mPage.CompleteStatement.Hint, 'without a restart'), mPage.CompleteStatement.Hint);
+      Assert.IsTrue(ContainsText(mPage.CompleteStatement.Hint, 'Plugin and Server'), mPage.CompleteStatement.Hint);
+    end
+    else
+    begin
+      Assert.AreEqual('Befehl „Anweisung vervollständigen“ (Alt+Eingabe)', mPage.CompleteStatement.Caption,
+        'Beschriftung');
+      Assert.IsTrue(ContainsText(mPage.CompleteStatement.Hint, 'ohne Neustart'), mPage.CompleteStatement.Hint);
+      Assert.IsTrue(ContainsText(mPage.CompleteStatement.Hint, 'Plugin und Server'), mPage.CompleteStatement.Hint);
+    end;
+    Assert.IsTrue(mPage.CompleteStatement.ShowHint, 'Hint an');
+    // Vorgabe an; geladen und gespeichert.
+    mPage.LoadFrom(PluginDefaults);
+    Assert.IsTrue(mPage.CompleteStatement.Checked, 'Vorgabe an');
+    mSettings := PluginDefaults;
+    mSettings.CompleteStatement := False;
+    mPage.LoadFrom(mSettings);
+    Assert.IsFalse(mPage.CompleteStatement.Checked, 'geladen aus');
+    mPage.CompleteStatement.Checked := True;
+    mPage.SaveTo(mSettings);
+    Assert.IsTrue(mSettings.CompleteStatement, 'gespeichert an');
+    mPage.CompleteStatement.Checked := False;
+    mPage.SaveTo(mSettings);
+    Assert.IsFalse(mSettings.CompleteStatement, 'gespeichert aus');
+    // Plugin und Server: frei; Aus: grau.
+    mPage.Mode := TDpccOperatingMode.Off;
+    Assert.IsFalse(mPage.CompleteStatement.Enabled, 'Aus: grau');
+    mPage.Mode := TDpccOperatingMode.Server;
+    Assert.IsTrue(mPage.CompleteStatement.Enabled, 'Server: frei');
+    mPage.Mode := TDpccOperatingMode.Plugin;
+    Assert.IsTrue(mPage.CompleteStatement.Enabled, 'Plugin: frei');
   finally
     mPage.Free;
     TDpccStrings.Language := Low(TDpccLanguage);

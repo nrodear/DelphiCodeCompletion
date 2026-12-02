@@ -22,6 +22,8 @@
 // dpcc.LspServer.exe aus settings.json.
 // Seit den IDE-Vorlagen hinter den reservierten Wörtern „Code-Vorlagen der IDE in der Liste zeigen“
 // (TDpccPluginSettings.IdeTemplates, nur Plugin) mit Hint.
+// Seit K1 zuletzt im Abschnitt Vervollständigung der Schalter für den Befehl „Anweisung vervollständigen“
+// (TDpccPluginSettings.CompleteStatement) mit Hint; bedienbar in Plugin und Server (TDpccCompletionView.ServerOption).
 // Seit Stufe 2 von dpcc.LspServer.exe steht oben statt des Hauptschalters die Betriebsart als Dreifachwahl (Aus,
 // Plugin, Server; TDpccPluginSettings.Mode), je mit einem gedämpften Satz darunter. „Server“ ist nur wählbar, wenn die
 // IDE-Schicht den Ort von dpcc.LspServer.exe gesetzt hat (ServerExe); sonst steht darunter ein Hinweis.
@@ -118,6 +120,8 @@ type
     FKeywords: TCheckBox;
     /// <summary>„Code-Vorlagen der IDE in der Liste zeigen“ (nur Plugin).</summary>
     FIdeTemplates: TCheckBox;
+    /// <summary>Befehl „Anweisung vervollständigen“ (K1, Plugin und Server).</summary>
+    FCompleteStatement: TCheckBox;
     /// <summary>Zahlen als Auswahl (0 bis 10 bzw. 5 bis 20): ohne Fenster nutzbar, ohne Tippfehler.</summary>
     FAutoMinChars: TDpccChoiceBox;
     FListMode: TDpccChoiceBox;
@@ -234,6 +238,9 @@ type
     property Keywords: TCheckBox read FKeywords;
     /// <summary>„Code-Vorlagen der IDE in der Liste zeigen“ (TDpccPluginSettings.IdeTemplates, nur Plugin).</summary>
     property IdeTemplates: TCheckBox read FIdeTemplates;
+    /// <summary>Befehl „Anweisung vervollständigen“ (TDpccPluginSettings.CompleteStatement, Plugin und Server).
+    /// </summary>
+    property CompleteStatement: TCheckBox read FCompleteStatement;
     property AutoWidth: TCheckBox read FAutoWidth;
     /// <summary>„Doku zum gewählten Eintrag neben der Liste zeigen“ (P1, TDpccPluginSettings.CompletionDocs).</summary>
     property CompletionDocs: TCheckBox read FCompletionDocs;
@@ -491,6 +498,15 @@ begin
     FIdeTemplates.ShowHint := True;
     FIdeTemplates.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsIdeTemplatesHint);
     AddEntry(AItem, FIdeTemplates, nil);
+  end
+  else if AItem.Name = TDpccPluginSettings.cCompleteStatementName then
+  begin
+    // K1: zuletzt im Abschnitt, hinter „Verlauf zurücksetzen“.
+    FCompleteStatement := AddCheckRow(TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsCompleteStatement),
+      cIndent);
+    FCompleteStatement.ShowHint := True;
+    FCompleteStatement.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsCompleteStatementHint);
+    AddEntry(AItem, FCompleteStatement, nil);
   end
   else if AItem.Name = 'AutoMinChars' then
   begin
@@ -1110,6 +1126,7 @@ begin
   FAutoWidth.Checked := ASettings.ListWidth = 0;
   FCompletionDocs.Checked := ASettings.CompletionDocs;
   FLearning.Checked := ASettings.Learning;
+  FCompleteStatement.Checked := ASettings.CompleteStatement;
   FAutoParentheses.Checked := ASettings.AutoParentheses;
   FCommitCharacters.Checked := ASettings.CommitCharacters;
   FAutoUses.Checked := ASettings.AutoUses;
@@ -1155,6 +1172,7 @@ begin
   end;
   ASettings.CompletionDocs := FCompletionDocs.Checked;
   ASettings.Learning := FLearning.Checked;
+  ASettings.CompleteStatement := FCompleteStatement.Checked;
   ASettings.AutoParentheses := FAutoParentheses.Checked;
   ASettings.CommitCharacters := FCommitCharacters.Checked;
   ASettings.AutoUses := FAutoUses.Checked;

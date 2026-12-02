@@ -10,12 +10,15 @@ Deutsch | [English](../en/usage.md) | [Français](../fr/usage.md)
 |---|---|
 | Strg+Leertaste | Vervollständigung von dpcc öffnen |
 | Strg+Umschalt+Leertaste | Parameterhilfe von dpcc öffnen |
+| Alt+Eingabe | Anweisung vervollständigen (siehe [unten](#anweisung-vervollständigen)) |
 
-dpcc belegt diese zwei Tasten mit einer eigenen Tastenbindung („dpcc Code Completion“). Es nimmt sie nur, wenn es
-die Datei bedient: Endung `.pas`, `.dpr`, `.dpk` oder `.inc`, Betriebsart Plugin und die Funktion nicht von der
+dpcc belegt diese Tasten mit einer eigenen Tastenbindung („dpcc Code Completion“). Die ersten zwei nimmt es nur, wenn
+es die Datei bedient: Endung `.pas`, `.dpr`, `.dpk` oder `.inc`, Betriebsart Plugin und die Funktion nicht von der
 Sicherung abgeschaltet (siehe [Fehlersuche](troubleshooting.md)). Sonst gehen die Tasten an die IDE. Ebenso geht
 ein zweites Strg+Leertaste an die IDE, wenn die Liste von dpcc an derselben Stelle leer blieb, und jedes
 Strg+Leertaste, solange die Liste der IDE schon offen ist (siehe [unten](#liste-der-ide-wenn-dpcc-nichts-findet)).
+Alt+Eingabe gilt in den Betriebsarten Plugin und Server, in denselben Dateien; in Aus oder mit abgeschaltetem Befehl
+bleibt die Taste bei der IDE. In der Standard-Tastaturbelegung von Delphi ist Alt+Eingabe frei.
 
 Weitere Tasten belegt dpcc nicht dauerhaft. Pfeile, Enter, Tab und Esc nimmt es nur, solange eines seiner Fenster
 offen ist und die Taste braucht.
@@ -483,6 +486,35 @@ Was beim Übernehmen passiert, ist größtenteils einstellbar (Abschnitt „Beim
 - **Schreibweise**: `showmessage` wird zu `ShowMessage` (fest eingeschaltet).
 - **Unit in uses**: siehe „+ Unit“.
 - **Commit-Zeichen**: „(“, „;“ und „.“ übernehmen.
+
+## Anweisung vervollständigen
+
+Alt+Eingabe stellt die Anweisung fertig, in der die Schreibmarke steht (wo in der Zeile, ist gleich), und setzt die
+Schreibmarke dorthin, wo es weitergeht. Alle Änderungen sind ein Rückgängig-Schritt.
+
+| Steht da | Wird daraus |
+|---|---|
+| `Foo(1, Bar(2` | `Foo(1, Bar(2));`, Schreibmarke in einer neuen Zeile darunter |
+| `ShowMessage('Hallo` | `ShowMessage('Hallo');` |
+| `X := 1` | `X := 1;` und neue Zeile; ein Kommentar am Zeilenende bleibt hinter dem `;` |
+| `if X > 0` | `if X > 0 then`, darunter `begin`, eingerückte leere Zeile mit der Schreibmarke, `end;` |
+| `while X`, `for I := 0 to 9`, `for S in L`, `with X` | dasselbe mit `do` |
+| `case X` | `case X of`, eingerückte Zeile, `end;` |
+| `if X then`, `… do`, `else` ohne Rumpf | `begin`, eingerückte Zeile, `end;` |
+| `begin`, `case X of` ohne `end` | eingerückte Zeile, `end;` |
+| `try` ohne Abschluss | eingerückte Zeile, `finally`, `end;` |
+| `repeat` ohne Abschluss | eingerückte Zeile, `until ;` |
+
+- Vor `else` kommt kein `;` (der Block endet dann mit `end`), ebenso nicht nach `begin`, `then`, `do`, `of`, `try`,
+  `repeat` und nicht im Klassenkopf oder nach `private`/`public`. Steht unter einem Kopf schon ein eingerückter Rumpf,
+  ergänzt der Befehl nur das Wort (`then`, `do`).
+- Einrückung und Zeilenende kommen aus der Datei: Die neue Zeile steht unter dem Anfang der Anweisung, eine Stufe
+  tiefer um die Blockeinrückung der Editoroptionen bzw. um einen Tab, wenn die Zeile mit Tabs eingerückt ist.
+- Ist die Stelle nicht eindeutig, ändert der Befehl nichts: Schreibmarke in einem Kommentar oder einer Zeichenkette,
+  die Anweisung geht in der nächsten Zeile weiter (Operator, `then` …), schon vollständige Anweisung, anonyme
+  Methoden, Ausdrücke mit `if`, `asm`.
+- Gilt in den Betriebsarten Plugin und Server. Abschaltbar mit „Befehl ‚Anweisung vervollständigen‘ (Alt+Eingabe)“
+  (siehe [Einstellungen](settings.md#vervollständigung)).
 
 ## Parameterhilfe
 

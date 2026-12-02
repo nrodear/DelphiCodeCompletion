@@ -10,12 +10,15 @@
 |---|---|
 | Ctrl+Espace | ouvrir la complétion de dpcc |
 | Ctrl+Maj+Espace | ouvrir l'aide aux paramètres de dpcc |
+| Alt+Entrée | compléter l'instruction (voir [plus bas](#compléter-linstruction)) |
 
-dpcc attribue ces deux touches au moyen de sa propre liaison de touches (« dpcc Code Completion »). Il ne les prend
-que s'il traite le fichier : extension `.pas`, `.dpr`, `.dpk` ou `.inc`, mode Plugin et fonction
+dpcc attribue ces touches au moyen de sa propre liaison de touches (« dpcc Code Completion »). Il ne prend les deux
+premières que s'il traite le fichier : extension `.pas`, `.dpr`, `.dpk` ou `.inc`, mode Plugin et fonction
 non désactivée par le fusible de sécurité (voir [Dépannage](troubleshooting.md)). Sinon, les touches vont à l'IDE.
 De même, un second Ctrl+Espace va à l'IDE si la liste de dpcc est restée vide au même endroit, ainsi que tout
 Ctrl+Espace tant que la liste de l'IDE est déjà ouverte (voir [plus bas](#liste-de-lide-quand-dpcc-ne-trouve-rien)).
+Alt+Entrée vaut dans les modes Plugin et Server, pour les mêmes fichiers ; en Off ou commande désactivée, la touche
+reste à l'IDE. Dans l'affectation de touches par défaut de Delphi, Alt+Entrée est libre.
 
 dpcc n'occupe pas d'autres touches de façon permanente. Il ne prend les flèches, Entrée, Tab et Échap que tant
 qu'une de ses fenêtres est ouverte et a besoin de la touche.
@@ -507,6 +510,36 @@ l'acceptation, voir [Réglages](settings.md#when-accepting)) :
 - **Casse** : `showmessage` devient `ShowMessage` (toujours activé).
 - **Unité dans uses** : voir « + Unit ».
 - **Caractères de validation** : « ( », « ; » et « . » acceptent.
+
+## Compléter l'instruction
+
+Alt+Entrée termine l'instruction où se trouve le curseur (n'importe où dans la ligne) et place le curseur là où le
+travail continue. Toutes les modifications forment une seule étape d'annulation.
+
+| Ce qui est écrit | Ce que cela devient |
+|---|---|
+| `Foo(1, Bar(2` | `Foo(1, Bar(2));`, curseur sur une nouvelle ligne en dessous |
+| `ShowMessage('Bonjour` | `ShowMessage('Bonjour');` |
+| `X := 1` | `X := 1;` et une nouvelle ligne ; un commentaire en fin de ligne reste derrière le `;` |
+| `if X > 0` | `if X > 0 then`, en dessous `begin`, une ligne vide indentée avec le curseur, `end;` |
+| `while X`, `for I := 0 to 9`, `for S in L`, `with X` | de même avec `do` |
+| `case X` | `case X of`, ligne indentée, `end;` |
+| `if X then`, `… do`, `else` sans corps | `begin`, ligne indentée, `end;` |
+| `begin`, `case X of` sans `end` | ligne indentée, `end;` |
+| `try` sans fin | ligne indentée, `finally`, `end;` |
+| `repeat` sans fin | ligne indentée, `until ;` |
+
+- Pas de `;` avant `else` (le bloc se termine alors par `end`), ni après `begin`, `then`, `do`, `of`, `try`,
+  `repeat`, ni dans un en-tête de classe ou après `private`/`public`. Si un corps indenté suit déjà un en-tête, la
+  commande n'ajoute que le mot (`then`, `do`).
+- L'indentation et les fins de ligne viennent du fichier : la nouvelle ligne s'aligne sur le début de l'instruction,
+  un niveau plus profond selon l'indentation de bloc des options de l'éditeur, ou d'une tabulation si la ligne est
+  indentée avec des tabulations.
+- Si l'endroit n'est pas clair, la commande ne change rien : curseur dans un commentaire ou une chaîne, l'instruction
+  continue à la ligne suivante (opérateur, `then` …), instruction déjà complète, méthodes anonymes, expressions avec
+  `if`, `asm`.
+- Vaut dans les modes Plugin et Server. Se désactive sur la page des options (option « “Complete statement”
+  command », voir [Réglages](settings.md#completion)).
 
 ## Aide aux paramètres
 

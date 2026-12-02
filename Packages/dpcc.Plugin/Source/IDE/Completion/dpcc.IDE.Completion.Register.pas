@@ -33,6 +33,10 @@
 //     Strg+Leertaste leer, geht ein zweites Strg+Leertaste an derselben Stelle an die IDE (L3). Ist dpcc selbst der
 //     gewählte Manager, landete die durchgereichte Taste wieder bei dpcc (InvokeCodeCompletion): Dann bleibt sie bei
 //     dpcc; ist die Liste der IDE schon offen, gehört die Taste ihr (L4, TDpccIdeList).
+//   - Alt+Eingabe im Editor für den Befehl „Anweisung vervollständigen“ (K1, dpcc.IDE.Completion.Statement): in den
+//     Betriebsarten Plugin und Server mit dem Schalter StatementCommand, sonst bleibt die Taste bei der IDE.
+//     Alt+Eingabe ist in der Standard-Tastaturbelegung von Delphi frei (Strg+Umschalt+Eingabe ist „Referenzen
+//     suchen“); ob schon etwas darauf liegt, steht beim Anmelden einmal im Protokoll.
 // Kein Hauptmenü, keine Kontextmenüs, keine Palette, keine weiteren Tasten, kein Statusfeld, keine Andockfenster,
 // keine Hinweisfenster und kein Vectored Exception Handler mehr. Fehler stehen im Protokoll; dass der
 // Server nach zwei gleichen Abstürzen angehalten ist, meldet eine Zeile im Meldungsfenster und eine Rückfrage
@@ -58,9 +62,11 @@ uses
   System.SysUtils,
   System.Classes,
   System.UITypes,
+  System.Actions,
   System.Win.Registry,
   Vcl.Forms,
   Vcl.Menus,
+  Vcl.ActnList,
   Vcl.Dialogs,
   ToolsAPI,
   dpcc.UI.Strings,
@@ -88,6 +94,7 @@ uses
   dpcc.IDE.Settings.Options,
   dpcc.IDE.Completion.History,
   dpcc.IDE.Completion.Favorites,
+  dpcc.IDE.Completion.Statement,
   dpcc.IDE.Completion.Adapters,
   dpcc.IDE.Completion.SaveNotifier,
   dpcc.IDE.Completion.Leftovers,
@@ -420,17 +427,23 @@ end;
 
 { Tasten }
 
+const
+  /// <summary>Alt+Eingabe für „Anweisung vervollständigen“ (K1); in der Standard-Tastaturbelegung von Delphi frei.
+  /// </summary>
+  cStatementShortCut = scAlt or VK_RETURN;
+
 type
   /// <summary>Strg+Leertaste und Strg+Umschalt+Leertaste im Editor für dpcc. Technisch nötig: Delphi 13 leitet
   /// beide Tasten an den in den Optionen gewählten Code Insight-Manager (DelphiLSP) und fragt den angemeldeten
   /// dpcc-Manager nie. Bedient dpcc die Datei nicht (Hauptschalter aus, keine Delphi-Datei, Sicherung), bleibt die
   /// Taste bei der IDE; ebenso ein zweites Strg+Leertaste an derselben Stelle, wenn die Liste von dpcc leer blieb
-  /// (L3, TDpccCompletionFallback).</summary>
+  /// (L3, TDpccCompletionFallback). Dazu Alt+Eingabe für „Anweisung vervollständigen“ (K1).</summary>
   TDpccCompletionKeys = class(TNotifierObject, IOTAKeyboardBinding)
   private
     procedure Run(const AContext: IOTAKeyContext; ASignature: Boolean; var ABindingResult: TKeyBindingResult);
     procedure CompletionKey(const Context: IOTAKeyContext; KeyCode: TShortcut; var BindingResult: TKeyBindingResult);
     procedure SignatureKey(const Context: IOTAKeyContext; KeyCode: TShortcut; var BindingResult: TKeyBindingResult);
+    procedure StatementKey(const Context: IOTAKeyContext; KeyCode: TShortcut; var BindingResult: TKeyBindingResult);
   public
     function GetBindingType: TBindingType;
     function GetDisplayName: string;
@@ -457,6 +470,7 @@ procedure TDpccCompletionKeys.BindKeyboard(const BindingServices: IOTAKeyBinding
 begin
   BindingServices.AddKeyBinding([ShortCut(VK_SPACE, [ssCtrl])], CompletionKey, nil);
   BindingServices.AddKeyBinding([ShortCut(VK_SPACE, [ssCtrl, ssShift])], SignatureKey, nil);
+  BindingServices.AddKeyBinding([cStatementShortCut], StatementKey, nil);
 end;
 
 procedure TDpccCompletionKeys.Run(const AContext: IOTAKeyContext; ASignature: Boolean;
@@ -507,6 +521,79 @@ begin
   Run(Context, True, BindingResult);
 end;
 
+procedure TDpccCompletionKeys.StatementKey(const Context: IOTAKeyContext; KeyCode: TShortcut;
+  var BindingResult: TKeyBindingResult);
+begin
+  BindingResult := krUnhandled;
+  try
+    // Außerhalb von Plugin und Server, ohne Schalter oder in anderen Dateien bleibt die Taste bei der IDE.
+    if (Context <> nil) and (Context.EditBuffer <> nil) and TDpccStatementCommand.Run(Context.EditBuffer.TopView) then
+    begin
+      BindingResult := krHandled;
+    end;
+  except
+    on E: Exception do
+    begin
+      TDpccGuard.Log('Taste für Anweisung vervollständigen: ' + TDpccGuard.ErrorText(E));
+    end;
+  end;
+end;
+
+/// <summary>Was vor dpcc auf AShortCut liegt (Tastaturbelegung der IDE, Aktionen der IDE mit diesem Kürzel), für das
+/// Protokoll; "frei" ohne.</summary>
+function ShortCutOwner(const AKeyboard: IOTAKeyboardServices; AShortCut: TShortCut): string;
+var
+  mBinding: TKeyBindingRec;
+  mServices: INTAServices;
+  mIndex: Integer;
+begin
+  Result := '';
+  if AKeyboard.LookupKeyBinding([AShortCut], mBinding) then
+  begin
+    Result := 'Tastaturbelegung';
+  end;
+  if Supports(BorlandIDEServices, INTAServices, mServices) and (mServices.ActionList <> nil) then
+  begin
+    for mIndex := 0 to mServices.ActionList.ActionCount - 1 do
+    begin
+      if (mServices.ActionList.Actions[mIndex] is TCustomAction) and
+        (TCustomAction(mServices.ActionList.Actions[mIndex]).ShortCut = AShortCut) then
+      begin
+        Result := Trim(Result + ' Aktion ' + mServices.ActionList.Actions[mIndex].Name);
+      end;
+    end;
+  end;
+  if Result = '' then
+  begin
+    Result := 'frei';
+  end;
+end;
+
+/// <summary>Eine Zeile im Protokoll: Belegung des Kürzels für „Anweisung vervollständigen“, der beiden Ausweichkürzel
+/// und zum Vergleich von Strg+Umschalt+Eingabe („Referenzen suchen“), bevor dpcc sie belegt.</summary>
+procedure LogShortCuts(const AKeyboard: IOTAKeyboardServices);
+const
+  cKeys: array[0..3] of TShortCut = (cStatementShortCut, scCtrl or scAlt or VK_RETURN, scShift or scAlt or VK_RETURN,
+    scCtrl or scShift or VK_RETURN);
+var
+  mKey: TShortCut;
+  mText: string;
+begin
+  try
+    mText := '';
+    for mKey in cKeys do
+    begin
+      mText := mText + Format('; %s: %s', [ShortCutToText(mKey), ShortCutOwner(AKeyboard, mKey)]);
+    end;
+    TDpccGuard.Log('Tastenkürzel vor dpcc' + mText);
+  except
+    on E: Exception do
+    begin
+      TDpccGuard.Log('Tastenkürzel vor dpcc nicht lesbar: ' + TDpccGuard.ErrorText(E));
+    end;
+  end;
+end;
+
 procedure StartKeys;
 var
   mKeyboard: IOTAKeyboardServices;
@@ -514,6 +601,7 @@ begin
   LogSelection;
   if Supports(BorlandIDEServices, IOTAKeyboardServices, mKeyboard) then
   begin
+    LogShortCuts(mKeyboard);
     KeysIndex := mKeyboard.AddKeyboardBinding(TDpccCompletionKeys.Create);
   end;
 end;

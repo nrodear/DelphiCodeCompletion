@@ -8,7 +8,8 @@
 // und die Meldungen von „Index neu aufbauen“; seit IDECHECK der Abschnitt „IDE“ mit „Jetzt prüfen“, seit LOG1 dort
 // „Ablauf protokollieren (Log)“ samt Hint und den Zeilen im Meldungsfenster; seit CI-OPT im Abschnitt
 // Vervollständigung „Nach dem Punkt automatisch öffnen“ und „Reservierte Wörter in der Liste zeigen“ samt Hint; seit
-// den IDE-Vorlagen dort „Code-Vorlagen der IDE in der Liste zeigen“ samt Hint.
+// den IDE-Vorlagen dort „Code-Vorlagen der IDE in der Liste zeigen“ samt Hint, seit K1 der Schalter für den Befehl
+// „Anweisung vervollständigen“ samt Hint.
 // Texte der Reiter, des Baums, der Suche, des Filters, der
 // Geändert-Markierung, der experimentellen Funktionen, der Favoritenliste und der fest verdrahteten Optionen sind
 // entfallen.
@@ -49,7 +50,9 @@ type
     // S1: Hint an „Unit automatisch in uses eintragen“ (was in Plugin und Server gilt).
     SettingsAutoUsesHint,
     // Vervollständigung: Code-Vorlagen der IDE in der Liste (nur Plugin), mit Hint.
-    SettingsIdeTemplates, SettingsIdeTemplatesHint);
+    SettingsIdeTemplates, SettingsIdeTemplatesHint,
+    // Vervollständigung (K1): Befehl „Anweisung vervollständigen“ (Plugin und Server), mit Hint.
+    SettingsCompleteStatement, SettingsCompleteStatementHint);
 
   TDpccSettingsStrings = class
   public
@@ -143,7 +146,12 @@ const
      'Vorlagen wie for, try..finally oder case (samt eigenen) erscheinen ab einem getippten Zeichen an passender ' +
      'Stelle, nie nach „.“; Übernehmen setzt sie über die IDE ein, Tab springt zwischen ihren Punkten. Vorlagen ' +
      'ohne Kontextangabe fehlen. Die Vorlagen-Optionen der IDE (Code Insight) ändert dpcc nicht. Wirkt nach OK ' +
-     'ohne Neustart ab der nächsten Liste.'),
+     'ohne Neustart ab der nächsten Liste.',
+     'Befehl „Anweisung vervollständigen“ (Alt+Eingabe)',
+     'Alt+Eingabe im Editor ergänzt die Anweisung an der Schreibmarke: schließende Klammern, then, do oder of, ' +
+     'begin … end hinter einem Kopf, das end eines offenen Blocks oder das fehlende „;“, und setzt die Schreibmarke ' +
+     'in die nächste Zeile. Alles ist ein Rückgängig-Schritt; ist die Stelle nicht eindeutig, bleibt der Text, wie ' +
+     'er ist. Gilt in den Betriebsarten Plugin und Server; wirkt nach OK ohne Neustart.'),
     ('Mode',
      'Completion',
      'When accepting',
@@ -220,7 +228,12 @@ const
      'Templates such as for, try..finally or case (including your own) appear after a typed character where they ' +
      'fit, never after “.”; accepting inserts them through the IDE, Tab jumps between their points. Templates ' +
      'without a context are left out. dpcc does not change the IDE''s template options (Code Insight). Takes effect ' +
-     'after OK without a restart, from the next list on.'));
+     'after OK without a restart, from the next list on.',
+     '“Complete statement” command (Alt+Enter)',
+     'Alt+Enter in the editor completes the statement at the cursor: closing brackets, then, do or of, begin … end ' +
+     'after a header, the end of an open block or the missing “;”, and moves the cursor to the next line. Everything ' +
+     'is one undo step; if the position is not clear, the text stays as it is. Applies in Plugin and Server mode; ' +
+     'takes effect after OK without a restart.'));
 
 { TDpccSettingsStrings }
 

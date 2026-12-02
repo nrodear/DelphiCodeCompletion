@@ -16,6 +16,8 @@ Die Optionen stehen unter **Tools › Optionen › Drittanbieter › dpcc**. Das
 - Ausnahme: „Unit automatisch in uses eintragen“ und „Reservierte Wörter in der Liste zeigen“ sind in den
   Betriebsarten Plugin und Server bedienbar, nur in Aus grau. `dpcc.LspServer.exe` liest beide aus
   `%APPDATA%\dpcc\settings.json` (ohne Neustart, ab der nächsten Liste); OK schreibt sie auch im Server-Betrieb dorthin.
+  Ebenso bedienbar ist der Schalter für den Befehl „Anweisung vervollständigen“: Den Befehl führt das Plugin in
+  beiden Betriebsarten aus.
 - „Werte beim Debuggen zeigen“ ist grau, solange „Eigener Tooltip beim Verweilen über Bezeichnern“ aus ist.
 
 Gespeichert wird mit **OK**. Ausnahmen: „Verlauf zurücksetzen“ und „Index neu aufbauen“ wirken sofort, „Jetzt
@@ -86,6 +88,7 @@ Die drei Optionsfelder und ihr Text auf der Seite:
 | Code-Vorlagen der IDE in der Liste zeigen | `IdeTemplates` | – | an | Die Code-Vorlagen der IDE (Live Templates wie `for`, `try..finally`, `case`, samt eigener) erscheinen als Einträge der Liste (Art „Vorlage“), nur ab einem getippten Zeichen und nur an passender Stelle, nie nach „.“. Vorlagen ohne Kontextangabe bietet dpcc nicht an. Übernehmen setzt die Vorlage über die IDE ein, mit ihren Punkten und Skripten. Die Vorlagen-Optionen im Code-Insight-Dialog der IDE ändert dpcc nicht (siehe [Code Insight der IDE](#code-insight-der-ide)). Siehe [Bedienung](usage.md#code-vorlagen-der-ide). Wirkt nach OK sofort, ohne Neustart. Nur Betriebsart Plugin, sonst gesperrt; im Server-Betrieb bleiben Vorlagen Sache der IDE. |
 | Häufig und zuletzt gewählte Einträge nach oben | `Learning` | `completion.learning` | an | Lernende Gewichtung: Übernommene Einträge bekommen einen Zuschlag in der Rangfolge. Ab 5 Übernahmen gilt ein Eintrag als „häufig“. Gespeichert in `%APPDATA%\dpcc\usage.json`, höchstens 5.000 Einträge. |
 | Knopf „Verlauf zurücksetzen“ | – | – | – | Steht rechts neben „Häufig und zuletzt gewählte Einträge nach oben“. Leert die lernende Gewichtung sofort; danach bleibt der Knopf grau, bis der Dialog schließt. |
+| Befehl „Anweisung vervollständigen“ (Alt+Eingabe) | `StatementCommand` | – | an | Alt+Eingabe im Editor ergänzt die Anweisung an der Schreibmarke und setzt die Schreibmarke in die nächste Zeile, als ein Rückgängig-Schritt (siehe [Bedienung](usage.md#anweisung-vervollständigen)). Aus: Alt+Eingabe bleibt bei der IDE. Ändert keine Einstellung der IDE. Wirkt nach OK ohne Neustart. Bedienbar in den Betriebsarten Plugin und Server, gesperrt in Aus. |
 
 ## Beim Übernehmen
 

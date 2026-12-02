@@ -21,7 +21,9 @@ noms d'options sont donc cités ici en anglais, avec une traduction française e
 - Exception : « Add the unit to uses automatically » (ajouter automatiquement l'unité à uses) et « Show reserved
   words in the list » (afficher les mots réservés dans la liste) sont utilisables dans les modes Plugin et Server,
   grisés seulement en Off. `dpcc.LspServer.exe` lit les deux dans `%APPDATA%\dpcc\settings.json` (sans
-  redémarrage, à partir de la liste suivante) ; OK en mode Server les y écrit aussi.
+  redémarrage, à partir de la liste suivante) ; OK en mode Server les y écrit aussi. L'interrupteur de la commande
+  « Complete statement » (compléter l'instruction) reste lui aussi utilisable : le plugin exécute la commande dans les
+  deux modes.
 - « Show values while debugging » (afficher les valeurs pendant le débogage) est grisé tant que « Own tooltip when
   hovering identifiers » (infobulle propre au survol des identificateurs) est désactivé.
 
@@ -95,6 +97,7 @@ Les trois boutons radio et leur texte sur la page :
 | Show the IDE's code templates in the list (afficher les modèles de code de l'IDE dans la liste) | `IdeTemplates` | – | activé | Les modèles de code de l'IDE (live templates comme `for`, `try..finally`, `case`, y compris les vôtres) apparaissent comme entrées de la liste (type « template », modèle), seulement à partir d'un caractère saisi et seulement là où ils conviennent, jamais après « . ». dpcc ne propose pas les modèles sans indication de contexte. L'acceptation insère le modèle par l'IDE, avec ses points et ses scripts. dpcc ne modifie pas les options de modèles de la boîte de dialogue Code Insight de l'IDE (voir [Code Insight de l'IDE](#code-insight-de-lide)). Voir [Utilisation](usage.md#modèles-de-code-de-lide). Prend effet immédiatement après OK, sans redémarrage. Mode Plugin seulement, sinon désactivé ; en mode Server, les modèles restent l'affaire de l'IDE. |
 | Frequently and recently chosen entries first (entrées choisies fréquemment et récemment en tête) | `Learning` | `completion.learning` | activé | Pondération apprise : les entrées acceptées reçoivent un bonus dans le classement. À partir de 5 acceptations, une entrée est considérée comme « frequent » (fréquente). Enregistré dans `%APPDATA%\dpcc\usage.json`, au plus 5 000 entrées. |
 | Bouton « Reset history » (réinitialiser l'historique) | – | – | – | À droite de « Frequently and recently chosen entries first ». Vide immédiatement la pondération apprise ; le bouton reste ensuite grisé jusqu'à la fermeture de la boîte de dialogue. |
+| “Complete statement” command (Alt+Enter) (commande « compléter l'instruction ») | `StatementCommand` | – | activé | Alt+Entrée dans l'éditeur complète l'instruction au curseur et place le curseur sur la ligne suivante, en une seule étape d'annulation (voir [Utilisation](usage.md#compléter-linstruction)). Désactivé : Alt+Entrée reste à l'IDE. Ne modifie aucun réglage de l'IDE. Prend effet après OK, sans redémarrage. Utilisable dans les modes Plugin et Server, grisé en Off. |
 
 ## When accepting
 

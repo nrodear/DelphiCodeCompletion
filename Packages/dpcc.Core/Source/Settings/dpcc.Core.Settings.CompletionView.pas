@@ -12,7 +12,9 @@
 //   (OpenAfterDot) und vor dem Lernen „Reservierte Wörter in der Liste zeigen“ (CompletionKeywords,
 //   completion.keywords in settings.json); seit P1 siebzehn Optionen, hinter der Breite „Doku zum gewählten Eintrag
 //   neben der Liste zeigen“ (CompletionDocs); seit den IDE-Vorlagen achtzehn Optionen, hinter den reservierten
-//   Wörtern „Code-Vorlagen der IDE in der Liste zeigen“ (IdeTemplates, nur Plugin).
+//   Wörtern „Code-Vorlagen der IDE in der Liste zeigen“ (IdeTemplates, nur Plugin); seit K1 neunzehn Optionen, zuletzt
+//   im Abschnitt Vervollständigung (hinter „Verlauf zurücksetzen“) der Schalter für den Befehl „Anweisung
+//   vervollständigen“ (StatementCommand, Plugin und Server).
 //   Die Seite (dpcc.UI.Settings.Page) baut genau diese Liste, und TDpccPluginSettings speichert genau diese Optionen;
 //   die Tests prüfen beides gegeneinander.
 // - TDpccFixedSettings: Optionen, die es seit OPT1 nicht mehr auf der Seite gibt, gelten mit ihrer bisherigen Vorgabe.
@@ -52,8 +54,8 @@ const
   /// „Darstellung der Popups“) und zwei Knöpfe; dazu der Abschnitt IDE mit „Jetzt prüfen“ (IDECHECK) und seit LOG1
   /// „Ablauf protokollieren (Log)“ (Diagnose). ListWidth ist „Breite automatisch“ (0 = automatisch) in der Zeile der
   /// sichtbaren Zeilen. Seit CI-OPT sechzehn Optionen (OpenAfterDot, CompletionKeywords), seit P1 siebzehn
-  /// (CompletionDocs), seit den IDE-Vorlagen achtzehn (IdeTemplates).</summary>
-  cPageItems: array[0..21] of TDpccPageItem = (
+  /// (CompletionDocs), seit den IDE-Vorlagen achtzehn (IdeTemplates), seit K1 neunzehn (StatementCommand).</summary>
+  cPageItems: array[0..22] of TDpccPageItem = (
     // Seit Stufe 2 von dpcc.LspServer.exe die Betriebsart (Aus, Plugin, Server) statt des Hauptschalters; der Name
     // ohne Version (TDpccOperatingModes.ValueName('')), gespeichert wird je Version „OperatingMode <Version>“.
     (Section: psMaster; Kind: pkSetting; Name: 'OperatingMode'),
@@ -69,6 +71,8 @@ const
     (Section: psCompletion; Kind: pkSetting; Name: 'IdeTemplates'),
     (Section: psCompletion; Kind: pkSetting; Name: 'Learning'),
     (Section: psCompletion; Kind: pkButton; Name: cPageResetHistory),
+    // Seit K1: Befehl „Anweisung vervollständigen“ (Plugin und Server).
+    (Section: psCompletion; Kind: pkSetting; Name: 'StatementCommand'),
     (Section: psCommit; Kind: pkSetting; Name: 'AutoParentheses'),
     (Section: psCommit; Kind: pkSetting; Name: 'CommitCharacters'),
     (Section: psCommit; Kind: pkSetting; Name: 'AutoUses'),
@@ -89,8 +93,9 @@ type
     class function SettingNames: TArray<string>; static;
     /// <summary>Wirkt die Einstellung AName der Seite auch in der Betriebsart Server, weil dpcc.LspServer.exe sie
     /// aus settings.json liest? Seit S1 „Unit automatisch in uses eintragen“ (AutoUses, completion.autoUses) und
-    /// „Reservierte Wörter in der Liste zeigen“ (CompletionKeywords, completion.keywords); diese bleiben dort
-    /// bedienbar, alle übrigen Optionen gelten nur für Plugin.</summary>
+    /// „Reservierte Wörter in der Liste zeigen“ (CompletionKeywords, completion.keywords); seit K1 auch der Schalter
+    /// für den Befehl „Anweisung vervollständigen“ (StatementCommand), den das Plugin in beiden Betriebsarten
+    /// ausführt. Diese bleiben dort bedienbar, alle übrigen Optionen gelten nur für Plugin.</summary>
     class function ServerOption(const AName: string): Boolean; static;
   end;
 
@@ -137,7 +142,7 @@ end;
 
 class function TDpccCompletionView.ServerOption(const AName: string): Boolean;
 begin
-  Result := (AName = 'AutoUses') or (AName = 'CompletionKeywords');
+  Result := (AName = 'AutoUses') or (AName = 'CompletionKeywords') or (AName = 'StatementCommand');
 end;
 
 end.

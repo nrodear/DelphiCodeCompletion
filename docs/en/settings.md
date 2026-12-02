@@ -15,7 +15,8 @@ The options are under **Tools › Options › Third Party › dpcc**. This is a 
   file)” remain available.
 - Exception: “Add the unit to uses automatically” and “Show reserved words in the list” can be used in the Plugin and
   Server modes and are grayed out only in Off. `dpcc.LspServer.exe` reads both from `%APPDATA%\dpcc\settings.json`
-  (without a restart, from the next list on); OK in the Server mode writes them there as well.
+  (without a restart, from the next list on); OK in the Server mode writes them there as well. The switch for the
+  “Complete statement” command can be used there as well: the plugin runs the command in both modes.
 - “Show values while debugging” is grayed out as long as “Own tooltip when hovering identifiers” is off.
 
 Settings are saved with **OK**. Exceptions: “Reset history” and “Rebuild index” take effect immediately, “Check
@@ -84,6 +85,7 @@ The three radio buttons and their text on the page:
 | Show the IDE's code templates in the list | `IdeTemplates` | – | on | The IDE's code templates (live templates such as `for`, `try..finally`, `case`, including your own) appear as entries of the list (kind “template”), only after a typed character and only where they fit, never after “.”. dpcc does not offer templates without a context. Accepting inserts the template through the IDE, with its points and scripts. dpcc does not change the template options in the IDE's Code Insight dialog (see [IDE Code Insight](#ide-code-insight)). See [Usage](usage.md#ide-code-templates). Takes effect immediately after OK, without a restart. Plugin operating mode only, otherwise disabled; in the Server mode templates remain the IDE's business. |
 | Frequently and recently chosen entries first | `Learning` | `completion.learning` | on | Learned ranking: accepted entries get a bonus in the ranking. From 5 acceptances on, an entry counts as “frequent”. Stored in `%APPDATA%\dpcc\usage.json`, at most 5,000 entries. |
 | Button “Reset history” | – | – | – | To the right of “Frequently and recently chosen entries first”. Clears the learned ranking immediately; after that the button stays grayed out until the dialog closes. |
+| “Complete statement” command (Alt+Enter) | `StatementCommand` | – | on | Alt+Enter in the editor completes the statement at the cursor and moves the cursor to the next line, as one undo step (see [Usage](usage.md#complete-statement)). Off: Alt+Enter stays with the IDE. Changes no IDE setting. Takes effect after OK without a restart. Can be used in the Plugin and Server modes, grayed out in Off. |
 
 ## When accepting
 

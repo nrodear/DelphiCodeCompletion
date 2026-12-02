@@ -22,6 +22,9 @@
 // sie); OK schreibt vierzehn Werte in die Registry und drei in settings.json.
 // Seit den IDE-Vorlagen achtzehn Optionen: hinter den reservierten Wörtern „Code-Vorlagen der IDE in der Liste zeigen“
 // (DWORD IdeTemplates, nur Plugin, Vorgabe an); OK schreibt sechzehn Werte in die Registry.
+// Seit K1 neunzehn Optionen: zuletzt im Abschnitt Vervollständigung der Schalter für den Befehl „Anweisung
+// vervollständigen“ (DWORD StatementCommand, Plugin und Server, Vorgabe an); OK schreibt siebzehn Werte in die
+// Registry. Ein alter Wert CompleteStatement (früherer Befehl gleichen Namens) wird nicht gelesen.
 
 interface
 
@@ -52,6 +55,16 @@ type
     /// settings.json umgeleitet und keine Option des Servers.</summary>
     [Test]
     procedure IdeTemplatesStoredInRegistry;
+    /// <summary>K1: Schalter für „Anweisung vervollständigen“ (DWORD StatementCommand): Vorgabe an, gespeichert und
+    /// geladen nach dem Lernen, fehlt der Wert, gilt die Vorgabe; nicht nach settings.json umgeleitet; auch in der
+    /// Betriebsart Server bedienbar (ServerOption).</summary>
+    [Test]
+    procedure CompleteStatementStoredInRegistry;
+    /// <summary>K1: Der alte Wert CompleteStatement (früherer Befehl gleichen Namens in alten Profilen) wird nicht
+    /// gelesen: CompleteStatement = 0 lässt den Befehl an, erst StatementCommand = 0 schaltet ihn aus; Save lässt den
+    /// alten Wert stehen.</summary>
+    [Test]
+    procedure OldCompleteStatementValueIgnored;
     /// <summary>S1: „Unit automatisch in uses eintragen“ liegt als completion.autoUses in settings.json (der Server
     /// liest denselben Wert); ohne Eintrag in der Datei gilt der DWORD AutoUses von vorher, und TakeOverLegacy überträgt
     /// ihn einmal in die Datei (nicht bei vorhandenem Eintrag, ohne Registry-Wert oder bei kaputter Datei).</summary>
@@ -167,12 +180,12 @@ const
   // Popups“ zuletzt im Abschnitt Parameter-Hint und Tooltip; seit LOG1 „Ablauf protokollieren (Log)“ zuletzt im
   // Abschnitt IDE; seit CI-OPT „Nach dem Punkt automatisch öffnen“ zuerst und „Reservierte Wörter in der Liste
   // zeigen“ vor dem Lernen im Abschnitt Vervollständigung.
-  cSections: array[0..21] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
-    psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCommit, psCommit, psCommit,
-    psHints, psHints, psHints, psHints, psIndex, psIndex, psIde, psIde);
-  cNames: array[0..21] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
+  cSections: array[0..22] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
+    psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCommit,
+    psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex, psIndex, psIde, psIde);
+  cNames: array[0..22] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
     'VisibleRows', 'ListWidth', 'CompletionDocs', 'CompletionKeywords', 'IdeTemplates', 'Learning', 'ResetHistory',
-    'AutoParentheses',
+    'StatementCommand', 'AutoParentheses',
     'CommitCharacters', 'AutoUses', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues', 'PopupLook',
     'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'Diagnose');
 var
@@ -196,30 +209,34 @@ begin
       Inc(mOptions);
     end;
   end;
-  Assert.AreEqual(18, mOptions, 'Optionen unter dem Hauptschalter');
+  Assert.AreEqual(19, mOptions, 'Optionen unter dem Hauptschalter');
   Assert.AreEqual(3, mButtons, 'Knöpfe');
   Assert.AreEqual(cPageResetHistory, cPageItems[10].Name);
-  Assert.AreEqual(cPageRebuildIndex, cPageItems[19].Name);
-  Assert.AreEqual(cPageCheckIde, cPageItems[20].Name);
+  Assert.AreEqual(cPageRebuildIndex, cPageItems[20].Name);
+  Assert.AreEqual(cPageCheckIde, cPageItems[21].Name);
   // LOG1: „Ablauf protokollieren (Log)“ als Einstellung zuletzt im Abschnitt IDE, unter dem Registry-Namen Diagnose.
-  Assert.AreEqual('Diagnose', cPageItems[21].Name, 'Ablauf protokollieren');
-  Assert.AreEqual(Ord(psIde), Ord(cPageItems[21].Section), 'Diagnose: Abschnitt');
-  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[21].Kind), 'Diagnose: Einstellung');
+  Assert.AreEqual('Diagnose', cPageItems[22].Name, 'Ablauf protokollieren');
+  Assert.AreEqual(Ord(psIde), Ord(cPageItems[22].Section), 'Diagnose: Abschnitt');
+  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[22].Kind), 'Diagnose: Einstellung');
   // LOOK1: letzte Option im Abschnitt Parameter-Hint und Tooltip, direkt vor dem Abschnitt Index.
-  Assert.AreEqual('PopupLook', cPageItems[17].Name, 'Darstellung der Popups');
-  Assert.AreEqual(Ord(psHints), Ord(cPageItems[17].Section), 'PopupLook: Abschnitt');
-  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[17].Kind), 'PopupLook: Einstellung');
-  Assert.AreEqual(Ord(psIndex), Ord(cPageItems[18].Section), 'danach der Abschnitt Index');
+  Assert.AreEqual('PopupLook', cPageItems[18].Name, 'Darstellung der Popups');
+  Assert.AreEqual(Ord(psHints), Ord(cPageItems[18].Section), 'PopupLook: Abschnitt');
+  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[18].Kind), 'PopupLook: Einstellung');
+  Assert.AreEqual(Ord(psIndex), Ord(cPageItems[19].Section), 'danach der Abschnitt Index');
+  // K1: der Schalter für „Anweisung vervollständigen“ zuletzt im Abschnitt Vervollständigung.
+  Assert.AreEqual(TDpccPluginSettings.cCompleteStatementName, cPageItems[11].Name, 'Anweisung vervollständigen');
+  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[11].Kind), 'StatementCommand: Einstellung');
+  Assert.AreEqual(Ord(psCommit), Ord(cPageItems[12].Section), 'danach der Abschnitt Beim Übernehmen');
   // CI-OPT: die beiden Schalter im Abschnitt Vervollständigung, unter ihren Registry-Namen.
   Assert.AreEqual(TDpccPluginSettings.cOpenAfterDotName, cPageItems[1].Name, 'Nach dem Punkt');
   Assert.AreEqual(TDpccPluginSettings.cKeywordsName, cPageItems[7].Name, 'Reservierte Wörter');
   // IDE-Vorlagen: direkt hinter den reservierten Wörtern, unter ihrem Registry-Namen.
   Assert.AreEqual(TDpccPluginSettings.cIdeTemplatesName, cPageItems[8].Name, 'Code-Vorlagen der IDE');
   Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[8].Kind), 'IdeTemplates: Einstellung');
-  Assert.AreEqual(19, Integer(Length(TDpccCompletionView.SettingNames)), 'Einstellungen samt Hauptschalter');
+  Assert.AreEqual(20, Integer(Length(TDpccCompletionView.SettingNames)), 'Einstellungen samt Hauptschalter');
   // Gespeichert werden genau die Einstellungen der Seite, jede einmal.
   mStored := TDpccPluginSettings.StoredNames;
-  Assert.AreEqual(19, Integer(Length(mStored)), 'gespeicherte Namen: ' + string.Join(', ', mStored));
+  Assert.AreEqual(20, Integer(Length(mStored)), 'gespeicherte Namen: ' + string.Join(', ', mStored));
   for mName in TDpccCompletionView.SettingNames do
   begin
     Assert.IsTrue(MatchText(mName, mStored), mName + ' gespeichert');
@@ -256,10 +273,10 @@ begin
   mRouted := TDpccRoutedSettingsStore.Create(mRegistry, cBefore);
   mStore := mRouted;
   mSettings.Save(mStore);
-  // Registry: genau die sechzehn Werte der Seite (Hauptschalter und fünfzehn Optionen samt PopupLook seit LOOK1,
-  // Diagnose seit LOG1, OpenAfterDot seit CI-OPT, CompletionDocs seit P1 und IdeTemplates seit den IDE-Vorlagen;
-  // Quellordner, reservierte Wörter und seit S1 AutoUses liegen in der Datei).
-  Assert.AreEqual(16, Integer(Length(mRegistry.Names)), 'Registry: ' + string.Join(', ', mRegistry.Names));
+  // Registry: genau die siebzehn Werte der Seite (Hauptschalter und sechzehn Optionen samt PopupLook seit LOOK1,
+  // Diagnose seit LOG1, OpenAfterDot seit CI-OPT, CompletionDocs seit P1, IdeTemplates seit den IDE-Vorlagen und
+  // StatementCommand seit K1; Quellordner, reservierte Wörter und seit S1 AutoUses liegen in der Datei).
+  Assert.AreEqual(17, Integer(Length(mRegistry.Names)), 'Registry: ' + string.Join(', ', mRegistry.Names));
   for mName in RegistryPageNames do
   begin
     Assert.IsTrue(MatchText(mName, mRegistry.Names), mName + ' in der Registry');
@@ -399,7 +416,7 @@ begin
   begin
     Assert.AreEqual('alt', mStore.Text(mName), mName + ' bleibt liegen');
   end;
-  Assert.AreEqual(Integer(Length(cOldIntegers) + Length(cOldStrings) + 19), Integer(Length(mStore.Names)),
+  Assert.AreEqual(Integer(Length(cOldIntegers) + Length(cOldStrings) + 20), Integer(Length(mStore.Names)),
     'nur die Seite dazu');
   // In einen leeren Speicher: keiner der alten Namen.
   mSaved := TDpccMemorySettingsStore.FromSettings(mSettings);
@@ -818,6 +835,72 @@ begin
   Assert.IsFalse(mLoaded.IdeTemplates, 'von Hand aus');
   // Die übrigen Werte bleiben unberührt.
   Assert.IsTrue(mLoaded.ShowKeywords and mLoaded.CompletionDocs and mLoaded.Learning, 'übrige Vorgaben');
+end;
+
+procedure TDpccCompletionViewTests.CompleteStatementStoredInRegistry;
+var
+  mRegistry: IDpccMemorySettingsStore;
+  mRouted: TDpccRoutedSettingsStore;
+  mStore: IDpccSettingsStore;
+  mSettings, mLoaded: TDpccPluginSettings;
+  mSetting: TDpccRoutedSetting;
+  mStored: TArray<string>;
+begin
+  Assert.AreEqual('StatementCommand', TDpccPluginSettings.cCompleteStatementName, 'Registry-Name');
+  Assert.IsTrue(TDpccPluginSettings.Defaults.CompleteStatement, 'Vorgabe');
+  mLoaded := TDpccPluginSettings.Defaults;
+  mLoaded.CompleteStatement := False;
+  mRegistry := TDpccMemorySettingsStore.Create;
+  mLoaded.Load(mRegistry);
+  Assert.IsTrue(mLoaded.CompleteStatement, 'fehlender Wert: Vorgabe');
+  // In der Registry, nicht in settings.json; bedienbar auch in der Betriebsart Server.
+  Assert.IsFalse(TDpccSettingsScopes.TryRouted(TDpccPluginSettings.cCompleteStatementName, mSetting), 'umgeleitet');
+  Assert.IsTrue(TDpccCompletionView.ServerOption(TDpccPluginSettings.cCompleteStatementName), 'auch Server');
+  mSettings := TDpccPluginSettings.Defaults;
+  mSettings.CompleteStatement := False;
+  mRegistry := TDpccMemorySettingsStore.Create;
+  mRouted := TDpccRoutedSettingsStore.Create(mRegistry, '{"language": "de"}');
+  mStore := mRouted;
+  mSettings.Save(mStore);
+  Assert.IsTrue(mRegistry.HasInteger(TDpccPluginSettings.cCompleteStatementName), 'DWORD');
+  Assert.AreEqual('0', mRegistry.Text(TDpccPluginSettings.cCompleteStatementName), 'aus gespeichert');
+  Assert.IsFalse(ContainsText(mRouted.Text, 'tatement'), 'nicht in settings.json: ' + mRouted.Text);
+  mLoaded := TDpccPluginSettings.Defaults;
+  mLoaded.Load(mStore);
+  Assert.IsFalse(mLoaded.CompleteStatement, 'geladen aus');
+  mLoaded.CompleteStatement := True;
+  mLoaded.Save(mStore);
+  Assert.AreEqual('1', mRegistry.Text(TDpccPluginSettings.cCompleteStatementName), 'an gespeichert');
+  // Reihenfolge wie auf der Seite: nach dem Lernen, vor „Klammern bei Methoden ergänzen“.
+  mStored := TDpccPluginSettings.StoredNames;
+  Assert.AreEqual(TDpccPluginSettings.cCompleteStatementName, mStored[IndexText('Learning', mStored) + 1],
+    'nach Learning');
+  Assert.AreEqual('AutoParentheses', mStored[IndexText(TDpccPluginSettings.cCompleteStatementName, mStored) + 1],
+    'vor AutoParentheses');
+end;
+
+procedure TDpccCompletionViewTests.OldCompleteStatementValueIgnored;
+var
+  mRegistry: IDpccMemorySettingsStore;
+  mLoaded: TDpccPluginSettings;
+begin
+  // Alter Wert aus einem früheren Profil: bleibt wirkungslos, die Vorgabe an gilt.
+  mRegistry := TDpccMemorySettingsStore.Create;
+  mRegistry.WriteInteger('CompleteStatement', 0);
+  mLoaded := TDpccPluginSettings.Defaults;
+  mLoaded.CompleteStatement := False;
+  mLoaded.Load(mRegistry);
+  Assert.IsTrue(mLoaded.CompleteStatement, 'alter Wert CompleteStatement = 0: Vorgabe an');
+  // Erst der neue Name schaltet den Befehl aus.
+  mRegistry.WriteInteger('StatementCommand', 0);
+  mLoaded.Load(mRegistry);
+  Assert.IsFalse(mLoaded.CompleteStatement, 'StatementCommand = 0: aus');
+  // Speichern schreibt nur den neuen Namen; der alte Wert bleibt, wie er war.
+  mLoaded.CompleteStatement := True;
+  mLoaded.Save(mRegistry);
+  Assert.AreEqual('1', mRegistry.Text('StatementCommand'), 'neuer Name gespeichert');
+  Assert.AreEqual('0', mRegistry.Text('CompleteStatement'), 'alter Wert bleibt liegen');
+  Assert.IsFalse(MatchText('CompleteStatement', TDpccPluginSettings.StoredNames), 'alter Name nicht gespeichert');
 end;
 
 procedure TDpccCompletionViewTests.AutoUsesRoutedAndTakenOver;

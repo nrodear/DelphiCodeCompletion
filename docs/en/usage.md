@@ -10,12 +10,15 @@
 |---|---|
 | Ctrl+Space | open dpcc completion |
 | Ctrl+Shift+Space | open the dpcc parameter hint |
+| Alt+Enter | complete the statement (see [below](#complete-statement)) |
 
-dpcc assigns these two keys with its own key binding (“dpcc Code Completion”). It takes them only if it serves the
-file: extension `.pas`, `.dpr`, `.dpk` or `.inc`, Plugin mode, and the feature not switched off by the safety
+dpcc assigns these keys with its own key binding (“dpcc Code Completion”). It takes the first two only if it serves
+the file: extension `.pas`, `.dpr`, `.dpk` or `.inc`, Plugin mode, and the feature not switched off by the safety
 fuse (see [Troubleshooting](troubleshooting.md)). Otherwise the keys go to the IDE. A second Ctrl+Space also goes
 to the IDE if the dpcc list stayed empty at the same position, and so does every Ctrl+Space while the IDE list is
-already open (see [below](#ide-list-when-dpcc-finds-nothing)).
+already open (see [below](#ide-list-when-dpcc-finds-nothing)). Alt+Enter applies in the Plugin and Server modes, in
+the same files; in Off or with the command switched off the key stays with the IDE. Alt+Enter is free in Delphi's
+default key mapping.
 
 dpcc does not take any other keys permanently. It takes the arrow keys, Enter, Tab and Esc only while one of its
 windows is open and needs the key.
@@ -478,6 +481,34 @@ What happens when accepting is mostly configurable (section “When accepting”
 - **Case**: `showmessage` becomes `ShowMessage` (always on).
 - **Unit in uses**: see “+ Unit”.
 - **Commit characters**: “(”, “;” and “.” accept.
+
+## Complete statement
+
+Alt+Enter finishes the statement the cursor is in (anywhere in the line) and moves the cursor to where the work goes
+on. All changes are one undo step.
+
+| What is there | What it becomes |
+|---|---|
+| `Foo(1, Bar(2` | `Foo(1, Bar(2));`, cursor on a new line below |
+| `ShowMessage('Hello` | `ShowMessage('Hello');` |
+| `X := 1` | `X := 1;` and a new line; a comment at the end of the line stays behind the `;` |
+| `if X > 0` | `if X > 0 then`, below it `begin`, an indented empty line with the cursor, `end;` |
+| `while X`, `for I := 0 to 9`, `for S in L`, `with X` | the same with `do` |
+| `case X` | `case X of`, indented line, `end;` |
+| `if X then`, `… do`, `else` without a body | `begin`, indented line, `end;` |
+| `begin`, `case X of` without `end` | indented line, `end;` |
+| `try` without an end | indented line, `finally`, `end;` |
+| `repeat` without an end | indented line, `until ;` |
+
+- No `;` before `else` (the block then ends with `end`), and none after `begin`, `then`, `do`, `of`, `try`, `repeat`,
+  in a class header or after `private`/`public`. If an indented body already follows a header, the command adds only
+  the word (`then`, `do`).
+- Indentation and line breaks come from the file: the new line is aligned with the start of the statement, one level
+  deeper by the block indent of the editor options, or by a tab if the line is indented with tabs.
+- If the position is not clear, the command changes nothing: cursor in a comment or a string, the statement goes on
+  in the next line (operator, `then` …), statement already complete, anonymous methods, expressions with `if`, `asm`.
+- Applies in the Plugin and Server modes. Can be switched off on the options page (option “Complete statement”
+  command, see [Settings](settings.md#completion)).
 
 ## Parameter hint
 
