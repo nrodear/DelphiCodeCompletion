@@ -275,6 +275,7 @@ uses
   dpcc.Core.Forms.Sync.Tests in 'IDE\dpcc.Core.Forms.Sync.Tests.pas',
   dpcc.Common.Editing.CallArguments in '..\Packages\dpcc.Common\Source\Editing\dpcc.Common.Editing.CallArguments.pas',
   dpcc.Common.Editing.CallArguments.Tests in 'Common\Editing\dpcc.Common.Editing.CallArguments.Tests.pas',
+  dpcc.Common.Lsp.CallArguments.Tests in 'Common\Lsp\dpcc.Common.Lsp.CallArguments.Tests.pas',
   dpcc.Memory.Bench.Tests in 'Memory\dpcc.Memory.Bench.Tests.pas';
 
 // Speicherrest beim Beenden in den Testbericht (Konsole) statt in einen Dialog (#177).

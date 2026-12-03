@@ -143,6 +143,7 @@ contains
   dpcc.Common.Architecture.UsesService in 'Source\Architecture\dpcc.Common.Architecture.UsesService.pas',
   dpcc.Common.Editing.TypeComments in 'Source\Editing\dpcc.Common.Editing.TypeComments.pas',
   dpcc.Common.Editing.ClassBodies in 'Source\Editing\dpcc.Common.Editing.ClassBodies.pas',
+  dpcc.Common.Editing.CallArguments in 'Source\Editing\dpcc.Common.Editing.CallArguments.pas',
   dpcc.Common.Lsp.Status in 'Source\Lsp\dpcc.Common.Lsp.Status.pas',
   dpcc.Common.Lsp.KeywordReference in 'Source\Lsp\dpcc.Common.Lsp.KeywordReference.pas',
   dpcc.Common.Editing.AssignmentSwap in 'Source\Editing\dpcc.Common.Editing.AssignmentSwap.pas',
@@ -259,6 +260,7 @@ contains
   dpcc.Common.Pascal.Preprocessor in 'Source\Pascal\dpcc.Common.Pascal.Preprocessor.pas',
   dpcc.Common.Pascal.Preprocessor.Expressions in 'Source\Pascal\dpcc.Common.Pascal.Preprocessor.Expressions.pas',
   dpcc.Common.Pascal.XmlDoc in 'Source\Pascal\dpcc.Common.Pascal.XmlDoc.pas',
-  dpcc.Common.Lsp.ExpressionCompletion in 'Source\Lsp\dpcc.Common.Lsp.ExpressionCompletion.pas';
+  dpcc.Common.Lsp.ExpressionCompletion in 'Source\Lsp\dpcc.Common.Lsp.ExpressionCompletion.pas',
+  dpcc.Common.Lsp.CallArguments in 'Source\Lsp\dpcc.Common.Lsp.CallArguments.pas';
 
 end.

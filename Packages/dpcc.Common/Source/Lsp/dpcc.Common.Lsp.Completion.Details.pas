@@ -27,6 +27,12 @@ type
     /// <summary>Wie oben mit AReadText = nil.</summary>
     class function Details(const AIndex: ISymbolIndex; const AFileName, AText: string;
       const APosition: TTextPosition): TJSONObject; overload; static;
+    /// <summary>Nur declaration aus Details, ohne Unit, Container und Doku (dpcc/callArguments, K2): derselbe Weg
+    /// über den Index bzw. die Zeile ab dem Namen.</summary>
+    class function Declaration(const AIndex: ISymbolIndex; const AFileName, AText: string;
+      const APosition: TTextPosition): string; static;
+    /// <summary>Direktiven von ADeclaration wie directives in Details (virtual, overload, deprecated …).</summary>
+    class function Directives(const ADeclaration: string): TArray<string>; static;
     /// <summary>Gebundene Typparameter (#450): setzt "T=TKunde" wortweise in die declaration von ADetails ein.
     /// </summary>
     class procedure Bind(ADetails: TJSONObject; const ABindings: TArray<string>); static;
@@ -196,6 +202,33 @@ begin
   end;
 end;
 
+/// <summary>Deklaration zu ASite: bei Symbolen aus nicht geltenden Zweigen aus dem Text, sonst ab der Namensposition.
+/// </summary>
+function SiteDeclaration(const ASite: TDetailsSite): string;
+begin
+  if ASite.Found and ASite.Symbol.Unavailable then
+  begin
+    Result := TIndexFiles.SourceSignature(ASite.Text, ASite.Symbol);
+  end
+  else
+  begin
+    Result := TInterfaceStubs.DeclarationOf(ASite.Lines, ASite.Range);
+  end;
+end;
+
+/// <summary>Site für die Deklaration an APosition in AText.</summary>
+function NewSite(const AIndex: ISymbolIndex; const AFileName, AText: string; const APosition: TTextPosition;
+  const AReadText: TCompletionReadText): TDetailsSite;
+begin
+  Result := Default(TDetailsSite);
+  Result.Index := AIndex;
+  Result.FileName := AFileName;
+  Result.Text := AText;
+  Result.ReadText := AReadText;
+  Result.Lines := TextLines(AText);
+  FindSymbol(Result, APosition);
+end;
+
 /// <summary>container, visibility und helper (#456: Das Panel zeigt dann „Helper · Unit“).</summary>
 procedure AddContainer(AResult: TJSONObject; const ASite: TDetailsSite);
 var
@@ -340,30 +373,31 @@ var
   mSite: TDetailsSite;
   mDeclaration: string;
 begin
-  mSite := Default(TDetailsSite);
-  mSite.Index := AIndex;
-  mSite.FileName := AFileName;
-  mSite.Text := AText;
-  mSite.ReadText := AReadText;
-  mSite.Lines := TextLines(AText);
-  FindSymbol(mSite, APosition);
+  mSite := NewSite(AIndex, AFileName, AText, APosition, AReadText);
   Result := TJSONObject.Create;
   if mSite.HasUnit then
   begin
     Result.AddPair('unit', mSite.UnitInfo.UnitName);
   end;
-  if mSite.Found and mSite.Symbol.Unavailable then
-  begin
-    mDeclaration := TIndexFiles.SourceSignature(AText, mSite.Symbol);
-  end
-  else
-  begin
-    mDeclaration := TInterfaceStubs.DeclarationOf(mSite.Lines, mSite.Range);
-  end;
+  mDeclaration := SiteDeclaration(mSite);
   AddText(Result, 'declaration', mDeclaration);
   AddContainer(Result, mSite);
   AddDirectives(Result, mDeclaration);
   AddDocFields(Result, AddDocumentation(Result, mSite));
+end;
+
+class function TCompletionDetails.Declaration(const AIndex: ISymbolIndex; const AFileName, AText: string;
+  const APosition: TTextPosition): string;
+begin
+  Result := SiteDeclaration(NewSite(AIndex, AFileName, AText, APosition, nil));
+end;
+
+class function TCompletionDetails.Directives(const ADeclaration: string): TArray<string>;
+var
+  mDeprecated: string;
+  mIsDeprecated: Boolean;
+begin
+  Result := DirectivesOf(ADeclaration, mDeprecated, mIsDeprecated);
 end;
 
 class procedure TCompletionDetails.Bind(ADetails: TJSONObject; const ABindings: TArray<string>);

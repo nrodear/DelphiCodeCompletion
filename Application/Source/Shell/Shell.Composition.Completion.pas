@@ -2,7 +2,8 @@
 
 // Internals-Rolle Shell: Vervollständigung im Editor und in den Debug-Dialogen (#538) samt der Rückfragen, die nur
 // sie stellt: Abgleich und Postfix-Vorlagen (#188). Die Komposition reicht Dokumente, Index, Quelltext und die
-// Einstellungen der Arbeitsbereiche als Dienste herein. with auflösen (#50), Methode aus Aufruf anlegen (#472)
+// Einstellungen der Arbeitsbereiche als Dienste herein. Dazu der Platzhaltertext für die Argumente eines gewählten
+// Eintrags (dpcc/callArguments, K2). with auflösen (#50), Methode aus Aufruf anlegen (#472)
 // und die Schnellbefehle (#293) gibt es seit dem Rückbau R2 nicht mehr.
 
 interface
@@ -17,7 +18,8 @@ uses
   dpcc.Common.Lsp.ConditionalSymbols,
   dpcc.Common.Lsp.Completion,
   dpcc.Common.Lsp.Completion.Hooks,
-  dpcc.Common.Lsp.ExpressionCompletion;
+  dpcc.Common.Lsp.ExpressionCompletion,
+  dpcc.Common.Lsp.CallArguments;
 
 type
   TShellCompletionRefactoringFunc = reference to function(const AUri: string): TRefactoringSettings;
@@ -58,6 +60,7 @@ type
     FServices: TShellCompletionServices;
     FCompletion: TLspCompletion;
     FExpressionCompletion: TLspExpressionCompletion;
+    FCallArguments: TLspCallArguments;
     function MatchingFor(const AUri: string): TCompletionMatching;
     function PostfixOptionsFor(const AUri: string): TPostfixOptions;
     procedure WireCallbacks;
@@ -85,6 +88,8 @@ begin
   WireCallbacks;
   // Ausdrücke in den Debug-Dialogen (#538) mit denselben Einträgen wie im Editor.
   FExpressionCompletion := TLspExpressionCompletion.Create(FServices.Documents, FCompletion);
+  // Argumente vorbelegen (K2): Platzhaltertext für die Klammer eines gewählten Eintrags.
+  FCallArguments := TLspCallArguments.Create(FServices.Documents, FServices.Index, FServices.EnsureUnit, FCompletion);
 end;
 
 procedure TShellCompletion.WireCallbacks;
@@ -104,6 +109,7 @@ end;
 
 destructor TShellCompletion.Destroy;
 begin
+  FreeAndNil(FCallArguments);
   FreeAndNil(FExpressionCompletion);
   FreeAndNil(FCompletion);
   inherited Destroy;
@@ -113,6 +119,7 @@ procedure TShellCompletion.Attach(ADispatcher: TJsonRpcDispatcher);
 begin
   FCompletion.Attach(ADispatcher);
   FExpressionCompletion.Attach(ADispatcher);
+  FCallArguments.Attach(ADispatcher);
 end;
 
 function TShellCompletion.MatchingFor(const AUri: string): TCompletionMatching;

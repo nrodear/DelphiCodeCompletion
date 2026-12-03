@@ -188,6 +188,7 @@
         <DCCReference Include="Source\Architecture\dpcc.Common.Architecture.UsesService.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.TypeComments.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.ClassBodies.pas"/>
+        <DCCReference Include="Source\Editing\dpcc.Common.Editing.CallArguments.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Status.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.KeywordReference.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.AssignmentSwap.pas"/>
@@ -305,6 +306,7 @@
         <DCCReference Include="Source\Pascal\dpcc.Common.Pascal.Preprocessor.Expressions.pas"/>
         <DCCReference Include="Source\Pascal\dpcc.Common.Pascal.XmlDoc.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.ExpressionCompletion.pas"/>
+        <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.CallArguments.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
