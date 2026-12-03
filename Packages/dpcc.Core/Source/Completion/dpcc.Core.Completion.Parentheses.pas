@@ -11,10 +11,47 @@
 // nach.
 // Dazu der Auslöser für „Methode aus Aufruf anlegen“ (#472): "(" direkt
 // hinter einem Bezeichner, der kein Schlüsselwort ist.
+// Argumente vorbelegen (K2, Schritt 4a): Hat das Übernehmen "Name(|)" gesetzt und ist der Schalter
+// ArgumentPlaceholders an, fragt das Plugin den Server nach Platzhaltern für das Innere der Klammer. Die Antwort
+// kommt später; TDpccArgumentSpot merkt sich die Stelle gleich nach dem Übernehmen und entscheidet (Check), ob der
+// Text noch eingesetzt wird: dieselbe Ansicht, dieselbe Zeile unverändert (also nichts zwischen den Klammern), der
+// Cursor noch dazwischen, kein anderer Platzhalter-Modus, keine Liste. Body ist der Text mit Platzhaltern, der die
+// automatische ")" ersetzt: Platzhalter, ")" und dahinter die Endposition $0.
 
 interface
 
+{$SCOPEDENUMS ON}
+
 type
+  /// <summary>Argumente vorbelegen (K2): Platzhalter einsetzen oder der Grund, warum nicht.</summary>
+  TDpccArgumentsVerdict = (Insert, NoSnippet, OtherView, OtherLine, LineChanged, CaretMoved, PlaceholdersRunning,
+    ListOpen);
+
+  /// <summary>Argumente vorbelegen (K2): Stelle der automatisch gesetzten "()" gleich nach dem Übernehmen.</summary>
+  TDpccArgumentSpot = record
+    /// <summary>Zeile (1-basiert wie in der IDE).</summary>
+    Line: Integer;
+    /// <summary>Zeile, wie sie gleich nach dem Übernehmen aussah.</summary>
+    Text: string;
+    /// <summary>0-basierter Index der "(" in der Zeile; die ")" steht direkt dahinter.</summary>
+    Open: Integer;
+    /// <summary>Steht der Cursor (0-basiert ACharacter in AText) direkt zwischen "(" und ")"? Dann True und ASpot
+    /// mit dieser Stelle.</summary>
+    class function At(ALine: Integer; const AText: string; ACharacter: Integer;
+      out ASpot: TDpccArgumentSpot): Boolean; static;
+    /// <summary>Zeichen (0-basiert) zwischen den Klammern, zugleich Index der ")".</summary>
+    function Inside: Integer;
+    /// <summary>Darf ASnippet jetzt eingesetzt werden? ASameView: dieselbe Ansicht mit derselben Datei ist vorn;
+    /// ALine, AText, ACharacter: Zeile, Zeilentext und Cursor (0-basiert) jetzt; APlaceholders: ein Platzhalter-Modus
+    /// läuft; AListOpen: eine Liste ist offen oder wird gerade geholt. Geprüft in dieser Reihenfolge.</summary>
+    function Check(const ASnippet: string; ASameView: Boolean; ALine: Integer; const AText: string;
+      ACharacter: Integer; APlaceholders, AListOpen: Boolean): TDpccArgumentsVerdict;
+    /// <summary>Text mit Platzhaltern an Stelle der automatischen ")": ASnippet, ")" und dahinter $0.</summary>
+    class function Body(const ASnippet: string): string; static;
+    /// <summary>Kurzer Grund fürs Diagnoselog.</summary>
+    class function Name(AVerdict: TDpccArgumentsVerdict): string; static;
+  end;
+
   TDpccAutoParen = record
     /// <summary>Zeile (1-basiert wie in der IDE); 0 = keine Verfolgung.</summary>
     Line: Integer;
@@ -174,6 +211,79 @@ begin
   begin
     Stop;
   end;
+end;
+
+{ TDpccArgumentSpot }
+
+class function TDpccArgumentSpot.At(ALine: Integer; const AText: string; ACharacter: Integer;
+  out ASpot: TDpccArgumentSpot): Boolean;
+begin
+  ASpot := Default(TDpccArgumentSpot);
+  Result := (ACharacter >= 1) and (ACharacter < Length(AText)) and (AText[ACharacter] = '(') and
+    (AText[ACharacter + 1] = ')');
+  if Result then
+  begin
+    ASpot.Line := ALine;
+    ASpot.Text := AText;
+    ASpot.Open := ACharacter - 1;
+  end;
+end;
+
+function TDpccArgumentSpot.Inside: Integer;
+begin
+  Result := Open + 1;
+end;
+
+function TDpccArgumentSpot.Check(const ASnippet: string; ASameView: Boolean; ALine: Integer; const AText: string;
+  ACharacter: Integer; APlaceholders, AListOpen: Boolean): TDpccArgumentsVerdict;
+begin
+  if Trim(ASnippet) = '' then
+  begin
+    Result := TDpccArgumentsVerdict.NoSnippet;
+  end
+  else if not ASameView then
+  begin
+    Result := TDpccArgumentsVerdict.OtherView;
+  end
+  else if ALine <> Line then
+  begin
+    Result := TDpccArgumentsVerdict.OtherLine;
+  end
+  // Unveränderte Zeile: Zwischen den Klammern steht noch nichts, auch die ")" ist noch da.
+  else if AText <> Text then
+  begin
+    Result := TDpccArgumentsVerdict.LineChanged;
+  end
+  else if ACharacter <> Inside then
+  begin
+    Result := TDpccArgumentsVerdict.CaretMoved;
+  end
+  else if APlaceholders then
+  begin
+    Result := TDpccArgumentsVerdict.PlaceholdersRunning;
+  end
+  else if AListOpen then
+  begin
+    Result := TDpccArgumentsVerdict.ListOpen;
+  end
+  else
+  begin
+    Result := TDpccArgumentsVerdict.Insert;
+  end;
+end;
+
+class function TDpccArgumentSpot.Body(const ASnippet: string): string;
+begin
+  Result := ASnippet + ')$0';
+end;
+
+class function TDpccArgumentSpot.Name(AVerdict: TDpccArgumentsVerdict): string;
+const
+  cNames: array[TDpccArgumentsVerdict] of string = ('einsetzen', 'kein Platzhaltertext', 'andere Ansicht',
+    'andere Zeile', 'Zeile geändert', 'Cursor nicht mehr zwischen den Klammern', 'Platzhalter-Modus läuft schon',
+    'Liste offen');
+begin
+  Result := cNames[AVerdict];
 end;
 
 { TDpccParentheses }

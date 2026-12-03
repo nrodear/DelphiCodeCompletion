@@ -9,7 +9,8 @@
 // „Ablauf protokollieren (Log)“ samt Hint und den Zeilen im Meldungsfenster; seit CI-OPT im Abschnitt
 // Vervollständigung „Nach dem Punkt automatisch öffnen“ und „Reservierte Wörter in der Liste zeigen“ samt Hint; seit
 // den IDE-Vorlagen dort „Code-Vorlagen der IDE in der Liste zeigen“ samt Hint, seit K1 der Schalter für den Befehl
-// „Anweisung vervollständigen“ samt Hint.
+// „Anweisung vervollständigen“ samt Hint; seit K2 im Abschnitt Beim Übernehmen „Argumente beim Übernehmen vorbelegen“
+// samt Hint.
 // Texte der Reiter, des Baums, der Suche, des Filters, der
 // Geändert-Markierung, der experimentellen Funktionen, der Favoritenliste und der fest verdrahteten Optionen sind
 // entfallen.
@@ -52,7 +53,9 @@ type
     // Vervollständigung: Code-Vorlagen der IDE in der Liste (nur Plugin), mit Hint.
     SettingsIdeTemplates, SettingsIdeTemplatesHint,
     // Vervollständigung (K1): Befehl „Anweisung vervollständigen“ (Plugin und Server), mit Hint.
-    SettingsCompleteStatement, SettingsCompleteStatementHint);
+    SettingsCompleteStatement, SettingsCompleteStatementHint,
+    // Beim Übernehmen (K2): Argumente vorbelegen (nur Plugin), mit Hint.
+    SettingsArgumentPlaceholders, SettingsArgumentPlaceholdersHint);
 
   TDpccSettingsStrings = class
   public
@@ -150,7 +153,11 @@ const
      'Alt+Eingabe im Editor ergänzt die Anweisung an der Schreibmarke: schließende Klammern, then, do oder of, ' +
      'begin … end hinter einem Kopf, das end eines offenen Blocks oder das fehlende „;“, und setzt die Schreibmarke ' +
      'in die nächste Zeile. Alles ist ein Rückgängig-Schritt; ist die Stelle nicht eindeutig, bleibt der Text, wie ' +
-     'er ist. Gilt in den Betriebsarten Plugin und Server; wirkt nach OK ohne Neustart.'),
+     'er ist. Gilt in den Betriebsarten Plugin und Server; wirkt nach OK ohne Neustart.',
+     'Argumente beim Übernehmen vorbelegen',
+     'Setzt beim Übernehmen einer Routine einen Platzhalter je Parameter ein, vorbelegt mit einer passenden lokalen ' +
+     'Variablen, sonst mit dem Parameternamen; Tab springt zum nächsten. Nur bei Routinen ohne Überladungen; ' +
+     'Parameter mit Vorgabewert bleiben weg. Wirkt nach OK ohne Neustart.'),
     ('Mode',
      'Completion',
      'When accepting',
@@ -232,7 +239,11 @@ const
      'Alt+Enter in the editor completes the statement at the cursor: closing brackets, then, do or of, begin … end ' +
      'after a header, the end of an open block or the missing “;”, and moves the cursor to the next line. Everything ' +
      'is one undo step; if the position is not clear, the text stays as it is. Applies in Plugin and Server mode; ' +
-     'takes effect after OK without a restart.'));
+     'takes effect after OK without a restart.',
+     'Prefill arguments on accept',
+     'When a routine is accepted, inserts a placeholder for each parameter, prefilled with a matching local ' +
+     'variable, otherwise with the parameter name; Tab jumps to the next one. Only for routines without overloads; ' +
+     'parameters with a default value are left out. Takes effect after OK without a restart.'));
 
 { TDpccSettingsStrings }
 

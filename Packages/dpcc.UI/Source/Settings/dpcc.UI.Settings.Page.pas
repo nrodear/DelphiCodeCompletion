@@ -24,11 +24,14 @@
 // (TDpccPluginSettings.IdeTemplates, nur Plugin) mit Hint.
 // Seit K1 zuletzt im Abschnitt Vervollständigung der Schalter für den Befehl „Anweisung vervollständigen“
 // (TDpccPluginSettings.CompleteStatement) mit Hint; bedienbar in Plugin und Server (TDpccCompletionView.ServerOption).
+// Seit K2 unter „Klammern bei Methoden ergänzen“ eingerückt „Argumente beim Übernehmen vorbelegen“
+// (TDpccPluginSettings.ArgumentPlaceholders, nur Plugin) mit Hint.
 // Seit Stufe 2 von dpcc.LspServer.exe steht oben statt des Hauptschalters die Betriebsart als Dreifachwahl (Aus,
 // Plugin, Server; TDpccPluginSettings.Mode), je mit einem gedämpften Satz darunter. „Server“ ist nur wählbar, wenn die
 // IDE-Schicht den Ort von dpcc.LspServer.exe gesetzt hat (ServerExe); sonst steht darunter ein Hinweis.
 // Sperren: Betriebsart nicht Plugin → alle Optionen und „Verlauf zurücksetzen“ grau; „Werte beim Debuggen“ zusätzlich
-// grau, wenn „Eigener Tooltip“ aus ist. „Index neu aufbauen“, „Jetzt prüfen“ und „Ablauf protokollieren“ hängen nicht
+// grau, wenn „Eigener Tooltip“ aus ist, „Argumente beim Übernehmen vorbelegen“, wenn „Klammern bei Methoden ergänzen“
+// aus ist. „Index neu aufbauen“, „Jetzt prüfen“ und „Ablauf protokollieren“ hängen nicht
 // an der Betriebsart.
 // „Index neu aufbauen“ läuft im Hintergrund: OnRebuildIndex kehrt sofort zurück. Den Zustand (läuft → Knopf grau,
 // Meldung daneben) fragt die Seite über OnRebuildStatus ab, beim Setzen und per Timer der Seite, solange er läuft.
@@ -131,6 +134,9 @@ type
     FLearning: TCheckBox;
     FResetHistory: TButton;
     FAutoParentheses: TCheckBox;
+    /// <summary>„Argumente beim Übernehmen vorbelegen“ (K2, nur Plugin); grau, solange FAutoParentheses aus ist.
+    /// </summary>
+    FArgumentPlaceholders: TCheckBox;
     FCommitCharacters: TCheckBox;
     FAutoUses: TCheckBox;
     FParameterHints: TCheckBox;
@@ -241,6 +247,9 @@ type
     /// <summary>Befehl „Anweisung vervollständigen“ (TDpccPluginSettings.CompleteStatement, Plugin und Server).
     /// </summary>
     property CompleteStatement: TCheckBox read FCompleteStatement;
+    /// <summary>„Argumente beim Übernehmen vorbelegen“ (K2, TDpccPluginSettings.ArgumentPlaceholders, nur Plugin).
+    /// </summary>
+    property ArgumentPlaceholders: TCheckBox read FArgumentPlaceholders;
     property AutoWidth: TCheckBox read FAutoWidth;
     /// <summary>„Doku zum gewählten Eintrag neben der Liste zeigen“ (P1, TDpccPluginSettings.CompletionDocs).</summary>
     property CompletionDocs: TCheckBox read FCompletionDocs;
@@ -567,7 +576,18 @@ begin
   else if AItem.Name = 'AutoParentheses' then
   begin
     FAutoParentheses := AddCheckRow(TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsParentheses), cIndent);
+    // K2: schaltet „Argumente beim Übernehmen vorbelegen“ frei.
+    FAutoParentheses.OnClick := ToggleClick;
     AddEntry(AItem, FAutoParentheses, nil);
+  end
+  else if AItem.Name = TDpccPluginSettings.cArgumentPlaceholdersName then
+  begin
+    // K2: unter den Klammern eingerückt; wirkt nur mit „Klammern bei Methoden ergänzen“ (nur Plugin).
+    FArgumentPlaceholders := AddCheckRow(
+      TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsArgumentPlaceholders), cSubIndent);
+    FArgumentPlaceholders.ShowHint := True;
+    FArgumentPlaceholders.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsArgumentPlaceholdersHint);
+    AddEntry(AItem, FArgumentPlaceholders, nil);
   end
   else if AItem.Name = 'CommitCharacters' then
   begin
@@ -1050,6 +1070,8 @@ begin
   end;
   // Werte beim Debuggen zeigt nur der eigene Tooltip.
   FDebugHoverValues.Enabled := mOn and FHoverTooltip.Checked;
+  // Argumente vorbelegt gibt es nur mit automatischen Klammern (K2).
+  FArgumentPlaceholders.Enabled := mOn and FAutoParentheses.Checked;
   FResetHistory.Enabled := mOn and not FHistoryReset;
   // „Index neu aufbauen“ hängt wie bisher nicht am Hauptschalter, nur daran, ob die IDE-Schicht ihn ausführt und ob
   // er gerade im Hintergrund läuft.
@@ -1128,6 +1150,7 @@ begin
   FLearning.Checked := ASettings.Learning;
   FCompleteStatement.Checked := ASettings.CompleteStatement;
   FAutoParentheses.Checked := ASettings.AutoParentheses;
+  FArgumentPlaceholders.Checked := ASettings.ArgumentPlaceholders;
   FCommitCharacters.Checked := ASettings.CommitCharacters;
   FAutoUses.Checked := ASettings.AutoUses;
   FParameterHints.Checked := ASettings.ParameterHints;
@@ -1174,6 +1197,7 @@ begin
   ASettings.Learning := FLearning.Checked;
   ASettings.CompleteStatement := FCompleteStatement.Checked;
   ASettings.AutoParentheses := FAutoParentheses.Checked;
+  ASettings.ArgumentPlaceholders := FArgumentPlaceholders.Checked;
   ASettings.CommitCharacters := FCommitCharacters.Checked;
   ASettings.AutoUses := FAutoUses.Checked;
   ASettings.ParameterHints := FParameterHints.Checked;

@@ -18,13 +18,37 @@
 // etwas anderem bleibt stehen, auch "$0F" oder "$FF": Hexzahlen im Delphi-Code
 // sind keine Platzhalter. "$$" steht für ein einzelnes "$". Einträge des Servers
 // mit insertTextFormat 2 (LSP-Syntax) wandelt FromLsp in dieses Format.
+//
+// Art der Sitzung (K2, Schritt 4b, TDpccPlaceholderKind): Vorlagen und Einträge mit Platzhaltern (#51) sperren das
+// Öffnen der Liste beim Tippen und nach "."; bei vorbelegten Argumenten (K2) öffnet die Liste dort wie sonst im Code,
+// und ein Esc im offenen Parameter-Hint beendet Hint und Sitzung zusammen (TDpccPlaceholderRules).
 
 interface
 
 uses
   System.SysUtils;
 
+{$SCOPEDENUMS ON}
+
 type
+  /// <summary>Art einer Platzhalter-Sitzung: Template für Vorlagen, Einträge mit Platzhaltern (#51) und alles
+  /// andere; Arguments für vorbelegte Argumente nach dem Übernehmen einer Routine (K2).</summary>
+  TDpccPlaceholderKind = (Template, Arguments);
+
+{$SCOPEDENUMS OFF}
+
+  /// <summary>Was eine laufende Platzhalter-Sitzung erlaubt (K2, Schritt 4b); rein aus dem Zustand.</summary>
+  TDpccPlaceholderRules = class
+  public
+    /// <summary>Darf Tippen eines Bezeichners (L5) bzw. ein "." (Delphi 12, eigener Auslöser) die Liste öffnen?
+    /// AActive: Eine Sitzung läuft (nach dem Nachführen der Änderung); AKind: ihre Art. Ohne Sitzung und in einer
+    /// Argument-Sitzung ja, in jeder anderen nein.</summary>
+    class function ListOnTyping(AActive: Boolean; AKind: TDpccPlaceholderKind): Boolean; static;
+    /// <summary>Beendet ein Esc, das den Parameter-Hint schließt, auch die Sitzung? Nur eine laufende
+    /// Argument-Sitzung; Vorlagen beendet erst das nächste Esc.</summary>
+    class function EndsWithHint(AActive: Boolean; AKind: TDpccPlaceholderKind): Boolean; static;
+  end;
+
   /// <summary>Platzhalter im eingesetzten Text.</summary>
   TDpccPlaceholderStop = record
     /// <summary>0 = Endposition.</summary>
@@ -842,6 +866,18 @@ begin
       end;
     end;
   end;
+end;
+
+{ TDpccPlaceholderRules }
+
+class function TDpccPlaceholderRules.ListOnTyping(AActive: Boolean; AKind: TDpccPlaceholderKind): Boolean;
+begin
+  Result := not AActive or (AKind = TDpccPlaceholderKind.Arguments);
+end;
+
+class function TDpccPlaceholderRules.EndsWithHint(AActive: Boolean; AKind: TDpccPlaceholderKind): Boolean;
+begin
+  Result := AActive and (AKind = TDpccPlaceholderKind.Arguments);
 end;
 
 end.

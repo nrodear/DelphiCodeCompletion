@@ -30,7 +30,8 @@
 // dpcc/callArguments mit data des gewählten Eintrags und der Stelle des Aufrufs und gibt den Platzhaltertext im
 // Hauptthread an den Rückruf, nur für die jüngste Anfrage und solange die Quelle lebt (wie Resolve). Fehler,
 // Zeitlimit, null und ein leeres snippet ergeben ''. Ohne data, ohne Sitzung oder wenn der Server die Methode nicht
-// anbietet, geht keine Anfrage hinaus; der Rückruf kommt dann sofort mit ''. Noch ohne Aufrufer in der IDE.
+// anbietet, geht keine Anfrage hinaus; der Rückruf kommt dann sofort mit ''. Aufrufer seit Schritt 4a:
+// TDpccEditorCompletionCommit nach automatisch gesetzten Klammern (dpcc.IDE.Completion.EditorCommit).
 
 interface
 

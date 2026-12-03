@@ -7,17 +7,36 @@
 // Befehl des Eintrags (perf1): läuft im Hintergrund über die Serverquelle (IDpccCompletionCommandRunner, Shutdown der
 // Quellen wartet darauf); Antwort und Fehler kommen im Hauptthread nur ins Diagnoselog. Vorher wartete das
 // Übernehmen bis zu 3 s im Hauptthread auf die Antwort.
+// Argumente vorbelegen (K2, Schritt 4a, Schalter ArgumentPlaceholders, bei jedem Übernehmen frisch gelesen): Hat das
+// Übernehmen "Name(|)" gesetzt, gleicht RequestArguments den Puffer wie der Parameter-Hint im Hauptthread mit dem
+// Server ab und fragt dpcc/callArguments an der Stelle zwischen den Klammern (IDpccCompletionArguments, wartet nie).
+// Die Antwort setzt ArgumentsArrived nur ein, wenn sich seither nichts geändert hat (TDpccArgumentSpot.Check): Die
+// automatische ")" wird zu Platzhaltern, ")" und Endposition dahinter, der Platzhalter-Modus startet mit dem Stand vor
+// dem Übernehmen (ein Strg+Z nach seinem Ende), die Verfolgung der ")" (#430) endet. Sonst still verworfen, der Grund
+// steht im Diagnoselog.
+// Schritt 4b: Die Sitzung hat die Art Arguments (TDpccPlaceholderKind): Tippen im Platzhalter öffnet die Liste, ein
+// Esc im Hint beendet sie mit. Gleich nach dem Start fordert ReopenSignature den Parameter-Hint erneut an, damit er
+// offen ist und den Parameter des ersten Platzhalters zeigt; Tab lässt ihn über seinen Abgleich (Recheck) folgen.
+// Übernimmt man im Platzhalter eine Routine, gibt es keine verschachtelte Vorbelegung (TDpccArgumentSpot.Check:
+// Platzhalter-Modus läuft schon); "Name(|)" liegt dann im Feld, und die Sitzung läuft weiter, solange alle
+// Änderungen im Feld liegen (TDpccPlaceholderSession.Update), sonst endet sie ohne Zusammenfassen.
 
 interface
 
 uses
   ToolsAPI,
   dpcc.Core.Completion.Contract,
+  dpcc.Core.Completion.Internals.Async,
+  dpcc.Core.Completion.Parentheses,
   dpcc.Core.Completion.Placeholders,
   dpcc.IDE.Completion.EditorOpen;
 
 type
   TDpccEditorCompletionCommit = class(TDpccEditorCompletionOpen)
+  private
+    // Späte Antworten auf dpcc/callArguments (K2) nur, solange dieses Objekt lebt.
+    FArgumentsAlive: TDpccAliveToken;
+    FArgumentsAliveRef: IInterface;
   protected
     procedure Commit(const AItem: TDpccCompletionItem);
     /// <summary>Setzt den Text mit Platzhaltern von AItem statt des Worts bis AEnd (0-basiert) ein.</summary>
@@ -38,11 +57,23 @@ type
     /// Vorlage über die IDE an der Cursorstelle einsetzen; scheitert das, ihren Code mit den eigenen Platzhaltern.
     /// </summary>
     procedure InsertTemplate(const AView: IOTAEditView; const AItem: TDpccCompletionItem);
+    /// <summary>Argumente vorbelegen (K2): Nach "Name(|)" den Platzhaltertext beim Server anfragen, ohne zu warten.
+    /// ABefore: Puffertext vor dem Übernehmen.</summary>
+    procedure RequestArguments(const AView: IOTAEditView; const AItem: TDpccCompletionItem; const ABefore: string);
+    /// <summary>Antwort im Hauptthread: einsetzen, wenn sich seit dem Übernehmen nichts geändert hat, sonst
+    /// verwerfen.</summary>
+    procedure ArgumentsArrived(const AView: IOTAEditView; const ABefore: string; const ASpot: TDpccArgumentSpot;
+      const ASnippet: string);
+    /// <summary>Nach dem Einsetzen der Argumente (K2, Schritt 4b): den Parameter-Hint gleich danach erneut anfordern,
+    /// damit er offen ist und den Parameter des ersten Platzhalters zeigt.</summary>
+    procedure ReopenSignature;
   public
+    destructor Destroy; override;
     /// <summary>Platzhalter-Modus für schon eingesetzten Text, etwa ein ///-Gerüst (#88). ABefore: Puffertext vor
-    /// dem Einsetzen (gemeinsamer Undo-Schritt), AOffset: Anfang des Texts im Puffer (Zeichen).</summary>
+    /// dem Einsetzen (gemeinsamer Undo-Schritt), AOffset: Anfang des Texts im Puffer (Zeichen), AKind: Art der
+    /// Sitzung (K2: Arguments nur für vorbelegte Argumente).</summary>
     procedure StartPlaceholders(const AView: IOTAEditView; const ABefore: string; AOffset: Integer;
-      const AExpansion: TDpccPlaceholderExpansion);
+      const AExpansion: TDpccPlaceholderExpansion; AKind: TDpccPlaceholderKind = TDpccPlaceholderKind.Template);
   end;
 
 implementation
@@ -57,9 +88,9 @@ uses
   dpcc.Core.Diagnostics.Hangs,
   dpcc.Core.Completion.Word,
   dpcc.Core.Completion.Matching,
-  dpcc.Core.Completion.Parentheses,
   dpcc.Core.Completion.Providers.Server,
   dpcc.Core.Completion.Templates,
+  dpcc.Core.Lsp.Client,
   dpcc.Core.Lsp.Session,
   dpcc.Core.Settings.CompletionView,
   dpcc.IDE.Foundation.Settings,
@@ -439,6 +470,17 @@ end;
 
 { TDpccEditorCompletionCommit }
 
+destructor TDpccEditorCompletionCommit.Destroy;
+begin
+  // Späte Antworten auf dpcc/callArguments (K2) laufen ab hier ins Leere.
+  if FArgumentsAlive <> nil then
+  begin
+    FArgumentsAlive.Alive := False;
+  end;
+  FArgumentsAliveRef := nil;
+  inherited;
+end;
+
 procedure TDpccEditorCompletionCommit.Commit(const AItem: TDpccCompletionItem);
 var
   mRun: TCommitRun;
@@ -484,6 +526,11 @@ begin
     if mRun.AutoParen then
     begin
       WatchAutoParen(mRun.View);
+      // Argumente vorbelegen (K2): nur nach automatisch gesetzten Klammern; Schalter frisch gelesen.
+      if TDpccIdeSettings.Current.ArgumentPlaceholders then
+      begin
+        RequestArguments(mRun.View, AItem, mRun.Text);
+      end;
     end;
   end;
   Log(Format('Übernommen: %d Zeichen (%d weitere Änderungen)', [Length(AItem.Name), Length(AItem.AdditionalEdits)]));
@@ -688,15 +735,191 @@ begin
     end);
 end;
 
+procedure TDpccEditorCompletionCommit.RequestArguments(const AView: IOTAEditView; const AItem: TDpccCompletionItem;
+  const ABefore: string);
+var
+  mArguments: IDpccCompletionArguments;
+  mSession: TLspSession;
+  mSpot: TDpccArgumentSpot;
+  mLineText, mFileName, mBefore: string;
+  mView: IOTAEditView;
+  mOwner: TDpccEditorCompletionCommit;
+  mAlive: TDpccAliveToken;
+  mAliveRef: IInterface;
+begin
+  try
+    mLineText := TDpccEditorBuffer.LineText(AView, AView.CursorPos.Line);
+    if not TDpccArgumentSpot.At(AView.CursorPos.Line, mLineText, TLspSession.ColumnToIndex(mLineText,
+      AView.CursorPos.Col, TDpccEditorBuffer.TabStops(AView.Buffer)), mSpot) then
+    begin
+      Log('Argumente vorbelegen: Cursor steht nicht zwischen den Klammern');
+      Exit;
+    end;
+    if not Supports(FSources.Server, IDpccCompletionArguments, mArguments) then
+    begin
+      Exit;
+    end;
+    mFileName := AView.Buffer.FileName;
+    // Sichtbare Bezeichner an der Stelle zwischen den Klammern im Stand nach dem Übernehmen: Den kennt der Server
+    // noch nicht (die Liste kam vom Stand davor, Zusatzänderungen wie uses können Zeilen davor verschieben). Abgleich
+    // wie beim Parameter-Hint im Hauptthread; Sync wartet nicht auf den Server, die Anfrage geht danach hinaus.
+    mSession := nil;
+    if Assigned(FSession) then
+    begin
+      mSession := FSession();
+    end;
+    if mSession <> nil then
+    begin
+      mSession.Sync(mFileName, TDpccEditorBuffer.Text(AView.Buffer));
+    end;
+    // Das "(" hinter dem Namen fragt hier nicht nach „Methode anlegen“ (#472): Der Name kommt aus der Liste, und
+    // eine Liste an dieser Stelle verhinderte das Einsetzen.
+    FCall.FileName := mFileName;
+    FCall.Line := mSpot.Line;
+    FCall.Character := mSpot.Inside;
+    if FArgumentsAlive = nil then
+    begin
+      FArgumentsAlive := TDpccAliveToken.Create;
+      FArgumentsAlive.Alive := True;
+      FArgumentsAliveRef := FArgumentsAlive;
+    end;
+    mView := AView;
+    mBefore := ABefore;
+    mOwner := Self;
+    mAlive := FArgumentsAlive;
+    mAliveRef := FArgumentsAliveRef;
+    // Ohne Anfrage (keine Sitzung, Eintrag ohne Fundort) kommt der Rückruf sofort mit ''.
+    mArguments.CallArguments(AItem, mFileName, mSpot.Line - 1, mSpot.Inside,
+      procedure(const ASnippet: string)
+      begin
+        if not mAlive.Alive or (mAliveRef = nil) then
+        begin
+          Exit;
+        end;
+        try
+          mOwner.ArgumentsArrived(mView, mBefore, mSpot, ASnippet);
+        except
+          on E: Exception do
+          begin
+            TDpccGuard.Report(TDpccFeature.Completion, E);
+          end;
+        end;
+      end);
+  except
+    on E: Exception do
+    begin
+      Log('Argumente vorbelegen: ' + E.Message);
+      // Server weg ist erwartbar; anderes zählt die Sicherung.
+      if not (E is ELspClientError) then
+      begin
+        TDpccGuard.Report(TDpccFeature.Completion, E);
+      end;
+    end;
+  end;
+end;
+
+procedure TDpccEditorCompletionCommit.ArgumentsArrived(const AView: IOTAEditView; const ABefore: string;
+  const ASpot: TDpccArgumentSpot; const ASnippet: string);
+var
+  mEditors: IOTAEditorServices;
+  mSameView: Boolean;
+  mLine, mCharacter, mStop, mCount: Integer;
+  mLineText, mText: string;
+  mVerdict: TDpccArgumentsVerdict;
+  mExpansion: TDpccPlaceholderExpansion;
+  mPlace: TDpccPlaceholderStop;
+  mWriter: IOTAEditWriter;
+begin
+  // Dieselbe Ansicht vorn; ohne sie zählt der Rest nicht.
+  mSameView := (AView <> nil) and (AView.Buffer <> nil) and Supports(BorlandIDEServices, IOTAEditorServices,
+    mEditors) and (mEditors.TopView = AView);
+  mLine := 0;
+  mLineText := '';
+  mCharacter := -1;
+  if mSameView then
+  begin
+    mLine := AView.CursorPos.Line;
+    mLineText := TDpccEditorBuffer.LineText(AView, mLine);
+    mCharacter := TLspSession.ColumnToIndex(mLineText, AView.CursorPos.Col, TDpccEditorBuffer.TabStops(AView.Buffer));
+  end;
+  // Liste offen, wird gerade geholt oder ist zum Öffnen vorgemerkt.
+  mVerdict := ASpot.Check(ASnippet, mSameView, mLine, mLineText, mCharacter, PlaceholdersActive,
+    FController.Active or FDelay.Timer.Enabled);
+  if mVerdict <> TDpccArgumentsVerdict.Insert then
+  begin
+    Log('Argumente vorbelegen verworfen: ' + TDpccArgumentSpot.Name(mVerdict));
+    Exit;
+  end;
+  // Die Verfolgung der automatischen ")" (#430) endet: Im Platzhalter-Modus darf eine getippte ")" sie nicht
+  // entfernen.
+  FAutoParen.Stop;
+  mText := TDpccEditorBuffer.Text(AView.Buffer);
+  mExpansion := TDpccPlaceholderText.Expand(TDpccArgumentSpot.Body(ASnippet), '', TTextLines.LineBreakOf(mText));
+  // Die automatische ")" durch Platzhalter, ")" und Endposition ersetzen; ein Schreiber = ein Undo-Schritt.
+  mStop := TDpccEditorBuffer.ByteOffset(mText, ASpot.Line - 1, ASpot.Inside);
+  mWriter := AView.Buffer.CreateUndoableWriter;
+  mWriter.CopyTo(mStop);
+  mWriter.DeleteTo(mStop + 1);
+  mWriter.Insert(PAnsiChar(UTF8Encode(mExpansion.Text)));
+  mWriter := nil;
+  // Platzhalter-Modus wie bei Einträgen mit Platzhaltern, erster Platzhalter markiert. ABefore ist der Stand vor dem
+  // Übernehmen: Endet der Modus regulär, nimmt ein Strg+Z Name, Klammern und Argumente zusammen zurück (CollapseUndo).
+  // Art Arguments (Schritt 4b): Tippen im Platzhalter öffnet die Liste, Esc im Hint beendet den Modus mit.
+  StartPlaceholders(AView, ABefore, TDpccEditorBuffer.CharOffset(mText, ASpot.Line - 1, ASpot.Inside), mExpansion,
+    TDpccPlaceholderKind.Arguments);
+  // Schritt 4b: Die Anfrage des Hints aus WatchAutoParen kam in der IDE-Prüfung nach dem Einsetzen nie an: Schließt
+  // der Hint, solange die Antwort aussteht (Close in Recheck oder beim Wechsel der Ansicht), bricht er sie still ab.
+  // Jetzt, mit markiertem erstem Platzhalter, neu anfordern; ist er für diesen Aufruf noch offen, zieht Invoke nur
+  // den Parameter nach.
+  if PlaceholdersActive then
+  begin
+    ReopenSignature;
+  end;
+  mCount := 0;
+  for mPlace in mExpansion.Stops do
+  begin
+    if mPlace.Number > 0 then
+    begin
+      Inc(mCount);
+    end;
+  end;
+  Log(Format('Argumente vorbelegt: %d Platzhalter', [mCount]));
+end;
+
 procedure TDpccEditorCompletionCommit.StartPlaceholders(const AView: IOTAEditView; const ABefore: string;
-  AOffset: Integer; const AExpansion: TDpccPlaceholderExpansion);
+  AOffset: Integer; const AExpansion: TDpccPlaceholderExpansion; AKind: TDpccPlaceholderKind);
 begin
   if (AView = nil) or (AView.Buffer = nil) or (FPlaceholders = nil) then
   begin
     Exit;
   end;
   Close;
-  FPlaceholders.Start(AView, ABefore, TDpccEditorBuffer.Text(AView.Buffer), AOffset, AExpansion);
+  FPlaceholders.Start(AView, ABefore, TDpccEditorBuffer.Text(AView.Buffer), AOffset, AExpansion, nil, AKind);
+end;
+
+procedure TDpccEditorCompletionCommit.ReopenSignature;
+var
+  mOpen: TProc;
+  mAlive: TDpccAliveToken;
+  mAliveRef: IInterface;
+begin
+  if not Assigned(FOnOpenSignature) or (FArgumentsAlive = nil) then
+  begin
+    Exit;
+  end;
+  mOpen := FOnOpenSignature;
+  mAlive := FArgumentsAlive;
+  mAliveRef := FArgumentsAliveRef;
+  // Gleich danach, wenn der erste Platzhalter markiert ist; wie WatchAutoParen über den Haken des Managers. Ist der
+  // Hint für diesen Aufruf schon offen, zieht Invoke nur den Parameter nach, sonst fragt es neu.
+  TDpccMainThread.ForceQueue(TDpccFeature.Signature,
+    procedure
+    begin
+      if mAlive.Alive and (mAliveRef <> nil) then
+      begin
+        mOpen();
+      end;
+    end);
 end;
 
 end.

@@ -25,7 +25,11 @@
 //     Cursor, fragt der Zeitgeber nach kurzer Ruhe neu; UpdateFormat übernimmt nur die neue Zuordnung.
 //     Abschaltbar mit completion.formatPlaceholders.
 //   - Ablaufprotokoll (LOG1, TDpccFlow): Invoke und HelpArrived schreiben unter der Kennung des Einstiegs (Manager)
-//     jeden frühen Ausstieg mit Grund, die Anfrage und das Ergebnis (Zahl der Signaturen bzw. leer).
+//     jeden frühen Ausstieg mit Grund, die Anfrage und das Ergebnis (Zahl der Signaturen bzw. leer). Seit K2,
+//     Schritt 4b auch, wenn der Abgleich (Recheck) oder ein Wechsel der Ansicht den Hint schließt, solange die Antwort
+//     noch aussteht: Close bricht die Anfrage ab, ihr Ergebnis kommt dann nie an.
+//   - Esc (K2, Schritt 4b): Nach dem Schließen ruft HandleKey den Haken OnEscape; der Manager beendet damit eine
+//     Sitzung mit vorbelegten Argumenten, sodass ein Esc Hint und Platzhalter-Modus zusammen beendet.
 
 interface
 
@@ -96,6 +100,11 @@ type
     // Platzhalter (#451): Färbung und Stand der letzten Anfrage.
     FMarks: TDpccIdeFormatMarks;
     FFormat: TDpccSignatureFormatState;
+    // Esc hat den Hint geschlossen (K2, Schritt 4b); nil ohne Haken.
+    FOnEscape: TProc;
+    /// <summary>Schließen aus dem Abgleich bzw. nach einem Wechsel der Ansicht; steht die Antwort noch aus, mit
+    /// AReason im Ablaufprotokoll.</summary>
+    procedure CloseFor(const AReason: string);
     procedure ShowFormat(const AFormat: TDpccSignatureFormat; const AText: string);
     procedure CheckFormat(const AText: string; ALine, ACharacter, ACaret: Integer);
     procedure Reopen(const AView: IOTAEditView);
@@ -121,6 +130,8 @@ type
     /// Stopp-Thread der Sitzung).</summary>
     procedure Shutdown;
     function Active: Boolean;
+    /// <summary>Esc hat den Hint geschlossen; gerufen im Hauptthread nach Close (K2, Schritt 4b).</summary>
+    property OnEscape: TProc read FOnEscape write FOnEscape;
   end;
 
 implementation
@@ -290,7 +301,7 @@ end;
 procedure TSignatureNotifier.EditorViewActivated(const EditWindow: INTAEditWindow; const EditView: IOTAEditView);
 begin
   try
-    FOwner.Close;
+    FOwner.CloseFor('Ansicht aktiviert');
   except
     on E: Exception do
       TDpccGuard.Report(TDpccFeature.Signature, E);
@@ -547,6 +558,16 @@ begin
   ActiveChanged;
 end;
 
+procedure TDpccEditorSignature.CloseFor(const AReason: string);
+begin
+  if FPending and TDpccFlow.Enabled then
+  begin
+    TDpccFlow.Step(TDpccFlow.Current(TDpccFlowArea.Signature), TDpccFlowArea.Signature,
+      'Ende: Anfrage verworfen, Hint vor der Antwort geschlossen (' + AReason + ')');
+  end;
+  Close;
+end;
+
 procedure TDpccEditorSignature.ShowFormat(const AFormat: TDpccSignatureFormat; const AText: string);
 begin
   if FHint.FormatPlaceholders and AFormat.Found and (FView <> nil) and (FView.Buffer <> nil) then
@@ -705,6 +726,7 @@ var
   mView: IOTAEditView;
   mNow: TDpccEditorWindowState;
   mMove: Boolean;
+  mReason: TDpccCloseReason;
 begin
   if not Active or (FView = nil) then
   begin
@@ -713,9 +735,10 @@ begin
   end;
   // IDE inaktiv, Fokus woanders, Größe geändert, Ankerzeile außer Sicht: schließen (#414).
   mNow := WindowState(FView, FEditorWindow, GetFocus);
-  if TDpccCloseRules.Hint(FOpened, mNow, FAnchorLine, mMove) <> TDpccCloseReason.None then
+  mReason := TDpccCloseRules.Hint(FOpened, mNow, FAnchorLine, mMove);
+  if mReason <> TDpccCloseReason.None then
   begin
-    Close;
+    CloseFor(TDpccCloseRules.Name(mReason));
     Exit;
   end;
   // Gescrollt: mitwandern, solange die Ankerzeile sichtbar ist.
@@ -729,9 +752,14 @@ begin
   mSpot := CursorSpot(FView);
   mSite := TDpccCallScanner.Scan(mSpot.Text, mSpot.Caret);
   // Aufruf verlassen (auch durch ")") oder in einen anderen gewechselt.
-  if not mSite.Found or (mSite.OpenParen > FOpenParen) then
+  if not mSite.Found then
   begin
-    Close;
+    CloseFor('Cursor in keinem Aufruf');
+    Exit;
+  end;
+  if mSite.OpenParen > FOpenParen then
+  begin
+    CloseFor('Cursor in einem anderen Aufruf');
     Exit;
   end;
   // Inneren Aufruf verlassen: wieder den äußeren zeigen (#438).
@@ -770,6 +798,11 @@ begin
         end;
         FDismissed.OpenParen := FOpenParen;
         Close;
+        // K2, Schritt 4b: Dasselbe Esc beendet eine Sitzung mit vorbelegten Argumenten (Haken des Managers).
+        if Assigned(FOnEscape) then
+        begin
+          FOnEscape();
+        end;
       end;
     VK_UP:
       FController.PreviousOverload;

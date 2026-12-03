@@ -166,7 +166,9 @@ Anfang oft über tausend Einträge und bräuchte spürbar Rechenzeit.
 - Ist das getippte Wort schon der Name des gewählten Eintrags (etwa `begin`), ist nichts gewählt: Enter bricht die
   Zeile um, statt den Eintrag zu übernehmen. Eine Pfeiltaste wählt den Eintrag.
 - Nach Esc öffnet die Liste im selben Wort nicht wieder von selbst.
-- Im Platzhalter-Modus und solange die Liste der IDE offen ist, öffnet Tippen nichts.
+- In den Platzhaltern einer Vorlage (siehe [Platzhalter](#platzhalter)) und solange die Liste der IDE offen ist,
+  öffnet Tippen nichts. In vorbelegten Argumenten öffnet es die Liste wie sonst im Code (siehe
+  [Argumente vorbelegen](#argumente-vorbelegen)).
 - 0 schaltet das Öffnen beim Tippen ab.
 
 ### Tasten in der offenen Liste
@@ -455,6 +457,31 @@ Eine Änderung außerhalb oder ein Wechsel der Ansicht beendet den Modus.
 
 Endet der Modus regulär (Esc, Enter, Tab nach dem letzten), macht ein Strg+Z das ganze Einsetzen in einem Schritt
 rückgängig.
+
+### Argumente vorbelegen
+
+Ist „Argumente beim Übernehmen vorbelegen“ an (Vorgabe aus, siehe [Einstellungen](settings.md#beim-übernehmen)),
+setzt dpcc beim Übernehmen einer Routine mit Parametern zwischen die ergänzten Klammern je Parameter einen
+Platzhalter, etwa `Speichern(Kunde, Index)`:
+
+- Vorbelegt ist eine passende lokale Variable, sonst der Name des Parameters. Für `var`- und `out`-Parameter nimmt
+  dpcc nur eine Variable desselben Typs.
+- Parameter mit Vorgabewert bleiben weg.
+- Nur bei Routinen ohne Überladungen; sonst bleibt es bei `Name()` mit dem Cursor in der Klammer. Ebenso, wenn man
+  schon weitergetippt hat, bevor die Platzhalter da sind.
+- Der erste Platzhalter ist markiert, die Parameterhilfe ist offen und zeigt seinen Parameter. Tab und Umschalt+Tab
+  springen zwischen den Argumenten, die Parameterhilfe folgt. Enter springt hinter die schließende Klammer.
+- Anders als in Vorlagen öffnen Tippen und „.“ im Platzhalter die Liste wie sonst im Code (siehe
+  [Öffnen beim Tippen](#öffnen-beim-tippen)), Strg+Leertaste ohnehin. Ist die Liste offen, gehören ihr Enter, Tab,
+  Esc und die Pfeiltasten; erst ohne Liste springt Tab zum nächsten Platzhalter.
+- Übernimmt man aus der Liste, steht der Eintrag im Platzhalter und der Modus läuft weiter. Eine Routine bekommt dort
+  nur ihre Klammern, keine weiteren Platzhalter. Ändert das Übernehmen zusätzlich etwas außerhalb des Platzhalters
+  (etwa eine Unit in `uses`), endet der Modus; der Text bleibt.
+- Ein Esc beendet Parameterhilfe und Platzhalter-Modus zusammen, der Text bleibt, wie er ist. Ist die Liste offen,
+  schließt das erste Esc nur sie.
+- Endet der Modus mit Esc, Enter oder Tab nach dem letzten Platzhalter, stellt ein Strg+Z den Stand vor dem
+  Übernehmen her.
+- Nur in der Betriebsart Plugin; im Server-Betrieb gibt es das nicht.
 
 ## Mengenmodus
 

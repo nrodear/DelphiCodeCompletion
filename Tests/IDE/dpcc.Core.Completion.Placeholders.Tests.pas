@@ -43,6 +43,23 @@ type
     procedure LocatesOffsets;
     [Test]
     procedure LinkedFieldOutsideText;
+    /// <summary>K2, Schritt 4b: Eine im Argument übernommene Routine "Find()" liegt ganz im Feld; die Sitzung läuft
+    /// weiter, Tab erreicht das nächste Argument, die Endposition bleibt hinter der ")". Eine Zusatzänderung außerhalb
+    /// (uses) beendet sie.</summary>
+    [Test]
+    procedure CommittedCallInsideArgumentKeepsSession;
+  end;
+
+  /// <summary>K2, Schritt 4b: Was eine Sitzung je nach Art erlaubt (TDpccPlaceholderRules).</summary>
+  [TestFixture]
+  TDpccPlaceholderRulesTests = class
+  public
+    /// <summary>Tippen und "." öffnen die Liste ohne Sitzung und in Argument-Sitzungen, nicht in Vorlagen.</summary>
+    [Test]
+    procedure ListOnTypingOnlyOutsideTemplates;
+    /// <summary>Esc im Parameter-Hint beendet nur eine laufende Argument-Sitzung mit.</summary>
+    [Test]
+    procedure HintEscapeEndsOnlyArgumentSessions;
   end;
 
 implementation
@@ -356,8 +373,57 @@ begin
   end;
 end;
 
+procedure TDpccPlaceholderSessionTests.CommittedCallInsideArgumentKeepsSession;
+var
+  Session: TDpccPlaceholderSession;
+  Document: string;
+begin
+  // Wie nach dem Vorbelegen: Platzhalter, ")" und Endposition an Stelle der automatischen ")".
+  Session := Start('  Add(', '${1:Kunde}, ${2:Index})$0', ';', Document);
+  try
+    Assert.AreEqual('  Add(Kunde, Index);', Document);
+    Assert.AreEqual('Kunde', Session.FieldText(Session.Current));
+    // Aus der Liste übernommen: "Find" mit automatischen Klammern ersetzt das Feld.
+    Document := Replace(Document, Session.Current.Start, Session.Current.Stop, 'Find()');
+    Assert.IsTrue(Session.Update(Document));
+    Assert.AreEqual('Find()', Session.FieldText(Session.Current));
+    // In der Klammer getippt: weiter im Feld.
+    Document := Replace(Document, 11, 11, 'K');
+    Assert.AreEqual('  Add(Find(K), Index);', Document);
+    Assert.IsTrue(Session.Update(Document));
+    Assert.AreEqual('Find(K)', Session.FieldText(Session.Current));
+    Assert.IsTrue(Session.Next);
+    Assert.AreEqual('Index', Session.FieldText(Session.Current));
+    Assert.AreEqual(Pos('Index', Document) - 1, Session.Current.Start);
+    Assert.AreEqual(Pos(');', Document), Session.FinalOffset);
+    // Zusatzänderung außerhalb des Felds (uses-Ergänzung): Die Sitzung endet.
+    Assert.IsFalse(Session.Update('uses X;'#10 + Document));
+  finally
+    Session.Free;
+  end;
+end;
+
+{ TDpccPlaceholderRulesTests }
+
+procedure TDpccPlaceholderRulesTests.ListOnTypingOnlyOutsideTemplates;
+begin
+  Assert.IsTrue(TDpccPlaceholderRules.ListOnTyping(False, TDpccPlaceholderKind.Template), 'ohne Sitzung');
+  Assert.IsTrue(TDpccPlaceholderRules.ListOnTyping(False, TDpccPlaceholderKind.Arguments), 'ohne Sitzung');
+  Assert.IsTrue(TDpccPlaceholderRules.ListOnTyping(True, TDpccPlaceholderKind.Arguments), 'vorbelegte Argumente');
+  Assert.IsFalse(TDpccPlaceholderRules.ListOnTyping(True, TDpccPlaceholderKind.Template), 'Vorlage');
+end;
+
+procedure TDpccPlaceholderRulesTests.HintEscapeEndsOnlyArgumentSessions;
+begin
+  Assert.IsTrue(TDpccPlaceholderRules.EndsWithHint(True, TDpccPlaceholderKind.Arguments));
+  Assert.IsFalse(TDpccPlaceholderRules.EndsWithHint(True, TDpccPlaceholderKind.Template), 'Vorlage');
+  Assert.IsFalse(TDpccPlaceholderRules.EndsWithHint(False, TDpccPlaceholderKind.Arguments), 'ohne Sitzung');
+  Assert.IsFalse(TDpccPlaceholderRules.EndsWithHint(False, TDpccPlaceholderKind.Template), 'ohne Sitzung');
+end;
+
 initialization
   TDUnitX.RegisterTestFixture(TDpccPlaceholderTextTests);
   TDUnitX.RegisterTestFixture(TDpccPlaceholderSessionTests);
+  TDUnitX.RegisterTestFixture(TDpccPlaceholderRulesTests);
 
 end.

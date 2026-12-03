@@ -14,7 +14,9 @@
 //   neben der Liste zeigen“ (CompletionDocs); seit den IDE-Vorlagen achtzehn Optionen, hinter den reservierten
 //   Wörtern „Code-Vorlagen der IDE in der Liste zeigen“ (IdeTemplates, nur Plugin); seit K1 neunzehn Optionen, zuletzt
 //   im Abschnitt Vervollständigung (hinter „Verlauf zurücksetzen“) der Schalter für den Befehl „Anweisung
-//   vervollständigen“ (StatementCommand, Plugin und Server).
+//   vervollständigen“ (StatementCommand, Plugin und Server); seit K2 zwanzig Optionen, im Abschnitt Beim Übernehmen
+//   hinter „Klammern bei Methoden ergänzen“ der Schalter „Argumente beim Übernehmen vorbelegen“ (ArgumentPlaceholders,
+//   nur Plugin).
 //   Die Seite (dpcc.UI.Settings.Page) baut genau diese Liste, und TDpccPluginSettings speichert genau diese Optionen;
 //   die Tests prüfen beides gegeneinander.
 // - TDpccFixedSettings: Optionen, die es seit OPT1 nicht mehr auf der Seite gibt, gelten mit ihrer bisherigen Vorgabe.
@@ -54,8 +56,9 @@ const
   /// „Darstellung der Popups“) und zwei Knöpfe; dazu der Abschnitt IDE mit „Jetzt prüfen“ (IDECHECK) und seit LOG1
   /// „Ablauf protokollieren (Log)“ (Diagnose). ListWidth ist „Breite automatisch“ (0 = automatisch) in der Zeile der
   /// sichtbaren Zeilen. Seit CI-OPT sechzehn Optionen (OpenAfterDot, CompletionKeywords), seit P1 siebzehn
-  /// (CompletionDocs), seit den IDE-Vorlagen achtzehn (IdeTemplates), seit K1 neunzehn (StatementCommand).</summary>
-  cPageItems: array[0..22] of TDpccPageItem = (
+  /// (CompletionDocs), seit den IDE-Vorlagen achtzehn (IdeTemplates), seit K1 neunzehn (StatementCommand), seit K2
+  /// zwanzig (ArgumentPlaceholders).</summary>
+  cPageItems: array[0..23] of TDpccPageItem = (
     // Seit Stufe 2 von dpcc.LspServer.exe die Betriebsart (Aus, Plugin, Server) statt des Hauptschalters; der Name
     // ohne Version (TDpccOperatingModes.ValueName('')), gespeichert wird je Version „OperatingMode <Version>“.
     (Section: psMaster; Kind: pkSetting; Name: 'OperatingMode'),
@@ -74,6 +77,8 @@ const
     // Seit K1: Befehl „Anweisung vervollständigen“ (Plugin und Server).
     (Section: psCompletion; Kind: pkSetting; Name: 'StatementCommand'),
     (Section: psCommit; Kind: pkSetting; Name: 'AutoParentheses'),
+    // Seit K2: Argumente beim Übernehmen vorbelegen (nur Plugin, braucht die Klammern).
+    (Section: psCommit; Kind: pkSetting; Name: 'ArgumentPlaceholders'),
     (Section: psCommit; Kind: pkSetting; Name: 'CommitCharacters'),
     (Section: psCommit; Kind: pkSetting; Name: 'AutoUses'),
     (Section: psHints; Kind: pkSetting; Name: 'ParameterHints'),

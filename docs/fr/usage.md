@@ -179,7 +179,9 @@ demanderait un temps de calcul sensible.
 - Si le mot saisi est déjà le nom de l'entrée choisie (par exemple `begin`), rien n'est sélectionné : Entrée coupe
   la ligne au lieu d'accepter l'entrée. Une touche fléchée sélectionne l'entrée.
 - Après Échap, la liste ne se rouvre plus d'elle-même dans le même mot.
-- En mode espaces réservés et tant que la liste de l'IDE est ouverte, la saisie n'ouvre rien.
+- Dans les espaces réservés d'un modèle (voir [Espaces réservés](#espaces-réservés)) et tant que la liste de l'IDE
+  est ouverte, la saisie n'ouvre rien. Dans les arguments préremplis, elle ouvre la liste comme ailleurs dans le code
+  (voir [Préremplir les arguments](#préremplir-les-arguments)).
 - 0 désactive l'ouverture pendant la saisie.
 
 ### Touches dans la liste ouverte
@@ -477,6 +479,32 @@ de vue met fin au mode.
 
 Si le mode se termine normalement (Échap, Entrée, Tab après le dernier), un Ctrl+Z annule toute l'insertion en une
 seule étape.
+
+### Préremplir les arguments
+
+Si « Prefill arguments on accept » (préremplir les arguments à l'acceptation) est activé (désactivé par défaut, voir
+[Réglages](settings.md#when-accepting)), l'acceptation d'une routine avec paramètres place entre les parenthèses
+ajoutées un espace réservé par paramètre, par exemple `Enregistrer(Client, Index)` :
+
+- La valeur proposée est une variable locale adaptée, sinon le nom du paramètre. Pour les paramètres `var` et `out`,
+  dpcc ne prend qu'une variable du même type.
+- Les paramètres avec valeur par défaut sont omis.
+- Seulement pour les routines sans surcharges ; sinon on en reste à `Nom()` avec le curseur entre les parenthèses. De
+  même si l'on a continué à taper avant l'arrivée des espaces réservés.
+- Le premier espace réservé est sélectionné, l'aide aux paramètres est ouverte et montre son paramètre. Tab et
+  Maj+Tab passent d'un argument à l'autre, l'aide aux paramètres suit. Entrée saute derrière la parenthèse fermante.
+- Contrairement aux modèles, la saisie et « . » dans un espace réservé ouvrent la liste comme ailleurs dans le code
+  (voir [Ouverture pendant la saisie](#ouverture-pendant-la-saisie)), Ctrl+Espace de toute façon. Tant que la liste
+  est ouverte, Entrée, Tab, Échap et les touches fléchées lui appartiennent ; ce n'est que sans liste que Tab passe à
+  l'espace réservé suivant.
+- Une entrée acceptée depuis la liste se place dans l'espace réservé et le mode continue. Une routine n'y reçoit que
+  ses parenthèses, sans autres espaces réservés. Si l'acceptation modifie aussi quelque chose en dehors de l'espace
+  réservé (par exemple une unité dans `uses`), le mode se termine ; le texte reste.
+- Un seul Échap termine ensemble l'aide aux paramètres et le mode espaces réservés ; le texte reste tel quel. Si la
+  liste est ouverte, le premier Échap ne ferme qu'elle.
+- Si le mode se termine par Échap, Entrée ou Tab après le dernier espace réservé, un Ctrl+Z rétablit l'état d'avant
+  l'acceptation.
+- Mode Plugin uniquement ; en mode Server, cette fonction n'existe pas.
 
 ## Mode ensemble
 

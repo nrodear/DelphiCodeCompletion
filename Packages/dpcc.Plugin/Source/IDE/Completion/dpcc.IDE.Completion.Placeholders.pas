@@ -27,6 +27,10 @@
 //     zusammengefasst hat), stellt Redo alles wieder her und es bleibt bei
 //     mehreren Schritten. Endet der Modus durch eine Änderung außerhalb, bleibt
 //     die Undo-Liste unberührt.
+//   - Art der Sitzung (K2, Schritt 4b, TDpccPlaceholderKind): Start merkt sich, ob die Platzhalter vorbelegte
+//     Argumente sind. Nur dann öffnet Tippen im Platzhalter die Liste (ListOnTyping) und EndArguments beendet die
+//     Sitzung regulär, wenn ein Esc den Parameter-Hint schließt. Vorlagen und alle übrigen Sitzungen bleiben, wie
+//     sie waren.
 
 interface
 
@@ -71,6 +75,8 @@ type
     FMirrorQueued: Boolean;
     // Puffertext vor dem Einsetzen, für den gemeinsamen Undo-Schritt.
     FBefore: string;
+    // Art der laufenden Sitzung (K2); ohne Sitzung Template.
+    FKind: TDpccPlaceholderKind;
     procedure CollapseUndo;
     procedure SelectCurrent;
     /// <summary>Rahmen und Fußzeile neu zeichnen lassen.</summary>
@@ -91,11 +97,20 @@ type
     /// darin. Ohne Platzhalter steht nur der Cursor an der Endposition.</summary>
     procedure Start(const AView: IOTAEditView; const ABefore, ADocument: string; AOffset: Integer;
       const AExpansion: TDpccPlaceholderExpansion); overload;
-    /// <summary>Wie oben, mit verknüpften Platzhaltern außerhalb der Vorlage (Offsets in ADocument, #473).</summary>
+    /// <summary>Wie oben, mit verknüpften Platzhaltern außerhalb der Vorlage (Offsets in ADocument, #473); AKind:
+    /// Art der Sitzung (K2).</summary>
     procedure Start(const AView: IOTAEditView; const ABefore, ADocument: string; AOffset: Integer;
-      const AExpansion: TDpccPlaceholderExpansion; const ALinked: TArray<TDpccPlaceholderField>); overload;
+      const AExpansion: TDpccPlaceholderExpansion; const ALinked: TArray<TDpccPlaceholderField>;
+      AKind: TDpccPlaceholderKind = TDpccPlaceholderKind.Template); overload;
     procedure Stop;
     function Active: Boolean;
+    /// <summary>Art der laufenden Sitzung; ohne Sitzung Template.</summary>
+    function Kind: TDpccPlaceholderKind;
+    /// <summary>Läuft eine Sitzung mit vorbelegten Argumenten (K2)?</summary>
+    function ArgumentsActive: Boolean;
+    /// <summary>Beendet eine laufende Argument-Sitzung wie Esc: an Ort und Stelle, regulär (ein Undo-Schritt).
+    /// Andere Sitzungen bleiben. True, wenn eine Argument-Sitzung endete.</summary>
+    function EndArguments: Boolean;
     /// <summary>Aus EditorViewModified.</summary>
     procedure EditorModified(const AView: IOTAEditView);
   end;
@@ -219,6 +234,44 @@ begin
   Result := FSession <> nil;
 end;
 
+function TDpccEditorPlaceholders.Kind: TDpccPlaceholderKind;
+begin
+  if Active then
+  begin
+    Result := FKind;
+  end
+  else
+  begin
+    Result := TDpccPlaceholderKind.Template;
+  end;
+end;
+
+function TDpccEditorPlaceholders.ArgumentsActive: Boolean;
+begin
+  Result := TDpccPlaceholderRules.EndsWithHint(Active, FKind);
+end;
+
+function TDpccEditorPlaceholders.EndArguments: Boolean;
+begin
+  Result := ArgumentsActive;
+  if not Result then
+  begin
+    Exit;
+  end;
+  // Wie Esc im Modus (HandleKey): erst ausstehende Angleichungen, dann regulär beenden (CollapseUndo). Ein Fehler
+  // beendet den Modus ohne Zusammenfassen; melden muss ihn der Aufrufer.
+  try
+    ApplyMirrors;
+    if Active then
+    begin
+      Finish(False);
+    end;
+  except
+    Stop;
+    raise;
+  end;
+end;
+
 procedure TDpccEditorPlaceholders.Start(const AView: IOTAEditView; const ABefore, ADocument: string;
   AOffset: Integer; const AExpansion: TDpccPlaceholderExpansion);
 begin
@@ -226,7 +279,8 @@ begin
 end;
 
 procedure TDpccEditorPlaceholders.Start(const AView: IOTAEditView; const ABefore, ADocument: string;
-  AOffset: Integer; const AExpansion: TDpccPlaceholderExpansion; const ALinked: TArray<TDpccPlaceholderField>);
+  AOffset: Integer; const AExpansion: TDpccPlaceholderExpansion; const ALinked: TArray<TDpccPlaceholderField>;
+  AKind: TDpccPlaceholderKind);
 var
   mField: TDpccPlaceholderField;
 begin
@@ -238,6 +292,7 @@ begin
   FView := AView;
   FFileName := AView.Buffer.FileName;
   FBefore := ABefore;
+  FKind := AKind;
   FSession := TDpccPlaceholderSession.Create(ADocument, AOffset, AExpansion);
   for mField in ALinked do
   begin
@@ -261,6 +316,7 @@ begin
   FreeAndNil(FSession);
   FView := nil;
   FBefore := '';
+  FKind := TDpccPlaceholderKind.Template;
   FMirrorQueued := False;
   // Rahmen und Fußzeile verschwinden.
   if mWasActive then

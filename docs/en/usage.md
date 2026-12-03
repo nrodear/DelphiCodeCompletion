@@ -165,7 +165,9 @@ would often have more than a thousand entries for a short start and take noticea
 - If the typed word already is the name of the selected entry (for example `begin`), nothing is selected: Enter
   breaks the line instead of accepting the entry. An arrow key selects the entry.
 - After Esc the list does not open by itself again in the same word.
-- In placeholder mode and while the IDE list is open, typing opens nothing.
+- In the placeholders of a template (see [Placeholders](#placeholders)) and while the IDE list is open, typing opens
+  nothing. In prefilled arguments it opens the list as anywhere else in the code (see
+  [Prefill arguments](#prefill-arguments)).
 - 0 turns opening while typing off.
 
 ### Keys in the open list
@@ -451,6 +453,31 @@ change outside or a change of view ends the mode.
 
 If the mode ends normally (Esc, Enter, Tab after the last one), a single Ctrl+Z undoes the whole insertion in one
 step.
+
+### Prefill arguments
+
+If “Prefill arguments on accept” is on (default off, see [Settings](settings.md#when-accepting)), accepting a routine
+with parameters puts a placeholder for each parameter between the added parentheses, for example
+`Save(Customer, Index)`:
+
+- The prefill is a matching local variable, otherwise the name of the parameter. For `var` and `out` parameters dpcc
+  only takes a variable of the same type.
+- Parameters with a default value are left out.
+- Only for routines without overloads; otherwise it stays at `Name()` with the cursor between the parentheses. The
+  same applies if you have typed on before the placeholders arrive.
+- The first placeholder is selected, the parameter hint is open and shows its parameter. Tab and Shift+Tab jump
+  between the arguments, the parameter hint follows. Enter jumps behind the closing parenthesis.
+- Unlike in templates, typing and “.” in a placeholder open the list as anywhere else in the code (see
+  [Opening while typing](#opening-while-typing)), Ctrl+Space anyway. While the list is open, Enter, Tab, Esc and the
+  arrow keys belong to it; only without the list does Tab jump to the next placeholder.
+- Accepting from the list puts the entry into the placeholder and the mode goes on. A routine only gets its
+  parentheses there, no further placeholders. If accepting also changes something outside the placeholder (for
+  example a unit in `uses`), the mode ends; the text stays.
+- One Esc ends the parameter hint and the placeholder mode together; the text stays as it is. If the list is open,
+  the first Esc only closes the list.
+- If the mode ends with Esc, Enter or Tab after the last placeholder, a single Ctrl+Z restores the state before
+  accepting.
+- Plugin operating mode only; it is not available in server mode.
 
 ## Set mode
 

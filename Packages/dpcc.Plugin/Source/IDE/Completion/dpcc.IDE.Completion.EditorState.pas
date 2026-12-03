@@ -160,6 +160,13 @@ type
     function Visible: Boolean;
     /// <summary>Läuft gerade der Platzhalter-Modus eines Eintrags (#51)?</summary>
     function PlaceholdersActive: Boolean;
+    /// <summary>Darf Tippen (L5) bzw. "." (Delphi 12) jetzt die Liste öffnen? Ohne Platzhalter-Modus und in einer
+    /// Sitzung mit vorbelegten Argumenten (K2) ja, in Vorlagen und anderen Sitzungen nein (TDpccPlaceholderRules).
+    /// </summary>
+    function ListOnTyping: Boolean;
+    /// <summary>Esc hat den Parameter-Hint geschlossen (K2, Schritt 4b): Eine laufende Sitzung mit vorbelegten
+    /// Argumenten endet mit, regulär an Ort und Stelle; andere Sitzungen bleiben. True, wenn eine endete.</summary>
+    function EndArgumentPlaceholders: Boolean;
     /// <summary>Wurde in der Zeile des Cursors gerade ein Konstruktor übernommen (#489)? Dann fragt ";" dort
     /// nach „Mit try…finally absichern“.</summary>
     function GuardPending(const AView: IOTAEditView): Boolean;
@@ -175,6 +182,7 @@ implementation
 uses
   System.Math,
   Vcl.Forms,
+  dpcc.Core.Completion.Placeholders,
   dpcc.Core.Completion.Templates,
   dpcc.Core.Settings.Plugin,
   dpcc.IDE.Foundation.Settings,
@@ -409,6 +417,20 @@ end;
 function TDpccEditorCompletionState.PlaceholdersActive: Boolean;
 begin
   Result := (FPlaceholders <> nil) and FPlaceholders.Active;
+end;
+
+function TDpccEditorCompletionState.ListOnTyping: Boolean;
+begin
+  Result := (FPlaceholders = nil) or TDpccPlaceholderRules.ListOnTyping(FPlaceholders.Active, FPlaceholders.Kind);
+end;
+
+function TDpccEditorCompletionState.EndArgumentPlaceholders: Boolean;
+begin
+  Result := (FPlaceholders <> nil) and FPlaceholders.EndArguments;
+  if Result then
+  begin
+    Log('Argumente vorbelegen: Platzhalter-Modus mit dem Parameter-Hint beendet (Esc)');
+  end;
 end;
 
 function TDpccEditorCompletionState.Visible: Boolean;

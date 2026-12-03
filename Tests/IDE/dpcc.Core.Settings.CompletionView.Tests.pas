@@ -25,6 +25,9 @@
 // Seit K1 neunzehn Optionen: zuletzt im Abschnitt Vervollständigung der Schalter für den Befehl „Anweisung
 // vervollständigen“ (DWORD StatementCommand, Plugin und Server, Vorgabe an); OK schreibt siebzehn Werte in die
 // Registry. Ein alter Wert CompleteStatement (früherer Befehl gleichen Namens) wird nicht gelesen.
+// Seit K2 zwanzig Optionen: im Abschnitt Beim Übernehmen hinter „Klammern bei Methoden ergänzen“ der Schalter
+// „Argumente beim Übernehmen vorbelegen“ (DWORD ArgumentPlaceholders, nur Plugin, Vorgabe aus); OK schreibt achtzehn
+// Werte in die Registry.
 
 interface
 
@@ -55,6 +58,11 @@ type
     /// settings.json umgeleitet und keine Option des Servers.</summary>
     [Test]
     procedure IdeTemplatesStoredInRegistry;
+    /// <summary>K2: „Argumente beim Übernehmen vorbelegen“ (DWORD ArgumentPlaceholders, nur Plugin): Vorgabe aus,
+    /// gespeichert und geladen direkt nach AutoParentheses, ein von Hand gesetzter Registry-Wert gilt, fehlt er, gilt
+    /// die Vorgabe; nicht nach settings.json umgeleitet und keine Option des Servers.</summary>
+    [Test]
+    procedure ArgumentPlaceholdersStoredInRegistry;
     /// <summary>K1: Schalter für „Anweisung vervollständigen“ (DWORD StatementCommand): Vorgabe an, gespeichert und
     /// geladen nach dem Lernen, fehlt der Wert, gilt die Vorgabe; nicht nach settings.json umgeleitet; auch in der
     /// Betriebsart Server bedienbar (ServerOption).</summary>
@@ -183,13 +191,14 @@ const
   // Seit IDECHECK zuletzt der Abschnitt IDE mit „Jetzt prüfen“ (keine Einstellung); seit LOOK1 „Darstellung der
   // Popups“ zuletzt im Abschnitt Parameter-Hint und Tooltip; seit LOG1 „Ablauf protokollieren (Log)“ zuletzt im
   // Abschnitt IDE; seit CI-OPT „Nach dem Punkt automatisch öffnen“ zuerst und „Reservierte Wörter in der Liste
-  // zeigen“ vor dem Lernen im Abschnitt Vervollständigung.
-  cSections: array[0..22] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
+  // zeigen“ vor dem Lernen im Abschnitt Vervollständigung; seit K2 „Argumente beim Übernehmen vorbelegen“ hinter den
+  // Klammern.
+  cSections: array[0..23] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
     psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCommit,
-    psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex, psIndex, psIde, psIde);
-  cNames: array[0..22] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
+    psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex, psIndex, psIde, psIde);
+  cNames: array[0..23] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
     'VisibleRows', 'ListWidth', 'CompletionDocs', 'CompletionKeywords', 'IdeTemplates', 'Learning', 'ResetHistory',
-    'StatementCommand', 'AutoParentheses',
+    'StatementCommand', 'AutoParentheses', 'ArgumentPlaceholders',
     'CommitCharacters', 'AutoUses', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues', 'PopupLook',
     'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'Diagnose');
 var
@@ -213,20 +222,25 @@ begin
       Inc(mOptions);
     end;
   end;
-  Assert.AreEqual(19, mOptions, 'Optionen unter dem Hauptschalter');
+  Assert.AreEqual(20, mOptions, 'Optionen unter dem Hauptschalter');
   Assert.AreEqual(3, mButtons, 'Knöpfe');
   Assert.AreEqual(cPageResetHistory, cPageItems[10].Name);
-  Assert.AreEqual(cPageRebuildIndex, cPageItems[20].Name);
-  Assert.AreEqual(cPageCheckIde, cPageItems[21].Name);
+  Assert.AreEqual(cPageRebuildIndex, cPageItems[21].Name);
+  Assert.AreEqual(cPageCheckIde, cPageItems[22].Name);
   // LOG1: „Ablauf protokollieren (Log)“ als Einstellung zuletzt im Abschnitt IDE, unter dem Registry-Namen Diagnose.
-  Assert.AreEqual('Diagnose', cPageItems[22].Name, 'Ablauf protokollieren');
-  Assert.AreEqual(Ord(psIde), Ord(cPageItems[22].Section), 'Diagnose: Abschnitt');
-  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[22].Kind), 'Diagnose: Einstellung');
+  Assert.AreEqual('Diagnose', cPageItems[23].Name, 'Ablauf protokollieren');
+  Assert.AreEqual(Ord(psIde), Ord(cPageItems[23].Section), 'Diagnose: Abschnitt');
+  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[23].Kind), 'Diagnose: Einstellung');
   // LOOK1: letzte Option im Abschnitt Parameter-Hint und Tooltip, direkt vor dem Abschnitt Index.
-  Assert.AreEqual('PopupLook', cPageItems[18].Name, 'Darstellung der Popups');
-  Assert.AreEqual(Ord(psHints), Ord(cPageItems[18].Section), 'PopupLook: Abschnitt');
-  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[18].Kind), 'PopupLook: Einstellung');
-  Assert.AreEqual(Ord(psIndex), Ord(cPageItems[19].Section), 'danach der Abschnitt Index');
+  Assert.AreEqual('PopupLook', cPageItems[19].Name, 'Darstellung der Popups');
+  Assert.AreEqual(Ord(psHints), Ord(cPageItems[19].Section), 'PopupLook: Abschnitt');
+  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[19].Kind), 'PopupLook: Einstellung');
+  Assert.AreEqual(Ord(psIndex), Ord(cPageItems[20].Section), 'danach der Abschnitt Index');
+  // K2: „Argumente beim Übernehmen vorbelegen“ direkt hinter den Klammern, unter seinem Registry-Namen.
+  Assert.AreEqual('AutoParentheses', cPageItems[12].Name, 'Klammern');
+  Assert.AreEqual(TDpccPluginSettings.cArgumentPlaceholdersName, cPageItems[13].Name, 'Argumente vorbelegen');
+  Assert.AreEqual(Ord(psCommit), Ord(cPageItems[13].Section), 'ArgumentPlaceholders: Abschnitt');
+  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[13].Kind), 'ArgumentPlaceholders: Einstellung');
   // K1: der Schalter für „Anweisung vervollständigen“ zuletzt im Abschnitt Vervollständigung.
   Assert.AreEqual(TDpccPluginSettings.cCompleteStatementName, cPageItems[11].Name, 'Anweisung vervollständigen');
   Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[11].Kind), 'StatementCommand: Einstellung');
@@ -237,10 +251,10 @@ begin
   // IDE-Vorlagen: direkt hinter den reservierten Wörtern, unter ihrem Registry-Namen.
   Assert.AreEqual(TDpccPluginSettings.cIdeTemplatesName, cPageItems[8].Name, 'Code-Vorlagen der IDE');
   Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[8].Kind), 'IdeTemplates: Einstellung');
-  Assert.AreEqual(20, Integer(Length(TDpccCompletionView.SettingNames)), 'Einstellungen samt Hauptschalter');
+  Assert.AreEqual(21, Integer(Length(TDpccCompletionView.SettingNames)), 'Einstellungen samt Hauptschalter');
   // Gespeichert werden genau die Einstellungen der Seite, jede einmal.
   mStored := TDpccPluginSettings.StoredNames;
-  Assert.AreEqual(20, Integer(Length(mStored)), 'gespeicherte Namen: ' + string.Join(', ', mStored));
+  Assert.AreEqual(21, Integer(Length(mStored)), 'gespeicherte Namen: ' + string.Join(', ', mStored));
   for mName in TDpccCompletionView.SettingNames do
   begin
     Assert.IsTrue(MatchText(mName, mStored), mName + ' gespeichert');
@@ -277,10 +291,11 @@ begin
   mRouted := TDpccRoutedSettingsStore.Create(mRegistry, cBefore);
   mStore := mRouted;
   mSettings.Save(mStore);
-  // Registry: genau die siebzehn Werte der Seite (Hauptschalter und sechzehn Optionen samt PopupLook seit LOOK1,
-  // Diagnose seit LOG1, OpenAfterDot seit CI-OPT, CompletionDocs seit P1, IdeTemplates seit den IDE-Vorlagen und
-  // StatementCommand seit K1; Quellordner, reservierte Wörter und seit S1 AutoUses liegen in der Datei).
-  Assert.AreEqual(17, Integer(Length(mRegistry.Names)), 'Registry: ' + string.Join(', ', mRegistry.Names));
+  // Registry: genau die achtzehn Werte der Seite (Hauptschalter und siebzehn Optionen samt PopupLook seit LOOK1,
+  // Diagnose seit LOG1, OpenAfterDot seit CI-OPT, CompletionDocs seit P1, IdeTemplates seit den IDE-Vorlagen,
+  // StatementCommand seit K1 und ArgumentPlaceholders seit K2; Quellordner, reservierte Wörter und seit S1 AutoUses
+  // liegen in der Datei).
+  Assert.AreEqual(18, Integer(Length(mRegistry.Names)), 'Registry: ' + string.Join(', ', mRegistry.Names));
   for mName in RegistryPageNames do
   begin
     Assert.IsTrue(MatchText(mName, mRegistry.Names), mName + ' in der Registry');
@@ -420,7 +435,7 @@ begin
   begin
     Assert.AreEqual('alt', mStore.Text(mName), mName + ' bleibt liegen');
   end;
-  Assert.AreEqual(Integer(Length(cOldIntegers) + Length(cOldStrings) + 20), Integer(Length(mStore.Names)),
+  Assert.AreEqual(Integer(Length(cOldIntegers) + Length(cOldStrings) + 21), Integer(Length(mStore.Names)),
     'nur die Seite dazu');
   // In einen leeren Speicher: keiner der alten Namen.
   mSaved := TDpccMemorySettingsStore.FromSettings(mSettings);
@@ -839,6 +854,63 @@ begin
   Assert.IsFalse(mLoaded.IdeTemplates, 'von Hand aus');
   // Die übrigen Werte bleiben unberührt.
   Assert.IsTrue(mLoaded.ShowKeywords and mLoaded.CompletionDocs and mLoaded.Learning, 'übrige Vorgaben');
+end;
+
+procedure TDpccCompletionViewTests.ArgumentPlaceholdersStoredInRegistry;
+var
+  mRegistry: IDpccMemorySettingsStore;
+  mRouted: TDpccRoutedSettingsStore;
+  mStore: IDpccSettingsStore;
+  mSettings, mLoaded: TDpccPluginSettings;
+  mSetting: TDpccRoutedSetting;
+  mStored: TArray<string>;
+begin
+  // Vorgabe aus, auch beim Laden aus einem leeren Speicher.
+  Assert.AreEqual('ArgumentPlaceholders', TDpccPluginSettings.cArgumentPlaceholdersName, 'Registry-Name');
+  Assert.IsFalse(TDpccPluginSettings.Defaults.ArgumentPlaceholders, 'Vorgabe');
+  mRegistry := TDpccMemorySettingsStore.Create;
+  mLoaded := TDpccPluginSettings.Defaults;
+  mLoaded.ArgumentPlaceholders := True;
+  mLoaded.Load(mRegistry);
+  Assert.IsFalse(mLoaded.ArgumentPlaceholders, 'fehlender Wert: Vorgabe');
+  // Nur Plugin: in der Registry, nicht in settings.json, keine Option des Servers.
+  Assert.IsFalse(TDpccSettingsScopes.TryRouted(TDpccPluginSettings.cArgumentPlaceholdersName, mSetting),
+    'umgeleitet');
+  Assert.IsFalse(TDpccCompletionView.ServerOption(TDpccPluginSettings.cArgumentPlaceholdersName),
+    'Option des Servers');
+  // Speichern: als DWORD in der Registry; settings.json bekommt keinen Schlüssel dafür.
+  mSettings := TDpccPluginSettings.Defaults;
+  mSettings.ArgumentPlaceholders := True;
+  mRegistry := TDpccMemorySettingsStore.Create;
+  mRouted := TDpccRoutedSettingsStore.Create(mRegistry, '{"language": "de"}');
+  mStore := mRouted;
+  mSettings.Save(mStore);
+  Assert.IsTrue(mRegistry.HasInteger(TDpccPluginSettings.cArgumentPlaceholdersName), 'DWORD');
+  Assert.AreEqual('1', mRegistry.Text(TDpccPluginSettings.cArgumentPlaceholdersName), 'an gespeichert');
+  Assert.IsFalse(ContainsText(mRouted.Text, 'laceholder'), 'nicht in settings.json: ' + mRouted.Text);
+  // Laden: zurück; wieder aus gespeichert und geladen.
+  mLoaded := TDpccPluginSettings.Defaults;
+  mLoaded.Load(mStore);
+  Assert.IsTrue(mLoaded.ArgumentPlaceholders, 'geladen an');
+  mLoaded.ArgumentPlaceholders := False;
+  mLoaded.Save(mStore);
+  Assert.AreEqual('0', mRegistry.Text(TDpccPluginSettings.cArgumentPlaceholdersName), 'aus gespeichert');
+  mLoaded.ArgumentPlaceholders := True;
+  mLoaded.Load(mStore);
+  Assert.IsFalse(mLoaded.ArgumentPlaceholders, 'geladen aus');
+  // Von Hand gesetzter Registry-Wert gilt (jeder Wert ungleich 0 als an).
+  mRegistry := TDpccMemorySettingsStore.Create;
+  mRegistry.WriteInteger(TDpccPluginSettings.cArgumentPlaceholdersName, 2);
+  mLoaded.Load(mRegistry);
+  Assert.IsTrue(mLoaded.ArgumentPlaceholders, 'von Hand an');
+  // Die übrigen Werte bleiben unberührt, auch die Klammern.
+  Assert.IsTrue(mLoaded.AutoParentheses and mLoaded.CommitCharacters, 'übrige Vorgaben');
+  // Reihenfolge wie auf der Seite: nach „Klammern bei Methoden ergänzen“, vor „Übernehmen mit …“.
+  mStored := TDpccPluginSettings.StoredNames;
+  Assert.AreEqual(TDpccPluginSettings.cArgumentPlaceholdersName, mStored[IndexText('AutoParentheses', mStored) + 1],
+    'nach AutoParentheses');
+  Assert.AreEqual('CommitCharacters', mStored[IndexText(TDpccPluginSettings.cArgumentPlaceholdersName, mStored) + 1],
+    'vor CommitCharacters');
 end;
 
 procedure TDpccCompletionViewTests.CompleteStatementStoredInRegistry;

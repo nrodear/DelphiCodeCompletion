@@ -33,6 +33,8 @@
 // Seit K1 neunzehn Optionen: Befehl „Anweisung vervollständigen“ (DWORD StatementCommand, Vorgabe an, in Plugin und
 // Server), gespeichert nach dem Lernen. Einen alten Wert CompleteStatement (früherer Befehl gleichen Namens) liest dpcc
 // nicht.
+// Seit K2 zwanzig Optionen: „Argumente beim Übernehmen vorbelegen“ (DWORD ArgumentPlaceholders, Vorgabe aus, nur
+// Plugin), gespeichert nach „Klammern bei Methoden ergänzen“.
 
 interface
 
@@ -77,6 +79,8 @@ type
     /// <summary>Registry-Name des Schalters für den Befehl „Anweisung vervollständigen“ (K1, DWORD). Ein alter Wert
     /// CompleteStatement wird nicht gelesen.</summary>
     cCompleteStatementName = 'StatementCommand';
+    /// <summary>Registry-Name von „Argumente beim Übernehmen vorbelegen“ (K2, DWORD, nur Plugin).</summary>
+    cArgumentPlaceholdersName = 'ArgumentPlaceholders';
     /// <summary>Anfang der Merker „aus der IDE übernommen“ (DWORD 1): "IdeAdopted OpenAfterDot",
     /// "IdeAdopted CompletionKeywords" (je Schalter, für alle Delphi-Versionen) und "IdeAdopted &lt;Version&gt;
     /// IdeFeatures" (je Version: Funktionen der IDE in den Satz von dpcc übernommen).</summary>
@@ -137,6 +141,10 @@ type
     Learning: Boolean;
     /// <summary>Klammern beim Übernehmen von Methoden (#430, completion.autoParentheses).</summary>
     AutoParentheses: Boolean;
+    /// <summary>Beim Übernehmen einer Routine je Parameter einen Platzhalter einsetzen, vorbelegt mit einer passenden
+    /// lokalen Variablen, sonst mit dem Parameternamen (K2, DWORD ArgumentPlaceholders, nur Plugin); braucht
+    /// AutoParentheses. Vorgabe aus.</summary>
+    ArgumentPlaceholders: Boolean;
     /// <summary>Übernehmen über "(", ";" und "." (#429, completion.commitCharacters).</summary>
     CommitCharacters: Boolean;
     /// <summary>Unit beim Übernehmen automatisch in uses eintragen (#180, completion.autoUses).</summary>
@@ -249,6 +257,7 @@ begin
   Result.CompletionDocs := True;
   Result.Learning := True;
   Result.AutoParentheses := True;
+  Result.ArgumentPlaceholders := False;
   Result.CommitCharacters := True;
   Result.AutoUses := True;
   Result.ParameterHints := True;
@@ -363,6 +372,7 @@ begin
   AIo.Flag('Learning', Learning); // completion.learning
   AIo.Flag(cCompleteStatementName, CompleteStatement); // nur Registry, kein Schlüssel in settings.json
   AIo.Flag('AutoParentheses', AutoParentheses); // completion.autoParentheses
+  AIo.Flag(cArgumentPlaceholdersName, ArgumentPlaceholders); // nur Plugin, kein Schlüssel in settings.json
   AIo.Flag('CommitCharacters', CommitCharacters); // completion.commitCharacters
   AIo.Flag('AutoUses', AutoUses); // completion.autoUses (seit S1 settings.json, der Server liest denselben Wert)
   AIo.Flag('ParameterHints', ParameterHints); // completion.parameterHints

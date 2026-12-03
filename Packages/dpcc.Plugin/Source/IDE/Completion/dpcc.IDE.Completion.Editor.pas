@@ -38,7 +38,8 @@
 //     die Schwelle erreicht (Vorgabe 0 = aus, eingeschaltet etwa 5 Zeichen), öffnet dpcc die Liste wie ein
 //     automatischer Auslöser (mit Verzögerung, Esc-Sperre). Darunter keine Anfrage. Nur in Dateien, die dpcc bedient (OnHandles), nicht im
 //     Platzhalter-Modus und nicht, solange die Liste der IDE offen ist (OnIdeListOpen). Eine offene Liste filtert
-//     wie bisher weiter; Strg+Leertaste öffnet bei jeder Länge.
+//     wie bisher weiter; Strg+Leertaste öffnet bei jeder Länge. Ausnahme seit K2, Schritt 4b: In einer Sitzung mit
+//     vorbelegten Argumenten öffnen Tippen und "." die Liste wie sonst im Code (ListOnTyping).
 // Aufgeteilt in eine Kette von Stufen (dpcc.IDE.Completion.EditorState …EditorCommit); hier Tasten und
 // Weitertippen. Die Vorschau im Editor (#434) ist seit OPT2 entfallen (war fest aus).
 // Delphi 12, Betriebsart Plugin (TDpccIdeSettings.PluginBesideLsp): Der Code-Insight-Anbieter der IDE bleibt DelphiLSP,
@@ -498,7 +499,8 @@ begin
   begin
     Exit;
   end;
-  if not Assigned(FOnHandles) or not FOnHandles(AView.Buffer.FileName) or PlaceholdersActive or
+  // Im Platzhalter-Modus nur bei vorbelegten Argumenten (K2, Schritt 4b); Vorlagen sperren weiter.
+  if not Assigned(FOnHandles) or not FOnHandles(AView.Buffer.FileName) or not ListOnTyping or
     (Assigned(FOnIdeListOpen) and FOnIdeListOpen()) then
   begin
     Exit;
@@ -526,8 +528,9 @@ begin
   begin
     Exit;
   end;
-  // Dieselben Vorprüfungen wie CheckTyped: Datei von dpcc, kein Platzhalter-Modus, Liste der IDE nicht offen.
-  if not Assigned(FOnHandles) or not FOnHandles(AView.Buffer.FileName) or PlaceholdersActive or
+  // Dieselben Vorprüfungen wie CheckTyped: Datei von dpcc, kein Platzhalter-Modus außer vorbelegten Argumenten (K2),
+  // Liste der IDE nicht offen.
+  if not Assigned(FOnHandles) or not FOnHandles(AView.Buffer.FileName) or not ListOnTyping or
     (Assigned(FOnIdeListOpen) and FOnIdeListOpen()) then
   begin
     Exit;

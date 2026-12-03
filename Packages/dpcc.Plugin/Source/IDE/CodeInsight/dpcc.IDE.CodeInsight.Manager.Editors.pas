@@ -20,6 +20,8 @@
 // bzw. didOpen samt JSON, dann dpcc/prewarm); den Rest lädt der Server im Hintergrund. Der Arbeiter hält nur Kopien
 // und die Sitzung als rohen Zeiger wie der Abgleich der Formulare; der Stopp wartet auf ihn (TDpccTimeLimit.WaitIdle).
 // Hauptschalter aus, Stopp und Entladen verwerfen eine wartende Aktivierung; danach geht nichts mehr hinaus.
+// Esc im Parameter-Hint (K2, Schritt 4b): Der Haken OnEscape des Hints beendet eine Sitzung mit vorbelegten Argumenten
+// der Vervollständigung mit (EndArgumentPlaceholders); ein Esc beendet so Hint und Platzhalter-Modus zusammen.
 
 interface
 
@@ -528,6 +530,21 @@ begin
       begin
         mDiagnose(AMessage);
       end);
+    // K2, Schritt 4b: Ein Esc, das den Hint schließt, beendet auch eine Sitzung mit vorbelegten Argumenten (regulär,
+    // ein Strg+Z danach stellt den Stand vor dem Übernehmen her). Vorlagen und andere Sitzungen bleiben.
+    FSignature.OnEscape :=
+      procedure
+      begin
+        try
+          if FCompletion <> nil then
+          begin
+            FCompletion.EndArgumentPlaceholders;
+          end;
+        except
+          on E: Exception do
+            TDpccGuard.Report(TDpccFeature.Completion, E);
+        end;
+      end;
   end;
   Result := FSignature;
 end;
