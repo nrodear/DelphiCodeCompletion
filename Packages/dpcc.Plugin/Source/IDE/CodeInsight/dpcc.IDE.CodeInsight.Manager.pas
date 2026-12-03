@@ -432,8 +432,9 @@ begin
   begin
     Result := 'Manager von der IDE abgeschaltet (SetEnabled(False))';
   end
-  else if not TDpccIdeSettings.Current.Enabled then
+  else if not TDpccIdeSettings.EffectiveEnabled then
   begin
+    // Nach der wirksamen Betriebsart der Sitzung (Delphi 12: die vom Start).
     Result := 'Hauptschalter aus';
   end
   else if TDpccGuard.Disabled(TDpccFeature.Completion) then
@@ -1570,7 +1571,8 @@ end;
 
 class function TDpccCodeInsightManager.OwnTooltip: Boolean;
 begin
-  Result := TDpccIdeSettings.Current.Enabled and TDpccIdeSettings.Current.HoverTooltip;
+  // Wirksame Betriebsart Plugin (Delphi 12: die vom Start der Sitzung); der Schalter des Tooltips wirkt sofort.
+  Result := TDpccIdeSettings.EffectiveEnabled and TDpccIdeSettings.Current.HoverTooltip;
 end;
 
 function TDpccCodeInsightManager.QueryInterface(const IID: TGUID; out Obj): HResult;
@@ -2026,7 +2028,9 @@ begin
       CancelStart('Hauptschalter aus');
       // Betriebsart Server: nie beide gleichzeitig. Stellt die IDE mit OK sofort auf DelphiLSP um (Abgleich der beiden
       // Optionsstellen), startet sie gleich dpcc.LspServer.exe; der eingebaute Server muss dann gehen.
-      if TDpccIdeSettings.Current.Mode = TDpccOperatingMode.Server then
+      // (Delphi 12 kommt hier nach dem Start nicht vorbei: Die wirksame Betriebsart ändert sich bis zum Neustart
+      // nicht.)
+      if TDpccIdeSettings.EffectiveMode = TDpccOperatingMode.Server then
       begin
         StopSessionAsync('Betriebsart Server');
         TDpccGuard.Log('Eingebauter Server: gestoppt (Betriebsart Server, nie gleichzeitig mit dpcc.LspServer.exe)');

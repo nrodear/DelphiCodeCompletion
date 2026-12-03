@@ -27,11 +27,22 @@
 // Delphi 12 (Entscheidung vom 03.12.2026): PluginBesideLsp sagt den übrigen Teilen, dass dpcc in der Betriebsart Plugin
 // neben DelphiLSP arbeitet (der Code-Insight-Manager der IDE bleibt DelphiLSP, TDpccIdeCheck.PluginKeepsLsp) und seine
 // Auslöser für „.“, „(“ und „,“ selbst erkennen muss.
+// Wirksame Betriebsart (Auftrag MS, Schritt 2, Entscheidung vom 03.12.2026): Unter Delphi 12 gilt ein Wechsel der
+// Betriebsart erst nach dem Neustart. Current.Mode ist die gewählte (gespeicherte) Betriebsart: für das Speichern, die
+// Anzeige der Wahl auf der Seite und den Registry-Plan für den nächsten Start. Alles, was die laufende Sitzung tut
+// (Umleitung, eingebauter Server, eigene Fenster, Auslöser, Verbergen der IDE-Tooltips), fragt EffectiveMode bzw.
+// EffectiveEnabled: unter Delphi 12 die Betriebsart, mit der die Sitzung begann (StartMode), unter Delphi 13 wie
+// bisher die gewählte (Regel in TDpccModeState.EffectiveMode). Die Startbetriebsart steht nach dem Abgleich beim Start
+// fest (FixStartMode, nach TDpccIdeInsightSwitch.ApplyAtStart, also nach Überführung, Vorgabe und Plan) und gilt je
+// IDE-Prozess: Unter Delphi 12 merkt ein benanntes Speicherobjekt des Prozesses sie, damit sie auch gilt, wenn das
+// Package in der laufenden IDE entladen und neu geladen wird (Neubau); es endet mit dem Prozess. Release verwirft sie
+// nicht.
 
 interface
 
 uses
   System.SysUtils,
+  dpcc.Core.Settings.OperatingMode,
   dpcc.Core.Settings.Plugin;
 
 type
@@ -72,8 +83,28 @@ type
     class property OnChanged: TProc read FOnChanged write FOnChanged;
     /// <summary>Delphi 12, Betriebsart Plugin: dpcc ist an, der Code-Insight-Manager der IDE bleibt aber DelphiLSP
     /// (TDpccIdeCheck.PluginKeepsLsp). Die IDE fragt dpcc dann bei „.“, „(“ und „,“ nicht; dpcc erkennt sie selbst.
-    /// Unter Delphi 13 immer False.</summary>
+    /// Unter Delphi 13 immer False. Nach der wirksamen Betriebsart (EffectiveEnabled).</summary>
     class function PluginBesideLsp: Boolean; static;
+    /// <summary>Gilt in dieser IDE ein Wechsel der Betriebsart erst nach dem Neustart (Delphi 12,
+    /// TDpccModeState.SwitchNeedsRestart)? Dann stellt OK im Optionsdialog in der laufenden Sitzung nichts um.
+    /// </summary>
+    class function SwitchNeedsRestart: Boolean; static;
+    /// <summary>Betriebsart, mit der die Sitzung begann: vor FixStartMode die beim Laden gelesene (nach Überführung
+    /// und Vorgabe), danach die nach dem Abgleich beim Start; nach einem Neuladen des Packages unter Delphi 12 die
+    /// vom Start der IDE.</summary>
+    class function StartMode: TDpccOperatingMode; static;
+    /// <summary>Legt die Startbetriebsart der Sitzung fest: die jetzt gespeicherte, einmal je Sitzung, nach dem
+    /// Abgleich beim Start (dpcc.IDE.Completion.Register, nach TDpccIdeInsightSwitch.ApplyAtStart). Hat der
+    /// IDE-Prozess sie schon gemerkt (Package neu geladen, Delphi 12), bleibt es bei der gemerkten.</summary>
+    class procedure FixStartMode; static;
+    /// <summary>Wirksame Betriebsart der laufenden Sitzung (TDpccModeState.EffectiveMode): unter Delphi 12 StartMode,
+    /// unter Delphi 13 die gewählte (Current.Mode). Danach richtet sich alles Laufzeitverhalten.</summary>
+    class function EffectiveMode: TDpccOperatingMode; static;
+    /// <summary>Wirksame Betriebsart ist Plugin (früher „Hauptschalter an“, Current.Enabled).</summary>
+    class function EffectiveEnabled: Boolean; static;
+    /// <summary>Gewählt ist eine andere Betriebsart als die wirksame (nur Delphi 12): gilt nach dem Neustart.
+    /// </summary>
+    class function SwitchPending: Boolean; static;
   end;
 
 const
@@ -87,7 +118,7 @@ uses
   System.Win.Registry,
   dpcc.Core.Files.TextFile,
   dpcc.Core.Settings.Scopes,
-  dpcc.Core.Settings.OperatingMode,
+  dpcc.Core.Settings.ModeState,
   dpcc.Core.Settings.IdeCheck,
   dpcc.Core.Editor.CodeInsightKeys,
   dpcc.Core.Diagnostics.Guard,
@@ -211,6 +242,80 @@ var
   GFreshDefault: Boolean;
   /// <summary>IdeScope, einmal ermittelt; '' = noch nicht.</summary>
   GScope: string;
+  /// <summary>Betriebsart, mit der die Sitzung begann (StartMode); gilt erst mit GStartKnown. Übersteht Release.
+  /// </summary>
+  GStartMode: TDpccOperatingMode;
+  GStartKnown: Boolean;
+  /// <summary>FixStartMode lief (oder der IDE-Prozess hatte die Startbetriebsart schon gemerkt).</summary>
+  GStartFixed: Boolean;
+
+/// <summary>Name des Speicherobjekts, in dem dieser IDE-Prozess seine Startbetriebsart merkt (nur Delphi 12).
+/// </summary>
+function SessionMemoName: string;
+begin
+  Result := Format('Local\dpcc.StartMode.%d', [GetCurrentProcessId]);
+end;
+
+/// <summary>Startbetriebsart, die dieser IDE-Prozess schon gemerkt hat (vor einem Neuladen des Packages); False ohne.
+/// </summary>
+function ReadSessionMemo(out AMode: TDpccOperatingMode): Boolean;
+var
+  mMap: THandle;
+  mView: PInteger;
+  mValue: Integer;
+begin
+  Result := False;
+  AMode := TDpccOperatingModes.cDefault;
+  mMap := OpenFileMapping(FILE_MAP_READ, False, PChar(SessionMemoName));
+  if mMap = 0 then
+  begin
+    Exit;
+  end;
+  try
+    mView := MapViewOfFile(mMap, FILE_MAP_READ, 0, 0, SizeOf(Integer));
+    if mView <> nil then
+    begin
+      try
+        // Ord + 1; 0 = noch nicht geschrieben.
+        mValue := mView^ - 1;
+      finally
+        UnmapViewOfFile(mView);
+      end;
+      if (mValue >= Ord(Low(TDpccOperatingMode))) and (mValue <= Ord(High(TDpccOperatingMode))) then
+      begin
+        AMode := TDpccOperatingMode(mValue);
+        Result := True;
+      end;
+    end;
+  finally
+    CloseHandle(mMap);
+  end;
+end;
+
+/// <summary>Startbetriebsart im IDE-Prozess merken. Das Handle bleibt mit Absicht offen: Das Objekt lebt so bis zum
+/// Ende des Prozesses, auch wenn das Package entladen wird; es liegt im Speicher, nicht auf der Platte.</summary>
+procedure WriteSessionMemo(AMode: TDpccOperatingMode);
+var
+  mMap: THandle;
+  mView: PInteger;
+begin
+  mMap := CreateFileMapping(INVALID_HANDLE_VALUE, nil, PAGE_READWRITE, 0, SizeOf(Integer), PChar(SessionMemoName));
+  if mMap = 0 then
+  begin
+    Exit;
+  end;
+  mView := MapViewOfFile(mMap, FILE_MAP_WRITE, 0, 0, SizeOf(Integer));
+  if mView = nil then
+  begin
+    CloseHandle(mMap);
+    Exit;
+  end;
+  try
+    mView^ := Ord(AMode) + 1;
+  finally
+    UnmapViewOfFile(mView);
+  end;
+end;
 
 function GlobalFile: string;
 begin
@@ -326,6 +431,79 @@ begin
     TDpccGuard.Log(TDpccOperatingModes.TakeOverLogLine(IdeScope, GState.Settings.Mode, GFreshDefault,
       mServerMissing));
   end;
+  // Startbetriebsart der Sitzung: beim ersten Laden vorläufig die gelesene (nach Überführung und Vorgabe); fest wird
+  // sie mit FixStartMode nach dem Abgleich beim Start. Ein späteres Laden (nach Release) ändert sie nicht.
+  if not GStartKnown then
+  begin
+    GStartMode := GState.Settings.Mode;
+    GStartKnown := True;
+  end;
+end;
+
+class function TDpccIdeSettings.SwitchNeedsRestart: Boolean;
+begin
+  Result := TDpccModeState.SwitchNeedsRestart(IdeVersion);
+end;
+
+class function TDpccIdeSettings.StartMode: TDpccOperatingMode;
+begin
+  EnsureLoaded;
+  Result := GStartMode;
+end;
+
+class procedure TDpccIdeSettings.FixStartMode;
+var
+  mMemo: TDpccOperatingMode;
+begin
+  EnsureLoaded;
+  if GStartFixed then
+  begin
+    Exit;
+  end;
+  GStartFixed := True;
+  GStartMode := GState.Settings.Mode;
+  // Unter Delphi 13 gilt immer die gewählte Betriebsart: dort weder Speicherobjekt noch Protokollzeile.
+  if not SwitchNeedsRestart then
+  begin
+    Exit;
+  end;
+  try
+    if ReadSessionMemo(mMemo) then
+    begin
+      // Package in der laufenden IDE neu geladen: Die Sitzung gehört weiter zur Betriebsart vom Start der IDE.
+      GStartMode := mMemo;
+      TDpccGuard.Log(Format('Betriebsart dieser Sitzung (Delphi 12, gilt bis zum Neustart): %s, vom Start der IDE ' +
+        'übernommen (Package neu geladen); gewählt: %s', [TDpccOperatingModes.LogName(GStartMode),
+        TDpccOperatingModes.LogName(GState.Settings.Mode)]));
+    end
+    else
+    begin
+      WriteSessionMemo(GStartMode);
+      TDpccGuard.Log('Betriebsart dieser Sitzung (Delphi 12, gilt bis zum Neustart): ' +
+        TDpccOperatingModes.LogName(GStartMode));
+    end;
+  except
+    // Ohne Speicherobjekt gilt die Startbetriebsart, solange das Package geladen bleibt.
+    on E: Exception do
+      TDpccGuard.Log('Betriebsart dieser Sitzung: nicht im IDE-Prozess gemerkt: ' + E.ClassName);
+  end;
+end;
+
+class function TDpccIdeSettings.EffectiveMode: TDpccOperatingMode;
+begin
+  EnsureLoaded;
+  Result := TDpccModeState.EffectiveMode(GState.Settings.Mode, GStartMode, IdeVersion);
+end;
+
+class function TDpccIdeSettings.EffectiveEnabled: Boolean;
+begin
+  Result := EffectiveMode = TDpccOperatingMode.Plugin;
+end;
+
+class function TDpccIdeSettings.SwitchPending: Boolean;
+begin
+  EnsureLoaded;
+  Result := TDpccModeState.SwitchPending(GState.Settings.Mode, GStartMode, IdeVersion);
 end;
 
 class function TDpccIdeSettings.IdeScope: string;
@@ -371,8 +549,9 @@ end;
 
 class function TDpccIdeSettings.PluginBesideLsp: Boolean;
 begin
-  // Enabled = Betriebsart Plugin; die Version nach CompilerVersion (IdeVersion), auch mit eigenem Registry-Profil.
-  Result := TDpccIdeCheck.PluginKeepsLsp(IdeVersion) and Current.Enabled;
+  // Wirksame Betriebsart Plugin (unter Delphi 12 die vom Start); die Version nach CompilerVersion (IdeVersion), auch
+  // mit eigenem Registry-Profil.
+  Result := TDpccIdeCheck.PluginKeepsLsp(IdeVersion) and EffectiveEnabled;
 end;
 
 class procedure TDpccIdeSettings.Update(const ASettings: TDpccPluginSettings);
@@ -446,6 +625,7 @@ end;
 
 class procedure TDpccIdeSettings.Release;
 begin
+  // Die Startbetriebsart der Sitzung (GStartMode) bleibt: Ein erneutes Anmelden gehört zur selben Sitzung der IDE.
   GState := Default(TSettingsState);
 end;
 

@@ -460,7 +460,8 @@ begin
     Exit;
   end;
   try
-    if not TDpccIdeSettings.Current.Enabled or not TDpccIdeSettings.Current.HoverTooltip then
+    // Wirksame Betriebsart Plugin (Delphi 12: die vom Start der Sitzung).
+    if not TDpccIdeSettings.EffectiveEnabled or not TDpccIdeSettings.Current.HoverTooltip then
     begin
       Exit;
     end;

@@ -1,7 +1,8 @@
 ﻿unit dpcc.Core.Settings.ModeState;
 
-// Stand der Betriebsart in der laufenden Sitzung (Auftrag MS, Schritt 1: nur die Regeln, noch ohne Verdrahtung), ohne
-// VCL, ohne Registry und ohne Prozesszugriff; alles kommt als gemessene Angabe herein (TDpccModeFacts).
+// Stand der Betriebsart in der laufenden Sitzung (Auftrag MS; Schritt 1: die Regeln, Schritt 2: verdrahtet in
+// dpcc.IDE.Foundation.Settings, EffectiveMode), ohne VCL, ohne Registry und ohne Prozesszugriff; alles kommt als
+// gemessene Angabe herein (TDpccModeFacts).
 //   - Wirksame Betriebsart (EffectiveMode): Delphi 12 (BDS 23.0) liest seine Code-Insight-Optionen nur beim Start und
 //     startet seinen Sprachserver nur je Projektgruppe. Dort gilt deshalb (Entscheidung des Nutzers vom 03.12.2026) bis
 //     zum Neustart die Betriebsart, mit der die Sitzung begann; OK im Optionsdialog speichert nur die Wahl. Delphi 13
@@ -12,6 +13,12 @@
 //     Auslöser, etwa das erneute Öffnen der Projektgruppe). Der Fall dahinter ist einzeln abfragbar (Situation).
 //   - Hinweiszeile zum Wechsel (SwitchHint): nur unter Delphi 12, wenn die gewählte Betriebsart erst nach dem Neustart
 //     gilt („Betriebsart X gilt nach dem Neustart von Delphi 12; bis dahin arbeitet dpcc weiter in der Betriebsart Y.“).
+//   - Zeile nach einer geänderten Wahl (ChoiceHint, Schritt 2): nach OK im Optionsdialog bzw. nach der Wahl im
+//     Code-Insight-Dialog der IDE, nur unter Delphi 12 und nur, wenn sich die Wahl geändert hat. Steht der Wechsel
+//     aus, ist es SwitchHint; ist wieder die Betriebsart vom Start gewählt, sagt sie, dass kein Wechsel mehr aussteht.
+//   - Betriebsart der Umleitung (RedirectMode, Schritt 2): wonach der Hook auf den Start von DelphiLSP.exe
+//     entscheidet. Unter Delphi 12 immer die Betriebsart vom Start, weder die gespeicherte noch die der offenen Seite
+//     „dpcc“; sonst wie bisher die der offenen Seite, ohne sie die gespeicherte.
 // Wer antwortet (Responder), in dieser Reihenfolge: ein lebender umgeleiteter Prozess dpcc.LspServer.exe; der laufende
 // eingebaute Sprachserver von dpcc (läuft das originale DelphiLSP daneben, wie unter Delphi 12 in der Betriebsart
 // Plugin, wird es genannt); das laufende originale DelphiLSP; sonst niemand. Was der Hook nicht beobachten kann
@@ -125,6 +132,21 @@ type
       static;
     class function SwitchHint(AChosen, AStartMode: TDpccOperatingMode; const AVersion: string;
       ALanguage: TDpccLanguage): string; overload; static;
+    /// <summary>Zeile nach einer geänderten Wahl der Betriebsart (OK im Optionsdialog, Wahl im Code-Insight-Dialog
+    /// der IDE): APrevious = Wahl davor, AChosen = Wahl jetzt. Nur wo ein Wechsel erst nach dem Neustart gilt
+    /// (Delphi 12) und nur bei geänderter Wahl, sonst ''. Steht der Wechsel aus: SwitchHint. Ist wieder die
+    /// Betriebsart vom Start gewählt: „Betriebsart X gewählt: Das ist die Betriebsart, in der dpcc seit dem Start von
+    /// Delphi 12 arbeitet; es steht kein Wechsel mehr aus.“ (aktuelle Sprache bzw. ALanguage).</summary>
+    class function ChoiceHint(APrevious, AChosen, AStartMode: TDpccOperatingMode; const AVersion: string): string;
+      overload; static;
+    class function ChoiceHint(APrevious, AChosen, AStartMode: TDpccOperatingMode; const AVersion: string;
+      ALanguage: TDpccLanguage): string; overload; static;
+    /// <summary>Betriebsart, nach der die Umleitung (Hook auf den Start von DelphiLSP.exe) entscheidet: unter
+    /// Delphi 12 immer AStartMode (Betriebsart beim Start der Sitzung), weder die gespeicherte (AStored) noch die der
+    /// offenen Seite „dpcc“ (APageOpen, APageMode). Unter Delphi 13, neueren und unbekannten Versionen die der offenen
+    /// Seite, ohne sie die gespeicherte.</summary>
+    class function RedirectMode(AStored, AStartMode: TDpccOperatingMode; APageOpen: Boolean;
+      APageMode: TDpccOperatingMode; const AVersion: string): TDpccOperatingMode; static;
     /// <summary>Zeile fürs Protokoll (nie übersetzt) mit allen Angaben und dem Fall.</summary>
     class function LogLine(const AFacts: TDpccModeFacts): string; static;
   end;
@@ -140,7 +162,7 @@ type
   TModeStateText = (ModeOff, ModePlugin, ModeServer, WhoNobody, WhoBuiltIn, WhoBuiltInBesideLsp, WhoDelphiLsp,
     WhoLspServer, WhoLspServerPid, SentenceMatches, SentenceRestart, SentenceProjectGroup, SentenceFirstProject,
     SentenceFirstRequest, SentenceBuiltInStarting, SentenceBuiltInBlocked, SentenceBuiltInLeft, SentenceExeMissing,
-    SentenceRedirectMissing, SentenceEnded, SentenceEndedAgain, HintRestart);
+    SentenceRedirectMissing, SentenceEnded, SentenceEndedAgain, HintRestart, HintNoSwitch);
 
 const
   cTexts: array[TDpccLanguage, TModeStateText] of string = (
@@ -168,7 +190,9 @@ const
        'wird.',
      '%s gewählt; es antwortet niemand mehr, weil %s beendet ist; er startet wieder, wenn die Projektgruppe neu ' +
        'geöffnet wird.',
-     'Betriebsart %s gilt nach dem Neustart von %s; bis dahin arbeitet dpcc weiter in der Betriebsart %s.'),
+     'Betriebsart %s gilt nach dem Neustart von %s; bis dahin arbeitet dpcc weiter in der Betriebsart %s.',
+     'Betriebsart %s gewählt: Das ist die Betriebsart, in der dpcc seit dem Start von %s arbeitet; es steht kein ' +
+       'Wechsel mehr aus.'),
     ('Off',
      'Plugin',
      'Server',
@@ -192,7 +216,9 @@ const
      '%s selected; nobody answers any more because %s has ended; %s starts when the project group is reopened.',
      '%s selected; nobody answers any more because %s has ended; it starts again when the project group is ' +
        'reopened.',
-     'Mode %s takes effect after restarting %s; until then dpcc keeps working in mode %s.'));
+     'Mode %s takes effect after restarting %s; until then dpcc keeps working in mode %s.',
+     'Mode %s selected: this is the mode dpcc has been working in since %s started; no switch is pending any ' +
+       'more.'));
 
   cModeTexts: array[TDpccOperatingMode] of TModeStateText = (TModeStateText.ModeOff, TModeStateText.ModePlugin,
     TModeStateText.ModeServer);
@@ -529,6 +555,51 @@ begin
   begin
     Result := Format(Txt(ALanguage, TModeStateText.HintRestart), [ModeName(AChosen, ALanguage),
       DelphiName(AVersion), ModeName(EffectiveMode(AChosen, AStartMode, AVersion), ALanguage)]);
+  end;
+end;
+
+class function TDpccModeState.ChoiceHint(APrevious, AChosen, AStartMode: TDpccOperatingMode;
+  const AVersion: string): string;
+begin
+  Result := ChoiceHint(APrevious, AChosen, AStartMode, AVersion, TDpccTextLanguage.Current);
+end;
+
+class function TDpccModeState.ChoiceHint(APrevious, AChosen, AStartMode: TDpccOperatingMode; const AVersion: string;
+  ALanguage: TDpccLanguage): string;
+begin
+  Result := '';
+  // Delphi 13 wechselt sofort; ohne geänderte Wahl gibt es nichts zu sagen.
+  if not SwitchNeedsRestart(AVersion) or (AChosen = APrevious) then
+  begin
+    Exit;
+  end;
+  if SwitchPending(AChosen, AStartMode, AVersion) then
+  begin
+    Result := SwitchHint(AChosen, AStartMode, AVersion, ALanguage);
+  end
+  else
+  begin
+    // Zurück auf die Betriebsart vom Start: Der zuvor angesagte Wechsel entfällt.
+    Result := Format(Txt(ALanguage, TModeStateText.HintNoSwitch), [ModeName(AChosen, ALanguage),
+      DelphiName(AVersion)]);
+  end;
+end;
+
+class function TDpccModeState.RedirectMode(AStored, AStartMode: TDpccOperatingMode; APageOpen: Boolean;
+  APageMode: TDpccOperatingMode; const AVersion: string): TDpccOperatingMode;
+begin
+  if SwitchNeedsRestart(AVersion) then
+  begin
+    // Delphi 12: Die Sitzung bleibt bis zum Neustart ganz in der Betriebsart vom Start.
+    Result := AStartMode;
+  end
+  else if APageOpen then
+  begin
+    Result := APageMode;
+  end
+  else
+  begin
+    Result := AStored;
   end;
 end;
 

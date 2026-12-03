@@ -63,6 +63,17 @@
 //     DelphiLSP (Plan und Gegenprüfung nach dem Dialog). DelphiLSP gewählt lässt Plugin stehen.
 //   - AtExit schreibt denselben Plan, also nie dpcc als Anbieter.
 // Delphi 13 ist davon unberührt.
+// Delphi 12 seit Auftrag MS, Schritt 2 (Entscheidung vom 03.12.2026): Ein Wechsel der Betriebsart gilt nach dem
+// Neustart. Alles hier arbeitet weiter mit der gewählten (gespeicherten) Betriebsart, denn der Plan schreibt nur die
+// Registry für den nächsten Start (Optionen der IDE, Merker) und speichert die Wahl; die laufende Sitzung fragt
+// TDpccIdeSettings.EffectiveMode und bleibt in der Betriebsart vom Start. Nach dem Start (ApplyAtStart ist durch)
+// sagt unter Delphi 12 genau eine Zeile die Wahl an, im Reiter „dpcc“ des Meldungsfensters und im dpcc.log
+// (AnnounceChoice, TDpccModeState.ChoiceHint): „Betriebsart X gilt nach dem Neustart von Delphi 12; bis dahin arbeitet
+// dpcc weiter in der Betriebsart Y.“ bzw., zurück auf die Betriebsart vom Start, dass kein Wechsel mehr aussteht. Sie
+// ersetzt dort den Hinweis des Plans, der einen Sofortwechsel beschriebe (etwa „beim nächsten Öffnen einer
+// Projektgruppe“); ohne geänderte Wahl bleibt der Hinweis des Plans (er nennt dann nur Optionen, die die IDE beim
+// nächsten Start liest). Das gilt für OK auf der Seite „dpcc“ (AfterOptions) wie für die Wahl im Code-Insight-Dialog
+// der IDE (ProviderChosen): Beides ist unter Delphi 12 nur die Wahl für den nächsten Start.
 
 interface
 
@@ -98,6 +109,11 @@ type
     class procedure Release; static;
     /// <summary>Beim Start von Delphi: Betriebsart nach dem gewählten Anbieter (eine Zeile ins Protokoll).</summary>
     class procedure ApplyAtStart; static;
+    /// <summary>Nach ApplyAtStart und nachdem die Startbetriebsart der Sitzung feststeht
+    /// (TDpccIdeSettings.FixStartMode): Ab jetzt sagt unter Delphi 12 eine Zeile jede geänderte Wahl der Betriebsart an
+    /// (gilt nach dem Neustart). Steht nach einem Neuladen des Packages schon ein Wechsel aus, kommt die Zeile gleich.
+    /// </summary>
+    class procedure StartFinished; static;
     /// <summary>Nach OK im Optionsdialog (in die Warteschlange gestellt): AWasMode = Betriebsart beim Schließen vor
     /// dem Speichern der Seite, APageMode = gespeicherte Betriebsart der Seite (gleich AWasMode, wenn die Seite nicht
     /// offen war). Es gilt die Betriebsart, die beim Ausführen gespeichert ist: Eine Wahl im Code-Insight-Dialog der
@@ -127,6 +143,8 @@ uses
   Vcl.ExtCtrls,
   ToolsAPI,
   dpcc.Core.Settings.Plugin,
+  dpcc.Core.Settings.ModeState,
+  dpcc.Core.Localization.Language,
   dpcc.Core.Editor.CodeInsightKeys,
   dpcc.IDE.Foundation.Settings,
   dpcc.IDE.Foundation.IdeSettingsCheck,
@@ -168,6 +186,10 @@ var
   SwitchedNow: Boolean;
   // Wartende Gegenprüfung nach der Wahl im Code-Insight-Dialog; nil ohne.
   Waiter: TRecheckWaiter;
+  // ApplyAtStart ist durch: Ab jetzt ist jede Änderung der Betriebsart eine Wahl des Nutzers in der laufenden Sitzung.
+  StartDone: Boolean;
+  // Delphi 12: zuletzt angesagte Wahl der Betriebsart (AnnounceChoice); beim Start die gespeicherte.
+  AnnouncedMode: TDpccOperatingMode;
 
 /// <summary>Ist noch ein modales Fenster offen (Optionsdialog der IDE)?</summary>
 function ModalWindowOpen: Boolean;
@@ -233,24 +255,16 @@ begin
     end);
 end;
 
-/// <summary>Hinweis ins Meldungsfenster, je Sitzung nur einmal; beim Laden des Plugins ist es noch nicht bereit.
-/// </summary>
-procedure ShowNotice(const AText: string);
+/// <summary>Zeile in den Reiter „dpcc“ des Meldungsfensters (nach dem laufenden Ereignis); beim Laden des Plugins ist
+/// es noch nicht bereit.</summary>
+procedure ShowLine(const AText: string);
 var
-  mText, mShown: string;
+  mText: string;
 begin
   if AText = '' then
   begin
     Exit;
   end;
-  for mShown in ShownNotices do
-  begin
-    if mShown = AText then
-    begin
-      Exit;
-    end;
-  end;
-  ShownNotices := ShownNotices + [AText];
   mText := AText;
   TDpccMainThread.ForceQueue(TDpccFeature.EditorCommands,
     procedure
@@ -270,6 +284,56 @@ begin
         mMessages.AddTitleMessage('dpcc: ' + mText, mGroup);
       end;
     end);
+end;
+
+/// <summary>Hinweis ins Meldungsfenster, je Sitzung nur einmal.</summary>
+procedure ShowNotice(const AText: string);
+var
+  mShown: string;
+begin
+  if AText = '' then
+  begin
+    Exit;
+  end;
+  for mShown in ShownNotices do
+  begin
+    if mShown = AText then
+    begin
+      Exit;
+    end;
+  end;
+  ShownNotices := ShownNotices + [AText];
+  ShowLine(AText);
+end;
+
+/// <summary>Delphi 12, nach dem Start: Hat sich die gewählte Betriebsart seit der letzten Ansage geändert, die eine
+/// klare Zeile dazu (TDpccModeState.ChoiceHint) in den Reiter „dpcc“ und ins dpcc.log; True, wenn angesagt. Jedes
+/// Mal, nicht nur einmal je Sitzung: Die Zeile gehört zu genau dieser Wahl. Kein Fenster, kein Dialog.</summary>
+function AnnounceChoice: Boolean;
+var
+  mChosen, mStart: TDpccOperatingMode;
+  mVersion: string;
+begin
+  Result := False;
+  if not StartDone or not TDpccIdeSettings.SwitchNeedsRestart then
+  begin
+    Exit;
+  end;
+  mChosen := TDpccIdeSettings.Current.Mode;
+  if mChosen = AnnouncedMode then
+  begin
+    Exit;
+  end;
+  mStart := TDpccIdeSettings.StartMode;
+  mVersion := TDpccIdeSettings.IdeVersion;
+  // Protokoll nie übersetzt; das Meldungsfenster in der Sprache der Oberfläche.
+  TDpccGuard.Log(Format('Betriebsart: Wahl %s → %s, wirksam bleibt %s. %s', [
+    TDpccOperatingModes.LogName(AnnouncedMode), TDpccOperatingModes.LogName(mChosen),
+    TDpccOperatingModes.LogName(TDpccIdeSettings.EffectiveMode),
+    TDpccModeState.ChoiceHint(AnnouncedMode, mChosen, mStart, mVersion, TDpccLanguage.German)]));
+  ShowLine(TDpccModeState.ChoiceHint(AnnouncedMode, mChosen, mStart, mVersion));
+  AnnouncedMode := mChosen;
+  Result := True;
 end;
 
 class function TDpccIdeInsightSwitch.Execute(const APlan: TDpccIdeContextPlan; AUpdateSettings: Boolean): Boolean;
@@ -379,6 +443,12 @@ begin
   if Result.HasChanges or (ATrigger = TDpccIdeContextTrigger.Start) then
   begin
     TDpccGuard.Log(Result.LogLine);
+  end;
+  // Delphi 12, Wahl nach dem Start geändert: Die eine Zeile von AnnounceChoice sagt alles (gilt nach dem Neustart);
+  // der Hinweis des Plans beschriebe einen Wechsel der laufenden Sitzung und entfällt dann.
+  if AnnounceChoice then
+  begin
+    Exit;
   end;
   if SwitchedNow and Result.ProviderChanged then
   begin
@@ -551,6 +621,25 @@ begin
   TDpccGuard.Log(TDpccIdeCheck.Evaluate(mInput).LogLine);
 end;
 
+class procedure TDpccIdeInsightSwitch.StartFinished;
+var
+  mHint: string;
+begin
+  // Ab jetzt ist jede Änderung der Betriebsart eine Wahl in der laufenden Sitzung (AnnounceChoice).
+  StartDone := True;
+  AnnouncedMode := TDpccIdeSettings.Current.Mode;
+  if not TDpccIdeSettings.SwitchPending then
+  begin
+    Exit;
+  end;
+  // Delphi 12, Package in der laufenden IDE neu geladen, während eine andere Betriebsart gewählt ist: dieselbe Zeile
+  // wie nach OK, damit klar bleibt, in welcher Betriebsart die Sitzung arbeitet.
+  mHint := TDpccModeState.SwitchHint(AnnouncedMode, TDpccIdeSettings.StartMode, TDpccIdeSettings.IdeVersion,
+    TDpccLanguage.German);
+  TDpccGuard.Log('Betriebsart: ' + mHint);
+  ShowLine(TDpccModeState.SwitchHint(AnnouncedMode, TDpccIdeSettings.StartMode, TDpccIdeSettings.IdeVersion));
+end;
+
 class procedure TDpccIdeInsightSwitch.AfterOptions(AWasMode, APageMode: TDpccOperatingMode;
   const AIdeSwitchedTo: string);
 var
@@ -563,10 +652,21 @@ begin
   // beim Schließen gelesene: Wählt der Nutzer im selben OK im Code-Insight-Dialog der IDE einen Anbieter, hat
   // ProviderChosen die Betriebsart schon danach umgestellt; ein Plan mit der alten Betriebsart drehte die Wahl zurück
   // und hinterließe AtExit den falschen Anlass.
+  // Delphi 12 (Auftrag MS, Schritt 2): Das ist die gewählte Betriebsart. Der Plan schreibt nur die Registry für den
+  // nächsten Start; die laufende Sitzung bleibt in der Betriebsart vom Start (TDpccIdeSettings.EffectiveMode), und
+  // Apply sagt die Wahl mit einer Zeile an.
   mIsMode := TDpccIdeSettings.Current.Mode;
   mTrigger := TDpccIdeContext.ModeTrigger(mIsMode);
   mBefore := mIsMode;
-  if AWasMode <> APageMode then
+  if (AWasMode <> APageMode) and TDpccIdeSettings.SwitchNeedsRestart then
+  begin
+    // mBefore bleibt die gewählte: Die Hinweise des Plans zu Aus ↔ Server („beim nächsten Öffnen einer Projektgruppe“)
+    // beschrieben einen Wechsel der laufenden Sitzung, den es unter Delphi 12 nicht gibt.
+    TDpccGuard.Log(Format('IDE-Kontext: Betriebsart mit OK gewählt: %s → %s (Delphi 12: gilt nach dem Neustart; die ' +
+      'Sitzung arbeitet weiter in der Betriebsart %s)', [TDpccOperatingModes.LogName(AWasMode),
+      TDpccOperatingModes.LogName(APageMode), TDpccOperatingModes.LogName(TDpccIdeSettings.EffectiveMode)]));
+  end
+  else if AWasMode <> APageMode then
   begin
     TDpccGuard.Log(Format('IDE-Kontext: Betriebsart mit OK umgestellt: %s → %s', [TDpccOperatingModes.LogName(AWasMode),
       TDpccOperatingModes.LogName(APageMode)]));
@@ -677,7 +777,8 @@ begin
           begin
             // Delphi 12: Wunsch nach Plugin; der Plan stellt den Anbieter in der Registry zurück auf DelphiLSP. Die
             // Gegenprüfung nach dem Dialog liest die Registry (ohne Vorgabe dpcc): Schreibt die IDE mit OK dpcc,
-            // stellt sie DelphiLSP erneut.
+            // stellt sie DelphiLSP erneut. Auch das ist nur die Wahl für den nächsten Start (Auftrag MS, Schritt 2):
+            // Apply speichert Plugin und sagt es mit einer Zeile an, die Sitzung bleibt in der Betriebsart vom Start.
             TDpccGuard.Log('IDE-Kontext: dpcc im Code-Insight-Dialog der IDE gewählt (Delphi 12: Betriebsart Plugin, ' +
               'der Anbieter bleibt DelphiLSP; wirkt nach dem Neustart von Delphi 12)');
             TDpccIdeInsightSwitch.Apply(TDpccIdeContextTrigger.Start, TDpccIdeCheck.cDpccId, True);

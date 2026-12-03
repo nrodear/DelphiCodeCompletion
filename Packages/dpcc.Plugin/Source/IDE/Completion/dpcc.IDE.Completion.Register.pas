@@ -21,7 +21,10 @@
 //     gelöst (UnhookWinEvent), bevor Code der BPL entladen wird;
 //   - den Hauptschalter ohne Neustart (#407): Springt er nach einer Änderung der Einstellungen um, startet der
 //     Manager beim Einschalten Sitzung und Server bzw. schließt beim Ausschalten seine Fenster
-//     (TDpccMasterSwitch);
+//     (TDpccMasterSwitch). Maßgeblich ist die wirksame Betriebsart (TDpccIdeSettings.EffectiveEnabled, Auftrag MS,
+//     Schritt 2): Unter Delphi 12 ist das bis zum Neustart die Betriebsart vom Start, der Schalter springt dort in
+//     der laufenden Sitzung also nie um; OK speichert nur die Wahl. Die Startbetriebsart steht nach ApplyIdeContext
+//     fest (FixStartMode), vor der Umleitung und dem Manager;
 //   - die Optionsseite „dpcc“ (seit S2 ohne die Unterseiten „Snippets“ und „Server“).
 //   - das Ablaufprotokoll (LOG1, TDpccFlow): Ziel ist das Diagnoseprotokoll des Managers; „Ablauf protokollieren
 //     (Log)“ bzw. Diagnose = 1 schaltet es beim Anmelden und nach OK ohne Neustart (ApplyFlow), mit einer Zeile im
@@ -423,6 +426,7 @@ begin
   end;
   // Delphi 12, Betriebsart Plugin: DelphiLSP bleibt dort gewählt (TDpccIdeCheck.PluginKeepsLsp); das ist so gewollt.
   mNote := '';
+  // PluginBesideLsp gilt nach der wirksamen Betriebsart der Sitzung.
   if TDpccIdeSettings.PluginBesideLsp and SameText(mSelected, TDpccIdeCheck.cDelphiLspId) then
   begin
     mNote := ' (Delphi 12, Betriebsart Plugin: so vorgesehen, dpcc arbeitet daneben)';
@@ -705,24 +709,35 @@ end;
 /// richtigen Hauptschalter startet. Die Strukturhervorhebung der IDE fasst dpcc seit S9 gar nicht mehr an.</summary>
 procedure ApplyIdeContext;
 begin
-  TDpccIdeInsightSwitch.ApplyAtStart;
+  try
+    TDpccIdeInsightSwitch.ApplyAtStart;
+  finally
+    // Betriebsart der Sitzung (Auftrag MS, Schritt 2): Nach dem Abgleich beim Start steht sie fest, auch wenn er
+    // scheiterte. Unter Delphi 12 gilt sie bis zum Neustart (TDpccIdeSettings.EffectiveMode); jede spätere Änderung ist
+    // nur die Wahl für den nächsten Start und wird mit einer Zeile angesagt (StartFinished).
+    TDpccIdeSettings.FixStartMode;
+    TDpccIdeInsightSwitch.StartFinished;
+  end;
 end;
 
 /// <summary>Hook für die Betriebsart Server einbauen (dpcc.IDE.Foundation.LspRedirect).</summary>
 procedure InstallLspRedirect;
 begin
   // Betriebsart unter dem Namen dieses Profils und dieser Version (IdeScope; Standardprofil: "OperatingMode 23.0").
-  TDpccLspRedirectHook.Install(TDpccIdeSettings.IdeScope);
+  // Delphi 12: Der Hook entscheidet bis zum Neustart nach der Betriebsart vom Start (StartMode), nicht nach der
+  // Registry.
+  TDpccLspRedirectHook.Install(TDpccIdeSettings.IdeScope, TDpccIdeSettings.StartMode);
   // Gegenseitiger Ausschluss, im Protokoll belegt: Nur Plugin startet den eingebauten Server (bei Bedarf); Aus und
-  // Server nie (ein späterer Wechsel meldet RequestStart, dpcc.IDE.CodeInsight.Manager.Session).
-  if TDpccIdeSettings.Current.Enabled then
+  // Server nie (ein späterer Wechsel meldet RequestStart, dpcc.IDE.CodeInsight.Manager.Session). Nach der wirksamen
+  // Betriebsart der Sitzung.
+  if TDpccIdeSettings.EffectiveEnabled then
   begin
     TDpccGuard.Log('Eingebauter Server: startet bei Bedarf (Betriebsart Plugin); keine Umleitung von DelphiLSP');
   end
   else
   begin
     TDpccGuard.Log('Eingebauter Server: startet nicht (Betriebsart ' +
-      TDpccOperatingModes.LogName(TDpccIdeSettings.Current.Mode) + ')');
+      TDpccOperatingModes.LogName(TDpccIdeSettings.EffectiveMode) + ')');
   end;
 end;
 
@@ -747,7 +762,7 @@ begin
   TDpccMainThread.ForceQueue(TDpccFeature.Settings,
     procedure
     begin
-      if (ManagerInstance <> nil) and (TDpccIdeSettings.Current.Enabled = AEnabled) then
+      if (ManagerInstance <> nil) and (TDpccIdeSettings.EffectiveEnabled = AEnabled) then
       begin
         ManagerInstance.MasterSwitchChanged(AEnabled);
       end;
@@ -814,7 +829,9 @@ begin
   // Ablauf protokollieren (LOG1): sofort, ohne Neustart.
   ApplyFlow(False);
   // Die Schalter der IDE gleicht seit IDECHECK nur noch TDpccIdeInsightSwitch ab (Start, OK, Wahl im Dialog).
-  case MasterSwitch.Update(TDpccIdeSettings.Current.Enabled) of
+  // Hauptschalter nach der wirksamen Betriebsart: Unter Delphi 12 ändert OK sie nicht (gilt nach dem Neustart), dort
+  // startet und stoppt hier also nichts und kein Fenster von dpcc geht auf oder zu.
+  case MasterSwitch.Update(TDpccIdeSettings.EffectiveEnabled) of
     TDpccMasterSwitchChange.TurnedOn:
       QueueMasterSwitch(True);
     TDpccMasterSwitchChange.TurnedOff:
@@ -922,8 +939,8 @@ begin
   Start('SaveNotifier', StartSaveNotifier);
   // Fenster von Help Insight der IDE zur Laufzeit verbergen (HI1); der Rückruf liest den Hauptschalter selbst.
   Start('HelpInsightHide', TDpccHelpInsightHide.Start);
-  // Ausgang für den Hauptschalter (#407): Stand beim Anmelden.
-  MasterSwitch.Reset(TDpccIdeSettings.Current.Enabled);
+  // Ausgang für den Hauptschalter (#407): Stand beim Anmelden, nach der wirksamen Betriebsart.
+  MasterSwitch.Reset(TDpccIdeSettings.EffectiveEnabled);
   TDpccIdeSettings.OnChanged := SettingsChanged;
   Start('Options', RegisterOptions);
   TDpccGuard.Log('dpcc angemeldet (Code Completion)');

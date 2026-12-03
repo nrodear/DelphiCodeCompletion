@@ -131,8 +131,9 @@ begin
     Exit;
   end;
   mSettings := TDpccIdeSettings.Current;
-  // Eigener Tooltip: nur, wenn er auch erscheinen kann (nicht durch die Sicherung abgeschaltet).
-  mReason := TDpccHelpInsightRule.Decide(mClass, mSettings.Enabled and not TDpccShutdown.Signalled,
+  // Eigener Tooltip: nur, wenn er auch erscheinen kann (nicht durch die Sicherung abgeschaltet). „dpcc an“ nach der
+  // wirksamen Betriebsart der Sitzung (Delphi 12: die vom Start, bis zum Neustart).
+  mReason := TDpccHelpInsightRule.Decide(mClass, TDpccIdeSettings.EffectiveEnabled and not TDpccShutdown.Signalled,
     mSettings.HoverTooltip and not TDpccGuard.Disabled(TDpccFeature.Hover), gPopupOpen);
   if mReason = TDpccHelpInsightHideReason.None then
   begin

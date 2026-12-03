@@ -26,6 +26,12 @@
 // nichts, also auch kein OK-Wechsel, der die Zugriffsverletzung auslöst). dpcc im Feld gewählt zeigt auf der Seite
 // Plugin, DelphiLSP lässt Plugin stehen. Den Anbieter dpcc nach einer Wahl im Feld stellt der Plan nach dem Dialog in
 // der Registry zurück (TDpccIdeInsightSwitch.ProviderChosen).
+// Delphi 12 seit Auftrag MS, Schritt 2 (Entscheidung vom 03.12.2026): Ein Wechsel der Betriebsart gilt dort erst nach
+// dem Neustart; die laufende Sitzung bleibt, wie sie begann. Der Abgleich setzt das Feld der IDE dort deshalb gar nicht
+// mehr (PushAllowed): Mit OK übernähme die IDE ein gesetztes Feld, riefe ManagerEnabled/ManagerDisabled und stellte den
+// Anbieter in der laufenden Sitzung halb um. Auch die Betriebsart der offenen Seite geht nicht mehr an die Umleitung
+// (ReportMode). Es bleibt die Richtung Feld → Seite: Wählt der Nutzer im Feld selbst einen Anbieter, zeigt die Seite
+// die passende Betriebsart (nur die Wahl; sie gilt nach dem Neustart). Delphi 13 gleicht ab wie bisher.
 
 interface
 
@@ -39,7 +45,8 @@ type
     class procedure Attach(APage: TDpccSettingsPage); static;
     /// <summary>Beim Schließen des Dialogs (DialogClosed, nach dem Speichern der Seite): Hat der Abgleich das Feld
     /// der IDE gesetzt und wurde mit OK (AAccepted) geschlossen, hat die IDE den Anbieter schon selbst umgestellt –
-    /// dann dessen Kennung, sonst ''. Gibt die Betriebsart für die Umleitung wieder frei (ClearPendingMode).</summary>
+    /// dann dessen Kennung, sonst '' (unter Delphi 12 immer ''). Gibt die Betriebsart für die Umleitung wieder frei
+    /// (ClearPendingMode).</summary>
     class function TakeCommitted(AAccepted: Boolean): string; static;
   end;
 
@@ -90,7 +97,8 @@ type
     FPushed: string;
     /// <summary>Was das Feld beim letzten Blick zeigte (Sprache Delphi).</summary>
     FFieldNow: string;
-    /// <summary>Betriebsart an die Umleitung melden (gilt bis zum Speichern bzw. Abbrechen).</summary>
+    /// <summary>Betriebsart an die Umleitung melden (gilt bis zum Speichern bzw. Abbrechen); unter Delphi 12 nicht.
+    /// </summary>
     procedure ReportMode;
     procedure Tick(Sender: TObject);
     procedure ModeChanged;
@@ -260,6 +268,11 @@ end;
 
 procedure TFieldSync.ReportMode;
 begin
+  // Delphi 12: Die Umleitung bleibt bis zum Neustart bei der Betriebsart vom Start; die offene Seite ändert nichts.
+  if TDpccIdeSettings.SwitchNeedsRestart then
+  begin
+    Exit;
+  end;
   TDpccLspRedirectHook.SetPendingMode(FSync.Mode);
 end;
 
@@ -435,16 +448,16 @@ function TFieldSync.PushAllowed(const ATarget: string; out AReason: string): Boo
 begin
   AReason := '';
   Result := True;
-{$IF CompilerVersion < 37.0}
-  // Delphi 12 ohne geöffnetes Projekt: Ein Wechsel weg von dpcc auf DelphiLSP mit OK bringt die Zugriffsverletzung
-  // der IDE in IDELSP290.bpl. Dann nur dpcc setzen, alles andere bleibt dem Weg über die Registry.
-  if not TDpccProviderSync.IsDpcc(ATarget) and (GetActiveProject = nil) then
+  // Delphi 12: Ein Wechsel der Betriebsart gilt nach dem Neustart. dpcc setzt das Feld der IDE dort nie: Mit OK
+  // übernähme die IDE es und stellte den Anbieter in der laufenden Sitzung um (ohne geöffnetes Projekt bringt ein
+  // Wechsel auf DelphiLSP dort sogar eine Zugriffsverletzung der IDE in IDELSP290.bpl). Die Wahl der Seite gilt mit OK
+  // über die Registry.
+  if TDpccIdeSettings.SwitchNeedsRestart then
   begin
-    AReason := 'Delphi 12 ohne geöffnetes Projekt (Wechsel auf DelphiLSP mit OK bringt dort eine Zugriffsverletzung ' +
-      'der IDE); die Betriebsart gilt mit OK über die Registry, nach dem Neustart';
+    AReason := 'Delphi 12: Ein Wechsel der Betriebsart gilt nach dem Neustart, dpcc setzt das Feld der IDE in der ' +
+      'laufenden Sitzung nicht (Ziel wäre „' + ATarget + '“); die Wahl gilt mit OK über die Registry';
     Result := False;
   end;
-{$ENDIF}
 end;
 
 procedure TFieldSync.Push(const AField, ATarget: string);

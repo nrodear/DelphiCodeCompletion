@@ -10,9 +10,10 @@
 //     dann höchstens cDrainMs warten, bis kein Aufruf mehr im Hook steckt. Danach ruft niemand mehr Code dieser BPL;
 //     beim Entladen/Neuladen des Packages in der laufenden IDE startet danach wieder das Original.
 //   - Bei jedem Aufruf die Betriebsart dieser Version frisch aus der Registry lesen (RegQueryValueEx, ohne
-//     Hauptthread) und die reine Entscheidung TDpccLspRedirect.Decide fragen. Fehlt die EXE oder schlägt ihr Start
-//     fehl: Originalaufruf, eine Zeile ins dpcc-Protokoll. Alles in try/except; im Zweifel geht der Originalaufruf
-//     unverändert durch. Flags, Handles, Umgebung, Arbeitsordner und StartupInfo bleiben, wie die IDE sie setzt.
+//     Hauptthread; unter Delphi 12 statt dessen die Betriebsart vom Start, siehe unten) und die reine Entscheidung
+//     TDpccLspRedirect.Decide fragen. Fehlt die EXE oder schlägt ihr Start fehl: Originalaufruf, eine Zeile ins
+//     dpcc-Protokoll. Alles in try/except; im Zweifel geht der Originalaufruf unverändert durch. Flags, Handles,
+//     Umgebung, Arbeitsordner und StartupInfo bleiben, wie die IDE sie setzt.
 //   - Gegenseitiger Ausschluss: Nach einer Umleitung in dieser Sitzung (Redirected) startet der eingebaute Server
 //     nicht mehr, bis Delphi neu startet (dpcc.IDE.CodeInsight.Manager.Session.RequestStart). Im Plugin-Betrieb
 //     leitet der Hook nie um (Betriebsart <> Server). Delphi 13 ruft DelphiLSP dann ohnehin nicht; unter Delphi 12
@@ -20,6 +21,12 @@
 //   - Solange der Optionsdialog mit der Seite „dpcc“ offen ist, gilt deren Betriebsart (SetPendingMode): Mit OK stellt
 //     die IDE einen über den Abgleich gesetzten Anbieter sofort um und startet DelphiLSP schon, bevor die Seite
 //     speichert (gemessen in Delphi 13 am 30.11.2026). Nach dem Speichern bzw. Abbrechen ClearPendingMode.
+//   - Delphi 12 (Auftrag MS, Schritt 2, Entscheidung vom 03.12.2026): Ein Wechsel der Betriebsart gilt dort erst nach
+//     dem Neustart. Der Hook entscheidet deshalb die ganze Sitzung nach der Betriebsart vom Start (Install, AStartMode)
+//     und liest weder die Registry noch die Betriebsart der offenen Seite (Regel in TDpccModeState.RedirectMode).
+//     Delphi 13 bleibt bei frisch gelesen bzw. offener Seite.
+//   - Messgrößen für den Satz „wer antwortet“ (Schritt 3): RedirectCount, ServerPid, OriginalPid neben Redirected,
+//     ServerRunning und OriginalRunning.
 
 interface
 
@@ -33,12 +40,24 @@ type
     cDrainMs = 5000;
   public
     /// <summary>Hook einbauen (Hauptthread, beim Anmelden). AVersion: Version der IDE ("23.0", "37.0"), mit eigenem
-    /// Registry-Profil davor das Profil (TDpccIdeSettings.IdeScope), für den Registry-Namen der Betriebsart.</summary>
-    class procedure Install(const AVersion: string); static;
+    /// Registry-Profil davor das Profil (TDpccIdeSettings.IdeScope), für den Registry-Namen der Betriebsart.
+    /// AStartMode: Betriebsart, mit der die Sitzung begann (TDpccIdeSettings.StartMode); unter Delphi 12 entscheidet
+    /// der Hook bis zum Neustart danach, unter Delphi 13 bleibt sie ohne Wirkung.</summary>
+    class procedure Install(const AVersion: string; AStartMode: TDpccOperatingMode); static;
     /// <summary>Hook abbauen (Abmelden, finalization); mehrfach aufrufbar.</summary>
     class procedure Uninstall; static;
     /// <summary>Hat der Hook in dieser Sitzung schon einmal auf dpcc.LspServer.exe umgeleitet?</summary>
     class function Redirected: Boolean; static;
+    /// <summary>Zahl der Umleitungen auf dpcc.LspServer.exe, seit der Hook eingebaut ist.</summary>
+    class function RedirectCount: Integer; static;
+    /// <summary>Prozessnummer des zuletzt umgeleitet gestarteten dpcc.LspServer.exe; 0 ohne.</summary>
+    class function ServerPid: Integer; static;
+    /// <summary>Prozessnummer des zuletzt nicht umgeleitet gestarteten DelphiLSP.exe; 0 ohne (dann wurde seit dem
+    /// Einbau keins gestartet).</summary>
+    class function OriginalPid: Integer; static;
+    /// <summary>Betriebsart, nach der der Hook den nächsten Start von DelphiLSP entscheidet
+    /// (TDpccModeState.RedirectMode).</summary>
+    class function DecisionMode: TDpccOperatingMode; static;
     /// <summary>Läuft das zuletzt umgeleitet gestartete dpcc.LspServer.exe noch? (Gegenseitiger Ausschluss ohne
     /// Neustart: Stellt die IDE mit OK sofort auf dpcc um, beendet sie ihren Server; danach darf der eingebaute starten.)
     /// </summary>
@@ -68,6 +87,7 @@ uses
   System.Classes,
   dpcc.Core.Diagnostics.Guard,
   dpcc.Core.Diagnostics.ImportPatch,
+  dpcc.Core.Settings.ModeState,
   dpcc.Core.Lsp.ServerRedirect;
 
 const
@@ -109,6 +129,9 @@ var
   /// <summary>Betriebsart der offenen Seite dpcc (Ord + 1; 0 = keine, dann die gespeicherte). Ein Integer, damit der
   /// Hook sie ohne Sperre aus jedem Thread lesen kann.</summary>
   GPendingMode: Integer;
+  /// <summary>Betriebsart, mit der die Sitzung begann (Ord, gesetzt von Install vor dem Einbau); unter Delphi 12 gilt
+  /// sie für jede Entscheidung.</summary>
+  GStartMode: Integer;
   /// <summary>PID des zuletzt umgeleitet gestarteten dpcc.LspServer.exe; 0 ohne.</summary>
   GServerPid: Integer;
   /// <summary>PID des zuletzt nicht umgeleitet gestarteten DelphiLSP.exe; 0 ohne.</summary>
@@ -192,6 +215,28 @@ begin
   end;
 end;
 
+/// <summary>Betriebsart für die nächste Entscheidung (aus jedem Thread): unter Delphi 12 die vom Start der Sitzung,
+/// ohne die Registry zu lesen; sonst die der offenen Seite „dpcc“, ohne sie die frisch gelesene.</summary>
+function DecideMode: TDpccOperatingMode;
+var
+  mPending: Integer;
+  mStart, mStored, mPage: TDpccOperatingMode;
+begin
+  mStart := TDpccOperatingMode(GStartMode);
+  mPending := GPendingMode;
+  mPage := mStart;
+  if mPending > 0 then
+  begin
+    mPage := TDpccOperatingMode(mPending - 1);
+  end;
+  mStored := mStart;
+  if not TDpccModeState.SwitchNeedsRestart(GVersion) and (mPending <= 0) then
+  begin
+    mStored := ReadMode;
+  end;
+  Result := TDpccModeState.RedirectMode(mStored, mStart, mPending > 0, mPage, GVersion);
+end;
+
 function HookedCreateProcessW(lpApplicationName: PWideChar; lpCommandLine: PWideChar;
   lpProcessAttributes, lpThreadAttributes: PSecurityAttributes; bInheritHandles: BOOL;
   dwCreationFlags: DWORD; lpEnvironment: Pointer; lpCurrentDirectory: PWideChar;
@@ -223,14 +268,8 @@ begin
       if TDpccLspRedirect.IsDelphiLsp(mInput.ApplicationName) or
         (Pos(LowerCase(TDpccLspRedirect.cDelphiLspExe), LowerCase(mInput.CommandLine)) > 0) then
       begin
-        if GPendingMode > 0 then
-        begin
-          mInput.Mode := TDpccOperatingMode(GPendingMode - 1);
-        end
-        else
-        begin
-          mInput.Mode := ReadMode;
-        end;
+        // Delphi 12: die Betriebsart vom Start der Sitzung; Delphi 13: offene Seite, sonst frisch gelesen.
+        mInput.Mode := DecideMode;
         if mInput.Mode = TDpccOperatingMode.Server then
         begin
           mInput.ServerExe := LocateServer;
@@ -357,7 +396,7 @@ begin
       LeaveCriticalSection(GLock);
     end;
     Log(Format('Hook %s (%s): %d Eintrag/Einträge in %s umgebogen; Betriebsart jetzt %s; EXE: %s', [AWhen,
-      GVersion, mCount, cTargetModule, TDpccOperatingModes.LogName(ReadMode), LocateServer]));
+      GVersion, mCount, cTargetModule, TDpccOperatingModes.LogName(DecideMode), LocateServer]));
   except
     on E: Exception do
     begin
@@ -395,7 +434,7 @@ end;
 
 { TDpccLspRedirectHook }
 
-class procedure TDpccLspRedirectHook.Install(const AVersion: string);
+class procedure TDpccLspRedirectHook.Install(const AVersion: string; AStartMode: TDpccOperatingMode);
 begin
   try
     if not GLockReady then
@@ -404,6 +443,7 @@ begin
       GLockReady := True;
     end;
     GVersion := AVersion;
+    AtomicExchange(GStartMode, Ord(AStartMode));
     if Installed or (GWaiter <> nil) then
     begin
       Exit;
@@ -475,6 +515,31 @@ end;
 class function TDpccLspRedirectHook.Redirected: Boolean;
 begin
   Result := GRedirects > 0;
+end;
+
+class function TDpccLspRedirectHook.RedirectCount: Integer;
+begin
+  Result := GRedirects;
+end;
+
+class function TDpccLspRedirectHook.ServerPid: Integer;
+begin
+  Result := GServerPid;
+end;
+
+class function TDpccLspRedirectHook.OriginalPid: Integer;
+begin
+  Result := GOriginalPid;
+end;
+
+class function TDpccLspRedirectHook.DecisionMode: TDpccOperatingMode;
+begin
+  try
+    Result := DecideMode;
+  except
+    on Exception do
+      Result := TDpccOperatingMode(GStartMode);
+  end;
 end;
 
 function PidRunning(APid: Integer): Boolean;

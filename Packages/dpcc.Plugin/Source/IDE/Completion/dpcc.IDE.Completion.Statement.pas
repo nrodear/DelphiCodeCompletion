@@ -4,7 +4,8 @@
 // dpcc.IDE.Completion.Register (TDpccCompletionKeys); hier wird gelesen und geschrieben: Puffertext und Schreibmarke
 // lesen, TDpccCompleteStatement (dpcc.Core.Editor.CompleteStatement) entscheiden lassen, die Änderungen mit einem
 // Schreiber (CreateUndoableWriter) als einen Rückgängig-Schritt einsetzen, danach die Schreibmarke an die neue Stelle.
-// Gilt in den Betriebsarten Plugin und Server (das Plugin ist in beiden geladen), nicht in Aus, nur mit dem Schalter
+// Gilt in den Betriebsarten Plugin und Server (das Plugin ist in beiden geladen), nicht in Aus (nach der wirksamen
+// Betriebsart der Sitzung, TDpccIdeSettings.EffectiveMode: unter Delphi 12 die vom Start), nur mit dem Schalter
 // StatementCommand (Vorgabe an; bei jedem Tastendruck gelesen, wirkt also ohne Neustart) und nur in Delphi-Dateien.
 // Ändert keine Einstellung der IDE. Ohne sichere Entscheidung bleibt der Text unverändert; die Taste gehört dann
 // trotzdem dpcc (kein Zeichen, kein Ton).
@@ -45,7 +46,7 @@ var
 begin
   mSettings := TDpccIdeSettings.Current;
   mExtension := LowerCase(ExtractFileExt(AFileName));
-  Result := mSettings.CompleteStatement and (mSettings.Mode in [TDpccOperatingMode.Plugin,
+  Result := mSettings.CompleteStatement and (TDpccIdeSettings.EffectiveMode in [TDpccOperatingMode.Plugin,
     TDpccOperatingMode.Server]) and ((mExtension = '.pas') or (mExtension = '.dpr') or (mExtension = '.dpk') or
     (mExtension = '.inc'));
 end;

@@ -4,7 +4,8 @@
 // ohne IDE, Registry und Prozesse: wirksame Betriebsart je Version (Delphi 12 bis zum Neustart die vom Start, Delphi 13
 // die gewählte), wer antwortet, Fall und IST-Satz als Tabelle mit allen Fällen (auch Fehlerfälle), Hinweiszeile zum
 // Wechsel, alle Kombinationen der Angaben in beiden Sprachen (genau ein Satz, nennt die Wahl), Texttabelle und
-// Protokollzeile.
+// Protokollzeile. Seit Schritt 2: die Zeile nach einer geänderten Wahl (ChoiceHint, auch zurück auf die Betriebsart vom
+// Start) und die Betriebsart, nach der die Umleitung entscheidet (RedirectMode).
 
 interface
 
@@ -40,6 +41,15 @@ type
     /// sonst leer.</summary>
     [Test]
     procedure SwitchHintOnlyWhenPending;
+    /// <summary>Zeile nach einer geänderten Wahl: unter Delphi 12 bei ausstehendem Wechsel die Hinweiszeile, zurück
+    /// auf die Betriebsart vom Start „kein Wechsel mehr ausstehend“ (wörtlich in beiden Sprachen); ohne geänderte Wahl
+    /// und unter Delphi 13 leer. Alle sechs Wechsel und ihre Rückwege.</summary>
+    [Test]
+    procedure ChoiceHintAfterChangedChoice;
+    /// <summary>Betriebsart der Umleitung: unter Delphi 12 immer die vom Start (weder die gespeicherte noch die der
+    /// offenen Seite), unter Delphi 13 die der offenen Seite, ohne sie die gespeicherte.</summary>
+    [Test]
+    procedure RedirectModePerVersion;
     /// <summary>Texttabelle angemeldet: gleich lang, kein leerer Text, gleiche Platzhalter in beiden Sprachen.
     /// </summary>
     [Test]
@@ -502,6 +512,107 @@ begin
             Format('%s: %s nach %s', [mVersion, TDpccOperatingModes.LogName(mStart),
             TDpccOperatingModes.LogName(mChosen)]));
         end;
+end;
+
+procedure TDpccModeStateTests.ChoiceHintAfterChangedChoice;
+var
+  mVersion, mText: string;
+  mPrevious, mChosen, mStart: TDpccOperatingMode;
+  mLanguage: TDpccLanguage;
+  mCount: Integer;
+begin
+  // Wechsel steht aus: dieselbe Zeile wie SwitchHint.
+  Assert.AreEqual('Betriebsart Server gilt nach dem Neustart von Delphi 12; bis dahin arbeitet dpcc weiter in der ' +
+    'Betriebsart Plugin.', TDpccModeState.ChoiceHint(TDpccOperatingMode.Plugin, TDpccOperatingMode.Server,
+    TDpccOperatingMode.Plugin, '23.0', TDpccLanguage.German));
+  // Von einer ausstehenden Wahl auf eine andere ausstehende: die neue Wahl, weiter die Betriebsart vom Start.
+  Assert.AreEqual('Betriebsart Aus gilt nach dem Neustart von Delphi 12; bis dahin arbeitet dpcc weiter in der ' +
+    'Betriebsart Plugin.', TDpccModeState.ChoiceHint(TDpccOperatingMode.Server, TDpccOperatingMode.Off,
+    TDpccOperatingMode.Plugin, '23.0', TDpccLanguage.German));
+  // Zurück auf die Betriebsart vom Start: kein Wechsel mehr ausstehend.
+  Assert.AreEqual('Betriebsart Plugin gewählt: Das ist die Betriebsart, in der dpcc seit dem Start von Delphi 12 ' +
+    'arbeitet; es steht kein Wechsel mehr aus.', TDpccModeState.ChoiceHint(TDpccOperatingMode.Server,
+    TDpccOperatingMode.Plugin, TDpccOperatingMode.Plugin, 'dpccSwitchTest 23.0', TDpccLanguage.German));
+  Assert.AreEqual('Mode Off selected: this is the mode dpcc has been working in since Delphi 12 started; no switch ' +
+    'is pending any more.', TDpccModeState.ChoiceHint(TDpccOperatingMode.Plugin, TDpccOperatingMode.Off,
+    TDpccOperatingMode.Off, '23.0', TDpccLanguage.English));
+  mCount := 0;
+  for mVersion in ['23.0', '37.0', ''] do
+    for mPrevious := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
+      for mChosen := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
+        for mStart := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
+          for mLanguage := Low(TDpccLanguage) to High(TDpccLanguage) do
+          begin
+            Inc(mCount);
+            mText := TDpccModeState.ChoiceHint(mPrevious, mChosen, mStart, mVersion, mLanguage);
+            if (mVersion <> '23.0') or (mChosen = mPrevious) then
+            begin
+              // Delphi 13 wechselt sofort; ohne geänderte Wahl keine Zeile.
+              Assert.AreEqual('', mText, Format('%s: %s nach %s (Start %s)', [mVersion,
+                TDpccOperatingModes.LogName(mPrevious), TDpccOperatingModes.LogName(mChosen),
+                TDpccOperatingModes.LogName(mStart)]));
+            end
+            else if mChosen <> mStart then
+            begin
+              Assert.AreEqual(TDpccModeState.SwitchHint(mChosen, mStart, mVersion, mLanguage), mText,
+                'ausstehend: wie SwitchHint');
+              Assert.IsTrue(ContainsStr(mText, TDpccModeState.ModeName(mStart, mLanguage) + '.'),
+                'nennt die Betriebsart vom Start: ' + mText);
+            end
+            else
+            begin
+              Assert.IsTrue(StartsStr(IfThen(mLanguage = TDpccLanguage.German, 'Betriebsart ', 'Mode ') +
+                TDpccModeState.ModeName(mChosen, mLanguage), mText), 'nennt die Wahl: ' + mText);
+              Assert.IsTrue(ContainsStr(mText, 'Delphi 12') and not ContainsStr(mText, '%'), 'vollständig: ' + mText);
+              Assert.IsFalse(ContainsStr(mText, 'Neustart') or ContainsStr(mText, 'restarting'),
+                'kein Neustart mehr angesagt: ' + mText);
+            end;
+          end;
+  Assert.AreEqual(3 * 3 * 3 * 3 * 2, mCount, 'alle Kombinationen');
+  Assert.AreEqual(TDpccModeState.ChoiceHint(TDpccOperatingMode.Plugin, TDpccOperatingMode.Server,
+    TDpccOperatingMode.Plugin, '23.0', TDpccTextLanguage.Current), TDpccModeState.ChoiceHint(
+    TDpccOperatingMode.Plugin, TDpccOperatingMode.Server, TDpccOperatingMode.Plugin, '23.0'), 'aktuelle Sprache');
+end;
+
+procedure TDpccModeStateTests.RedirectModePerVersion;
+var
+  mVersion: string;
+  mStored, mStart, mPage: TDpccOperatingMode;
+  mOpen: Boolean;
+begin
+  // Der belegte Mischzustand (03.12., Plugin → Server mit OK): Delphi 12 leitet weiter nicht um.
+  Assert.AreEqual(TDpccOperatingMode.Plugin, TDpccModeState.RedirectMode(TDpccOperatingMode.Server,
+    TDpccOperatingMode.Plugin, True, TDpccOperatingMode.Server, '23.0'), 'Delphi 12: Plugin vom Start bleibt');
+  // Server → Plugin bzw. Aus: Delphi 12 leitet bis zum Neustart weiter um.
+  Assert.AreEqual(TDpccOperatingMode.Server, TDpccModeState.RedirectMode(TDpccOperatingMode.Off,
+    TDpccOperatingMode.Server, False, TDpccOperatingMode.Off, 'dpccSwitchTest 23.0'), 'Delphi 12: Server vom Start');
+  // Delphi 13 wie bisher: offene Seite vor gespeichert.
+  Assert.AreEqual(TDpccOperatingMode.Server, TDpccModeState.RedirectMode(TDpccOperatingMode.Plugin,
+    TDpccOperatingMode.Plugin, True, TDpccOperatingMode.Server, '37.0'), 'Delphi 13: offene Seite');
+  Assert.AreEqual(TDpccOperatingMode.Off, TDpccModeState.RedirectMode(TDpccOperatingMode.Off,
+    TDpccOperatingMode.Server, False, TDpccOperatingMode.Server, '37.0'), 'Delphi 13: gespeichert');
+  for mVersion in ['23.0', 'Software\Embarcadero\BDS\23.0', '37.0', ''] do
+    for mStored := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
+      for mStart := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
+        for mPage := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
+          for mOpen := False to True do
+          begin
+            if TDpccModeState.SwitchNeedsRestart(mVersion) then
+            begin
+              Assert.AreEqual(mStart, TDpccModeState.RedirectMode(mStored, mStart, mOpen, mPage, mVersion),
+                'Delphi 12: immer die Betriebsart vom Start');
+            end
+            else if mOpen then
+            begin
+              Assert.AreEqual(mPage, TDpccModeState.RedirectMode(mStored, mStart, mOpen, mPage, mVersion),
+                'sonst: offene Seite');
+            end
+            else
+            begin
+              Assert.AreEqual(mStored, TDpccModeState.RedirectMode(mStored, mStart, mOpen, mPage, mVersion),
+                'sonst: gespeichert');
+            end;
+          end;
 end;
 
 procedure TDpccModeStateTests.TextTableComplete;

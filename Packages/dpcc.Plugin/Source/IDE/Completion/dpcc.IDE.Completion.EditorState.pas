@@ -266,7 +266,7 @@ begin
   FDocs := TDpccEditorCompletionDocs.Create(FPopup, FController, mDescriber,
     function: Boolean
     begin
-      Result := TDpccIdeSettings.Current.Enabled and TDpccIdeSettings.Current.CompletionDocs;
+      Result := TDpccIdeSettings.EffectiveEnabled and TDpccIdeSettings.Current.CompletionDocs;
     end,
     procedure(const AMessage: string)
     begin
@@ -374,13 +374,11 @@ begin
 end;
 
 procedure TDpccEditorCompletionState.PrepareTemplates;
-var
-  mSettings: TDpccPluginSettings;
 begin
   if FTemplates <> nil then
   begin
-    mSettings := TDpccIdeSettings.Current;
-    FTemplates.Prepare(mSettings.Enabled and mSettings.IdeTemplates);
+    // Wirksame Betriebsart Plugin (Delphi 12: die vom Start der Sitzung).
+    FTemplates.Prepare(TDpccIdeSettings.EffectiveEnabled and TDpccIdeSettings.Current.IdeTemplates);
   end;
 end;
 

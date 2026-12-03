@@ -1079,7 +1079,7 @@ begin
   end;
   Diagnose('Index neu aufbauen: Caches gelöscht, Start wieder frei');
   // Wie früher nur eine vorher laufende Sitzung neu starten; nicht bei inzwischen ausgeschaltetem Hauptschalter.
-  if ARestart and TDpccIdeSettings.Current.Enabled then
+  if ARestart and TDpccIdeSettings.EffectiveEnabled then
   begin
     RequestStart;
     Result := StartPending or (RunningSession <> nil);
@@ -1150,7 +1150,8 @@ var
 /// DelphiLSP gestartetes dpcc.LspServer.exe mehr läuft (nie beide gleichzeitig). Früher galt jede Umleitung in der
 /// Sitzung bis zum Neustart; seit die IDE beim Abgleich der beiden Optionsstellen mit OK sofort auf dpcc umstellt und
 /// dabei ihren Server beendet, zählt der laufende Prozess. Sonst eine Zeile ins Protokoll (je Grund einmal).
-/// </summary>
+/// Maßgeblich ist die wirksame Betriebsart der Sitzung (TDpccIdeSettings.EffectiveMode): Unter Delphi 12 ist das bis
+/// zum Neustart die vom Start, eine nur gewählte Betriebsart sperrt oder erlaubt den Start dort nicht.</summary>
 function StartAllowed: Boolean;
 var
   mReason: string;
@@ -1161,9 +1162,9 @@ begin
     mReason := 'dpcc.LspServer.exe läuft noch an Stelle von DelphiLSP (die IDE beendet ihn beim Wechsel auf dpcc ' +
       'bzw. beim Schließen der Projektgruppe)';
   end
-  else if not TDpccIdeSettings.Current.Enabled then
+  else if not TDpccIdeSettings.EffectiveEnabled then
   begin
-    mReason := 'Betriebsart ' + TDpccOperatingModes.LogName(TDpccIdeSettings.Current.Mode);
+    mReason := 'Betriebsart ' + TDpccOperatingModes.LogName(TDpccIdeSettings.EffectiveMode);
   end;
   Result := mReason = '';
   if Result then
@@ -1239,7 +1240,7 @@ begin
   mJob.Diagnose := Diagnosing;
   // Sprache der Oberfläche (#1458): Befunde, Code-Aktionen und Hover wie die Oberfläche.
   mJob.Locale := TDpccTextLanguage.Code;
-  mJob.MasterOn := TDpccIdeSettings.Current.Enabled;
+  mJob.MasterOn := TDpccIdeSettings.EffectiveEnabled;
   // Open Tools API nur hier im Hauptthread; der Hintergrund-Thread bekommt die fertigen Werte.
   try
     mJob.Projects := GroupProjects;
@@ -1305,7 +1306,7 @@ begin
   end;
   // Inzwischen abgeschaltet: IDE (SetEnabled), Hauptschalter, Abbau oder Entladen.
   mAllowed := not FShutDown and FEnabled and not TDpccShutdown.Signalled and
-    (not mJob.MasterOn or TDpccIdeSettings.Current.Enabled);
+    (not mJob.MasterOn or TDpccIdeSettings.EffectiveEnabled);
   case FLifecycle.FinishStart(mJob.Generation, mSucceeded, mAllowed, TDpccTicks.Now, mError) of
     TDpccStartOutcome.Adopt:
       begin
@@ -1918,8 +1919,9 @@ begin
     Exit;
   end;
   mExtension := LowerCase(ExtractFileExt(AFileName));
-  // Hauptschalter (#407): ausgeschaltet übernimmt die eingebaute Code Insight; ebenso ohne Server.
-  Result := TDpccIdeSettings.Current.Enabled and not TDpccGuard.Disabled(TDpccFeature.Completion) and
+  // Hauptschalter (#407): ausgeschaltet übernimmt die eingebaute Code Insight; ebenso ohne Server. Nach der wirksamen
+  // Betriebsart der Sitzung (Delphi 12: die vom Start, bis zum Neustart).
+  Result := TDpccIdeSettings.EffectiveEnabled and not TDpccGuard.Disabled(TDpccFeature.Completion) and
     ((mExtension = '.pas') or (mExtension = '.dpr') or (mExtension = '.dpk') or (mExtension = '.inc')) and
     ServerAvailable;
 end;

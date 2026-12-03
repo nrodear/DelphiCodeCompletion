@@ -129,7 +129,10 @@ begin
     mPageMode := mWasMode;
     if Accepted and (FPage <> nil) then
     begin
-      // Gespeicherter Stand, darüber die Werte der Seite; was die Seite nicht zeigt, bleibt, wie es ist.
+      // Gespeicherter Stand, darüber die Werte der Seite; was die Seite nicht zeigt, bleibt, wie es ist. Die
+      // Betriebsart ist dabei die gewählte: Unter Delphi 12 speichert OK sie nur (gilt nach dem Neustart, die Sitzung
+      // arbeitet weiter in der Betriebsart vom Start, TDpccIdeSettings.EffectiveMode); AfterOptions schreibt den Plan
+      // für den nächsten Start und sagt die Wahl mit einer Zeile an.
       mSettings := TDpccIdeSettings.Current;
       FPage.SaveTo(mSettings);
       TDpccIdeSettings.Update(mSettings);
