@@ -146,6 +146,7 @@
         <DCCReference Include="Source\Settings\dpcc.Core.Settings.IdeCheck.pas"/>
         <DCCReference Include="Source\Settings\dpcc.Core.Settings.MasterSwitch.pas"/>
         <DCCReference Include="Source\Settings\dpcc.Core.Settings.OperatingMode.pas"/>
+        <DCCReference Include="Source\Settings\dpcc.Core.Settings.ModeState.pas"/>
         <DCCReference Include="Source\Settings\dpcc.Core.Settings.ProviderSync.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Core.Lsp.ServerRedirect.pas"/>
         <DCCReference Include="Source\Diagnostics\dpcc.Core.Diagnostics.ImportPatch.pas"/>

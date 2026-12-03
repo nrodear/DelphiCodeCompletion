@@ -1,0 +1,577 @@
+﻿unit dpcc.Core.Settings.ModeState;
+
+// Stand der Betriebsart in der laufenden Sitzung (Auftrag MS, Schritt 1: nur die Regeln, noch ohne Verdrahtung), ohne
+// VCL, ohne Registry und ohne Prozesszugriff; alles kommt als gemessene Angabe herein (TDpccModeFacts).
+//   - Wirksame Betriebsart (EffectiveMode): Delphi 12 (BDS 23.0) liest seine Code-Insight-Optionen nur beim Start und
+//     startet seinen Sprachserver nur je Projektgruppe. Dort gilt deshalb (Entscheidung des Nutzers vom 03.12.2026) bis
+//     zum Neustart die Betriebsart, mit der die Sitzung begann; OK im Optionsdialog speichert nur die Wahl. Delphi 13
+//     (BDS 37.0), neuere und unbekannte Versionen wechseln wie bisher sofort: wirksam ist die gewählte.
+//   - IST-Satz (Sentence): genau ein Satz für die Optionsseite und den Meldungsreiter „dpcc“, gebildet aus dem, was
+//     wirklich läuft (Umleitung, Prozesse, eingebauter Server), nie aus der Registry. Er nennt immer, was gewählt ist,
+//     wer gerade antwortet und, wenn das abweicht, ab wann die Wahl gilt (Delphi 12: nach dem Neustart; sonst der
+//     Auslöser, etwa das erneute Öffnen der Projektgruppe). Der Fall dahinter ist einzeln abfragbar (Situation).
+//   - Hinweiszeile zum Wechsel (SwitchHint): nur unter Delphi 12, wenn die gewählte Betriebsart erst nach dem Neustart
+//     gilt („Betriebsart X gilt nach dem Neustart von Delphi 12; bis dahin arbeitet dpcc weiter in der Betriebsart Y.“).
+// Wer antwortet (Responder), in dieser Reihenfolge: ein lebender umgeleiteter Prozess dpcc.LspServer.exe; der laufende
+// eingebaute Sprachserver von dpcc (läuft das originale DelphiLSP daneben, wie unter Delphi 12 in der Betriebsart
+// Plugin, wird es genannt); das laufende originale DelphiLSP; sonst niemand. Was der Hook nicht beobachten kann
+// (Umleitung nicht eingebaut), gilt als nicht gestartet; in der Betriebsart Aus antwortet dann DelphiLSP.
+// Texte in beiden Sprachen in der eigenen Tabelle (Muster aus dpcc.Core.Localization.Language); jede Textfunktion gibt
+// es mit der Sprache als Parameter und ohne (aktuelle Sprache). Betriebsarten heißen wie auf der Seite dpcc (Aus,
+// Plugin, Server bzw. Off, Plugin, Server). LogLine ist nie übersetzt.
+
+interface
+
+uses
+  dpcc.Core.Localization.Language,
+  dpcc.Core.Settings.OperatingMode;
+
+{$SCOPEDENUMS ON}
+
+type
+  /// <summary>Stand des eingebauten Sprachservers von dpcc: noch nicht angefragt (startet mit der ersten Anfrage im
+  /// Editor), startet gerade, läuft, gesperrt (darf nicht starten, etwa solange dpcc.LspServer.exe läuft).</summary>
+  TDpccBuiltInServerState = (NotRequested, Starting, Running, Blocked);
+
+  /// <summary>Wer gerade wirklich antwortet: niemand, der eingebaute Sprachserver von dpcc (allein oder mit dem
+  /// originalen DelphiLSP daneben), das originale DelphiLSP von Embarcadero oder das umgeleitete dpcc.LspServer.exe.
+  /// </summary>
+  TDpccModeResponder = (Nobody, BuiltIn, BuiltInBesideLsp, DelphiLsp, LspServer);
+
+  /// <summary>Fall des IST-Satzes:
+  /// Matches = es antwortet, wer zur gewählten Betriebsart gehört;
+  /// RestartPending = gewählt ist eine andere als die wirksame (Delphi 12), gilt nach dem Neustart;
+  /// ProjectGroup = ein Prozess der vorigen Betriebsart antwortet noch, bis die Projektgruppe neu geöffnet wird;
+  /// FirstProject = noch kein Sprachserver der IDE gestartet, er startet mit dem ersten Projekt;
+  /// FirstRequest = Plugin, der eingebaute Sprachserver ist noch nicht angefragt;
+  /// BuiltInStarting = Plugin, der eingebaute Sprachserver startet gerade;
+  /// BuiltInBlocked = Plugin, der eingebaute Sprachserver ist gesperrt;
+  /// BuiltInLeft = Aus oder Server, der eingebaute Sprachserver läuft noch;
+  /// ServerExeMissing = Server, dpcc.LspServer.exe nicht gefunden;
+  /// RedirectMissing = Server, der Hook ist nicht eingebaut;
+  /// Ended = der zuletzt gestartete Sprachserver ist beendet, es antwortet niemand mehr.</summary>
+  TDpccModeSituation = (Matches, RestartPending, ProjectGroup, FirstProject, FirstRequest, BuiltInStarting,
+    BuiltInBlocked, BuiltInLeft, ServerExeMissing, RedirectMissing, Ended);
+
+  /// <summary>Gemessene Angaben einer Sitzung, aus denen der IST-Satz entsteht (Prozess- und Umleitungszustand, nicht
+  /// die Registry).</summary>
+  TDpccModeFacts = record
+    /// <summary>Gewählte (gespeicherte) Betriebsart.</summary>
+    Chosen: TDpccOperatingMode;
+    /// <summary>Wirksame Betriebsart der Sitzung (TDpccModeState.EffectiveMode).</summary>
+    Effective: TDpccOperatingMode;
+    /// <summary>Version der IDE ("23.0", "37.0"; auch mit Profil davor oder als Basisschlüssel).</summary>
+    Version: string;
+    /// <summary>Der Hook auf den Start von DelphiLSP.exe ist eingebaut (ohne ihn ist über die Prozesse nichts
+    /// bekannt).</summary>
+    HookInstalled: Boolean;
+    /// <summary>Umleitungen auf dpcc.LspServer.exe in dieser Sitzung.</summary>
+    RedirectCount: Integer;
+    /// <summary>Das zuletzt umgeleitet gestartete dpcc.LspServer.exe lebt.</summary>
+    RedirectedAlive: Boolean;
+    /// <summary>Prozessnummer des zuletzt umgeleitet gestarteten dpcc.LspServer.exe; 0 = unbekannt.</summary>
+    RedirectedPid: Integer;
+    /// <summary>Das originale DelphiLSP.exe wurde in dieser Sitzung gestartet (soweit bekannt).</summary>
+    OriginalStarted: Boolean;
+    /// <summary>Das zuletzt gestartete originale DelphiLSP.exe lebt (soweit bekannt).</summary>
+    OriginalAlive: Boolean;
+    /// <summary>Prozessnummer des zuletzt gestarteten originalen DelphiLSP.exe; 0 = unbekannt (nur Protokoll).
+    /// </summary>
+    OriginalPid: Integer;
+    /// <summary>Stand des eingebauten Sprachservers von dpcc.</summary>
+    BuiltIn: TDpccBuiltInServerState;
+    /// <summary>dpcc.LspServer.exe wurde gefunden.</summary>
+    ServerExeFound: Boolean;
+    /// <summary>Angaben für AChosen und AStartMode (Betriebsart beim Start der Sitzung) unter AVersion; Effective nach
+    /// TDpccModeState.EffectiveMode, alle übrigen leer (nichts gemessen).</summary>
+    class function ForSession(AChosen, AStartMode: TDpccOperatingMode; const AVersion: string): TDpccModeFacts;
+      static;
+  end;
+
+  TDpccModeState = class
+  public const
+    /// <summary>Hauptversion, in der ein Wechsel der Betriebsart erst nach dem Neustart gilt (Delphi 12, BDS 23.0).
+    /// </summary>
+    cRestartVersion = 23;
+  public
+    /// <summary>Hauptversion aus AVersion ("23.0", "dpccSwitchTest 23.0", "Software\Embarcadero\BDS\23.0" → 23);
+    /// 0 ohne erkennbare Version.</summary>
+    class function MajorVersion(const AVersion: string): Integer; static;
+    /// <summary>Gilt unter AVersion ein Wechsel der Betriebsart erst nach dem Neustart (Delphi 12)?</summary>
+    class function SwitchNeedsRestart(const AVersion: string): Boolean; static;
+    /// <summary>Wirksame Betriebsart der Sitzung: unter Delphi 12 immer AStartMode (Betriebsart beim Start der
+    /// Sitzung), unter Delphi 13, neueren und unbekannten Versionen AChosen.</summary>
+    class function EffectiveMode(AChosen, AStartMode: TDpccOperatingMode; const AVersion: string): TDpccOperatingMode;
+      static;
+    /// <summary>Wechsel steht aus: gewählt ist eine andere Betriebsart als die wirksame.</summary>
+    class function SwitchPending(AChosen, AStartMode: TDpccOperatingMode; const AVersion: string): Boolean; static;
+    /// <summary>Wer nach AFacts gerade wirklich antwortet (Reihenfolge im Kopf der Unit).</summary>
+    class function Responder(const AFacts: TDpccModeFacts): TDpccModeResponder; static;
+    /// <summary>Fall des IST-Satzes zu AFacts.</summary>
+    class function Situation(const AFacts: TDpccModeFacts): TDpccModeSituation; static;
+    /// <summary>Name der Betriebsart wie auf der Seite dpcc (aktuelle Sprache bzw. ALanguage).</summary>
+    class function ModeName(AMode: TDpccOperatingMode): string; overload; static;
+    class function ModeName(AMode: TDpccOperatingMode; ALanguage: TDpccLanguage): string; overload; static;
+    /// <summary>Produktname zur Version: "Delphi 12" (23), "Delphi 13" (37), sonst "Delphi".</summary>
+    class function DelphiName(const AVersion: string): string; static;
+    /// <summary>Genau ein Satz: was gewählt ist, wer gerade antwortet und, falls abweichend, ab wann die Wahl gilt
+    /// (aktuelle Sprache bzw. ALanguage).</summary>
+    class function Sentence(const AFacts: TDpccModeFacts): string; overload; static;
+    class function Sentence(const AFacts: TDpccModeFacts; ALanguage: TDpccLanguage): string; overload; static;
+    /// <summary>Hinweiszeile zum Wechsel: nur wenn er aussteht (Delphi 12), sonst ''. „Betriebsart X gilt nach dem
+    /// Neustart von Delphi 12; bis dahin arbeitet dpcc weiter in der Betriebsart Y.“ (aktuelle Sprache bzw.
+    /// ALanguage).</summary>
+    class function SwitchHint(AChosen, AStartMode: TDpccOperatingMode; const AVersion: string): string; overload;
+      static;
+    class function SwitchHint(AChosen, AStartMode: TDpccOperatingMode; const AVersion: string;
+      ALanguage: TDpccLanguage): string; overload; static;
+    /// <summary>Zeile fürs Protokoll (nie übersetzt) mit allen Angaben und dem Fall.</summary>
+    class function LogLine(const AFacts: TDpccModeFacts): string; static;
+  end;
+
+implementation
+
+uses
+  System.SysUtils,
+  dpcc.Core.Editor.CodeInsightKeys;
+
+type
+  /// <summary>Texte der Unit in beiden Sprachen.</summary>
+  TModeStateText = (ModeOff, ModePlugin, ModeServer, WhoNobody, WhoBuiltIn, WhoBuiltInBesideLsp, WhoDelphiLsp,
+    WhoLspServer, WhoLspServerPid, SentenceMatches, SentenceRestart, SentenceProjectGroup, SentenceFirstProject,
+    SentenceFirstRequest, SentenceBuiltInStarting, SentenceBuiltInBlocked, SentenceBuiltInLeft, SentenceExeMissing,
+    SentenceRedirectMissing, SentenceEnded, SentenceEndedAgain, HintRestart);
+
+const
+  cTexts: array[TDpccLanguage, TModeStateText] of string = (
+    ('Aus',
+     'Plugin',
+     'Server',
+     'niemand',
+     'der eingebaute Sprachserver von dpcc',
+     'der eingebaute Sprachserver von dpcc (daneben DelphiLSP von Embarcadero)',
+     'DelphiLSP von Embarcadero',
+     'dpcc.LspServer.exe',
+     'dpcc.LspServer.exe (PID %d)',
+     '%s gewählt; es antwortet %s.',
+     '%s gewählt; es antwortet noch %s, die Wahl gilt nach dem Neustart von %s.',
+     '%s gewählt; es antwortet noch %s, bis die Projektgruppe neu geöffnet wird.',
+     '%s gewählt; es antwortet noch %s, %s startet mit dem ersten Projekt.',
+     '%s gewählt; es antwortet noch %s, der eingebaute Sprachserver von dpcc startet mit der ersten Anfrage im ' +
+       'Editor.',
+     '%s gewählt; es antwortet noch %s, der eingebaute Sprachserver von dpcc startet gerade.',
+     '%s gewählt; es antwortet %s, weil der eingebaute Sprachserver von dpcc gesperrt ist.',
+     '%s gewählt; es antwortet noch der eingebaute Sprachserver von dpcc, bis dpcc ihn beendet.',
+     '%s gewählt; dpcc.LspServer.exe wurde nicht gefunden, deshalb antwortet DelphiLSP von Embarcadero.',
+     '%s gewählt; die Umleitung von dpcc ist nicht eingebaut, deshalb antwortet DelphiLSP von Embarcadero.',
+     '%s gewählt; es antwortet niemand mehr, weil %s beendet ist; %s startet, wenn die Projektgruppe neu geöffnet ' +
+       'wird.',
+     '%s gewählt; es antwortet niemand mehr, weil %s beendet ist; er startet wieder, wenn die Projektgruppe neu ' +
+       'geöffnet wird.',
+     'Betriebsart %s gilt nach dem Neustart von %s; bis dahin arbeitet dpcc weiter in der Betriebsart %s.'),
+    ('Off',
+     'Plugin',
+     'Server',
+     'nobody',
+     'the built-in language server of dpcc',
+     'the built-in language server of dpcc (alongside DelphiLSP from Embarcadero)',
+     'DelphiLSP from Embarcadero',
+     'dpcc.LspServer.exe',
+     'dpcc.LspServer.exe (PID %d)',
+     '%s selected; %s answers.',
+     '%s selected; for now %s answers, the choice takes effect after restarting %s.',
+     '%s selected; for now %s answers, until the project group is reopened.',
+     '%s selected; for now %s answers, %s starts with the first project.',
+     '%s selected; for now %s answers, the built-in language server of dpcc starts with the first request in the ' +
+       'editor.',
+     '%s selected; for now %s answers, the built-in language server of dpcc is starting.',
+     '%s selected; %s answers because the built-in language server of dpcc is blocked.',
+     '%s selected; for now the built-in language server of dpcc answers, until dpcc stops it.',
+     '%s selected; dpcc.LspServer.exe was not found, so DelphiLSP from Embarcadero answers.',
+     '%s selected; the dpcc redirection is not installed, so DelphiLSP from Embarcadero answers.',
+     '%s selected; nobody answers any more because %s has ended; %s starts when the project group is reopened.',
+     '%s selected; nobody answers any more because %s has ended; it starts again when the project group is ' +
+       'reopened.',
+     'Mode %s takes effect after restarting %s; until then dpcc keeps working in mode %s.'));
+
+  cModeTexts: array[TDpccOperatingMode] of TModeStateText = (TModeStateText.ModeOff, TModeStateText.ModePlugin,
+    TModeStateText.ModeServer);
+
+  /// <summary>Namen fürs Protokoll (nie übersetzt).</summary>
+  cSituationNames: array[TDpccModeSituation] of string = ('passt', 'Neustart', 'Projektgruppe', 'erstes Projekt',
+    'erste Anfrage', 'startet', 'gesperrt', 'eingebauter Server noch da', 'EXE fehlt', 'Umleitung fehlt', 'beendet');
+  cBuiltInNames: array[TDpccBuiltInServerState] of string = ('nicht angefragt', 'startet', 'läuft', 'gesperrt');
+
+function Txt(ALanguage: TDpccLanguage; AId: TModeStateText): string;
+begin
+  Result := cTexts[ALanguage, AId];
+end;
+
+/// <summary>Name der antwortenden Stelle; dpcc.LspServer.exe mit APid, wenn bekannt.</summary>
+function WhoText(ALanguage: TDpccLanguage; AWho: TDpccModeResponder; APid: Integer): string;
+begin
+  case AWho of
+    TDpccModeResponder.BuiltIn:
+      Result := Txt(ALanguage, TModeStateText.WhoBuiltIn);
+    TDpccModeResponder.BuiltInBesideLsp:
+      Result := Txt(ALanguage, TModeStateText.WhoBuiltInBesideLsp);
+    TDpccModeResponder.DelphiLsp:
+      Result := Txt(ALanguage, TModeStateText.WhoDelphiLsp);
+    TDpccModeResponder.LspServer:
+      if APid > 0 then
+      begin
+        Result := Format(Txt(ALanguage, TModeStateText.WhoLspServerPid), [APid]);
+      end
+      else
+      begin
+        Result := Txt(ALanguage, TModeStateText.WhoLspServer);
+      end;
+  else
+    Result := Txt(ALanguage, TModeStateText.WhoNobody);
+  end;
+end;
+
+/// <summary>Wer in der Betriebsart AMode antworten soll, sobald alles läuft (ohne Prozessnummer).</summary>
+function ExpectedOf(AMode: TDpccOperatingMode): TDpccModeResponder;
+begin
+  case AMode of
+    TDpccOperatingMode.Plugin:
+      Result := TDpccModeResponder.BuiltIn;
+    TDpccOperatingMode.Server:
+      Result := TDpccModeResponder.LspServer;
+  else
+    Result := TDpccModeResponder.DelphiLsp;
+  end;
+end;
+
+/// <summary>Noch kein Sprachserver der IDE in dieser Sitzung gestartet (soweit bekannt): Es wurde nichts umgeleitet
+/// und kein originales DelphiLSP gesehen.</summary>
+function NothingStarted(const AFacts: TDpccModeFacts): Boolean;
+begin
+  Result := (AFacts.RedirectCount = 0) and not AFacts.RedirectedAlive and not AFacts.OriginalStarted and
+    not AFacts.OriginalAlive;
+end;
+
+/// <summary>Der zuletzt gestartete, jetzt beendete Sprachserver der IDE: nach einer Umleitung dpcc.LspServer.exe,
+/// sonst DelphiLSP.</summary>
+function EndedOf(const AFacts: TDpccModeFacts): TDpccModeResponder;
+begin
+  if AFacts.RedirectCount > 0 then
+  begin
+    Result := TDpccModeResponder.LspServer;
+  end
+  else
+  begin
+    Result := TDpccModeResponder.DelphiLsp;
+  end;
+end;
+
+{ TDpccModeFacts }
+
+class function TDpccModeFacts.ForSession(AChosen, AStartMode: TDpccOperatingMode;
+  const AVersion: string): TDpccModeFacts;
+begin
+  Result := Default(TDpccModeFacts);
+  Result.Chosen := AChosen;
+  Result.Version := AVersion;
+  Result.Effective := TDpccModeState.EffectiveMode(AChosen, AStartMode, AVersion);
+end;
+
+{ TDpccModeState }
+
+class function TDpccModeState.MajorVersion(const AVersion: string): Integer;
+var
+  mText: string;
+  mSpace: Integer;
+begin
+  // Mit eigenem Registry-Profil steht das Profil davor ("dpccSwitchTest 23.0", TDpccIdeSettings.IdeScope).
+  mText := Trim(AVersion);
+  mSpace := LastDelimiter(' ', mText);
+  if mSpace > 0 then
+  begin
+    mText := Copy(mText, mSpace + 1, MaxInt);
+  end;
+  Result := TDpccCodeInsightKeys.MajorVersion(mText);
+end;
+
+class function TDpccModeState.SwitchNeedsRestart(const AVersion: string): Boolean;
+begin
+  Result := MajorVersion(AVersion) = cRestartVersion;
+end;
+
+class function TDpccModeState.EffectiveMode(AChosen, AStartMode: TDpccOperatingMode;
+  const AVersion: string): TDpccOperatingMode;
+begin
+  // Delphi 12: Optionen und Sprachserver gehören bis zum Neustart zur Betriebsart vom Start.
+  if SwitchNeedsRestart(AVersion) then
+  begin
+    Result := AStartMode;
+  end
+  else
+  begin
+    Result := AChosen;
+  end;
+end;
+
+class function TDpccModeState.SwitchPending(AChosen, AStartMode: TDpccOperatingMode; const AVersion: string): Boolean;
+begin
+  Result := EffectiveMode(AChosen, AStartMode, AVersion) <> AChosen;
+end;
+
+class function TDpccModeState.Responder(const AFacts: TDpccModeFacts): TDpccModeResponder;
+begin
+  if AFacts.RedirectedAlive then
+  begin
+    Result := TDpccModeResponder.LspServer;
+  end
+  else if AFacts.BuiltIn = TDpccBuiltInServerState.Running then
+  begin
+    if AFacts.OriginalAlive then
+    begin
+      Result := TDpccModeResponder.BuiltInBesideLsp;
+    end
+    else
+    begin
+      Result := TDpccModeResponder.BuiltIn;
+    end;
+  end
+  else if AFacts.OriginalAlive then
+  begin
+    Result := TDpccModeResponder.DelphiLsp;
+  end
+  else
+  begin
+    Result := TDpccModeResponder.Nobody;
+  end;
+end;
+
+class function TDpccModeState.Situation(const AFacts: TDpccModeFacts): TDpccModeSituation;
+var
+  mWho: TDpccModeResponder;
+begin
+  mWho := Responder(AFacts);
+  // Delphi 12: Die Wahl gilt erst nach dem Neustart; bis dahin zählt nur, wer jetzt antwortet.
+  if AFacts.Chosen <> AFacts.Effective then
+  begin
+    Exit(TDpccModeSituation.RestartPending);
+  end;
+  case AFacts.Effective of
+    TDpccOperatingMode.Server:
+      if mWho = TDpccModeResponder.LspServer then
+      begin
+        Result := TDpccModeSituation.Matches;
+      end
+      else if AFacts.BuiltIn in [TDpccBuiltInServerState.Running, TDpccBuiltInServerState.Starting] then
+      begin
+        Result := TDpccModeSituation.BuiltInLeft;
+      end
+      else if not AFacts.HookInstalled then
+      begin
+        Result := TDpccModeSituation.RedirectMissing;
+      end
+      else if not AFacts.ServerExeFound then
+      begin
+        Result := TDpccModeSituation.ServerExeMissing;
+      end
+      else if mWho = TDpccModeResponder.DelphiLsp then
+      begin
+        Result := TDpccModeSituation.ProjectGroup;
+      end
+      else if NothingStarted(AFacts) then
+      begin
+        Result := TDpccModeSituation.FirstProject;
+      end
+      else
+      begin
+        Result := TDpccModeSituation.Ended;
+      end;
+    TDpccOperatingMode.Plugin:
+      if mWho = TDpccModeResponder.LspServer then
+      begin
+        // Wechsel Server → Plugin ohne Neustart: Der eingebaute Server wartet, bis die IDE ihren Server beendet.
+        Result := TDpccModeSituation.ProjectGroup;
+      end
+      else if mWho in [TDpccModeResponder.BuiltIn, TDpccModeResponder.BuiltInBesideLsp] then
+      begin
+        Result := TDpccModeSituation.Matches;
+      end
+      else if AFacts.BuiltIn = TDpccBuiltInServerState.Starting then
+      begin
+        Result := TDpccModeSituation.BuiltInStarting;
+      end
+      else if AFacts.BuiltIn = TDpccBuiltInServerState.Blocked then
+      begin
+        Result := TDpccModeSituation.BuiltInBlocked;
+      end
+      else
+      begin
+        Result := TDpccModeSituation.FirstRequest;
+      end;
+  else
+    // Aus: Ohne Hook ist über die Prozesse nichts bekannt; dann antwortet, wie immer in Aus, DelphiLSP.
+    if mWho = TDpccModeResponder.LspServer then
+    begin
+      Result := TDpccModeSituation.ProjectGroup;
+    end
+    else if AFacts.BuiltIn in [TDpccBuiltInServerState.Running, TDpccBuiltInServerState.Starting] then
+    begin
+      Result := TDpccModeSituation.BuiltInLeft;
+    end
+    else if (mWho = TDpccModeResponder.DelphiLsp) or not AFacts.HookInstalled then
+    begin
+      Result := TDpccModeSituation.Matches;
+    end
+    else if NothingStarted(AFacts) then
+    begin
+      Result := TDpccModeSituation.FirstProject;
+    end
+    else
+    begin
+      Result := TDpccModeSituation.Ended;
+    end;
+  end;
+end;
+
+class function TDpccModeState.ModeName(AMode: TDpccOperatingMode): string;
+begin
+  Result := ModeName(AMode, TDpccTextLanguage.Current);
+end;
+
+class function TDpccModeState.ModeName(AMode: TDpccOperatingMode; ALanguage: TDpccLanguage): string;
+begin
+  Result := Txt(ALanguage, cModeTexts[AMode]);
+end;
+
+class function TDpccModeState.DelphiName(const AVersion: string): string;
+begin
+  case MajorVersion(AVersion) of
+    23:
+      Result := 'Delphi 12';
+    37:
+      Result := 'Delphi 13';
+  else
+    Result := 'Delphi';
+  end;
+end;
+
+class function TDpccModeState.Sentence(const AFacts: TDpccModeFacts): string;
+begin
+  Result := Sentence(AFacts, TDpccTextLanguage.Current);
+end;
+
+class function TDpccModeState.Sentence(const AFacts: TDpccModeFacts; ALanguage: TDpccLanguage): string;
+var
+  mWho, mEnded, mExpected: TDpccModeResponder;
+  mChosen, mWhoText: string;
+begin
+  mWho := Responder(AFacts);
+  mChosen := ModeName(AFacts.Chosen, ALanguage);
+  mWhoText := WhoText(ALanguage, mWho, AFacts.RedirectedPid);
+  case Situation(AFacts) of
+    TDpccModeSituation.Matches:
+      begin
+        // Aus ohne Hook: nicht beobachtet, aber in Aus antwortet immer DelphiLSP.
+        if mWho = TDpccModeResponder.Nobody then
+        begin
+          mWhoText := WhoText(ALanguage, ExpectedOf(AFacts.Effective), AFacts.RedirectedPid);
+        end;
+        Result := Format(Txt(ALanguage, TModeStateText.SentenceMatches), [mChosen, mWhoText]);
+      end;
+    TDpccModeSituation.RestartPending:
+      Result := Format(Txt(ALanguage, TModeStateText.SentenceRestart), [mChosen, mWhoText,
+        DelphiName(AFacts.Version)]);
+    TDpccModeSituation.ProjectGroup:
+      Result := Format(Txt(ALanguage, TModeStateText.SentenceProjectGroup), [mChosen, mWhoText]);
+    TDpccModeSituation.FirstProject:
+      Result := Format(Txt(ALanguage, TModeStateText.SentenceFirstProject), [mChosen, mWhoText,
+        WhoText(ALanguage, ExpectedOf(AFacts.Effective), 0)]);
+    TDpccModeSituation.FirstRequest:
+      Result := Format(Txt(ALanguage, TModeStateText.SentenceFirstRequest), [mChosen, mWhoText]);
+    TDpccModeSituation.BuiltInStarting:
+      Result := Format(Txt(ALanguage, TModeStateText.SentenceBuiltInStarting), [mChosen, mWhoText]);
+    TDpccModeSituation.BuiltInBlocked:
+      Result := Format(Txt(ALanguage, TModeStateText.SentenceBuiltInBlocked), [mChosen, mWhoText]);
+    TDpccModeSituation.BuiltInLeft:
+      Result := Format(Txt(ALanguage, TModeStateText.SentenceBuiltInLeft), [mChosen]);
+    TDpccModeSituation.ServerExeMissing:
+      Result := Format(Txt(ALanguage, TModeStateText.SentenceExeMissing), [mChosen]);
+    TDpccModeSituation.RedirectMissing:
+      Result := Format(Txt(ALanguage, TModeStateText.SentenceRedirectMissing), [mChosen]);
+  else
+    begin
+      // Beendet: Startet danach derselbe Server wieder, heißt es „er startet wieder“, sonst wird der nächste genannt.
+      mEnded := EndedOf(AFacts);
+      mExpected := ExpectedOf(AFacts.Effective);
+      if mEnded = mExpected then
+      begin
+        Result := Format(Txt(ALanguage, TModeStateText.SentenceEndedAgain), [mChosen,
+          WhoText(ALanguage, mEnded, AFacts.RedirectedPid)]);
+      end
+      else
+      begin
+        Result := Format(Txt(ALanguage, TModeStateText.SentenceEnded), [mChosen,
+          WhoText(ALanguage, mEnded, AFacts.RedirectedPid), WhoText(ALanguage, mExpected, 0)]);
+      end;
+    end;
+  end;
+end;
+
+class function TDpccModeState.SwitchHint(AChosen, AStartMode: TDpccOperatingMode; const AVersion: string): string;
+begin
+  Result := SwitchHint(AChosen, AStartMode, AVersion, TDpccTextLanguage.Current);
+end;
+
+class function TDpccModeState.SwitchHint(AChosen, AStartMode: TDpccOperatingMode; const AVersion: string;
+  ALanguage: TDpccLanguage): string;
+begin
+  Result := '';
+  if SwitchPending(AChosen, AStartMode, AVersion) then
+  begin
+    Result := Format(Txt(ALanguage, TModeStateText.HintRestart), [ModeName(AChosen, ALanguage),
+      DelphiName(AVersion), ModeName(EffectiveMode(AChosen, AStartMode, AVersion), ALanguage)]);
+  end;
+end;
+
+class function TDpccModeState.LogLine(const AFacts: TDpccModeFacts): string;
+const
+  cHook: array[Boolean] of string = ('nicht eingebaut', 'eingebaut');
+  cExe: array[Boolean] of string = ('nicht gefunden', 'gefunden');
+var
+  mServer, mOriginal: string;
+begin
+  if AFacts.RedirectedAlive then
+  begin
+    mServer := Format('läuft (PID %d)', [AFacts.RedirectedPid]);
+  end
+  else if AFacts.RedirectCount > 0 then
+  begin
+    mServer := Format('beendet (PID %d)', [AFacts.RedirectedPid]);
+  end
+  else
+  begin
+    mServer := 'nicht gestartet';
+  end;
+  if AFacts.OriginalAlive then
+  begin
+    mOriginal := Format('läuft (PID %d)', [AFacts.OriginalPid]);
+  end
+  else if AFacts.OriginalStarted then
+  begin
+    mOriginal := Format('beendet (PID %d)', [AFacts.OriginalPid]);
+  end
+  else
+  begin
+    mOriginal := 'nicht gestartet';
+  end;
+  Result := Format('Betriebsart in %s (%s): gewählt %s, wirksam %s; Umleitung %s, %d Umleitung(en), ' +
+    'dpcc.LspServer.exe %s (%s); DelphiLSP %s; eingebauter Server %s; Fall %s', [DelphiName(AFacts.Version),
+    Trim(AFacts.Version), TDpccOperatingModes.LogName(AFacts.Chosen), TDpccOperatingModes.LogName(AFacts.Effective),
+    cHook[AFacts.HookInstalled], AFacts.RedirectCount, mServer, cExe[AFacts.ServerExeFound], mOriginal,
+    cBuiltInNames[AFacts.BuiltIn], cSituationNames[Situation(AFacts)]]);
+end;
+
+initialization
+  TDpccTextLanguage.AddTable('dpcc.Core.Settings.ModeState', cTexts[TDpccLanguage.German],
+    cTexts[TDpccLanguage.English]);
+
+end.

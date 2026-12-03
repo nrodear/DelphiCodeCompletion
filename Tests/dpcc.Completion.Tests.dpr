@@ -140,6 +140,8 @@ uses
   dpcc.Core.Settings.IdeCheck.Tests in 'IDE\dpcc.Core.Settings.IdeCheck.Tests.pas',
   dpcc.Core.Settings.OperatingMode in '..\Packages\dpcc.Core\Source\Settings\dpcc.Core.Settings.OperatingMode.pas',
   dpcc.Core.Settings.OperatingMode.Tests in 'IDE\dpcc.Core.Settings.OperatingMode.Tests.pas',
+  dpcc.Core.Settings.ModeState in '..\Packages\dpcc.Core\Source\Settings\dpcc.Core.Settings.ModeState.pas',
+  dpcc.Core.Settings.ModeState.Tests in 'IDE\dpcc.Core.Settings.ModeState.Tests.pas',
   dpcc.Core.Settings.ProviderSync in '..\Packages\dpcc.Core\Source\Settings\dpcc.Core.Settings.ProviderSync.pas',
   dpcc.Core.Settings.ProviderSync.Tests in 'IDE\dpcc.Core.Settings.ProviderSync.Tests.pas',
   dpcc.Core.Lsp.ServerRedirect in '..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.ServerRedirect.pas',
