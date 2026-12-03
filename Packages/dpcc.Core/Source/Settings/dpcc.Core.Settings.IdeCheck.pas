@@ -39,8 +39,9 @@
 // Betriebsart Server (Mode IDE mit OperatingMode Server, Anbieter DelphiLSP): Ohne vier Code-Insight-Optionen fragt
 // die IDE dpcc.LspServer.exe nicht (Liste nach „.“, Parameter-Hint, Kurzhinweis beim Verweilen). dpcc setzt sie am
 // Ort von DelphiLSP auf True (TDpccIdeContext.ServerTargets: Auto Code Completions, Auto Invoke, Auto Code Parameters,
-// Declaration Information), mit denselben Merkern wie in der Betriebsart dpcc, und dreht sie mit Aus zurück. Sonst
-// stellt Server nichts (Error Insight und ErrorInsightLevel bleiben unberührt). Beim Wechsel zwischen den Betriebsarten
+// Declaration Information), mit denselben Merkern wie in der Betriebsart dpcc, und dreht sie mit Aus zurück. Seit
+// Schritt 3b ebenso Help Insight und ToolTip Watches (siehe unten, „Auftrag MS, Schritt 3b“). Sonst stellt Server
+// nichts (Error Insight und ErrorInsightLevel bleiben unberührt). Beim Wechsel zwischen den Betriebsarten
 // dpcc und Server bleibt ein Merker, dessen Wert beide brauchen, stehen (kein Hin und Her, kein Zwischenstand als Wert
 // davor); was nur die Betriebsart dpcc stellt, geht beim Wechsel auf Server zurück wie bei Aus. Ein Merker behält
 // immer den Wert vor dem ersten Eingriff von dpcc, auch über einen Wechsel der Betriebsart (Ensure).
@@ -82,6 +83,23 @@
 //     bleibt (Strg+Leertaste der IDE als zweiter Weg); Error Insight und ErrorInsightLevel fasst dpcc nie an.
 //   Merker und Rückweg wie bei allen Zielen (Ensure, Restore); Plugin und Server teilen sich den Ort.
 // Delphi 13 (37.0) und unbekannte Versionen: unverändert (dpcc ist in der Betriebsart Plugin der gewählte Manager).
+// Auftrag MS, Schritt 3b (Entscheidung des Nutzers vom 03.12.2026, „mit Rückweg“): Help Insight und ToolTip Watches
+// gehören in beiden Betriebsarten zum Plan. Server stellt sie am Ort von DelphiLSP auf True (ServerTargets; die IDE
+// zeigt dort ihre eigenen Tooltips aus den Antworten von dpcc.LspServer.exe, und mit Help Insight = False ist auch ihr
+// Befehl „Symbolbeschreibung“ gesperrt), Plugin wie bisher auf False (Targets, mit eigenem Tooltip), Aus stellt den
+// Wert von vor dpcc wieder her. Derselbe Weg wie für alle Ziele (Ensure, Restore): Beim Wechsel Plugin ↔ Server
+// bleibt der Merker stehen und behält den Wert vor dem ersten Eingriff.
+// Altbestand (TDpccIdeDpccState.LegacyTooltipPending, einmalig je Version und Profil): Vor diesem Stand konnte Help
+// Insight bzw. ToolTip Watches ohne Merker auf False stehen bleiben. dpcc hatte den Wert im Plugin-Betrieb gestellt;
+// beim Wechsel auf Server drehte der Plan ihn zurück und löschte den Merker, die IDE schrieb danach ihren Stand aus
+// dem Speicher bzw. dem Satz von dpcc wieder in die Registry (False), und Ensure legt für einen Wert, der schon passt,
+// keinen Merker an (gesehen unter Delphi 12 am 28.11.2026, dpcc.log). Solange die Überführung aussteht, gilt deshalb
+// in den Betriebsarten Plugin und Server für jeden der beiden Werte, der an einem Ort von dpcc (DpccKeys und der Ort
+// von DelphiLSP) ohne Merker auf False steht, die Vorgabe der IDE (True) als Wert davor: Der Plan ergänzt den Merker
+// „False, davor True“ und arbeitet damit wie sonst (Plugin lässt den Wert stehen, Server stellt ihn auf True, ein Ort,
+// den die Betriebsart nicht braucht, geht zurück auf True). In der Betriebsart Aus geschieht nichts, die Überführung
+// bleibt offen. Danach (TDpccIdeContextPlan.LegacyTooltipDone, die IDE-Schicht hält es mit „IdeAdopted <Version>
+// TooltipMarkers“ fest; nach einer frischen Installation sofort) gilt ein Wert ohne Merker wieder als der des Nutzers.
 
 interface
 
@@ -142,6 +160,11 @@ type
     HoverTooltip: Boolean;
     DebugHoverValues: Boolean;
     AutoMinChars: Integer;
+    /// <summary>Altbestand (Schritt 3b): Die einmalige Überführung für Help Insight und ToolTip Watches steht für
+    /// diese Version (und dieses Profil) noch aus. Dann gilt in den Betriebsarten Plugin und Server für einen der
+    /// beiden Werte, der ohne Merker auf False steht, die Vorgabe der IDE (True) als Wert davor (siehe Kopf der Unit).
+    /// Aus den Einstellungen: nicht TooltipMarkersAdopted; ohne Version (Tests) nie.</summary>
+    LegacyTooltipPending: Boolean;
     class function From(const ASettings: TDpccPluginSettings): TDpccIdeDpccState; static;
     /// <summary>Geltende Betriebsart: Enabled = Plugin, sonst Server, wenn so gespeichert, sonst Aus.</summary>
     function OperatingMode: TDpccOperatingMode;
@@ -279,6 +302,13 @@ type
     /// <summary>Betriebsart Plugin ohne Managerwechsel (Delphi 12, TDpccIdeCheck.PluginKeepsLsp): Der Anbieter bleibt
     /// bzw. wird DelphiLSP, dpcc arbeitet daneben.</summary>
     KeepsLsp: Boolean;
+    /// <summary>Altbestand (Schritt 3b): Die Überführung stand aus (AInput.Dpcc.LegacyTooltipPending), und der Plan
+    /// gilt für die Betriebsart Plugin oder Server: Damit ist sie erledigt, auch wenn nichts zu überführen war. Die
+    /// IDE-Schicht hält das nach dem Ausführen fest; ApplyTo nimmt LegacyTooltipPending zurück.</summary>
+    LegacyTooltipDone: Boolean;
+    /// <summary>Wertnamen, für die die Überführung einen Merker „False, davor True“ ergänzt hat (ohne Doppel).
+    /// </summary>
+    LegacyNames: TArray<string>;
     function HasChanges: Boolean;
     /// <summary>Zeile fürs Protokoll (nie übersetzt), z. B. „IDE-Kontext (Start): Borland.CodeInsight.LSP.Pascal →
     /// dpcc aus, …; zurückgedreht: Help Insight“.</summary>
@@ -383,13 +413,17 @@ type
     /// <summary>Werte, die dpcc in der Betriebsart Server setzt (unabhängig von den übrigen dpcc-Einstellungen): am
     /// Ort von DelphiLSP (TDpccIdeCheck.cLspKey, den die IDE mit DelphiLSP als Anbieter liest) Auto Code Completions,
     /// Auto Invoke, Auto Code Parameters und Declaration Information = True. Ohne sie fragt die IDE
-    /// dpcc.LspServer.exe nicht.</summary>
+    /// dpcc.LspServer.exe nicht. Seit Schritt 3b dazu Help Insight und ToolTip Watches = True: Die IDE zeigt im
+    /// Server-Betrieb ihre eigenen Tooltips (Symbolbeschreibung aus den Antworten des Servers, Werte beim Debuggen).
+    /// </summary>
     class function ServerTargets(const AInput: TDpccIdeCheckInput): TArray<TDpccIdeTarget>; static;
     /// <summary>Passt der Wert (fehlend: Vorgabe der IDE) zu ATarget?</summary>
     class function Matches(AExists: Boolean; const AValue: TDpccIdeRegValue; const ATarget: string;
       AKind: TDpccIdeValueKind): Boolean; static;
     /// <summary>Schreibaktionen für den Anlass ATrigger (siehe Kopf der Unit); die Betriebsart davor ist die
-    /// gespeicherte (AInput.Dpcc).</summary>
+    /// gespeicherte (AInput.Dpcc). Steht die Überführung des Altbestands aus (AInput.Dpcc.LegacyTooltipPending) und
+    /// ergibt der Plan Plugin oder Server, ergänzt er zuerst die fehlenden Merker für Help Insight und ToolTip
+    /// Watches (LegacyNames) und meldet LegacyTooltipDone.</summary>
     class function Plan(const AInput: TDpccIdeCheckInput; ATrigger: TDpccIdeContextTrigger): TDpccIdeContextPlan;
       overload; static;
     /// <summary>Wie oben mit der Betriebsart vor dem Anlass (AModeBefore): Die Seite dpcc speichert die neue
@@ -482,7 +516,8 @@ type
     NoticeSwitchedToIde, NoticeProviderLost, CaptionAutoInvoke, ReasonAutoInvoke, NoticeServerRestart,
     NoticeServerNextStart, NoticeOffNextStart, NoticeServerOtherProvider, StatusModeServer, StatusPendingServer,
     ReasonServerDeclaration, NoticeServerOptions, ReasonAutoInvokeLsp, ReasonAutoParametersLsp, ReasonProviderDpccLsp,
-    StatusModePluginLsp, NoticePluginKeepsLsp, NoticeKeepLspOptions);
+    StatusModePluginLsp, NoticePluginKeepsLsp, NoticeKeepLspOptions, ReasonServerHelpInsight,
+    ReasonServerTooltipWatches);
 
 const
   cTexts: array[TDpccLanguage, TIdeCheckText] of string = (
@@ -564,7 +599,10 @@ const
      'Betriebsart Plugin unter Delphi 12: dpcc hat den Code-Insight-Anbieter der IDE wieder auf DelphiLSP gestellt; ' +
        'wirkt nach dem Neustart von Delphi 12. Liste, Tooltip und Parameter-Hint zeigt dpcc weiter selbst.',
      'Delphi 12: dpcc hat Code-Insight-Optionen der IDE umgestellt (%s). Die IDE liest sie erst beim nächsten Start ' +
-       'von Delphi 12; bis dahin gelten die bisherigen.'),
+       'von Delphi 12; bis dahin gelten die bisherigen.',
+     'Aus: Die IDE zeigt beim Verweilen keine Symbolbeschreibung (Hilfe-Insight) aus den Antworten von ' +
+       'dpcc.LspServer.exe; ihr Befehl „Symbolbeschreibung“ (Strg+Umsch+H) ist gesperrt.',
+     'Aus: Die IDE zeigt beim Debuggen keinen Wert im Kurzhinweis.'),
     ('Code Insight provider for Delphi',
      'Code completion',
      'Code completion: Delay while typing',
@@ -641,7 +679,10 @@ const
      'Mode Plugin on Delphi 12: dpcc switched the IDE''s Code Insight provider back to DelphiLSP; takes effect after ' +
        'restarting Delphi 12. dpcc keeps showing the list, tooltip and parameter hint itself.',
      'Delphi 12: dpcc changed Code Insight options of the IDE (%s). The IDE reads them only at the next start of ' +
-       'Delphi 12; until then the previous ones apply.'));
+       'Delphi 12; until then the previous ones apply.',
+     'Off: when hovering, the IDE shows no Help Insight from the answers of dpcc.LspServer.exe; its Help Insight ' +
+       'command (Ctrl+Shift+H) is disabled.',
+     'Off: while debugging, the IDE shows no value in the tooltip.'));
 
 function Txt(AId: TIdeCheckText): string;
 begin
@@ -718,6 +759,8 @@ begin
   Result.HoverTooltip := ASettings.HoverTooltip;
   Result.DebugHoverValues := ASettings.DebugHoverValues;
   Result.AutoMinChars := ASettings.AutoMinChars;
+  // Ohne Version ließe sich „erledigt“ nicht festhalten (der Merker gilt je Version): dann keine Überführung.
+  Result.LegacyTooltipPending := (ASettings.IdeVersion <> '') and not ASettings.TooltipMarkersAdopted;
 end;
 
 function TDpccIdeDpccState.OperatingMode: TDpccOperatingMode;
@@ -1447,6 +1490,12 @@ begin
     TIdeCheckText.CaptionAutoParameters, TIdeCheckText.ReasonAutoParameters)];
   Result := Result + [NewTarget(mKey, TDpccIdeCheck.cDeclarationInformation, 'True', TDpccIdeValueKind.Flag,
     TIdeCheckText.CaptionDeclaration, TIdeCheckText.ReasonServerDeclaration)];
+  // Schritt 3b: Im Server-Betrieb zeigt die IDE ihre eigenen Tooltips; beide an, mit Merker und Rückweg wie die
+  // übrigen (Plugin stellt sie am selben Ort auf False, der Merker behält den Wert vor dem ersten Eingriff).
+  Result := Result + [NewTarget(mKey, TDpccIdeCheck.cHelpInsight, 'True', TDpccIdeValueKind.Flag,
+    TIdeCheckText.CaptionHelpInsight, TIdeCheckText.ReasonServerHelpInsight)];
+  Result := Result + [NewTarget(mKey, TDpccIdeCheck.cToolTipWatches, 'True', TDpccIdeValueKind.Flag,
+    TIdeCheckText.CaptionTooltipWatches, TIdeCheckText.ReasonServerTooltipWatches)];
 end;
 
 class function TDpccIdeContext.Matches(AExists: Boolean; const AValue: TDpccIdeRegValue; const ATarget: string;
@@ -1703,7 +1752,9 @@ begin
   Result := Plan(AInput, ATrigger, AInput.Dpcc.OperatingMode);
 end;
 
-class function TDpccIdeContext.Plan(const AInput: TDpccIdeCheckInput; ATrigger: TDpccIdeContextTrigger;
+/// <summary>Der Plan für ATrigger aus Werten und Merkern von AInput, ohne die Überführung des Altbestands (die
+/// ergänzt TDpccIdeContext.Plan davor).</summary>
+function PlanFor(const AInput: TDpccIdeCheckInput; ATrigger: TDpccIdeContextTrigger;
   AModeBefore: TDpccOperatingMode): TDpccIdeContextPlan;
 var
   mTargets: TArray<TDpccIdeTarget>;
@@ -1775,7 +1826,7 @@ begin
   begin
     Result.KeepsLsp := mKeepsLsp;
     // Die Schalter nach den dpcc-Einstellungen (Targets hängt nicht vom Hauptschalter ab), an den Orten von DpccKeys.
-    mTargets := Targets(AInput);
+    mTargets := TDpccIdeContext.Targets(AInput);
     for mTarget in mTargets do
     begin
       Ensure(Result, AInput, mTarget);
@@ -1838,7 +1889,7 @@ begin
   mTargets := nil;
   if Result.OperatingMode = TDpccOperatingMode.Server then
   begin
-    mTargets := ServerTargets(AInput);
+    mTargets := TDpccIdeContext.ServerTargets(AInput);
     for mTarget in mTargets do
     begin
       Ensure(Result, AInput, mTarget);
@@ -1916,6 +1967,98 @@ begin
       Result.Notice := Result.Notice + ' ' + mOptionsNotice;
     end;
   end;
+end;
+
+/// <summary>Altbestand (Schritt 3b, siehe Kopf der Unit): je ein Merker „False, davor True“ für Help Insight und
+/// ToolTip Watches an jedem Ort von dpcc (DpccKeys und der Ort von DelphiLSP), an dem der Wert ohne Merker auf False
+/// steht. Ein fehlender Wert gilt ohnehin als an; ein vorhandener Merker (auch ein älterer DWORD-Merker) sagt schon,
+/// was davor stand.</summary>
+function LegacyTooltipMarkers(const AInput: TDpccIdeCheckInput): TArray<TDpccIdeMarker>;
+const
+  cNames: array[0..1] of string = (TDpccIdeCheck.cHelpInsight, TDpccIdeCheck.cToolTipWatches);
+var
+  mKeys: TArray<string>;
+  mKey, mName: string;
+  mValue: TDpccIdeRegValue;
+  mKnown, mMarker: TDpccIdeMarker;
+begin
+  Result := nil;
+  mKeys := TDpccIdeCheck.DpccKeys(AInput);
+  AddName(mKeys, TDpccIdeCheck.cLspKey);
+  for mKey in mKeys do
+  begin
+    for mName in cNames do
+    begin
+      if not AInput.TryGet(mKey, mName, mValue) or FlagOf(mValue, True) or
+        AInput.TryGetMarker(mKey, mName, mKnown) then
+      begin
+        Continue;
+      end;
+      mMarker := Default(TDpccIdeMarker);
+      mMarker.Key := mKey;
+      mMarker.Name := mName;
+      mMarker.Written := 'False';
+      mMarker.OriginalExists := True;
+      mMarker.Original := 'True';
+      mMarker.StoreName := TDpccIdeContext.MarkerName(AInput.BaseKey, mKey, mName);
+      Result := Result + [mMarker];
+    end;
+  end;
+end;
+
+class function TDpccIdeContext.Plan(const AInput: TDpccIdeCheckInput; ATrigger: TDpccIdeContextTrigger;
+  AModeBefore: TDpccOperatingMode): TDpccIdeContextPlan;
+var
+  mInput: TDpccIdeCheckInput;
+  mLegacy: TArray<TDpccIdeMarker>;
+  mMarker, mWritten: TDpccIdeMarker;
+  mIndex: Integer;
+  mHandled: Boolean;
+begin
+  Result := PlanFor(AInput, ATrigger, AModeBefore);
+  // Altbestand: nur solange die Überführung aussteht und nur in den Betriebsarten Plugin und Server; Aus lässt sie
+  // offen. Ohne Version im Basisschlüssel hätte ein Merker keinen Namen.
+  if not AInput.Dpcc.LegacyTooltipPending or (Result.OperatingMode = TDpccOperatingMode.Off) or
+    (TDpccCodeInsightKeys.ScopeText(AInput.BaseKey) = '') then
+  begin
+    Exit;
+  end;
+  mLegacy := LegacyTooltipMarkers(AInput);
+  if Length(mLegacy) > 0 then
+  begin
+    // Mit den ergänzten Merkern planen wie sonst: Ein Ziel, das schon passt, bleibt stehen (Plugin), ein anderes Ziel
+    // wird gesetzt und behält True als Wert davor (Server), und was die Betriebsart nicht braucht, geht zurück.
+    mInput := AInput;
+    mInput.Markers := AInput.Markers + mLegacy;
+    Result := PlanFor(mInput, ATrigger, AModeBefore);
+    for mMarker in mLegacy do
+    begin
+      AddName(Result.LegacyNames, mMarker.Name);
+      mHandled := False;
+      // Zurückgedreht: Der ergänzte Merker stand nie in der Registry, also ist auch keiner zu löschen.
+      for mIndex := High(Result.MarkerDeletes) downto 0 do
+      begin
+        if SameText(Result.MarkerDeletes[mIndex], mMarker.StoreName) then
+        begin
+          Delete(Result.MarkerDeletes, mIndex, 1);
+          mHandled := True;
+        end;
+      end;
+      // Vom Plan mit neuem Wert geschrieben: Dessen Merker gilt (er trägt True als Wert davor).
+      for mWritten in Result.MarkerWrites do
+      begin
+        if SameText(mWritten.StoreName, mMarker.StoreName) then
+        begin
+          mHandled := True;
+        end;
+      end;
+      if not mHandled then
+      begin
+        Result.MarkerWrites := Result.MarkerWrites + [mMarker];
+      end;
+    end;
+  end;
+  Result.LegacyTooltipDone := True;
 end;
 
 class procedure TDpccIdeContext.TrackUndos(var AUndos: TArray<TDpccIdeUndo>; const AInput: TDpccIdeCheckInput;
@@ -2296,6 +2439,11 @@ begin
   begin
     Result := Result + '; aufgeräumt (alter Ort): ' + string.Join(', ', CleanedNames);
   end;
+  if Length(LegacyNames) > 0 then
+  begin
+    Result := Result + '; Altbestand ohne Merker (Wert davor: Vorgabe der IDE, True): ' +
+      string.Join(', ', LegacyNames);
+  end;
   if not HasChanges then
   begin
     Result := Result + '; nichts zu ändern';
@@ -2347,6 +2495,11 @@ begin
   end;
   AInput.Dpcc.Enabled := Enabled;
   AInput.Dpcc.Mode := OperatingMode;
+  // Altbestand überführt (die IDE-Schicht hält das mit dem Merker „IdeAdopted … TooltipMarkers“ fest).
+  if LegacyTooltipDone then
+  begin
+    AInput.Dpcc.LegacyTooltipPending := False;
+  end;
 end;
 
 { TDpccIdeStartValues }

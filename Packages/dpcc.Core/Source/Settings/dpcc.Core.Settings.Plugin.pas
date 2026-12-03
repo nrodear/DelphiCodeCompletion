@@ -35,6 +35,9 @@
 // nicht.
 // Seit K2 zwanzig Optionen: „Argumente beim Übernehmen vorbelegen“ (DWORD ArgumentPlaceholders, Vorgabe aus, nur
 // Plugin), gespeichert nach „Klammern bei Methoden ergänzen“.
+// Seit Auftrag MS, Schritt 3b ein weiterer Merker je Version, den nur SaveAdoption schreibt: „IdeAdopted <Version>
+// TooltipMarkers“ (TooltipMarkersAdopted). Er hält fest, dass der Altbestand für Help Insight und ToolTip Watches
+// überführt ist (TDpccIdeDpccState.LegacyTooltipPending in dpcc.Core.Settings.IdeCheck); keine Option der Seite.
 
 interface
 
@@ -86,6 +89,9 @@ type
     /// IdeFeatures" (je Version: Funktionen der IDE in den Satz von dpcc übernommen).</summary>
     cAdoptedPrefix = 'IdeAdopted ';
     cAdoptedFeatures = 'IdeFeatures';
+    /// <summary>"IdeAdopted &lt;Version&gt; TooltipMarkers" (je Version, Schritt 3b): Der Altbestand für Help Insight
+    /// und ToolTip Watches (Wert False ohne Merker) ist überführt bzw. es gab keinen (frische Installation).</summary>
+    cAdoptedTooltipMarkers = 'TooltipMarkers';
   public
     /// <summary>Betriebsart dieser Delphi-Version (Aus, Plugin, Server; dpcc.Core.Settings.OperatingMode), in der
     /// Registry als Text unter "OperatingMode &lt;IdeVersion&gt;". Fehlt er, gilt beim Laden der frühere gemeinsame
@@ -125,6 +131,10 @@ type
     OpenAfterDotAdopted: Boolean;
     KeywordsAdopted: Boolean;
     IdeFeaturesAdopted: Boolean;
+    /// <summary>Merker „Altbestand überführt“ je Version IdeVersion (nur gelesen; geschrieben von SaveAdoption): Für
+    /// Help Insight und ToolTip Watches gilt ein Wert False ohne Merker ab jetzt als der des Nutzers
+    /// (cAdoptedTooltipMarkers).</summary>
+    TooltipMarkersAdopted: Boolean;
     /// <summary>Beim Tippen eines Bezeichners ohne Punkt davor öffnet die Liste erst ab so vielen Zeichen
     /// (L5, completion.autoMinChars); 0 = Tippen öffnet nie. Strg+Leertaste gilt immer.</summary>
     AutoMinChars: Integer;
@@ -189,7 +199,7 @@ type
     /// <summary>Namen, die Load nur liest.</summary>
     class function ReadOnlyNames: TArray<string>; static;
     /// <summary>Name eines Merkers „aus der IDE übernommen“: AName = cOpenAfterDotName, cKeywordsName (für alle
-    /// Versionen) bzw. cAdoptedFeatures (je Version AVersion).</summary>
+    /// Versionen) bzw. cAdoptedFeatures und cAdoptedTooltipMarkers (je Version AVersion).</summary>
     class function AdoptedName(const AName: string; const AVersion: string = ''): string; static;
     /// <summary>Die übernommenen Startwerte (OpenAfterDot, ShowKeywords) und die gesetzten Merker „IdeAdopted …“
     /// nach AStore; sonst nichts (die übrigen Werte schreibt nur Save mit OK).</summary>
@@ -250,6 +260,7 @@ begin
   Result.OpenAfterDotAdopted := False;
   Result.KeywordsAdopted := False;
   Result.IdeFeaturesAdopted := False;
+  Result.TooltipMarkersAdopted := False;
   Result.AutoMinChars := cDefaultAutoMinChars;
   Result.CompletionListMode := cCompletionListModeNames[0];
   Result.VisibleRows := 9;
@@ -408,6 +419,7 @@ begin
   if IdeVersion <> '' then
   begin
     mReader.Flag(AdoptedName(cAdoptedFeatures, IdeVersion), IdeFeaturesAdopted);
+    mReader.Flag(AdoptedName(cAdoptedTooltipMarkers, IdeVersion), TooltipMarkersAdopted);
   end;
   Normalize;
 end;
@@ -448,6 +460,10 @@ begin
   begin
     mWriter.Flag(AdoptedName(cAdoptedFeatures, IdeVersion), IdeFeaturesAdopted);
   end;
+  if TooltipMarkersAdopted and (IdeVersion <> '') then
+  begin
+    mWriter.Flag(AdoptedName(cAdoptedTooltipMarkers, IdeVersion), TooltipMarkersAdopted);
+  end;
 end;
 
 class function TDpccPluginSettings.StoredNames: TArray<string>;
@@ -461,8 +477,8 @@ end;
 class function TDpccPluginSettings.ReadOnlyNames: TArray<string>;
 begin
   // Enabled: der frühere Hauptschalter, nur noch Quelle der Überführung der Betriebsart. Die Merker der Übernahme aus
-  // der IDE (CI-OPT) schreibt nur SaveAdoption; der Merker je Version ("IdeAdopted <Version> IdeFeatures") hängt an
-  // IdeVersion und steht deshalb nicht in dieser Liste.
+  // der IDE (CI-OPT) schreibt nur SaveAdoption; die Merker je Version ("IdeAdopted <Version> IdeFeatures",
+  // "IdeAdopted <Version> TooltipMarkers") hängen an IdeVersion und stehen deshalb nicht in dieser Liste.
   Result := ['XmlDocMaxLines', 'LogNames', TDpccOperatingModes.cLegacyName, AdoptedName(cOpenAfterDotName),
     AdoptedName(cKeywordsName)];
 end;

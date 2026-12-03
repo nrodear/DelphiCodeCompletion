@@ -42,7 +42,7 @@ Die drei Optionsfelder und ihr Text auf der Seite:
 |---|---|
 | „Aus – Delphi arbeitet ohne dpcc“ | „Delphi nutzt seinen eigenen Code-Insight-Anbieter (DelphiLSP); dpcc zeigt keine Fenster und leitet nichts um.“ |
 | „Plugin – Code Insight von dpcc im Editor“ | „dpcc zeigt im Editor eigene Liste, Tooltip und Parameter-Hint. In Delphi 13 wird dpcc dafür Code-Insight-Anbieter; der Wechsel wirkt mit OK sofort, wenn das Feld „Code Insight-Manager“ der IDE (Editor › Sprache, Sprache Delphi) im selben Dialog mitgegangen ist, sonst nach dem Neustart. In Delphi 12 bleibt DelphiLSP Anbieter (Error Insight, Strg+Klick) und dpcc arbeitet daneben.“ |
-| „Server – dpcc.LspServer.exe an Stelle von DelphiLSP (Vorgabe)“ | „Delphi bleibt im LSP-Betrieb und zeigt seine eigenen Fenster; die Antworten liefert dpcc.LspServer.exe statt DelphiLSP.exe. Die Fehlermarkierung der IDE (Error Insight) bleibt leer. dpcc schaltet in den Code-Insight-Optionen der IDE Programmierhilfe, Automatisch aufrufen, Code-Parameter und Symbol-Insight ein und stellt sie beim Verlassen von Server zurück; dort muss man für den Server nichts abschalten. Der Wechsel von oder zu Plugin wirkt in Delphi 13 mit OK sofort, wenn das Feld „Code Insight-Manager“ der IDE im selben Dialog mitgegangen ist, sonst nach dem Neustart von Delphi; zwischen Aus und Server beim nächsten Öffnen einer Projektgruppe. Die vier Optionen liest die IDE erst beim nächsten Start von Delphi.“ |
+| „Server – dpcc.LspServer.exe an Stelle von DelphiLSP (Vorgabe)“ | „Delphi bleibt im LSP-Betrieb und zeigt seine eigenen Fenster; die Antworten liefert dpcc.LspServer.exe statt DelphiLSP.exe. Die Fehlermarkierung der IDE (Error Insight) bleibt leer. dpcc schaltet in den Code-Insight-Optionen der IDE Programmierhilfe, Automatisch aufrufen, Code-Parameter und die drei Kurzhinweise ein und stellt sie beim Verlassen von Server zurück; dort muss man für den Server nichts abschalten. Der Wechsel von oder zu Plugin wirkt in Delphi 13 mit OK sofort, wenn das Feld „Code Insight-Manager“ der IDE im selben Dialog mitgegangen ist, sonst nach dem Neustart von Delphi; zwischen Aus und Server beim nächsten Öffnen einer Projektgruppe. Diese Optionen liest die IDE erst beim nächsten Start.“ |
 
 - **Aus** (früher „Hauptschalter aus“): Delphi arbeitet mit seinem eigenen Code-Insight-Anbieter (DelphiLSP,
   `Insight Manager` = `Borland.CodeInsight.LSP.Pascal`). dpcc zeigt keine Fenster und leitet nichts um.
@@ -99,8 +99,9 @@ dpcc zeigt seine Fenster daneben, aus dem eingebauten Server.
 - Die Fehlermarkierung der IDE (Error Insight) bleibt leer: `dpcc.LspServer.exe` liefert keine Code-Diagnosen. dpcc
   setzt `ErrorInsightLevel` nicht.
 - Ohne vier Code-Insight-Optionen der IDE fragt die IDE den Server nicht: Programmierhilfe, Automatisch aufrufen,
-  Code-Parameter und Kurzhinweis Symbol-Insight. dpcc schaltet sie in der Betriebsart Server selbst ein und stellt sie
-  beim Wechsel nach Aus wieder auf die Werte davor (siehe
+  Code-Parameter und Kurzhinweis Symbol-Insight. Ohne die Kurzhinweise Hilfe-Insight und Ausdrucksauswertung zeigt
+  sie beim Verweilen keine Symbolbeschreibung und beim Debuggen keinen Wert. dpcc schaltet alle sechs in der
+  Betriebsart Server selbst ein und stellt sie beim Wechsel nach Aus wieder auf die Werte davor (siehe
   [Optionen in der Betriebsart Server](#optionen-in-der-betriebsart-server)). Im Code-Insight-Dialog der IDE muss
   für den Server nichts abgeschaltet werden. Die IDE liest die Optionen erst beim nächsten Start von Delphi.
 - Umgeleitet wird aus dem Plugin heraus (Hook auf `CreateProcessW` im Modul `IDELSP290.bpl` bzw. `IDELSP370.bpl`).
@@ -267,6 +268,10 @@ Diese Optionen stehen nicht mehr auf der Seite. Sie gelten fest mit ihrer bisher
   [Betriebsart Plugin in Delphi 12](#betriebsart-plugin-in-delphi-12)). War bisher `dpcc.CodeInsight` eingetragen,
   stellt dpcc beim nächsten Start auf DelphiLSP zurück (wirkt nach einem weiteren Neustart) und schaltet im Satz von
   DelphiLSP „Automatisch aufrufen“ und „Code-Parameter“ aus. Sein Merker für den Anbieter entfällt.
+- **Betriebsart Server, Tooltips der IDE**: Seit dieser Fassung schaltet die Betriebsart Server auch die Kurzhinweise
+  Hilfe-Insight (`Help Insight`) und Ausdrucksauswertung (`ToolTip Watches`) ein, mit Merker und Rückweg (siehe
+  [Optionen in der Betriebsart Server](#optionen-in-der-betriebsart-server)). Standen sie aus früheren Fassungen ohne
+  Merker auf `False`, überführt dpcc das beim ersten Start einmal (siehe [Merker und Rückweg](#merker-und-rückweg)).
 - `usage.json` liegt seit dieser Fassung nach derselben Regel wie `settings.json` (siehe [Ablage](#ablage)); für
   normale Nutzer ist das derselbe Ort wie bisher, `%APPDATA%\dpcc`.
 - „Unit automatisch in uses eintragen“ liegt seit dieser Fassung als `completion.autoUses` in `settings.json` statt
@@ -286,7 +291,7 @@ Diese Optionen stehen nicht mehr auf der Seite. Sie gelten fest mit ihrer bisher
 
 | Ort | Inhalt |
 |---|---|
-| `HKCU\Software\dpcc\IdePlugin` | alle Optionen der Seite außer `index.extraSourceFolders`, `completion.keywords` und `completion.autoUses`, darunter `OpenAfterDot` („Nach dem Punkt automatisch öffnen“). Dazu die Merker der einmaligen Übernahme aus der IDE (`IdeAdopted OpenAfterDot`, `IdeAdopted CompletionKeywords`, `IdeAdopted 37.0 IdeFeatures`, DWORD 1; siehe [Nach dem Update](#nach-dem-update)); OK schreibt sie nicht. Schalter und Zahlen als DWORD (Schalter 0/1), Auswahlen als Text (`CompletionListMode`: `filter`, `all`, `rest`; `PopupLook`: `intense`, `subtle`, `plain`; die Betriebsart je Version als `OperatingMode 23.0` bzw. `OperatingMode 37.0`: `off`, `plugin`, `server`). Der frühere Hauptschalter `Enabled` (DWORD, für alle Versionen gemeinsam) wird nur noch gelesen, siehe unten. Dazu die Merker für die IDE-Schalter (unten) und `PathOverrideBackup` von `Tools\IdePath.ps1`. Nur gelesen, nie geschrieben: der Support-Schalter `LogNames` (siehe [Fehlersuche](troubleshooting.md)) und `FpuGuard` (DWORD, Gleitkomma-Schutz in Delphi 12: 1 = an, 0 = aus, fehlt = an; die Umgebungsvariable `DPCC_FPUGUARD` hat Vorrang; siehe [Fehlersuche](troubleshooting.md#gleitkomma-schutz-delphi-12)). `Diagnose` („Ablauf protokollieren (Log)“) gehört seit dieser Fassung zu den Werten der Seite; OK schreibt ihn als 0 oder 1, ein von Hand gesetzter Wert gilt weiter. Alte Werte der fest eingestellten und der entfernten Optionen bleiben liegen, wirken aber nicht; dpcc schreibt sie nicht mehr. |
+| `HKCU\Software\dpcc\IdePlugin` | alle Optionen der Seite außer `index.extraSourceFolders`, `completion.keywords` und `completion.autoUses`, darunter `OpenAfterDot` („Nach dem Punkt automatisch öffnen“). Dazu die Merker der einmaligen Übernahme aus der IDE (`IdeAdopted OpenAfterDot`, `IdeAdopted CompletionKeywords`, `IdeAdopted 37.0 IdeFeatures`, DWORD 1; siehe [Nach dem Update](#nach-dem-update)) und der Merker `IdeAdopted <Version> TooltipMarkers` (DWORD 1; siehe [Merker und Rückweg](#merker-und-rückweg)); OK schreibt sie nicht. Schalter und Zahlen als DWORD (Schalter 0/1), Auswahlen als Text (`CompletionListMode`: `filter`, `all`, `rest`; `PopupLook`: `intense`, `subtle`, `plain`; die Betriebsart je Version als `OperatingMode 23.0` bzw. `OperatingMode 37.0`: `off`, `plugin`, `server`). Der frühere Hauptschalter `Enabled` (DWORD, für alle Versionen gemeinsam) wird nur noch gelesen, siehe unten. Dazu die Merker für die IDE-Schalter (unten) und `PathOverrideBackup` von `Tools\IdePath.ps1`. Nur gelesen, nie geschrieben: der Support-Schalter `LogNames` (siehe [Fehlersuche](troubleshooting.md)) und `FpuGuard` (DWORD, Gleitkomma-Schutz in Delphi 12: 1 = an, 0 = aus, fehlt = an; die Umgebungsvariable `DPCC_FPUGUARD` hat Vorrang; siehe [Fehlersuche](troubleshooting.md#gleitkomma-schutz-delphi-12)). `Diagnose` („Ablauf protokollieren (Log)“) gehört seit dieser Fassung zu den Werten der Seite; OK schreibt ihn als 0 oder 1, ein von Hand gesetzter Wert gilt weiter. Alte Werte der fest eingestellten und der entfernten Optionen bleiben liegen, wirken aber nicht; dpcc schreibt sie nicht mehr. |
 | `%APPDATA%\dpcc\settings.json` | `index.extraSourceFolders`, `completion.keywords` und `completion.autoUses` (alle von der Seite) und `hints.xmlDocMaxLines` (nur in der Datei einstellbar). Fehlt `completion.keywords` in der Datei, gilt ein Registry-Wert `CompletionKeywords`, sonst an. Fehlt `completion.autoUses`, überträgt dpcc beim Start einen Registry-Wert `AutoUses` einmal in die Datei (siehe [Nach dem Update](#nach-dem-update)); ohne ihn gilt an. Der Server im IDE-Prozess liest die Datei selbst und beobachtet sie. dpcc liest `hints.xmlDocMaxLines` nur und schreibt den Schlüssel nie; fehlt er in der Datei, gilt ein Registry-Wert `XmlDocMaxLines` einer älteren Version, sonst 0. Andere Schlüssel der Datei fasst dpcc nicht an. Ein alter Wert `hints.xmlDocExpand` bzw. `hints.xmlDocFull` bleibt ohne Wirkung. |
 | `%APPDATA%\dpcc\settings-history.json` | nur aus älteren Versionen: frühere Stände der Einstellungen. dpcc schreibt und liest die Datei nicht mehr; sie kann gelöscht werden. |
 | `%APPDATA%\dpcc\usage.json` | Verlauf der lernenden Gewichtung. Der Ort folgt derselben Regel wie `settings.json` (Umgebungsvariable `APPDATA`); fehlt sie, hält dpcc den Verlauf nur im Speicher. |
@@ -305,10 +310,10 @@ Betriebsart beim ersten Start einer Version:
   unverändert liegen und wird nicht mehr geschrieben.
 - Gibt es weder einen eigenen Wert noch `Enabled` (erster Start nach der Installation), gilt Server: dpcc stellt den
   Code-Insight-Anbieter der IDE auf DelphiLSP (`Borland.CodeInsight.LSP.Pascal`), auch wenn ein anderer Anbieter
-  eingetragen ist (wie beim Wechsel auf Server mit OK), schaltet die vier
+  eingetragen ist (wie beim Wechsel auf Server mit OK), schaltet die sechs
   [Optionen für den Server](#optionen-in-der-betriebsart-server) ein (mit Merkern wie dort) und leitet den Start von
   `DelphiLSP.exe` auf `dpcc.LspServer.exe` um. Weil die IDE beim ersten Start ohnehin im LSP-Betrieb ist, braucht es
-  meist keinen Neustart. Nur wenn dpcc eine der vier Optionen erst einschalten musste, gilt sie ab dem nächsten Start
+  meist keinen Neustart. Nur wenn dpcc eine der sechs Optionen erst einschalten musste, gilt sie ab dem nächsten Start
   von Delphi; nur dann steht ein Hinweis im Reiter **dpcc** des Meldungsfensters. Im Protokoll: „Betriebsart für
   Delphi <Scope>: kein gespeicherter Wert und kein früherer Hauptschalter, Vorgabe Server“ und „IDE-Kontext: erster
   Start ohne gespeicherte Betriebsart, Vorgabe Server“.
@@ -336,7 +341,7 @@ IDE für Delphi gewählt ist (Wert `Insight Manager` unter
 |---|---|---|---|
 | Aus | DelphiLSP (Vorgabe der IDE) oder ein anderer Anbieter | keine Fenster, keine Umleitung | Es dreht zurück, was es selbst geändert hatte. Die Werte, die DelphiLSP braucht, prüft es nur und schreibt das Ergebnis ins Protokoll. |
 | Plugin | Delphi 13: dpcc (`dpcc.CodeInsight`); Delphi 12: DelphiLSP (`Borland.CodeInsight.LSP.Pascal`) | eingebauter Server, eigene Liste, Tooltip und Parameter-Hint; in Delphi 12 neben DelphiLSP | Es setzt die Schalter aus der Tabelle [Schalter in der Betriebsart Plugin](#schalter-in-der-betriebsart-plugin). In Delphi 12 stellt es einen anderen Anbieter auf DelphiLSP zurück, nie auf dpcc. |
-| Server | DelphiLSP (`Borland.CodeInsight.LSP.Pascal`) | kein eingebauter Server, keine Fenster; der Start von `DelphiLSP.exe` wird auf `dpcc.LspServer.exe` umgeleitet | Es setzt die vier Optionen aus [Optionen in der Betriebsart Server](#optionen-in-der-betriebsart-server) und dreht alles andere zurück wie bei Aus. Den Anbieter stellt es mit OK (und beim ersten Start ohne gespeicherte Betriebsart) auf DelphiLSP. Die Umleitung sitzt im Prozess der IDE, nicht in der Registry. |
+| Server | DelphiLSP (`Borland.CodeInsight.LSP.Pascal`) | kein eingebauter Server, keine Fenster; der Start von `DelphiLSP.exe` wird auf `dpcc.LspServer.exe` umgeleitet | Es setzt die sechs Optionen aus [Optionen in der Betriebsart Server](#optionen-in-der-betriebsart-server) und dreht alles andere zurück wie bei Aus. Den Anbieter stellt es mit OK (und beim ersten Start ohne gespeicherte Betriebsart) auf DelphiLSP. Die Umleitung sitzt im Prozess der IDE, nicht in der Registry. |
 
 Für diese Schalter gibt es keine Open Tools API: Sie stehen in der Registry der IDE und werden beim Start der IDE
 gelesen. dpcc liest und schreibt sie dort, versionsneutral über den Basisschlüssel der laufenden IDE.
@@ -350,13 +355,14 @@ gelesen. dpcc liest und schreibt sie dort, versionsneutral über den Basisschlü
   dreht seine übrigen Änderungen zurück. In Delphi 12 ist der Anbieter schon DelphiLSP; zurück gehen nur die
   Schalter.
 - **Server** mit OK: dpcc stellt den Anbieter in jedem Fall auf DelphiLSP (auch aus einem anderen Anbieter, nicht auf
-  den gemerkten Wert), schaltet die vier [Optionen für den Server](#optionen-in-der-betriebsart-server) ein und dreht
+  den gemerkten Wert), schaltet die sechs [Optionen für den Server](#optionen-in-der-betriebsart-server) ein und dreht
   seine übrigen Code-Insight-Schalter zurück wie bei Aus.
 - **Zwischen Plugin und Server**: Eine Option, die beide Betriebsarten gleich wollen (in Delphi 13 Programmierhilfe,
   Automatisch aufrufen, Code-Parameter), bleibt stehen; dpcc stellt sie nicht kurz zurück und wieder vor, und ihr Merker behält
-  den Wert von vor dem ersten Eingriff. Symbol-Insight schaltet Plugin aus und Server ein. Was nur Plugin stellt
-  (Help Insight, Ausdrucksauswertung, Verzögerung beim Tippen, `AutoInvokeCompletionOnParameterInsight`, Anbieter),
-  geht beim Wechsel auf Server zurück auf den Wert davor. In Delphi 12 schaltet Plugin dazu „Automatisch aufrufen“
+  den Wert von vor dem ersten Eingriff. Symbol-Insight, Help Insight und Ausdrucksauswertung schaltet Plugin
+  aus (mit eigenem Tooltip) und Server ein; ihr Merker bleibt dabei stehen. Was nur Plugin stellt (Verzögerung beim
+  Tippen, `AutoInvokeCompletionOnParameterInsight`, Anbieter), geht beim Wechsel auf Server zurück auf den Wert
+  davor. In Delphi 12 schaltet Plugin dazu „Automatisch aufrufen“
   und „Code-Parameter“ aus und Server ein, und Programmierhilfe stellt nur Server (siehe
   [Orte der Schlüssel je Version](#orte-der-schlüssel-je-version)).
 - Von oder zu **Plugin** wechselt in Delphi 13 der Anbieter. Das wirkt mit OK sofort, wenn das Feld
@@ -373,7 +379,7 @@ gelesen. dpcc liest und schreibt sie dort, versionsneutral über den Basisschlü
 - **Zwischen Aus und Server** (die IDE ist schon im LSP-Betrieb) braucht es keinen Neustart. Die IDE startet ihren
   Server, wenn die erste Unit einer Projektgruppe angezeigt wird, einen je Projektgruppe; ein laufender Server bleibt,
   bis die Gruppe geschlossen wird. Die Umleitung liest die Betriebsart bei jedem Start von DelphiLSP neu. Also: die
-  Projektgruppe schließen und wieder öffnen. Muss dpcc dabei die vier Code-Insight-Optionen des Servers erst
+  Projektgruppe schließen und wieder öffnen. Muss dpcc dabei die sechs Code-Insight-Optionen des Servers erst
   einschalten (siehe [Optionen in der Betriebsart Server](#optionen-in-der-betriebsart-server)), gilt das erst
   nach dem Neustart von Delphi (gemessen am 28.11.2026 in Delphi 12 und 13). Das Meldungsfenster sagt es einmal
   („Betriebsart Server: Beim nächsten Start des Code-Insight-Servers …“ bzw. „Betriebsart Aus: Beim nächsten Öffnen
@@ -401,7 +407,7 @@ gelesen. dpcc liest und schreibt sie dort, versionsneutral über den Basisschlü
   dagegen mit OK aus ihrem eigenen Feld „Code Insight-Manager“ (auch wenn der Abgleich es gesetzt hat), stellt sie
   ihn sofort um; dann entfällt der Hinweis, die Zeile im Abschnitt IDE zeigt keinen wartenden Wechsel, und im
   Protokoll steht „IDE-Kontext: Die IDE hat den Anbieter mit OK selbst umgestellt: … (gilt sofort, ohne Neustart)“.
-  Nur die vier Code-Insight-Optionen für den Server liest sie weiter erst beim nächsten Start.
+  Nur die sechs Code-Insight-Optionen für den Server liest sie weiter erst beim nächsten Start.
 - Die Hinweise stehen im eigenen Reiter **dpcc** des Meldungsfensters (Ansicht › Tool-Fenster › Meldungen), nicht im
   Reiter „Erzeugen“, den der nächste Build leert.
 - Weil die IDE mit OK ihre Editoroptionen aus dem Speicher zurückschreibt, schreibt dpcc erst nach dem Dialog, prüft
@@ -463,7 +469,7 @@ Solange der Dialog offen ist, gleichen sich beide ab; es gilt die zuletzt gemach
     schon ein originales `DelphiLSP.exe` (etwa nach einem Wechsel auf Plugin oder Aus in derselben Sitzung), behält
     die IDE es bis zum nächsten Öffnen einer Projektgruppe; das sagt der Hinweis im Reiter **dpcc** („Betriebsart
     Server: Beim nächsten Start des Code-Insight-Servers der IDE (nächstes Öffnen einer Projektgruppe) startet
-    dpcc.LspServer.exe an Stelle von DelphiLSP.exe; ein schon laufendes DelphiLSP bleibt bis dahin.“). Die vier
+    dpcc.LspServer.exe an Stelle von DelphiLSP.exe; ein schon laufendes DelphiLSP bleibt bis dahin.“). Die sechs
     [Optionen für den Server](#optionen-in-der-betriebsart-server) liest die IDE weiter erst beim nächsten Start von
     Delphi; musste dpcc sie einschalten, nennt sie der Hinweis.
   - **Auf Aus**: Liste, Parameter-Hint und Tooltip von dpcc sind sofort aus; die IDE arbeitet mit dem originalen
@@ -520,15 +526,17 @@ Delphi 13 jeder vorhandene aus `Borland.EditOptions.Pascal` und `Borland.EditOpt
 
 Ein fehlender Wert gilt mit der Vorgabe der IDE (Schalter an, Verzögerung -1). Passt er schon, schreibt dpcc nichts.
 Die Namen der Optionen sind die der deutschen IDE, gekürzt; maßgeblich ist der Registry-Wert. Jeder Wert, den dpcc
-schreibt, bekommt einen Merker mit dem Wert davor; Server und Aus drehen ihn zurück (siehe
+schreibt, bekommt einen Merker mit dem Wert davor; Aus dreht ihn zurück, Server ebenso, soweit es die Option nicht
+selbst stellt (Symbol-Insight, Help Insight und Ausdrucksauswertung schaltet Server ein; siehe
 [Merker und Rückweg](#merker-und-rückweg)). Die IDE liest die Werte erst beim nächsten Start von Delphi.
 `Error Insight` und `ErrorInsightLevel` fasst dpcc in keiner Version an.
 
 Help Insight zur Laufzeit: Unabhängig vom Registry-Wert verbirgt dpcc das Fenster von Help Insight der IDE, sobald
 es sichtbar wird, solange die Betriebsart Plugin gilt und entweder „Eigener Tooltip …“ an ist (dann immer) oder das Popup der
 Vervollständigung von dpcc offen ist (dann auch bei ausgeschaltetem eigenem Tooltip, damit das Fenster die Liste
-nicht verdeckt). Das wirkt sofort, ohne Neustart von Delphi; in den Betriebsarten Aus und Server bleibt Help Insight
-der IDE unberührt.
+nicht verdeckt). Das wirkt sofort, ohne Neustart von Delphi; in den Betriebsarten Aus und Server verbirgt dpcc das
+Fenster nicht (in der Betriebsart Server schaltet es Help Insight ein, siehe
+[Optionen in der Betriebsart Server](#optionen-in-der-betriebsart-server)).
 Das erste Verbergen je Sitzung steht im Protokoll („Help Insight der IDE: Fenster THelpInsightWindow verborgen …“),
 mit „Ablauf protokollieren (Log)“ jedes mit Grund. Beim Start steht außerdem eine Zeile „Help Insight in der
 Registry (…)“ mit dem gelesenen Wert an den Orten von DelphiLSP, `Borland.EditOptions.Pascal` und
@@ -607,13 +615,20 @@ Delphi 12 und 13 gleich). Werte als Zeichenkette `True`/`False`, wie die IDE sie
 | Automatisch aufrufen | `Auto Invoke` | `True` | Aus: Die IDE ruft die Vervollständigung nach „.“ nicht von selbst auf. |
 | Code-Parameter: Automatisch aufrufen | `Auto Code Parameters` | `True` | Aus: Der Parameter-Hint öffnet bei „(“ und „,“ nicht von selbst. |
 | Kurzhinweis Symbol-Insight | `Declaration Information` | `True` | Aus: Beim Verweilen über einem Bezeichner fragt die IDE `dpcc.LspServer.exe` nicht. |
+| Kurzhinweis Hilfe-Insight | `Help Insight` | `True` | Aus: Die IDE zeigt beim Verweilen keine Symbolbeschreibung (Hilfe-Insight) aus den Antworten von `dpcc.LspServer.exe`; ihr Befehl „Symbolbeschreibung“ (Strg+Umsch+H) ist gesperrt. |
+| Kurzhinweis Ausdrucksauswertung | `ToolTip Watches` | `True` | Aus: Die IDE zeigt beim Debuggen keinen Wert im Kurzhinweis. |
 
 - Andere Optionen stellt die Betriebsart Server nicht. `Error Insight` und `ErrorInsightLevel` bleiben unberührt.
+- Hilfe-Insight und Ausdrucksauswertung gehören seit dieser Fassung dazu: In der Betriebsart Plugin schaltet dpcc sie
+  aus (mit eigenem Tooltip, siehe [Schalter in der Betriebsart Plugin](#schalter-in-der-betriebsart-plugin)), in der
+  Betriebsart Server ein, und Aus stellt den Wert von vor dpcc wieder her. Vorher konnten beide nach einem Wechsel
+  von Plugin auf Server aus bleiben; die IDE zeigte dann im Server-Betrieb keinen Tooltip (siehe „Altbestand“ unter
+  [Merker und Rückweg](#merker-und-rückweg)).
 - Merker und Rückweg wie in der Betriebsart Plugin (siehe [Merker und Rückweg](#merker-und-rückweg)). Gemerkt
   bleibt der Wert von vor dem ersten Eingriff von dpcc, auch wenn dpcc die Option zuvor in der Betriebsart Plugin
   gestellt hatte. Aus stellt diesen Wert wieder her.
 - Fehlt ein Wert oder der Schlüssel, gilt die Vorgabe der IDE (an); dpcc schreibt dann nichts und legt nichts an.
-- Schaltet man eine der vier Optionen in der Betriebsart Server im Code-Insight-Dialog der IDE aus, gilt dieselbe
+- Schaltet man eine der sechs Optionen in der Betriebsart Server im Code-Insight-Dialog der IDE aus, gilt dieselbe
   Regel wie für die Schalter der Betriebsart Plugin: dpcc schaltet sie beim nächsten Abgleich wieder ein (Gegenprüfung
   nach OK auf der Seite dpcc, Beenden oder nächster Start von Delphi). Gab es noch keinen Merker, merkt dpcc den
   ausgeschalteten Wert als Wert davor; Aus stellt ihn dann wieder her.
@@ -625,7 +640,7 @@ Delphi 12 und 13 gleich). Werte als Zeichenkette `True`/`False`, wie die IDE sie
 
 ### Prüfung in den Betriebsarten Aus und Server
 
-dpcc prüft beim Start. In der Betriebsart Aus ändert es nichts; in der Betriebsart Server prüft es die vier
+dpcc prüft beim Start. In der Betriebsart Aus ändert es nichts; in der Betriebsart Server prüft es die sechs
 [Optionen für den Server](#optionen-in-der-betriebsart-server), die es selbst setzt, und dazu `Error Insight`. Das
 Ergebnis steht im Protokoll und im Abschnitt [IDE](#ide) der Seite.
 
@@ -661,7 +676,7 @@ Debuggen zeigen“ an):
 | Wechsel | Programmierhilfe | Automatisch aufrufen | Code-Parameter | Symbol-Insight | Help Insight, Ausdrucksauswertung | Merker danach (Wert des Nutzers) |
 |---|---|---|---|---|---|---|
 | Aus → Plugin | bleibt `False` (fasst Plugin nicht an) | `False` | bleibt `False` | `False` | `False` | Automatisch aufrufen, Symbol-Insight, Help Insight, Ausdrucksauswertung |
-| Plugin → Server | `True` | `True` | `True` | `True` | zurück auf `True` | Programmierhilfe, Automatisch aufrufen, Code-Parameter, Symbol-Insight |
+| Plugin → Server | `True` | `True` | `True` | `True` | `True` | Programmierhilfe, Automatisch aufrufen, Code-Parameter, Symbol-Insight, Help Insight, Ausdrucksauswertung |
 | Server → Plugin | zurück auf `False` | `False` | `False` | `False` | `False` | Automatisch aufrufen, Code-Parameter, Symbol-Insight, Help Insight, Ausdrucksauswertung |
 | Plugin → Aus, Server → Aus | `False` | zurück auf `True` | `False` | zurück auf `True` | zurück auf `True` | keine |
 | Aus → Server | `True` | bleibt `True` | `True` | bleibt `True` | bleiben `True` | Programmierhilfe, Code-Parameter |
@@ -678,8 +693,8 @@ Protokollzeile lautet etwa
 - Jede Änderung hält dpcc unter `HKCU\Software\dpcc\IdePlugin` fest, je Version getrennt:
   `IdeSet <Version> <Schlüssel>\<Wert>` mit dem geschriebenen Wert und dem Wert davor (oder dass es keinen gab).
 - Mit eigenem Registry-Profil (`bds -r <Profil>`) heißen die Merker `IdeSet <Profil> <Version> …`, die Betriebsart
-  `OperatingMode <Profil> <Version>` und der Merker der einmaligen Übernahme `IdeAdopted <Profil> <Version>
-  IdeFeatures`. Eine IDE mit eigenem Profil liest und ändert die Werte des Standardprofils (`BDS`) also nicht. Im
+  `OperatingMode <Profil> <Version>` und die Merker der einmaligen Übernahme `IdeAdopted <Profil> <Version>
+  IdeFeatures` und `IdeAdopted <Profil> <Version> TooltipMarkers`. Eine IDE mit eigenem Profil liest und ändert die Werte des Standardprofils (`BDS`) also nicht. Im
   Standardprofil bleiben die Namen wie bisher; vorhandene Merker gelten weiter. Ältere Merker (siehe unten) gelten nur
   im Standardprofil.
 - Zurückgedreht wird nur, was noch so steht, wie dpcc es geschrieben hat. Hat der Nutzer oder die IDE den Wert
@@ -690,6 +705,23 @@ Protokollzeile lautet etwa
   weiter.
 - Ältere Merker (`IdeHelpInsightDisabled …`, `IdeTooltipWatchesDisabled …`) gelten weiter: Beim nächsten Abgleich
   dreht dpcc sie zurück bzw. ersetzt sie durch die neuen.
+- Altbestand für Help Insight und Ausdrucksauswertung (einmalig je Version und Profil): Fassungen vor dieser konnten
+  `Help Insight` oder `ToolTip Watches` ohne Merker auf `False` zurücklassen. dpcc hatte den Wert in der Betriebsart
+  Plugin gestellt; nach einem Wechsel auf Server war der Merker gelöscht, und die IDE schrieb `False` aus ihrem
+  Speicher zurück.
+  - Findet dpcc beim ersten Abgleich mit dieser Fassung in der Betriebsart Plugin oder Server einen der beiden Werte
+    ohne Merker auf `False`, gilt als Wert davor die Vorgabe der IDE (`True`). Es schreibt den Merker „`False`, davor
+    `True`“ und arbeitet damit wie sonst: Plugin lässt den Wert stehen, Server stellt ihn auf `True`, Aus stellt `True`
+    wieder her.
+  - In der Betriebsart Aus geschieht nichts; die Überführung wartet, bis Plugin oder Server gewählt ist.
+  - Erledigt hält der Merker `IdeAdopted <Version> TooltipMarkers` (DWORD 1) fest. Danach gilt ein Wert ohne Merker
+    wieder als der des Nutzers.
+  - Beim ersten Start ohne gespeicherte Betriebsart setzt dpcc diesen Merker sofort: Dort hat kein früherer Stand
+    etwas gestellt, und ein `False` ist der Wert des Nutzers.
+  - Im Protokoll: „… Altbestand ohne Merker (Wert davor: Vorgabe der IDE, True): Help Insight, ToolTip Watches“ und
+    „IDE-Kontext: Altbestand überführt (einmalig) …“.
+  - Wer eine der beiden Optionen schon vor dpcc ausgeschaltet hatte, schaltet sie nach dem Wechsel auf Aus im
+    Code-Insight-Dialog der IDE wieder aus.
 - Error Insight und die Strukturhervorhebung schaltet dpcc nie.
 - `ErrorInsightLevel` setzt dpcc ebenfalls nicht, auch nicht in der Betriebsart Server.
 - Vor dem Deinstallieren: Betriebsart Aus, OK, Delphi neu starten. Sonst bleiben in Delphi 13 `dpcc.CodeInsight` als

@@ -21,6 +21,11 @@
 // nie Anbieter, und dpcc stellt dort Auto Invoke und Auto Code Parameters aus, Auto Code Completions nicht mehr an.
 // Die Tests mit Delphi-12-Eingaben, die das frühere Verhalten erwarteten, sind darauf angepasst (Kommentar „Delphi 12
 // seit 03.12.2026“); Delphi 13 bleibt unverändert.
+// Auftrag MS, Schritt 3b (Entscheidung vom 03.12.2026, „mit Rückweg“): Help Insight und ToolTip Watches sind auch
+// Ziele der Betriebsart Server (True am Ort von DelphiLSP, mit Merker); Plugin stellt sie wie bisher auf False, Aus
+// stellt den Wert von vor dpcc wieder her. Dazu die einmalige Überführung des Altbestands (Wert False ohne Merker in
+// den Betriebsarten Plugin und Server: als Wert davor gilt die Vorgabe der IDE, True). Tests, die den Rückweg der
+// beiden Schalter beim Wechsel auf Server erwarteten, sind darauf angepasst (Kommentar „Schritt 3b“).
 
 interface
 
@@ -290,6 +295,53 @@ type
     /// den Neustart; Hinweis nach OK, wenn Optionen umgestellt wurden.</summary>
     [Test]
     procedure Delphi12PluginStatusAndLogLines;
+    /// <summary>Schritt 3b, Server: Help Insight und ToolTip Watches am Ort von DelphiLSP auf True, je ein Merker mit
+    /// dem Wert des Nutzers davor; Borland.EditOptions.Pascal bleibt unberührt. Die Prüfung kennt beide als Ziel des
+    /// Servers (aus = Abweichung). Aus stellt die Werte des Nutzers wieder her; ein fehlender Wert gilt als an.
+    /// </summary>
+    [Test]
+    [TestCase('Delphi 12', 'Software\Embarcadero\BDS\23.0')]
+    [TestCase('Delphi 13', 'Software\Embarcadero\BDS\37.0')]
+    procedure ServerSetsTooltipSwitchesWithMarkers(ABaseKey: string);
+    /// <summary>Schritt 3b, Plugin: Help Insight und ToolTip Watches an den Orten von dpcc auf False (Delphi 12: nur
+    /// der Satz von DelphiLSP, Delphi 13: beide Orte), je ein Merker „False, davor True“; Aus stellt wieder her.
+    /// </summary>
+    [Test]
+    [TestCase('Delphi 12', 'Software\Embarcadero\BDS\23.0')]
+    [TestCase('Delphi 13', 'Software\Embarcadero\BDS\37.0')]
+    procedure PluginSetsTooltipSwitchesWithMarkers(ABaseKey: string);
+    /// <summary>Schritt 3b: Aus → Plugin → Server → Plugin → Server → Aus endet bei den Werten des Nutzers (einer an,
+    /// einer aus). Der Merker behält über jeden Wechsel den Wert vor dem ersten Eingriff, auch wenn die IDE den
+    /// Zwischenwert aus ihrem Speicher zurückschreibt und die Gegenprüfung erneut setzt.</summary>
+    [Test]
+    [TestCase('Delphi 12', 'Software\Embarcadero\BDS\23.0')]
+    [TestCase('Delphi 13', 'Software\Embarcadero\BDS\37.0')]
+    procedure PluginServerOffEndsAtOriginalTooltipValues(ABaseKey: string);
+    /// <summary>Schritt 3b, Altbestand unter Delphi 12 (Stand des Nutzers am 03.12.2026: Plugin, Help Insight und
+    /// ToolTip Watches ohne Merker auf False): Steht die Überführung aus, schreibt der nächste Plan in der Betriebsart
+    /// Plugin nur die beiden Merker „False, davor True“ (kein Wert der IDE ändert sich); Server stellt danach auf True,
+    /// Aus zurück auf True. Ohne Überführung gilt False als Wert des Nutzers. In der Betriebsart Aus bleibt sie offen.
+    /// </summary>
+    [Test]
+    procedure LegacyTooltipValuesGetMarkersDelphi12;
+    /// <summary>Schritt 3b, Altbestand unter Delphi 13 (beide Orte ohne Merker auf False): Plugin schreibt vier
+    /// Merker; Server stellt den Ort von DelphiLSP auf True (Merker „True, davor True“) und Borland.EditOptions.Pascal
+    /// zurück auf True, ohne Merker.</summary>
+    [Test]
+    procedure LegacyTooltipValuesGetMarkersDelphi13;
+    /// <summary>Schritt 3b, Grenzen der Überführung: Ein vorhandener Merker (auch ein älterer DWORD-Merker) bleibt
+    /// maßgeblich; True und fehlende Werte sind kein Altbestand; mit eigenem Registry-Profil trägt der Merker dessen
+    /// Namen; ohne Basisschlüssel keine Überführung; eigener Tooltip aus: der Wert geht zurück auf True.</summary>
+    [Test]
+    procedure LegacyTooltipOnlyWithoutMarker;
+    /// <summary>Schritt 3b: „Überführung steht aus“ kommt aus den Einstellungen (je Version, Merker „IdeAdopted
+    /// &lt;Version&gt; TooltipMarkers“, den nur SaveAdoption schreibt); ohne Version nie.</summary>
+    [Test]
+    procedure LegacyTooltipFlagFromSettings;
+    /// <summary>Schritt 3b: Kein Plan schreibt Error Insight oder ErrorInsightLevel, in keiner Betriebsart, unter
+    /// Delphi 12 und 13, mit und ohne Überführung des Altbestands.</summary>
+    [Test]
+    procedure TooltipPlansNeverTouchErrorInsight;
   end;
 
 implementation
@@ -1445,6 +1497,7 @@ var
   mPlan, mOff: TDpccIdeContextPlan;
   mWrite: TDpccIdeWrite;
   mMarker: TDpccIdeMarker;
+  mName: string;
 begin
   // Aus Plugin: vorher ein anderer Anbieter (Merker nennt ihn), dpcc hat auf sich gestellt und Schalter gesetzt.
   mInput := WithProvider(cBase13, 'Acme.Insight', State(True, True, True));
@@ -1467,13 +1520,17 @@ begin
   Assert.IsTrue(StartsText('IDE-Kontext (Betriebsart Server)', mPlan.LogLine), mPlan.LogLine);
   mPlan.ApplyTo(mInput);
   Assert.AreEqual('True', ValueOf(mInput, cLsp, TDpccIdeCheck.cHelpInsight), 'Help Insight wieder an');
-  // Declaration Information braucht auch der Server: am Ort von DelphiLSP True, der Merker bleibt mit dem Wert vor
-  // dem ersten Eingriff für den Rückweg mit Aus; alle anderen Merker entfallen.
-  Assert.AreEqual(1, Integer(Length(mInput.Markers)), 'nur der Merker für den Server');
-  Assert.IsTrue(mInput.TryGetMarker(cLsp, TDpccIdeCheck.cDeclarationInformation, mMarker),
-    'Merker am Ort von DelphiLSP');
-  Assert.AreEqual('True', mMarker.Written, 'geschrieben');
-  Assert.IsTrue(mMarker.OriginalExists and (mMarker.Original = 'True'), 'Wert vor dem ersten Eingriff');
+  // Declaration Information braucht auch der Server, seit Schritt 3b ebenso Help Insight und ToolTip Watches: am Ort
+  // von DelphiLSP True, die Merker bleiben mit dem Wert vor dem ersten Eingriff für den Rückweg mit Aus; alle anderen
+  // Merker (Borland.EditOptions.Pascal, Anbieter) entfallen.
+  Assert.AreEqual(3, Integer(Length(mInput.Markers)), 'nur die Merker für den Server');
+  for mName in [TDpccIdeCheck.cDeclarationInformation, TDpccIdeCheck.cHelpInsight, TDpccIdeCheck.cToolTipWatches] do
+  begin
+    Assert.IsTrue(mInput.TryGetMarker(cLsp, mName, mMarker), mName + ': Merker am Ort von DelphiLSP');
+    Assert.AreEqual('True', mMarker.Written, mName + ': geschrieben');
+    Assert.IsTrue(mMarker.OriginalExists and (mMarker.Original = 'True'), mName + ': Wert vor dem ersten Eingriff');
+    Assert.AreEqual('True', ValueOf(mInput, cPas, mName), mName + ': an Pascal zurück');
+  end;
   Assert.AreEqual('True', ValueOf(mInput, cLsp, TDpccIdeCheck.cDeclarationInformation), 'Declaration Information an');
   Assert.AreEqual('True', ValueOf(mInput, cPas, TDpccIdeCheck.cDeclarationInformation), 'an Pascal zurück');
   Assert.IsFalse(TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.ServerOn).HasChanges, 'Gegenprüfung: nichts');
@@ -1553,8 +1610,8 @@ begin
 end;
 
 const
-  /// <summary>Die Code-Insight-Optionen, die dpcc in der Betriebsart Server setzt (Reihenfolge von ServerTargets).
-  /// </summary>
+  /// <summary>Die vier Code-Insight-Optionen, ohne die die IDE den Server nicht fragt (die ersten vier von
+  /// ServerTargets; seit Schritt 3b folgen dort Help Insight und ToolTip Watches, siehe cTooltipNames).</summary>
   cServerNames: array[0..3] of string = (TDpccIdeCheck.cAutoCodeCompletions, TDpccIdeCheck.cAutoInvoke,
     TDpccIdeCheck.cAutoCodeParameters, TDpccIdeCheck.cDeclarationInformation);
 
@@ -1709,7 +1766,7 @@ end;
 procedure TDpccIdeCheckTests.PluginToServerWithUserMarkers;
 const
   cShared: array[0..1] of string = (TDpccIdeCheck.cAutoCodeCompletions, TDpccIdeCheck.cAutoCodeParameters);
-  cPluginOnly: array[0..1] of string = (TDpccIdeCheck.cHelpInsight, TDpccIdeCheck.cToolTipWatches);
+  cTooltipSwitches: array[0..1] of string = (TDpccIdeCheck.cHelpInsight, TDpccIdeCheck.cToolTipWatches);
 var
   mInput, mBack: TDpccIdeCheckInput;
   mPlan: TDpccIdeContextPlan;
@@ -1742,21 +1799,25 @@ begin
   Assert.AreEqual('True', mMarker.Written, 'geschrieben');
   Assert.IsTrue(mMarker.OriginalExists and (mMarker.Original = 'True'), 'Wert davor: der des Nutzers');
   Assert.IsFalse(MatchText(mMarker.StoreName, mPlan.MarkerDeletes), 'Merker nicht gelöscht');
-  // Nur Plugin: zurück auf den Wert des Nutzers, Merker entfallen.
-  for mName in cPluginOnly do
+  // Help Insight und ToolTip Watches (Schritt 3b): Plugin aus, Server an. Wie Declaration Information: gesetzt, nicht
+  // zurückgedreht; der Merker bleibt und behält den Wert des Nutzers (True), nicht den Zwischenwert False.
+  for mName in cTooltipSwitches do
   begin
-    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'True'), mName + ': zurück');
-    Assert.IsTrue(MatchText(mName, mPlan.RestoredNames), mName + ': als zurückgedreht gemeldet');
-    Assert.IsTrue(mInput.TryGetMarker(cLsp, mName, mOld) and MatchText(mOld.StoreName, mPlan.MarkerDeletes),
-      mName + ': Merker entfällt');
+    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'True'), mName + ': Server an');
+    Assert.IsTrue(MatchText(mName, mPlan.SetNames), mName + ': als gesetzt gemeldet');
+    Assert.IsFalse(MatchText(mName, mPlan.RestoredNames), mName + ': nicht zurückgedreht');
+    Assert.IsTrue(mInput.TryGetMarker(cLsp, mName, mOld) and not MatchText(mOld.StoreName, mPlan.MarkerDeletes),
+      mName + ': Merker bleibt');
+    Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, mName, mMarker) and (mMarker.Written = 'True') and
+      mMarker.OriginalExists and (mMarker.Original = 'True'), mName + ': Merker True, davor True');
   end;
   Assert.IsFalse(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoInvoke, mWrite), 'Auto Invoke fehlt = an');
   Assert.IsTrue(ContainsText(mPlan.Notice, 'Neustart'), mPlan.Notice);
   Assert.IsTrue(ContainsText(mPlan.Notice, 'eingeschaltet: Declaration Information'), mPlan.Notice);
   mPlan.ApplyTo(mInput);
   Assert.AreEqual(TDpccIdeCheck.cDelphiLspId, mInput.ProviderId, 'Anbieter');
-  Assert.AreEqual(3, Integer(Length(mInput.Markers)),
-    'Merker: Auto Code Completions, Auto Code Parameters, Declaration Information');
+  Assert.AreEqual(5, Integer(Length(mInput.Markers)),
+    'Merker: Auto Code Completions, Auto Code Parameters, Declaration Information, Help Insight, ToolTip Watches');
   for mName in [TDpccIdeCheck.cAutoCodeCompletions, TDpccIdeCheck.cAutoCodeParameters,
     TDpccIdeCheck.cDeclarationInformation, TDpccIdeCheck.cHelpInsight, TDpccIdeCheck.cToolTipWatches] do
   begin
@@ -2023,7 +2084,9 @@ begin
   Assert.AreEqual(0, Integer(Length(mInput.Markers)), '23.0: Merker entfallen');
 
   // Delphi 13: Der Merker an Borland.EditOptions.Pascal geht zurück (liest die IDE mit DelphiLSP nicht); am Ort von
-  // DelphiLSP setzt der Server Declaration Information mit dem Wert des Nutzers (False) als Wert davor.
+  // DelphiLSP setzt der Server Declaration Information mit dem Wert des Nutzers (False) als Wert davor, seit
+  // Schritt 3b ebenso Help Insight und ToolTip Watches (hier ohne Überführung des Altbestands: False ohne Merker ist
+  // der Wert des Nutzers; mit Überführung siehe LegacyTooltipValuesGetMarkers).
   mInput := UserDelphi13;
   Assert.IsFalse(TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start).HasChanges, '37.0 Plugin: nichts');
   mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.ServerOn);
@@ -2034,16 +2097,26 @@ begin
     '37.0: DelphiLSP für den Server');
   Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, TDpccIdeCheck.cDeclarationInformation, mMarker) and
     mMarker.OriginalExists and (mMarker.Original = 'False'), '37.0: Wert des Nutzers als Wert davor');
+  for mName in [TDpccIdeCheck.cHelpInsight, TDpccIdeCheck.cToolTipWatches] do
+  begin
+    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'True'), '37.0: ' + mName + ' an');
+    Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, mName, mMarker) and mMarker.OriginalExists and
+      (mMarker.Original = 'False'), '37.0: ' + mName + ', Wert des Nutzers als Wert davor');
+    Assert.IsFalse(HasWrite(mPlan, cPas, mName, mWrite), '37.0: ' + mName + ' an Pascal unberührt');
+  end;
   mPlan.ApplyTo(mInput);
-  Assert.AreEqual(1, Integer(Length(mInput.Markers)), '37.0: ein Merker für den Server');
+  Assert.AreEqual(3, Integer(Length(mInput.Markers)), '37.0: drei Merker für den Server');
   Assert.AreEqual(0, CountOf(TDpccIdeCheck.Evaluate(mInput), TDpccIdeSeverity.Deviation), '37.0: keine Abweichung');
   TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOff).ApplyTo(mInput);
   Assert.AreEqual('False', ValueOf(mInput, cLsp, TDpccIdeCheck.cDeclarationInformation), '37.0 Aus: DelphiLSP');
+  Assert.AreEqual('False', ValueOf(mInput, cLsp, TDpccIdeCheck.cHelpInsight), '37.0 Aus: Help Insight des Nutzers');
+  Assert.AreEqual('False', ValueOf(mInput, cLsp, TDpccIdeCheck.cToolTipWatches), '37.0 Aus: ToolTip Watches');
   Assert.AreEqual('True', ValueOf(mInput, cPas, TDpccIdeCheck.cDeclarationInformation), '37.0 Aus: Pascal');
   Assert.AreEqual(TDpccIdeCheck.cDelphiLspId, mInput.ProviderId, '37.0: Anbieter DelphiLSP');
   Assert.AreEqual(0, Integer(Length(mInput.Markers)), '37.0: Merker entfallen');
 
-  // Älterer DWORD-Merker (vor IDECHECK) für Help Insight: kein Ziel des Servers, also zurück.
+  // Älterer DWORD-Merker (vor IDECHECK) für Help Insight: Der Server stellt den Wert auf True (seit Schritt 3b ein
+  // Ziel des Servers), der neue Merker übernimmt den Wert davor (True) und ersetzt den DWORD-Merker.
   mInput := Delphi12;
   mInput.Dpcc := ServerState;
   mInput.SetValue(cLsp, TDpccIdeCheck.cHelpInsight, 'False');
@@ -2053,8 +2126,12 @@ begin
   mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
   Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(mPlan.OperatingMode), 'Server');
   Assert.IsTrue(HasWrite(mPlan, cLsp, TDpccIdeCheck.cHelpInsight, mWrite) and (mWrite.Value = 'True'),
-    'Help Insight zurück');
+    'Help Insight an');
   Assert.IsTrue(MatchText(mMarker.StoreName, mPlan.MarkerDeletes), 'DWORD-Merker entfällt');
+  Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, TDpccIdeCheck.cHelpInsight, mMarker) and (mMarker.Written = 'True') and
+    mMarker.OriginalExists and (mMarker.Original = 'True'), 'neuer Merker: True, davor True');
+  Assert.AreEqual(TDpccIdeContext.MarkerName(cBase12, cLsp, TDpccIdeCheck.cHelpInsight), mMarker.StoreName,
+    'neuer Name');
 end;
 
 /// <summary>Wert, den AWrites für AName schreibt (CI-OPT, FeatureCopies); False ohne.</summary>
@@ -2727,14 +2804,15 @@ begin
   Assert.AreEqual(TDpccIdeCheck.cDelphiLspId, mInput.ProviderId, 'Anbieter bleibt DelphiLSP');
 
   // Plugin → Server: Programmierhilfe, Code-Parameter, Auto Invoke und Declaration Information an (Merker mit dem
-  // Wert des Nutzers), Tooltips zurück.
+  // Wert des Nutzers); seit Schritt 3b ebenso Help Insight und ToolTip Watches (die Merker bleiben).
   Switch(TDpccIdeContextTrigger.ServerOn, 'Plugin → Server');
   Assert.IsTrue(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoCodeCompletions, mWrite), 'Programmierhilfe an');
   Assert.IsTrue(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoCodeParameters, mWrite), 'Code-Parameter an');
   Assert.IsFalse(WritesAt(mPlan, cPas), 'nichts an Pascal');
   ExpectLsp('Plugin → Server', ['True', 'True', 'True', 'True', 'True']);
   ExpectMarkers('Plugin → Server', [TDpccIdeCheck.cAutoCodeCompletions, TDpccIdeCheck.cAutoInvoke,
-    TDpccIdeCheck.cAutoCodeParameters, TDpccIdeCheck.cDeclarationInformation]);
+    TDpccIdeCheck.cAutoCodeParameters, TDpccIdeCheck.cDeclarationInformation, TDpccIdeCheck.cHelpInsight,
+    TDpccIdeCheck.cToolTipWatches]);
   Assert.AreEqual(TDpccIdeCheck.cDelphiLspId, mInput.ProviderId, 'Anbieter DelphiLSP');
 
   // Server → Plugin: Programmierhilfe zurück auf den Wert des Nutzers, die übrigen aus.
@@ -2981,22 +3059,17 @@ begin
   mInput.Dpcc.HoverTooltip := True;
   TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn).ApplyTo(mInput);
 
-  // Plugin → Server: Auto Invoke, Auto Code Parameters und Declaration Information braucht der Server an; die Merker
-  // behalten den Wert des Nutzers. Help Insight und ToolTip Watches zurück, ihre Merker entfallen.
+  // Plugin → Server: Auto Invoke, Auto Code Parameters und Declaration Information braucht der Server an, seit
+  // Schritt 3b auch Help Insight und ToolTip Watches; die Merker bleiben und behalten den Wert des Nutzers.
   mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.ServerOn);
-  for mName in [TDpccIdeCheck.cAutoInvoke, TDpccIdeCheck.cAutoCodeParameters,
-    TDpccIdeCheck.cDeclarationInformation] do
+  for mName in cOwn do
   begin
     Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'True'), mName + ': Server an');
     Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, mName, mMarker) and mMarker.OriginalExists and
       (mMarker.Original = 'True'), mName + ': Wert des Nutzers bleibt gemerkt');
+    Assert.IsFalse(MatchText(mMarker.StoreName, mPlan.MarkerDeletes), mName + ': Merker bleibt');
   end;
-  for mName in [TDpccIdeCheck.cHelpInsight, TDpccIdeCheck.cToolTipWatches] do
-  begin
-    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'True'), mName + ': zurück');
-    Assert.IsTrue(mInput.TryGetMarker(cLsp, mName, mMarker) and MatchText(mMarker.StoreName, mPlan.MarkerDeletes),
-      mName + ': Merker entfällt');
-  end;
+  Assert.AreEqual(0, Integer(Length(mPlan.RestoredNames)), 'nichts zurückgedreht');
   Assert.IsFalse(WritesAt(mPlan, cSrc), 'Anbieter bleibt DelphiLSP');
   Assert.IsFalse(HasWrite(mPlan, cLsp, TDpccIdeCheck.cErrorInsight, mWrite), 'Server: Error Insight unberührt');
   mPlan.ApplyTo(mInput);
@@ -3168,6 +3241,638 @@ begin
   // Eine Gegenprüfung ohne Änderung bringt keinen Hinweis.
   mPlan.ApplyTo(mInput);
   Assert.AreEqual('', TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn).Notice, 'Gegenprüfung');
+end;
+
+const
+  /// <summary>Help Insight und ToolTip Watches: seit Schritt 3b in beiden Betriebsarten Ziele des Plans.</summary>
+  cTooltipNames: array[0..1] of string = (TDpccIdeCheck.cHelpInsight, TDpccIdeCheck.cToolTipWatches);
+
+/// <summary>Stand des Nutzers unter Delphi 12 am 03.12.2026 (aus der Registry gelesen): Betriebsart Plugin, Anbieter
+/// DelphiLSP, nur der Ort von DelphiLSP. Auto Invoke, Auto Code Parameters und Declaration Information tragen einen
+/// Merker; Help Insight und ToolTip Watches stehen ohne Merker auf False. Die Überführung des Altbestands steht aus.
+/// </summary>
+function LegacyDelphi12: TDpccIdeCheckInput;
+begin
+  Result := Delphi12;
+  Result.SetValue(cLsp, TDpccIdeCheck.cAutoCodeCompletions, 'False');
+  Result.SetValue(cLsp, TDpccIdeCheck.cAutoCodeParameters, 'False');
+  Result.Add(cLsp, TDpccIdeCheck.cAutoInvoke, 'False');
+  Result.SetValue(cLsp, TDpccIdeCheck.cDeclarationInformation, 'False');
+  Result.SetValue(cLsp, TDpccIdeCheck.cHelpInsight, 'False');
+  Result.SetValue(cLsp, TDpccIdeCheck.cToolTipWatches, 'False');
+  Result.Markers := [
+    MarkerAt(cBase12, cLsp, TDpccIdeCheck.cAutoCodeParameters, 'False'#9'=False'),
+    MarkerAt(cBase12, cLsp, TDpccIdeCheck.cDeclarationInformation, 'False'#9'=True'),
+    MarkerAt(cBase12, cLsp, TDpccIdeCheck.cAutoInvoke, 'False'#9'=True')];
+  Result.Dpcc.LegacyTooltipPending := True;
+end;
+
+/// <summary>Steht der Name des Merkers für AKey\AName in MarkerDeletes von APlan?</summary>
+function DeletesMarker(const APlan: TDpccIdeContextPlan; const ABaseKey, AKey, AName: string): Boolean;
+begin
+  Result := MatchText(TDpccIdeContext.MarkerName(ABaseKey, AKey, AName), APlan.MarkerDeletes);
+end;
+
+procedure TDpccIdeCheckTests.ServerSetsTooltipSwitchesWithMarkers(ABaseKey: string);
+var
+  mInput, mStart, mCheck: TDpccIdeCheckInput;
+  mPlan: TDpccIdeContextPlan;
+  mWrite: TDpccIdeWrite;
+  mMarker: TDpccIdeMarker;
+  mResult: TDpccIdeCheckResult;
+  mValue: TDpccIdeRegValue;
+  mName: string;
+begin
+  // Betriebsart Aus mit DelphiLSP; der Nutzer hat beide Schalter selbst aus (an beiden Orten).
+  mInput := WithProvider(ABaseKey, TDpccIdeCheck.cDelphiLspId, State(False, True, True));
+  for mName in cTooltipNames do
+  begin
+    mInput.SetValue(cLsp, mName, 'False');
+    mInput.SetValue(cPas, mName, 'False');
+  end;
+  mStart := Clone(mInput);
+  // Die Prüfung kennt beide im Server-Betrieb als Ziel: aus = Abweichung.
+  mCheck := Clone(mInput);
+  mCheck.Dpcc := ServerState;
+  mResult := TDpccIdeCheck.Evaluate(mCheck);
+  for mName in cTooltipNames do
+  begin
+    Assert.IsTrue(MatchText(mName, mResult.DeviationNames), mName + ': Abweichung im Server-Betrieb: ' +
+      mResult.Report);
+  end;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.ServerOn);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(mPlan.OperatingMode), 'Server');
+  Assert.AreEqual(2, Integer(Length(mPlan.Writes)), 'genau die beiden Schalter: ' + mPlan.LogLine);
+  Assert.AreEqual(2, Integer(Length(mPlan.MarkerWrites)), 'zwei Merker');
+  for mName in cTooltipNames do
+  begin
+    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'True') and not mWrite.Delete,
+      mName + ': an');
+    Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, mName, mMarker), mName + ': Merker');
+    Assert.AreEqual(TDpccIdeContext.MarkerName(ABaseKey, cLsp, mName), mMarker.StoreName, mName + ': Name');
+    Assert.AreEqual('True'#9'=False', TDpccIdeContext.EncodeMarker(mMarker), mName + ': True, davor False');
+    Assert.IsTrue(MatchText(mName, mPlan.SetNames), mName + ': als gesetzt gemeldet');
+    Assert.IsTrue(ContainsText(mPlan.Notice, mName), mName + ' im Hinweis: ' + mPlan.Notice);
+  end;
+  Assert.IsFalse(WritesAt(mPlan, cPas), 'Borland.EditOptions.Pascal unberührt');
+  Assert.IsFalse(mPlan.LegacyTooltipDone, 'keine Überführung, wenn sie nicht aussteht');
+  Assert.IsTrue(ContainsText(mPlan.LogLine, 'gesetzt: Help Insight, ToolTip Watches'), mPlan.LogLine);
+  mPlan.ApplyTo(mInput);
+  mResult := TDpccIdeCheck.Evaluate(mInput);
+  Assert.AreEqual(0, CountOf(mResult, TDpccIdeSeverity.Deviation), 'danach keine Abweichung: ' + mResult.Report);
+  Assert.IsFalse(TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.ServerOn).HasChanges, 'Gegenprüfung: nichts');
+  Assert.IsFalse(TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start).HasChanges, 'Start danach: nichts');
+  // Aus: die Werte des Nutzers, Merker entfallen.
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOff);
+  for mName in cTooltipNames do
+  begin
+    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'False'), mName + ': zurück');
+    Assert.IsTrue(MatchText(mName, mPlan.RestoredNames), mName + ': als zurückgedreht gemeldet');
+  end;
+  mPlan.ApplyTo(mInput);
+  Assert.AreEqual(0, Integer(Length(mInput.Markers)), 'Merker entfallen');
+  for mValue in mStart.Values do
+  begin
+    Assert.AreEqual(mValue.Value, ValueOf(mInput, mValue.Key, mValue.Name), 'am Ende: ' + mValue.Key + '\' +
+      mValue.Name);
+  end;
+  // Fehlt der Wert (Vorgabe der IDE = an): nichts zu schreiben, kein Merker.
+  mInput := WithProvider(ABaseKey, TDpccIdeCheck.cDelphiLspId, State(False, True, True));
+  for mName in cTooltipNames do
+  begin
+    mInput.RemoveValue(cLsp, mName);
+  end;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.ServerOn);
+  Assert.AreEqual(0, Integer(Length(mPlan.Writes)), 'fehlt = an: nichts zu schreiben');
+  Assert.AreEqual(0, Integer(Length(mPlan.MarkerWrites)), 'fehlt = an: kein Merker');
+end;
+
+procedure TDpccIdeCheckTests.PluginSetsTooltipSwitchesWithMarkers(ABaseKey: string);
+var
+  mInput, mStart: TDpccIdeCheckInput;
+  mPlan: TDpccIdeContextPlan;
+  mWrite: TDpccIdeWrite;
+  mMarker: TDpccIdeMarker;
+  mValue: TDpccIdeRegValue;
+  mKeys: TArray<string>;
+  mKey, mName: string;
+begin
+  // Betriebsart Aus mit DelphiLSP, alles an.
+  mInput := WithProvider(ABaseKey, TDpccIdeCheck.cDelphiLspId, State(False, True, True));
+  mStart := Clone(mInput);
+  mKeys := TDpccIdeCheck.DpccKeys(mInput);
+  if ABaseKey = cBase12 then
+  begin
+    Assert.AreEqual(cLsp, string.Join(',', mKeys), 'Delphi 12: nur der Satz von DelphiLSP');
+  end
+  else
+  begin
+    Assert.AreEqual(2, Integer(Length(mKeys)), 'Delphi 13: beide Orte');
+  end;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mPlan.OperatingMode), 'Plugin');
+  for mKey in mKeys do
+  begin
+    for mName in cTooltipNames do
+    begin
+      Assert.IsTrue(HasWrite(mPlan, mKey, mName, mWrite) and (mWrite.Value = 'False') and not mWrite.Delete,
+        mKey + '\' + mName + ': aus');
+      Assert.IsTrue(HasMarkerWrite(mPlan, mKey, mName, mMarker), mKey + '\' + mName + ': Merker');
+      Assert.AreEqual(TDpccIdeContext.MarkerName(ABaseKey, mKey, mName), mMarker.StoreName, mName + ': Name');
+      Assert.AreEqual('False'#9'=True', TDpccIdeContext.EncodeMarker(mMarker), mName + ': False, davor True');
+    end;
+  end;
+  if ABaseKey = cBase12 then
+  begin
+    Assert.IsFalse(WritesAt(mPlan, cPas), 'Delphi 12: Borland.EditOptions.Pascal unberührt');
+  end;
+  Assert.IsFalse(mPlan.LegacyTooltipDone, 'keine Überführung, wenn sie nicht aussteht');
+  mPlan.ApplyTo(mInput);
+  Assert.IsFalse(TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn).HasChanges, 'Gegenprüfung: nichts');
+  // Aus: alles wie vorher, Merker entfallen.
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOff);
+  for mKey in mKeys do
+  begin
+    for mName in cTooltipNames do
+    begin
+      Assert.IsTrue(HasWrite(mPlan, mKey, mName, mWrite) and (mWrite.Value = 'True'), mKey + '\' + mName +
+        ': zurück');
+    end;
+  end;
+  mPlan.ApplyTo(mInput);
+  Assert.AreEqual(0, Integer(Length(mInput.Markers)), 'Merker entfallen');
+  for mValue in mStart.Values do
+  begin
+    Assert.AreEqual(mValue.Value, ValueOf(mInput, mValue.Key, mValue.Name), 'am Ende: ' + mValue.Key + '\' +
+      mValue.Name);
+  end;
+end;
+
+procedure TDpccIdeCheckTests.PluginServerOffEndsAtOriginalTooltipValues(ABaseKey: string);
+var
+  mInput, mStart: TDpccIdeCheckInput;
+  mPlan: TDpccIdeContextPlan;
+  mWrite: TDpccIdeWrite;
+  mMarker: TDpccIdeMarker;
+  mValue: TDpccIdeRegValue;
+  mName: string;
+
+  procedure Step(ATrigger: TDpccIdeContextTrigger; const AWhat: string);
+  begin
+    mPlan := TDpccIdeContext.Plan(mInput, ATrigger);
+    mPlan.ApplyTo(mInput);
+    Assert.IsFalse(TDpccIdeContext.Plan(mInput, ATrigger).HasChanges, AWhat + ': Gegenprüfung ohne Änderung');
+  end;
+
+  procedure ExpectLsp(const AWhat, AName, AValue, AOriginal: string);
+  var
+    mKnown: TDpccIdeMarker;
+  begin
+    Assert.AreEqual(AValue, ValueOf(mInput, cLsp, AName), AWhat + ': ' + AName);
+    Assert.IsTrue(mInput.TryGetMarker(cLsp, AName, mKnown), AWhat + ': Merker ' + AName);
+    Assert.AreEqual(AValue, mKnown.Written, AWhat + ': ' + AName + ' geschrieben');
+    Assert.IsTrue(mKnown.OriginalExists, AWhat + ': ' + AName + ' mit Wert davor');
+    Assert.AreEqual(AOriginal, mKnown.Original, AWhat + ': ' + AName + ' Wert vor dem ersten Eingriff');
+  end;
+
+begin
+  // Werte des Nutzers: Help Insight an, ToolTip Watches aus (an beiden Orten).
+  mInput := WithProvider(ABaseKey, TDpccIdeCheck.cDelphiLspId, State(False, True, True));
+  mInput.SetValue(cLsp, TDpccIdeCheck.cToolTipWatches, 'False');
+  mInput.SetValue(cPas, TDpccIdeCheck.cToolTipWatches, 'False');
+  mStart := Clone(mInput);
+
+  // Aus → Plugin: Help Insight aus (Merker), ToolTip Watches passte schon (kein Merker, der Wert gehört dem Nutzer).
+  Step(TDpccIdeContextTrigger.MasterOn, 'Aus → Plugin');
+  ExpectLsp('Aus → Plugin', TDpccIdeCheck.cHelpInsight, 'False', 'True');
+  Assert.AreEqual('False', ValueOf(mInput, cLsp, TDpccIdeCheck.cToolTipWatches), 'Aus → Plugin: ToolTip Watches');
+  Assert.IsFalse(mInput.TryGetMarker(cLsp, TDpccIdeCheck.cToolTipWatches, mMarker),
+    'Aus → Plugin: kein Merker für den Wert des Nutzers');
+
+  // Plugin → Server: beide an; Help Insight behält True als Wert davor (nicht den Zwischenwert False), ToolTip
+  // Watches bekommt jetzt seinen Merker mit dem Wert des Nutzers.
+  Step(TDpccIdeContextTrigger.ServerOn, 'Plugin → Server');
+  ExpectLsp('Plugin → Server', TDpccIdeCheck.cHelpInsight, 'True', 'True');
+  ExpectLsp('Plugin → Server', TDpccIdeCheck.cToolTipWatches, 'True', 'False');
+
+  // Die IDE schreibt beim OK ihren Stand aus dem Speicher zurück (die Sitzung lief noch als Plugin): Die Gegenprüfung
+  // setzt erneut, und der Zwischenwert wird nicht zum Wert davor.
+  for mName in cTooltipNames do
+  begin
+    mInput.SetValue(cLsp, mName, 'False');
+  end;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.ServerOn);
+  for mName in cTooltipNames do
+  begin
+    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'True'), mName + ': erneut an');
+  end;
+  mPlan.ApplyTo(mInput);
+  ExpectLsp('nach dem Rückschreiben der IDE', TDpccIdeCheck.cHelpInsight, 'True', 'True');
+  ExpectLsp('nach dem Rückschreiben der IDE', TDpccIdeCheck.cToolTipWatches, 'True', 'False');
+
+  // Server → Plugin → Server: Die Merker wandern mit, der Wert davor bleibt.
+  Step(TDpccIdeContextTrigger.MasterOn, 'Server → Plugin');
+  ExpectLsp('Server → Plugin', TDpccIdeCheck.cHelpInsight, 'False', 'True');
+  ExpectLsp('Server → Plugin', TDpccIdeCheck.cToolTipWatches, 'False', 'False');
+  Step(TDpccIdeContextTrigger.ServerOn, 'Plugin → Server (zweites Mal)');
+  ExpectLsp('Plugin → Server (zweites Mal)', TDpccIdeCheck.cHelpInsight, 'True', 'True');
+  ExpectLsp('Plugin → Server (zweites Mal)', TDpccIdeCheck.cToolTipWatches, 'True', 'False');
+
+  // Server → Aus: die Werte von vor dpcc, keine Merker.
+  Step(TDpccIdeContextTrigger.MasterOff, 'Server → Aus');
+  Assert.AreEqual('True', ValueOf(mInput, cLsp, TDpccIdeCheck.cHelpInsight), 'am Ende: Help Insight an');
+  Assert.AreEqual('False', ValueOf(mInput, cLsp, TDpccIdeCheck.cToolTipWatches), 'am Ende: ToolTip Watches aus');
+  Assert.AreEqual(0, Integer(Length(mInput.Markers)), 'am Ende: keine Merker');
+  for mValue in mStart.Values do
+  begin
+    Assert.AreEqual(mValue.Value, ValueOf(mInput, mValue.Key, mValue.Name), 'am Ende: ' + mValue.Key + '\' +
+      mValue.Name);
+  end;
+end;
+
+procedure TDpccIdeCheckTests.LegacyTooltipValuesGetMarkersDelphi12;
+const
+  cHelpMarker = 'IdeSet 23.0 Code Insight\Borland.EditOptions.Borland.CodeInsight.LSP.Pascal\Help Insight';
+  cWatchesMarker = 'IdeSet 23.0 Code Insight\Borland.EditOptions.Borland.CodeInsight.LSP.Pascal\ToolTip Watches';
+var
+  mInput: TDpccIdeCheckInput;
+  mPlan: TDpccIdeContextPlan;
+  mWrite: TDpccIdeWrite;
+  mMarker: TDpccIdeMarker;
+  mResult: TDpccIdeCheckResult;
+  mName: string;
+begin
+  // Ohne Überführung (wie vor Schritt 3b bzw. nach ihr): Der Plan findet nichts zu tun, False gilt als Wert des
+  // Nutzers.
+  mInput := LegacyDelphi12;
+  mInput.Dpcc.LegacyTooltipPending := False;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mPlan.OperatingMode), 'Plugin bleibt');
+  Assert.IsFalse(mPlan.HasChanges, 'ohne Überführung nichts: ' + mPlan.LogLine);
+  Assert.IsFalse(mPlan.LegacyTooltipDone, 'nichts überführt');
+
+  // Nächster Start von Delphi 12 mit diesem Stand: nur die beiden Merker, kein Wert der IDE ändert sich.
+  mInput := LegacyDelphi12;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mPlan.OperatingMode), 'Plugin bleibt');
+  Assert.IsFalse(mPlan.OperatingModeChanged or mPlan.ProviderChanged, 'Betriebsart und Anbieter bleiben');
+  Assert.AreEqual(0, Integer(Length(mPlan.Writes)), 'kein Wert der IDE geändert: ' + mPlan.LogLine);
+  Assert.AreEqual(0, Integer(Length(mPlan.MarkerDeletes)), 'kein Merker gelöscht');
+  Assert.AreEqual(2, Integer(Length(mPlan.MarkerWrites)), 'genau zwei Merker');
+  Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, TDpccIdeCheck.cHelpInsight, mMarker), 'Merker Help Insight');
+  Assert.AreEqual(cHelpMarker, mMarker.StoreName, 'Name in der Registry');
+  Assert.AreEqual('False'#9'=True', TDpccIdeContext.EncodeMarker(mMarker), 'False, davor True');
+  Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, TDpccIdeCheck.cToolTipWatches, mMarker), 'Merker ToolTip Watches');
+  Assert.AreEqual(cWatchesMarker, mMarker.StoreName, 'Name in der Registry');
+  Assert.AreEqual('False'#9'=True', TDpccIdeContext.EncodeMarker(mMarker), 'False, davor True');
+  Assert.IsTrue(mPlan.LegacyTooltipDone, 'überführt');
+  Assert.AreEqual('Help Insight,ToolTip Watches', string.Join(',', mPlan.LegacyNames), 'Namen');
+  Assert.AreEqual(0, Integer(Length(mPlan.SetNames)) + Integer(Length(mPlan.RestoredNames)),
+    'nichts gesetzt, nichts zurückgedreht');
+  Assert.AreEqual('', mPlan.Notice, 'kein Hinweis: in der IDE ändert sich nichts');
+  Assert.IsTrue(mPlan.HasChanges, 'die Merker sind zu schreiben');
+  Assert.IsTrue(ContainsText(mPlan.LogLine,
+    'Altbestand ohne Merker (Wert davor: Vorgabe der IDE, True): Help Insight, ToolTip Watches'), mPlan.LogLine);
+  Assert.IsFalse(ContainsText(mPlan.LogLine, 'nichts zu ändern'), mPlan.LogLine);
+  mPlan.ApplyTo(mInput);
+  Assert.IsFalse(mInput.Dpcc.LegacyTooltipPending, 'Überführung erledigt');
+  Assert.AreEqual(5, Integer(Length(mInput.Markers)), 'drei alte und zwei neue Merker');
+  for mName in cTooltipNames do
+  begin
+    Assert.AreEqual('False', ValueOf(mInput, cLsp, mName), mName + ': bleibt im Plugin-Betrieb aus');
+  end;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.IsFalse(mPlan.HasChanges, 'zweiter Start: nichts: ' + mPlan.LogLine);
+  Assert.IsFalse(mPlan.LegacyTooltipDone, 'zweiter Start: keine Überführung mehr');
+
+  // Wechsel auf Server (OK): alle sechs Optionen an; Help Insight und ToolTip Watches mit True als Wert davor.
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.ServerOn);
+  Assert.AreEqual(6, Integer(Length(mPlan.Writes)), 'sechs Optionen: ' + mPlan.LogLine);
+  for mName in cTooltipNames do
+  begin
+    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'True'), mName + ': Server an');
+    Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, mName, mMarker), mName + ': Merker');
+    Assert.AreEqual('True'#9'=True', TDpccIdeContext.EncodeMarker(mMarker), mName + ': True, davor True');
+  end;
+  Assert.IsFalse(HasWrite(mPlan, cLsp, TDpccIdeCheck.cErrorInsight, mWrite), 'Error Insight unberührt');
+  mPlan.ApplyTo(mInput);
+  mResult := TDpccIdeCheck.Evaluate(mInput);
+  Assert.AreEqual(0, CountOf(mResult, TDpccIdeSeverity.Deviation), 'Server: keine Abweichung: ' + mResult.Report);
+  Assert.AreEqual(6, Integer(Length(mInput.Markers)), 'sechs Merker für den Server');
+
+  // Aus: der Wert von vor dpcc (True), nicht das False des Altbestands.
+  TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOff).ApplyTo(mInput);
+  for mName in [TDpccIdeCheck.cHelpInsight, TDpccIdeCheck.cToolTipWatches, TDpccIdeCheck.cDeclarationInformation,
+    TDpccIdeCheck.cAutoInvoke] do
+  begin
+    Assert.AreEqual('True', ValueOf(mInput, cLsp, mName), 'Aus: ' + mName);
+  end;
+  Assert.AreEqual('False', ValueOf(mInput, cLsp, TDpccIdeCheck.cAutoCodeCompletions), 'Aus: Programmierhilfe');
+  Assert.AreEqual('False', ValueOf(mInput, cLsp, TDpccIdeCheck.cAutoCodeParameters), 'Aus: Code-Parameter');
+  Assert.AreEqual(0, Integer(Length(mInput.Markers)), 'Aus: keine Merker');
+
+  // Überführung steht aus, gespeichert ist schon Server (Start): gleich True, Merker „True, davor True“.
+  mInput := LegacyDelphi12;
+  mInput.Dpcc := ServerState;
+  mInput.Dpcc.LegacyTooltipPending := True;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(mPlan.OperatingMode), 'Server');
+  Assert.IsTrue(mPlan.LegacyTooltipDone, 'Server: überführt');
+  for mName in cTooltipNames do
+  begin
+    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'True'), mName + ': Server an');
+    Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, mName, mMarker), mName + ': Merker');
+    Assert.AreEqual('True'#9'=True', TDpccIdeContext.EncodeMarker(mMarker), mName + ': True, davor True');
+    Assert.IsFalse(DeletesMarker(mPlan, cBase12, cLsp, mName), mName + ': Merker nicht gelöscht');
+  end;
+  mPlan.ApplyTo(mInput);
+  Assert.IsFalse(TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start).HasChanges, 'Server: danach nichts');
+  TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOff).ApplyTo(mInput);
+  for mName in cTooltipNames do
+  begin
+    Assert.AreEqual('True', ValueOf(mInput, cLsp, mName), 'Server → Aus: ' + mName);
+  end;
+
+  // Betriebsart Aus: Die Überführung bleibt offen, an den beiden Werten ändert sich nichts.
+  mInput := LegacyDelphi12;
+  mInput.Dpcc := State(False, True, True);
+  mInput.Dpcc.LegacyTooltipPending := True;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(mPlan.OperatingMode), 'Aus');
+  Assert.IsFalse(mPlan.LegacyTooltipDone, 'Aus: nicht überführt');
+  Assert.AreEqual(0, Integer(Length(mPlan.LegacyNames)), 'Aus: keine Namen');
+  for mName in cTooltipNames do
+  begin
+    Assert.IsFalse(HasWrite(mPlan, cLsp, mName, mWrite), 'Aus: ' + mName + ' unberührt');
+    Assert.IsFalse(HasMarkerWrite(mPlan, cLsp, mName, mMarker), 'Aus: kein Merker für ' + mName);
+  end;
+  mPlan.ApplyTo(mInput);
+  Assert.IsTrue(mInput.Dpcc.LegacyTooltipPending, 'Aus: steht weiter aus');
+  // Später Plugin mit OK: jetzt die Überführung.
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn);
+  Assert.IsTrue(mPlan.LegacyTooltipDone, 'Aus → Plugin: überführt');
+  for mName in cTooltipNames do
+  begin
+    Assert.IsFalse(HasWrite(mPlan, cLsp, mName, mWrite), 'Aus → Plugin: ' + mName + ' bleibt False');
+    Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, mName, mMarker), 'Aus → Plugin: Merker für ' + mName);
+    Assert.AreEqual('False'#9'=True', TDpccIdeContext.EncodeMarker(mMarker), mName + ': False, davor True');
+  end;
+end;
+
+procedure TDpccIdeCheckTests.LegacyTooltipValuesGetMarkersDelphi13;
+var
+  mInput: TDpccIdeCheckInput;
+  mPlan: TDpccIdeContextPlan;
+  mWrite: TDpccIdeWrite;
+  mMarker: TDpccIdeMarker;
+  mKey, mName: string;
+begin
+  // Stand des Nutzers unter Delphi 13: Plugin, Anbieter dpcc, Help Insight und ToolTip Watches an beiden Orten ohne
+  // Merker auf False. Ohne Überführung: nichts zu tun (UserMarkersBeforeUpdate).
+  mInput := UserDelphi13;
+  mInput.Dpcc.LegacyTooltipPending := True;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mPlan.OperatingMode), 'Plugin bleibt');
+  Assert.AreEqual(0, Integer(Length(mPlan.Writes)), 'kein Wert der IDE geändert: ' + mPlan.LogLine);
+  Assert.AreEqual(0, Integer(Length(mPlan.MarkerDeletes)), 'kein Merker gelöscht');
+  Assert.AreEqual(4, Integer(Length(mPlan.MarkerWrites)), 'vier Merker (zwei Orte, zwei Schalter)');
+  for mKey in [cPas, cLsp] do
+  begin
+    for mName in cTooltipNames do
+    begin
+      Assert.IsTrue(HasMarkerWrite(mPlan, mKey, mName, mMarker), mKey + '\' + mName + ': Merker');
+      Assert.AreEqual(TDpccIdeContext.MarkerName(cBase13, mKey, mName), mMarker.StoreName, mName + ': Name');
+      Assert.AreEqual('False'#9'=True', TDpccIdeContext.EncodeMarker(mMarker), mName + ': False, davor True');
+    end;
+  end;
+  Assert.IsTrue(mPlan.LegacyTooltipDone, 'überführt');
+  Assert.AreEqual('Help Insight,ToolTip Watches', string.Join(',', mPlan.LegacyNames), 'jeder Name einmal');
+  mPlan.ApplyTo(mInput);
+  Assert.IsFalse(TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start).HasChanges, 'zweiter Start: nichts');
+
+  // Wechsel auf Server: am Ort von DelphiLSP an (Merker „True, davor True“), Borland.EditOptions.Pascal zurück auf
+  // True, dort ohne Merker.
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.ServerOn);
+  for mName in cTooltipNames do
+  begin
+    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'True'), mName + ': Server an');
+    Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, mName, mMarker), mName + ': Merker');
+    Assert.AreEqual('True'#9'=True', TDpccIdeContext.EncodeMarker(mMarker), mName + ': True, davor True');
+    Assert.IsTrue(HasWrite(mPlan, cPas, mName, mWrite) and (mWrite.Value = 'True'), mName + ': Pascal zurück');
+    Assert.IsTrue(DeletesMarker(mPlan, cBase13, cPas, mName), mName + ': Merker an Pascal entfällt');
+  end;
+  mPlan.ApplyTo(mInput);
+  TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOff).ApplyTo(mInput);
+  for mKey in [cPas, cLsp] do
+  begin
+    for mName in cTooltipNames do
+    begin
+      Assert.AreEqual('True', ValueOf(mInput, mKey, mName), 'Aus: ' + mKey + '\' + mName);
+    end;
+  end;
+  Assert.AreEqual(0, Integer(Length(mInput.Markers)), 'Aus: keine Merker');
+
+  // Überführung steht aus und der Nutzer wählt gleich Server: Die Merker an Borland.EditOptions.Pascal standen nie in
+  // der Registry, also schreibt und löscht der Plan dort keinen; der Wert geht trotzdem zurück auf True.
+  mInput := UserDelphi13;
+  mInput.Dpcc.LegacyTooltipPending := True;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.ServerOn);
+  Assert.IsTrue(mPlan.LegacyTooltipDone, 'Server: überführt');
+  for mName in cTooltipNames do
+  begin
+    Assert.IsTrue(HasWrite(mPlan, cPas, mName, mWrite) and (mWrite.Value = 'True'), mName + ': Pascal zurück');
+    Assert.IsFalse(HasMarkerWrite(mPlan, cPas, mName, mMarker), mName + ': kein Merker an Pascal');
+    Assert.IsFalse(DeletesMarker(mPlan, cBase13, cPas, mName), mName + ': kein Löschen an Pascal');
+    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'True'), mName + ': Server an');
+    Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, mName, mMarker), mName + ': Merker am Ort von DelphiLSP');
+    Assert.AreEqual('True'#9'=True', TDpccIdeContext.EncodeMarker(mMarker), mName + ': True, davor True');
+    Assert.IsFalse(DeletesMarker(mPlan, cBase13, cLsp, mName), mName + ': Merker nicht gelöscht');
+  end;
+  mPlan.ApplyTo(mInput);
+  Assert.IsFalse(TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.ServerOn).HasChanges, 'Gegenprüfung: nichts');
+end;
+
+procedure TDpccIdeCheckTests.LegacyTooltipOnlyWithoutMarker;
+var
+  mInput: TDpccIdeCheckInput;
+  mPlan: TDpccIdeContextPlan;
+  mWrite: TDpccIdeWrite;
+  mMarker, mLegacy: TDpccIdeMarker;
+  mName: string;
+begin
+  // Ein älterer DWORD-Merker für Help Insight sagt schon, was davor stand: keine Überführung für diesen Wert, der
+  // Merker bleibt. ToolTip Watches ohne Merker wird überführt.
+  mInput := LegacyDelphi12;
+  Assert.IsTrue(TDpccIdeContext.DecodeLegacyMarker(cBase12,
+    'IdeHelpInsightDisabled 23.0 Borland.EditOptions.Borland.CodeInsight.LSP.Pascal', 1, mLegacy), 'DWORD-Merker');
+  mInput.Markers := mInput.Markers + [mLegacy];
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(TDpccIdeCheck.cToolTipWatches, string.Join(',', mPlan.LegacyNames), 'nur ToolTip Watches');
+  Assert.AreEqual(1, Integer(Length(mPlan.MarkerWrites)), 'ein Merker');
+  Assert.IsFalse(HasMarkerWrite(mPlan, cLsp, TDpccIdeCheck.cHelpInsight, mMarker), 'Help Insight: kein neuer Merker');
+  Assert.IsFalse(MatchText(mLegacy.StoreName, mPlan.MarkerDeletes), 'DWORD-Merker bleibt');
+  Assert.AreEqual(0, Integer(Length(mPlan.Writes)), 'kein Wert geändert');
+
+  // Ein neuer Merker mit dem Wert des Nutzers (False): Er gilt, Server → Aus endet bei False.
+  mInput := LegacyDelphi12;
+  mInput.Markers := mInput.Markers + [MarkerAt(cBase12, cLsp, TDpccIdeCheck.cHelpInsight, 'False'#9'=False')];
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.ServerOn);
+  Assert.AreEqual(TDpccIdeCheck.cToolTipWatches, string.Join(',', mPlan.LegacyNames), 'nur ToolTip Watches');
+  Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, TDpccIdeCheck.cHelpInsight, mMarker), 'Merker Help Insight');
+  Assert.AreEqual('True'#9'=False', TDpccIdeContext.EncodeMarker(mMarker), 'Wert des Nutzers bleibt gemerkt');
+  mPlan.ApplyTo(mInput);
+  TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOff).ApplyTo(mInput);
+  Assert.AreEqual('False', ValueOf(mInput, cLsp, TDpccIdeCheck.cHelpInsight), 'Aus: Wert des Nutzers');
+  Assert.AreEqual('True', ValueOf(mInput, cLsp, TDpccIdeCheck.cToolTipWatches), 'Aus: Vorgabe der IDE');
+
+  // True und fehlende Werte sind kein Altbestand: Der Plan arbeitet wie sonst, die Überführung gilt als erledigt.
+  mInput := Delphi12;
+  mInput.Dpcc.LegacyTooltipPending := True;
+  mInput.RemoveValue(cLsp, TDpccIdeCheck.cToolTipWatches);
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.IsTrue(mPlan.LegacyTooltipDone, 'geprüft');
+  Assert.AreEqual(0, Integer(Length(mPlan.LegacyNames)), 'kein Altbestand');
+  Assert.IsFalse(ContainsText(mPlan.LogLine, 'Altbestand'), mPlan.LogLine);
+  Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, TDpccIdeCheck.cHelpInsight, mMarker), 'Help Insight wie sonst');
+  Assert.AreEqual('False'#9'=True', TDpccIdeContext.EncodeMarker(mMarker), 'gelesener Wert davor');
+  Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, TDpccIdeCheck.cToolTipWatches, mMarker), 'ToolTip Watches wie sonst');
+  Assert.AreEqual('False'#9'-', TDpccIdeContext.EncodeMarker(mMarker), 'fehlte davor');
+  mPlan.ApplyTo(mInput);
+  Assert.IsFalse(mInput.Dpcc.LegacyTooltipPending, 'erledigt');
+
+  // Eigenes Registry-Profil (bds -r): Der Merker trägt den Profilnamen.
+  mInput := LegacyDelphi12;
+  mInput.BaseKey := cTestProfile12;
+  mInput.Markers := nil;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn);
+  Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, TDpccIdeCheck.cHelpInsight, mMarker), 'Profil: Merker');
+  Assert.AreEqual('IdeSet dpccSwitchTest 23.0 Code Insight\Borland.EditOptions.Borland.CodeInsight.LSP.Pascal\' +
+    'Help Insight', mMarker.StoreName, 'Profil: Name');
+
+  // Ohne Basisschlüssel (keine IDE): keine Überführung, sie bleibt offen.
+  mInput := LegacyDelphi12;
+  mInput.BaseKey := '';
+  mInput.Markers := nil;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn);
+  Assert.IsFalse(mPlan.LegacyTooltipDone, 'ohne Basisschlüssel nicht');
+  Assert.AreEqual(0, Integer(Length(mPlan.LegacyNames)), 'ohne Basisschlüssel keine Namen');
+
+  // Eigener Tooltip aus: Plugin braucht die Schalter nicht; der Altbestand geht zurück auf die Vorgabe der IDE, ohne
+  // Merker (es gab keinen zu löschen und es bleibt keiner).
+  mInput := LegacyDelphi12;
+  mInput.Dpcc.HoverTooltip := False;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.IsTrue(mPlan.LegacyTooltipDone, 'Tooltip aus: überführt');
+  for mName in cTooltipNames do
+  begin
+    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'True'), mName + ': zurück auf True');
+    Assert.IsTrue(MatchText(mName, mPlan.RestoredNames), mName + ': als zurückgedreht gemeldet');
+    Assert.IsFalse(HasMarkerWrite(mPlan, cLsp, mName, mMarker), mName + ': kein Merker');
+    Assert.IsFalse(DeletesMarker(mPlan, cBase12, cLsp, mName), mName + ': kein Löschen');
+  end;
+  mPlan.ApplyTo(mInput);
+  Assert.IsFalse(TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start).HasChanges, 'danach nichts');
+end;
+
+procedure TDpccIdeCheckTests.LegacyTooltipFlagFromSettings;
+const
+  cName12 = 'IdeAdopted 23.0 TooltipMarkers';
+var
+  mSettings, mLoaded: TDpccPluginSettings;
+  mStore: IDpccMemorySettingsStore;
+begin
+  mSettings := TDpccPluginSettings.Defaults;
+  Assert.IsFalse(mSettings.TooltipMarkersAdopted, 'Vorgabe: nicht festgehalten');
+  Assert.IsFalse(TDpccIdeDpccState.From(mSettings).LegacyTooltipPending, 'ohne Version nie');
+  mSettings.IdeVersion := '23.0';
+  Assert.IsTrue(TDpccIdeDpccState.From(mSettings).LegacyTooltipPending, 'steht aus');
+  mSettings.TooltipMarkersAdopted := True;
+  Assert.IsFalse(TDpccIdeDpccState.From(mSettings).LegacyTooltipPending, 'erledigt');
+  // Nur SaveAdoption schreibt den Merker, je Version (und Profil).
+  Assert.AreEqual(cName12, TDpccPluginSettings.AdoptedName(TDpccPluginSettings.cAdoptedTooltipMarkers, '23.0'),
+    'Name');
+  Assert.AreEqual('IdeAdopted dpccSwitchTest 23.0 TooltipMarkers', TDpccPluginSettings.AdoptedName(
+    TDpccPluginSettings.cAdoptedTooltipMarkers, TDpccCodeInsightKeys.ScopeText(cTestProfile12)), 'Name je Profil');
+  mStore := TDpccMemorySettingsStore.Create;
+  mSettings.SaveAdoption(mStore);
+  Assert.AreEqual(1, Integer(Length(mStore.Names)), string.Join(', ', mStore.Names));
+  Assert.AreEqual('1', mStore.Text(cName12), 'Merker je Version');
+  mLoaded := TDpccPluginSettings.Defaults;
+  mLoaded.IdeVersion := '37.0';
+  mLoaded.Load(mStore);
+  Assert.IsFalse(mLoaded.TooltipMarkersAdopted, 'andere Version');
+  Assert.IsTrue(TDpccIdeDpccState.From(mLoaded).LegacyTooltipPending, 'andere Version: steht aus');
+  mLoaded := TDpccPluginSettings.Defaults;
+  mLoaded.IdeVersion := '23.0';
+  mLoaded.Load(mStore);
+  Assert.IsTrue(mLoaded.TooltipMarkersAdopted, 'dieselbe Version');
+  Assert.IsFalse(TDpccIdeDpccState.From(mLoaded).LegacyTooltipPending, 'dieselbe Version: erledigt');
+  // Save (OK auf der Seite) schreibt den Merker nicht.
+  mStore := TDpccMemorySettingsStore.Create;
+  mSettings.Save(mStore);
+  Assert.IsFalse(MatchText(cName12, mStore.Names), 'Save schreibt den Merker nicht');
+  // Ohne Version schreibt auch SaveAdoption nichts.
+  mSettings := TDpccPluginSettings.Defaults;
+  mSettings.TooltipMarkersAdopted := True;
+  mStore := TDpccMemorySettingsStore.Create;
+  mSettings.SaveAdoption(mStore);
+  Assert.AreEqual(0, Integer(Length(mStore.Names)), string.Join(', ', mStore.Names));
+end;
+
+procedure TDpccIdeCheckTests.TooltipPlansNeverTouchErrorInsight;
+const
+  cLevel = 'ErrorInsightLevel';
+  cSteps: array[0..6] of TDpccIdeContextTrigger = (TDpccIdeContextTrigger.MasterOn, TDpccIdeContextTrigger.ServerOn,
+    TDpccIdeContextTrigger.Start, TDpccIdeContextTrigger.MasterOn, TDpccIdeContextTrigger.ServerOn,
+    TDpccIdeContextTrigger.MasterOff, TDpccIdeContextTrigger.Start);
+var
+  mInput: TDpccIdeCheckInput;
+  mPlan: TDpccIdeContextPlan;
+  mWrite: TDpccIdeWrite;
+  mMarker: TDpccIdeMarker;
+  mBase, mKey, mName, mWhat: string;
+  mPending: Boolean;
+  mStep: Integer;
+begin
+  for mBase in [cBase12, cBase13] do
+  begin
+    for mPending := False to True do
+    begin
+      // Werte des Nutzers: Error Insight aus, eine eigene Stufe; die beiden Tooltip-Schalter aus (ohne Merker).
+      mInput := WithProvider(mBase, TDpccIdeCheck.cDelphiLspId, State(False, True, True));
+      mInput.Dpcc.LegacyTooltipPending := mPending;
+      for mKey in [cLsp, cPas] do
+      begin
+        mInput.SetValue(mKey, TDpccIdeCheck.cErrorInsight, 'False');
+        mInput.Add(mKey, cLevel, '2');
+        for mName in cTooltipNames do
+        begin
+          mInput.SetValue(mKey, mName, 'False');
+        end;
+      end;
+      for mStep := Low(cSteps) to High(cSteps) do
+      begin
+        mWhat := Format('%s, Altbestand %s, Schritt %d', [mBase, BoolToStr(mPending, True), mStep]);
+        mPlan := TDpccIdeContext.Plan(mInput, cSteps[mStep]);
+        for mWrite in mPlan.Writes do
+        begin
+          Assert.IsFalse(SameText(mWrite.Name, TDpccIdeCheck.cErrorInsight) or SameText(mWrite.Name, cLevel),
+            mWhat + ': schreibt ' + mWrite.Key + '\' + mWrite.Name);
+        end;
+        for mMarker in mPlan.MarkerWrites do
+        begin
+          Assert.IsFalse(SameText(mMarker.Name, TDpccIdeCheck.cErrorInsight) or SameText(mMarker.Name, cLevel),
+            mWhat + ': Merker für ' + mMarker.Name);
+        end;
+        mPlan.ApplyTo(mInput);
+        for mKey in [cLsp, cPas] do
+        begin
+          Assert.AreEqual('False', ValueOf(mInput, mKey, TDpccIdeCheck.cErrorInsight), mWhat + ': Error Insight');
+          Assert.AreEqual('2', ValueOf(mInput, mKey, cLevel), mWhat + ': ErrorInsightLevel');
+        end;
+      end;
+    end;
+  end;
 end;
 
 initialization

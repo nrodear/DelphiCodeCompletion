@@ -63,8 +63,10 @@ itself, usually without a restart (see [Settings](settings.md#storage)). By hand
    (default)” and close with **OK**. dpcc sets the IDE's Code Insight provider to DelphiLSP and turns on the four Code
    Insight options without which the IDE does not ask the server: code completion (`Auto Code Completions`), auto
    invoke (`Auto Invoke`), code parameters (`Auto Code Parameters`) and tooltip symbol insight (`Declaration
-   Information`). When switching to Off it sets them back to the previous values. Nothing needs to be turned off in
-   the IDE's Code Insight dialog for the server. Details: [Settings](settings.md#options-in-the-server-mode).
+   Information`). It also turns on tooltip help insight (`Help Insight`) and tooltip expression evaluation
+   (`ToolTip Watches`), so that the IDE shows its tooltips when hovering and while debugging. When switching to Off
+   it sets all six back to the previous values. Nothing needs to be turned off in the IDE's Code Insight dialog for
+   the server. Details: [Settings](settings.md#options-in-the-server-mode).
 3. If in Delphi 13 the change came from Plugin (or another provider was selected), the provider changes. If the IDE's
    “Code Insight Manager” field followed in the same dialog, this applies on OK: if the IDE restarts its server in the
    process, it is `dpcc.LspServer.exe` right away; an original `DelphiLSP.exe` that is already running stays until a
@@ -75,7 +77,7 @@ itself, usually without a restart (see [Settings](settings.md#storage)). By hand
    server with them only after Delphi 12 is restarted. If it came from Off, close the project group and open it again:
    the IDE starts its
    server when the first unit of a project group is shown, one per group, and a running server stays until the group is
-   closed. If dpcc turned on one of the four options in the process (the Messages window names them), it only applies
+   closed. If dpcc turned on one of the six options in the process (the Messages window names them), it only applies
    after the next start of Delphi: the IDE reads these options only at startup.
 
 The mode applies per Delphi version (see [Settings](settings.md#operating-mode)). Each time DelphiLSP starts, the
@@ -132,7 +134,7 @@ The EXE's own log is in its [storage](#storage).
 ### Limits
 
 - Error Insight stays empty: the server delivers no code diagnostics. dpcc does not set `ErrorInsightLevel`.
-- Apart from the four Code Insight options from [Turning it on](#turning-it-on), the Server mode changes nothing in
+- Apart from the six Code Insight options from [Turning it on](#turning-it-on), the Server mode changes nothing in
   the IDE.
 - Not supported: the 64-bit IDE of Delphi 13 (`bin64\bds.exe`, `Known Packages x64`). The plugin is 32-bit and does
   not load there.

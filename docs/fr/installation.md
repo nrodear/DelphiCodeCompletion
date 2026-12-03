@@ -217,9 +217,9 @@ si elle est trouvée : sans EXE, « Server » est grisé.
   bibliothèque. Ensuite, l'essentiel vient du cache. Voir [Index et cache](index-cache.md).
 - Après l'installation, le mode Server s'applique. S'il n'existe encore aucune valeur enregistrée pour la version de
   Delphi (pas même l'ancien interrupteur principal), dpcc règle au premier démarrage le fournisseur Code Insight de
-  l'IDE sur DelphiLSP, même si un autre fournisseur est inscrit, active les quatre options Code Insight du serveur et
+  l'IDE sur DelphiLSP, même si un autre fournisseur est inscrit, active les six options Code Insight du serveur et
   redirige le lancement de `DelphiLSP.exe` vers `dpcc.LspServer.exe`. Un redémarrage n'est généralement pas
-  nécessaire : si dpcc a dû activer l'une des quatre options, celle-ci ne vaut qu'à partir du prochain démarrage de
+  nécessaire : si dpcc a dû activer l'une des six options, celle-ci ne vaut qu'à partir du prochain démarrage de
   Delphi, et seulement dans ce cas la fenêtre Messages le signale.
 - Sans `dpcc.LspServer.exe` (composant « LSP server » désélectionné), Plugin s'applique : dpcc bascule le fournisseur
   sur dpcc et règle les options de l'IDE dont il a besoin (Help Insight, infobulles, délai). Cela prend effet après le

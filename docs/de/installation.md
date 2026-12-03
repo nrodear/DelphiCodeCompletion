@@ -213,9 +213,9 @@ zeigt die Seite dpcc: Ohne EXE ist „Server“ grau.
   kommt das meiste aus dem Cache. Siehe [Index und Cache](index-cache.md).
 - Nach der Installation gilt die Betriebsart Server. Gibt es für die Delphi-Version noch keinen gespeicherten Wert
   (auch nicht den früheren Hauptschalter), stellt dpcc beim ersten Start den Code-Insight-Anbieter der IDE auf
-  DelphiLSP, auch wenn ein anderer Anbieter eingetragen ist, schaltet die vier Code-Insight-Optionen des Servers ein
+  DelphiLSP, auch wenn ein anderer Anbieter eingetragen ist, schaltet die sechs Code-Insight-Optionen des Servers ein
   und leitet den Start von `DelphiLSP.exe` auf `dpcc.LspServer.exe` um. Meist braucht es keinen Neustart: Musste dpcc
-  eine der vier Optionen erst einschalten, gilt sie ab dem nächsten Start von Delphi, und nur dann nennt es das
+  eine der sechs Optionen erst einschalten, gilt sie ab dem nächsten Start von Delphi, und nur dann nennt es das
   Meldungsfenster.
 - Ohne `dpcc.LspServer.exe` (Komponente „LSP-Server“ abgewählt) gilt Plugin: dpcc stellt den Anbieter auf dpcc und
   die nötigen Schalter der IDE (Help Insight, Kurzhinweise, Verzögerung). Das wirkt nach dem Neustart von Delphi; das

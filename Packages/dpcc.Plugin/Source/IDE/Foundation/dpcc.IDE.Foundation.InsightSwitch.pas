@@ -74,6 +74,13 @@
 // Projektgruppe“); ohne geänderte Wahl bleibt der Hinweis des Plans (er nennt dann nur Optionen, die die IDE beim
 // nächsten Start liest). Das gilt für OK auf der Seite „dpcc“ (AfterOptions) wie für die Wahl im Code-Insight-Dialog
 // der IDE (ProviderChosen): Beides ist unter Delphi 12 nur die Wahl für den nächsten Start.
+// Auftrag MS, Schritt 3b (Entscheidung vom 03.12.2026): Help Insight und ToolTip Watches gehören auch in der
+// Betriebsart Server zum Plan (True am Ort von DelphiLSP, mit Merker; Aus stellt den Wert von vor dpcc wieder her).
+// Altbestand ohne Merker überführt der Plan einmal je Version und Profil (TDpccIdeContextPlan.LegacyTooltipDone,
+// siehe dpcc.Core.Settings.IdeCheck); ist er ausgeführt, hält NoteLegacyTooltips das mit dem Merker „IdeAdopted
+// <Version> TooltipMarkers“ fest (nach Apply und nach der Gegenprüfung). Beim ersten Start ohne gespeicherte
+// Betriebsart gibt es keinen Altbestand: ApplyAtStart setzt den Merker dann vor dem Plan, und ein Wert False, den der
+// Nutzer selbst gestellt hat, bleibt sein Wert davor.
 
 interface
 
@@ -336,6 +343,35 @@ begin
   Result := True;
 end;
 
+/// <summary>Schritt 3b: Hat der Plan den Altbestand für Help Insight und ToolTip Watches überführt und ist er
+/// geschrieben (AWritten), das einmal je Version und Profil festhalten (Merker „IdeAdopted … TooltipMarkers“). Ohne
+/// geschriebenen Plan bleibt die Überführung offen, und der nächste Plan versucht es erneut.</summary>
+procedure NoteLegacyTooltips(const APlan: TDpccIdeContextPlan; AWritten: Boolean);
+var
+  mSettings: TDpccPluginSettings;
+begin
+  if not APlan.LegacyTooltipDone or not AWritten then
+  begin
+    Exit;
+  end;
+  mSettings := TDpccIdeSettings.Current;
+  if mSettings.TooltipMarkersAdopted then
+  begin
+    Exit;
+  end;
+  mSettings.TooltipMarkersAdopted := True;
+  TDpccIdeSettings.SaveAdoption(mSettings);
+  if Length(APlan.LegacyNames) > 0 then
+  begin
+    TDpccGuard.Log('IDE-Kontext: Altbestand überführt (einmalig): Help Insight bzw. ToolTip Watches standen ohne ' +
+      'Merker auf False; als Wert davor gilt die Vorgabe der IDE (True)');
+  end
+  else
+  begin
+    TDpccGuard.Log('IDE-Kontext: kein Altbestand für Help Insight und ToolTip Watches (einmalig geprüft)');
+  end;
+end;
+
 class function TDpccIdeInsightSwitch.Execute(const APlan: TDpccIdeContextPlan; AUpdateSettings: Boolean): Boolean;
 var
   mBase: string;
@@ -425,6 +461,7 @@ class function TDpccIdeInsightSwitch.Apply(ATrigger: TDpccIdeContextTrigger; con
   AUpdateSettings: Boolean; AModeBefore: TDpccOperatingMode): TDpccIdeContextPlan;
 var
   mInput: TDpccIdeCheckInput;
+  mWritten: Boolean;
 begin
   mInput := TDpccIdeSettingsCheck.Read(TDpccIdeSettings.Current);
   if AProviderOverride <> '' then
@@ -435,7 +472,8 @@ begin
   Applied := True;
   LastTrigger := ATrigger;
   LastProvider := AProviderOverride;
-  if not Execute(Result, AUpdateSettings) then
+  mWritten := Execute(Result, AUpdateSettings);
+  if not mWritten then
   begin
     TDpccGuard.Log('IDE-Kontext: nicht alles geschrieben');
   end;
@@ -444,6 +482,8 @@ begin
   begin
     TDpccGuard.Log(Result.LogLine);
   end;
+  // Schritt 3b: Altbestand überführt und geschrieben; nach Execute, das die Betriebsart speichert.
+  NoteLegacyTooltips(Result, mWritten);
   // Delphi 12, Wahl nach dem Start geändert: Die eine Zeile von AnnounceChoice sagt alles (gilt nach dem Neustart);
   // der Hinweis des Plans beschriebe einen Wechsel der laufenden Sitzung und entfällt dann.
   if AnnounceChoice then
@@ -564,6 +604,7 @@ var
   mInput: TDpccIdeCheckInput;
   mPlan: TDpccIdeContextPlan;
   mFresh: Boolean;
+  mSettings: TDpccPluginSettings;
 begin
   // Diagnose (HI1): "Help Insight" an den Orten von DelphiLSP, dpcc und HTML, wie die IDE sie beim Start vorfand
   // (vor dem Abgleich; nur gelesen). Ein Fehler hier kostet nur diese Zeile, nie den Abgleich.
@@ -590,6 +631,14 @@ begin
     // wenn der Plan etwas umstellt.
     TDpccGuard.Log('IDE-Kontext: erster Start ohne gespeicherte Betriebsart, Vorgabe ' +
       TDpccOperatingModes.LogName(TDpccIdeSettings.Current.Mode));
+    // Schritt 3b: Hier gab es keinen früheren dpcc-Stand, also keinen Altbestand. Vor dem Plan festhalten: Steht Help
+    // Insight oder ToolTip Watches auf False, hat der Nutzer das gestellt, und der Merker des Plans nennt False.
+    mSettings := TDpccIdeSettings.Current;
+    if not mSettings.TooltipMarkersAdopted then
+    begin
+      mSettings.TooltipMarkersAdopted := True;
+      TDpccIdeSettings.SaveAdoption(mSettings);
+    end;
     mPlan := Apply(TDpccIdeContext.ModeTrigger(TDpccIdeSettings.Current.Mode), '', True);
   end
   else
@@ -708,7 +757,9 @@ class procedure TDpccIdeInsightSwitch.Recheck(ATrigger: TDpccIdeContextTrigger; 
 var
   mInput: TDpccIdeCheckInput;
   mCheck: TDpccIdeContextPlan;
+  mWritten: Boolean;
 begin
+  mWritten := True;
   mInput := TDpccIdeSettingsCheck.Read(TDpccIdeSettings.Current);
   if AProviderOverride <> '' then
   begin
@@ -723,7 +774,7 @@ begin
   begin
     TDpccGuard.Log('IDE-Kontext: Gegenprüfung ' + AReason + ', von der IDE überschrieben, erneut geschrieben');
     // Nur Registry und Merker; den Hauptschalter hat der Anlass selbst schon gesetzt.
-    Execute(mCheck, False);
+    mWritten := Execute(mCheck, False);
     TDpccIdeContext.TrackUndos(SessionUndos, mInput, mCheck);
     TDpccGuard.Log(mCheck.LogLine);
   end
@@ -731,6 +782,8 @@ begin
   begin
     TDpccGuard.Log('IDE-Kontext: Gegenprüfung ' + AReason + ': nichts überschrieben');
   end;
+  // Schritt 3b: wie nach Apply (etwa wenn dort das Schreiben scheiterte).
+  NoteLegacyTooltips(mCheck, mWritten);
 end;
 
 class procedure TDpccIdeInsightSwitch.ScheduleRecheck(ATrigger: TDpccIdeContextTrigger;

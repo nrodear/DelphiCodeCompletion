@@ -212,8 +212,8 @@ page shows whether it is found: without the EXE, “Server” is grayed out.
   library. After that, most of it comes from the cache. See [Index and cache](index-cache.md).
 - After installation the Server mode applies. If there is no stored value for the Delphi version yet (not even the
   former master switch), dpcc sets the IDE's Code Insight provider to DelphiLSP at the first start, even if another
-  provider is set, turns on the four Code Insight options of the server and redirects the start of `DelphiLSP.exe` to
-  `dpcc.LspServer.exe`. Usually no restart is needed: if dpcc first had to turn on one of the four options, it
+  provider is set, turns on the six Code Insight options of the server and redirects the start of `DelphiLSP.exe` to
+  `dpcc.LspServer.exe`. Usually no restart is needed: if dpcc first had to turn on one of the six options, it
   applies from the next start of Delphi, and only then the Messages window says so.
 - Without `dpcc.LspServer.exe` (component “LSP server” deselected) Plugin applies: dpcc switches the provider to dpcc
   and sets the IDE switches it needs (Help Insight, tooltips, delay). This takes effect after restarting Delphi; the
