@@ -86,6 +86,11 @@ type
     /// tags [1] (CompletionItemTag.Deprecated), andere keine tags.</summary>
     [Test]
     procedure DeprecatedMembersCarryTag;
+    /// <summary>Im Kopf einer Methodenimplementierung ("procedure TfrmMain.|") nur die Methoden des Typs, die ohne
+    /// Rumpf zuerst: keine Schlüsselwörter, keine Vorlagen. Der Eintrag ersetzt das Wort durch den Kopf; die
+    /// Reihenfolge steht als data.ordinal dabei.</summary>
+    [Test]
+    procedure MethodHeadIsExclusive;
   end;
 
 implementation
@@ -870,6 +875,67 @@ begin
       end;
     end;
     Assert.AreEqual(3, Seen, Labels(Answer));
+  finally
+    Answer.Free;
+  end;
+end;
+
+procedure TLspCompletionHandleTests.MethodHeadIsExclusive;
+const
+  Kopf =
+    'unit Haupt;'#13#10 +
+    'interface'#13#10 +
+    'type'#13#10 +
+    '  TfrmMain = class'#13#10 +
+    '    procedure btnSaveClick(Sender: TObject);'#13#10 +
+    '    procedure btnLoadClick(Sender: TObject);'#13#10 +
+    '    function Titel: string;'#13#10 +
+    '  end;'#13#10 +
+    'implementation'#13#10 +
+    'procedure TfrmMain.btnLoadClick(Sender: TObject);'#13#10 +
+    'begin'#13#10 +
+    'end;'#13#10 +
+    #13#10;
+var
+  Answer, Item: TJSONObject;
+begin
+  Answer := Complete(Kopf + 'procedure TfrmMain.|'#13#10'end.');
+  try
+    Assert.AreEqual('btnSaveClick btnLoadClick', Labels(Answer));
+    Assert.IsFalse(Answer.GetValue<Boolean>('isIncomplete'));
+    Item := ItemAt(Answer, 0);
+    Assert.AreEqual(2, Item.GetValue<Integer>('kind'));
+    Assert.AreEqual('(Sender: TObject)', Item.GetValue<string>('detail'));
+    Assert.AreEqual('btnSaveClick(Sender: TObject);', Item.GetValue<string>('textEdit.newText'));
+    Assert.AreEqual(13, Item.GetValue<Integer>('textEdit.range.start.line'));
+    Assert.AreEqual(19, Item.GetValue<Integer>('textEdit.range.start.character'));
+    Assert.AreEqual(13, Item.GetValue<Integer>('textEdit.range.end.line'));
+    Assert.AreEqual(19, Item.GetValue<Integer>('textEdit.range.end.character'));
+    Assert.IsNull(Item.FindValue('additionalTextEdits'));
+    Assert.IsNull(Item.FindValue('insertTextFormat'));
+    Assert.IsNull(Item.FindValue('command'));
+    Assert.AreEqual('TfrmMain', Item.GetValue<string>('data.container'));
+    Assert.AreEqual(4, Item.GetValue<Integer>('data.line'), 'Deklaration');
+    Assert.AreEqual(1, Item.GetValue<Integer>('data.ordinal'), 'ohne Rumpf');
+    Assert.IsNull(ItemAt(Answer, 1).FindValue('data.ordinal'), 'mit Rumpf');
+  finally
+    Answer.Free;
+  end;
+  // Mit getipptem Anfang und Text dahinter: dieselben Einträge, eingesetzt wird nur der Name.
+  Answer := Complete(Kopf + 'procedure TfrmMain.btnS|(Sender: TObject);'#13#10'begin'#13#10'end;'#13#10'end.');
+  try
+    Assert.AreEqual('btnSaveClick btnLoadClick', Labels(Answer));
+    Assert.AreEqual('btnSaveClick', ItemAt(Answer, 0).GetValue<string>('textEdit.newText'));
+    Assert.AreEqual(19, ItemAt(Answer, 0).GetValue<Integer>('textEdit.range.start.character'));
+    Assert.AreEqual(23, ItemAt(Answer, 0).GetValue<Integer>('textEdit.range.end.character'));
+  finally
+    Answer.Free;
+  end;
+  // Nach function nur die Funktion.
+  Answer := Complete(Kopf + 'function TfrmMain.|'#13#10'end.');
+  try
+    Assert.AreEqual('Titel', Labels(Answer));
+    Assert.AreEqual('Titel: string;', ItemAt(Answer, 0).GetValue<string>('textEdit.newText'));
   finally
     Answer.Free;
   end;

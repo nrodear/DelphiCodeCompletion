@@ -301,6 +301,7 @@ What appears depends on the position. The server checks the cases in a fixed ord
 | in a set constructor `[…]` | set mode (see below) |
 | on an empty line of a class with an interface | missing methods of the interface to check |
 | in a class declaration after `procedure ` or `function ` | overridable methods |
+| in the implementation section after `procedure TClass.` (also `function`, `constructor`, `destructor`, `class procedure` …, `class operator`) | the methods of the class from this file that match the keyword: first those not yet implemented in declaration order, then those already implemented; accepting inserts the whole header as declared (`Button1Click(Sender: TObject);`, without default values and directives, on one line) if nothing follows the word on the line, otherwise only the name; also for records, not for generic classes |
 | after `property … read` / `write` | matching fields and methods |
 | after `Object.Event := ` | matching methods and “New method …” |
 | where a method reference type is expected | skeleton of an anonymous method with a matching signature |

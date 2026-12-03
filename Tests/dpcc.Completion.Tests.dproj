@@ -298,6 +298,7 @@
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Names.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Hooks.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.InheritedCalls.Tests.pas"/>
+        <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.MethodHeads.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.ExpressionCompletion.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.DataFlow.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.AccessChains.pas"/>

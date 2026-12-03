@@ -319,6 +319,7 @@ Ce qui apparaît dépend de l'endroit. Le serveur examine les cas dans un ordre 
 | dans un constructeur d'ensemble `[…]` | mode ensemble (voir plus bas) |
 | sur une ligne vide d'une classe avec interface | méthodes manquantes de l'interface, à cocher |
 | dans une déclaration de classe après `procedure ` ou `function ` | méthodes redéfinissables |
+| dans la partie implementation après `procedure TClasse.` (aussi `function`, `constructor`, `destructor`, `class procedure` …, `class operator`) | les méthodes de la classe de ce fichier qui correspondent au mot-clé : d’abord celles qui ne sont pas encore implémentées, dans l’ordre de la déclaration, puis celles déjà implémentées ; la validation insère l’en-tête entier comme dans la déclaration (`Button1Click(Sender: TObject);`, sans valeurs par défaut ni directives, sur une ligne) si rien ne suit le mot sur la ligne, sinon seulement le nom ; aussi pour les records, pas pour les classes génériques |
 | après `property … read` / `write` | champs et méthodes qui conviennent |
 | après `Objet.Evenement := ` | méthodes qui conviennent et « New method … » (nouvelle méthode …) |
 | là où un type référence de méthode est attendu | squelette d'une méthode anonyme avec la signature qui convient |

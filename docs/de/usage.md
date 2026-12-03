@@ -304,6 +304,7 @@ antwortet.
 | in einem Mengenkonstruktor `[…]` | Mengenmodus (siehe unten) |
 | auf einer leeren Zeile einer Klasse mit Interface | fehlende Methoden des Interface zum Anhaken |
 | in einer Klassendeklaration nach `procedure ` bzw. `function ` | überschreibbare Methoden |
+| im implementation-Teil nach `procedure TKlasse.` (auch `function`, `constructor`, `destructor`, `class procedure` …, `class operator`) | die Methoden der Klasse aus dieser Datei, die zum Schlüsselwort passen: zuerst die noch nicht implementierten in der Reihenfolge der Deklaration, dann die schon implementierten; übernommen wird der ganze Kopf wie in der Deklaration (`Button1Click(Sender: TObject);`, ohne Vorgabewerte und Direktiven, in einer Zeile), wenn rechts vom Wort nichts mehr steht, sonst nur der Name; auch für Records, nicht für generische Klassen |
 | nach `property … read` / `write` | passende Felder und Methoden |
 | nach `Objekt.Ereignis := ` | passende Methoden und „Neue Methode …“ |
 | wo ein Methodenreferenztyp erwartet wird | Gerüst einer anonymen Methode mit passender Signatur |

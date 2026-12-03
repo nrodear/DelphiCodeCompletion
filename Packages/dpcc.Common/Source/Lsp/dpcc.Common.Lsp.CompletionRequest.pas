@@ -151,8 +151,13 @@ type
     /// <summary>Ersetzt TextEdit.Range statt nur den getippten Namen (Postfix-Vorlagen, #188).</summary>
     HasTextEdit: Boolean;
     TextEdit: TRuleEdit;
-    /// <summary>Wert einer Aufzählung (#448): Stelle in der Deklaration ab 1; 0 bei anderen Einträgen.</summary>
+    /// <summary>Wert einer Aufzählung (#448): Stelle in der Deklaration ab 1; 0 bei anderen Einträgen. Im Kopf
+    /// einer Methodenimplementierung ("procedure TFoo.|"): Stelle unter den noch nicht implementierten Methoden ab
+    /// 1 in Deklarationsfolge; 0 bei den schon implementierten.</summary>
     Ordinal: Integer;
+    /// <summary>Kopf einer Methodenimplementierung ("procedure TFoo.|"): Die Methode hat in der Datei schon einen
+    /// Rumpf. False bei anderen Einträgen.</summary>
+    Implemented: Boolean;
     /// <summary>Mengenmodus (#448): Aufzählungstyp der Menge; '' sonst. Dann gelten SetChecked und SetRange.</summary>
     SetOf: string;
     /// <summary>Wert steht schon in der Klammer.</summary>

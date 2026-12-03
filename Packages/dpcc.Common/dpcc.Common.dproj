@@ -160,6 +160,7 @@
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Details.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Postfix.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.InheritedCalls.pas"/>
+        <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.MethodHeads.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Directives.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Lists.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Hooks.pas"/>

@@ -87,6 +87,11 @@ type
     /// Eintrag weiter weg. Direktiven nach "{$" kommen mit Beschreibung auch ohne Schlüsselwörter.</summary>
     [Test]
     procedure CompletionWordEditsAsPlainText;
+    /// <summary>Kopf einer Methodenimplementierung ("procedure TProbe.|"): label der Name, detail die Parameter, der
+    /// Kopf als insertText ohne textEdit; Überladungen bleiben je ein Eintrag in der Reihenfolge des Servers.
+    /// </summary>
+    [Test]
+    procedure CompletionMethodHeadAsPlainText;
     /// <summary>S1: Mit completion.autoUses = false (AutoUsesFor) fehlen Einträge aus nicht eingebundenen Units ganz;
     /// mit true (und ohne Haken) bleiben sie mit dem uses-Eintrag. Die übrigen Einträge ändern sich nicht.</summary>
     [Test]
@@ -1620,6 +1625,74 @@ begin
       Assert.AreEqual('NAME|5||-|0', ItemText(mResponse, 0), 'Feld der Datenmenge');
       Assert.AreEqual('ORT|6||-|1', ItemText(mResponse, 1), 'Parameter');
       Assert.AreEqual('NAME', mResponse.GetValue<string>('result.items[0].insertText'));
+    finally
+      mResponse.Free;
+    end;
+  finally
+    mSession.Free;
+  end;
+end;
+
+procedure TLspServerPartsTests.CompletionMethodHeadAsPlainText;
+const
+  cText =
+    'unit uMain;'#13#10 +                                    // 0
+    'interface'#13#10 +                                      // 1
+    'type'#13#10 +                                           // 2
+    '  TProbe = class'#13#10 +                               // 3
+    '    procedure DoIt(A, B: Integer);'#13#10 +             // 4
+    '    procedure Put(A: Integer); overload;'#13#10 +       // 5
+    '    procedure Put(const A: string); overload;'#13#10 +  // 6
+    '  end;'#13#10 +                                         // 7
+    'implementation'#13#10 +                                 // 8
+    'procedure TProbe.'#13#10 +                              // 9: Cursor 17
+    'procedure TProbe.Pu(A: Integer);'#13#10 +               // 10: Wort ab 17, Cursor 19
+    'end.'#13#10;
+
+  /// <summary>Eintrag, wie ihn der Server im Kopf schickt: Deklaration in data, Reihenfolge als ordinal.</summary>
+  function HeadJson(const ALabel, ADetail, AEdit: string; ALine, AOrdinal: Integer): string;
+  begin
+    Result := Format('{"label":"%s","kind":2,"detail":"%s",%s,"sortText":"%.5d","data":{"file":' +
+      '"C:\\Projekt\\uMain.pas","line":%d,"character":14,"container":"TProbe","ordinal":%d}}',
+      [ALabel, ADetail, AEdit, AOrdinal - 1, ALine, AOrdinal]);
+  end;
+
+var
+  mSession: TDialectSession;
+  mResponse: TJSONObject;
+begin
+  mSession := TDialectSession.Create('RAD Studio');
+  try
+    mSession.Open(cProbeUri, cText);
+    // Rechts vom Cursor nichts: der ganze Kopf.
+    mSession.FromIde(CompletionRequest(80, 9, 17)).Free;
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":80,"result":{"isIncomplete":false,"items":[' +
+      HeadJson('DoIt', '(A, B: Integer)', WordEditJson(9, 17, 17, 'DoIt(A, B: Integer);'), 4, 1) + ',' +
+      HeadJson('Put', '(A: Integer)', WordEditJson(9, 17, 17, 'Put(A: Integer);'), 5, 2) + ',' +
+      HeadJson('Put', '(const A: string)', WordEditJson(9, 17, 17, 'Put(const A: string);'), 6, 3) + ']}}');
+    try
+      Assert.AreEqual(3, mResponse.GetValue<TJSONArray>('result.items').Count, 'beide Überladungen bleiben');
+      Assert.AreEqual('DoIt|2|(A, B: Integer)|-|0', ItemText(mResponse, 0));
+      Assert.AreEqual('Put|2|(A: Integer)|-|1', ItemText(mResponse, 1));
+      Assert.AreEqual('Put|2|(const A: string)|-|2', ItemText(mResponse, 2));
+      Assert.AreEqual('DoIt(A, B: Integer);', mResponse.GetValue<string>('result.items[0].insertText'));
+      Assert.AreEqual('Put(A: Integer);', mResponse.GetValue<string>('result.items[1].insertText'));
+      Assert.AreEqual('Put(const A: string);', mResponse.GetValue<string>('result.items[2].insertText'));
+      Assert.IsNull(mResponse.FindValue('result.items[0].textEdit'), 'ohne textEdit');
+      Assert.IsFalse(mResponse.GetValue<Boolean>('result.isIncomplete'));
+    finally
+      mResponse.Free;
+    end;
+    // Mit getipptem Anfang und Text dahinter: nur der Name.
+    mSession.FromIde(CompletionRequest(81, 10, 19)).Free;
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":81,"result":{"isIncomplete":false,"items":[' +
+      HeadJson('DoIt', '(A, B: Integer)', WordEditJson(10, 17, 19, 'DoIt'), 4, 1) + ',' +
+      HeadJson('Put', '(A: Integer)', WordEditJson(10, 17, 19, 'Put'), 5, 2) + ']}}');
+    try
+      Assert.AreEqual(2, mResponse.GetValue<TJSONArray>('result.items').Count);
+      Assert.AreEqual('Put|2|(A: Integer)|-|1', ItemText(mResponse, 1));
+      Assert.AreEqual('Put', mResponse.GetValue<string>('result.items[1].insertText'));
+      Assert.IsNull(mResponse.FindValue('result.items[1].textEdit'), 'ohne textEdit');
     finally
       mResponse.Free;
     end;

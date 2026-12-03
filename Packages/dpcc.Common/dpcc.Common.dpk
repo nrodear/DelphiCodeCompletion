@@ -115,6 +115,7 @@ contains
   dpcc.Common.Lsp.Completion.Details in 'Source\Lsp\dpcc.Common.Lsp.Completion.Details.pas',
   dpcc.Common.Lsp.Completion.Postfix in 'Source\Lsp\dpcc.Common.Lsp.Completion.Postfix.pas',
   dpcc.Common.Lsp.Completion.InheritedCalls in 'Source\Lsp\dpcc.Common.Lsp.Completion.InheritedCalls.pas',
+  dpcc.Common.Lsp.Completion.MethodHeads in 'Source\Lsp\dpcc.Common.Lsp.Completion.MethodHeads.pas',
   dpcc.Common.Lsp.Completion.Directives in 'Source\Lsp\dpcc.Common.Lsp.Completion.Directives.pas',
   dpcc.Common.Lsp.Completion.Lists in 'Source\Lsp\dpcc.Common.Lsp.Completion.Lists.pas',
   dpcc.Common.Lsp.Completion.Hooks in 'Source\Lsp\dpcc.Common.Lsp.Completion.Hooks.pas',

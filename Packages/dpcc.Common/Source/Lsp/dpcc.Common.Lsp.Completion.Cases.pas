@@ -89,8 +89,10 @@ uses
   dpcc.Common.Lsp.Completion.Declarations,
   dpcc.Common.Lsp.Completion.Names,
   dpcc.Common.Lsp.Completion.Methods,
+  dpcc.Common.Lsp.Completion.MethodHeads,
   dpcc.Common.Lsp.Completion.Directives,
-  dpcc.Common.Lsp.Completion.Lists;
+  dpcc.Common.Lsp.Completion.Lists,
+  dpcc.Common.Diagnostics.RequestScope;
 
 /// <summary>Answered, wenn AFound; sonst Next.</summary>
 function AnsweredIf(AFound: Boolean): TCompletionOutcome;
@@ -303,6 +305,23 @@ begin
   AAnswer.Hints := AAnswer.Hints + [mItem];
 end;
 
+/// <summary>Kopf einer Methodenimplementierung ("procedure TFoo.|" im implementation-Teil): nur die Methoden des
+/// Typs aus dieser Datei, die zum Schlüsselwort passen, die noch nicht implementierten zuerst. Der exklusive Weg
+/// meldet Kontext und Anzahl selbst.</summary>
+function MethodHeadCase(ARequest: TCompletionRequest; AAnswer: TCompletionAnswer): TCompletionOutcome;
+begin
+  Result := AnsweredIf(TCompletionMethodHeads.Items(ARequest, AAnswer.Exclusive));
+  if Result = TCompletionOutcome.Answered then
+  begin
+    TRequestDiagnostics.Note('ctx', 'methodHead');
+    TRequestDiagnostics.ResultCount(Length(AAnswer.Exclusive.Items));
+    if Length(AAnswer.Exclusive.Items) = 0 then
+    begin
+      TRequestDiagnostics.DefaultReason('noCandidates');
+    end;
+  end;
+end;
+
 /// <summary>Namensvorschläge (#452): an der Namensposition einer Deklaration mit bekanntem Typ nur die Namen.
 /// </summary>
 function NameCase(ARequest: TCompletionRequest; AAnswer: TCompletionAnswer): TCompletionOutcome;
@@ -450,6 +469,7 @@ begin
   AddCase(Result, StatementEndCase);
   AddCase(Result, AnonymousCase);
   AddCase(Result, OpenParenCase);
+  AddCase(Result, MethodHeadCase);
   AddCase(Result, NameCase);
   AddCase(Result, OverrideCase);
   AddCase(Result, PropertyCase);

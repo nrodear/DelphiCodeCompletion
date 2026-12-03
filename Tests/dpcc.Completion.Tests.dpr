@@ -259,6 +259,7 @@ uses
   dpcc.Common.Lsp.Completion.Names.Tests in 'Common\Lsp\dpcc.Common.Lsp.Completion.Names.Tests.pas',
   dpcc.Common.Lsp.Completion.Hooks.Tests in 'Common\Lsp\dpcc.Common.Lsp.Completion.Hooks.Tests.pas',
   dpcc.Common.Lsp.Completion.InheritedCalls.Tests in 'Common\Lsp\dpcc.Common.Lsp.Completion.InheritedCalls.Tests.pas',
+  dpcc.Common.Lsp.Completion.MethodHeads.Tests in 'Common\Lsp\dpcc.Common.Lsp.Completion.MethodHeads.Tests.pas',
   dpcc.Common.Lsp.ExpressionCompletion.Tests in 'Common\Lsp\dpcc.Common.Lsp.ExpressionCompletion.Tests.pas',
   dpcc.Core.Lsp.DataFlow in '..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.DataFlow.pas',
   dpcc.Core.Lsp.AccessChains in '..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.AccessChains.pas',
