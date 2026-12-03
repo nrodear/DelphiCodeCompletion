@@ -40,6 +40,9 @@
 //   Steuerwort des Hauptthreads; danach prüft jede Antwort des Fensters (Hauptthread, etwa alle 50 ms) beide Werte
 //   und schreibt nur bei einer Änderung eine Zeile. Stop setzt den Zustand zurück. Bei derselben Antwort schreibt
 //   der Gleitkomma-Schutz (FPU2, TDpccIdeFpuGuard.Poll) neue Eingriffe ins dpcc.log.
+// - Betriebsart (Auftrag MS, Schritt 3a): In jedem 20. Takt (etwa einmal je Sekunde) vergleicht der Thread Zähler,
+//   Prozessnummern und Lebenszeichen der Umleitung mit dem Stand davor (TDpccModeReport.Poll, ohne VCL und Open
+//   Tools API); nur bei einer Änderung reiht er die Ansage des Satzes „wer antwortet“ in den Hauptthread ein.
 
 interface
 
@@ -70,6 +73,7 @@ uses
   dpcc.Core.Diagnostics.PluginTimings,
   dpcc.Core.Diagnostics.Timing,
   dpcc.IDE.CodeInsight.Manager.Paths,
+  dpcc.IDE.Foundation.ModeReport,
   dpcc.IDE.Foundation.FpuWatch;
 
 const
@@ -193,12 +197,13 @@ end;
 
 procedure TWatchThread.Execute;
 var
-  mSeq: Integer;
+  mSeq, mTicks: Integer;
   mAwaiting: Boolean;
   mNow: Int64;
 begin
   NameThreadForDebugging('dpcc.Watchdog');
   mSeq := 0;
+  mTicks := 0;
   mAwaiting := False;
   try
     while not Terminated and not TDpccShutdown.Signalled do
@@ -211,6 +216,18 @@ begin
       mNow := NowMs;
       FTracker.Tick(mNow);
       FlushSlowLog;
+      // Betriebsart (Auftrag MS, Schritt 3a): etwa einmal je Sekunde hier im Hintergrund prüfen, ob DelphiLSP bzw.
+      // dpcc.LspServer.exe gestartet wurde oder endete; nur bei einer Änderung geht eine Prüfung in den Hauptthread.
+      Inc(mTicks);
+      if mTicks >= TDpccModeReport.cPollEveryTicks then
+      begin
+        mTicks := 0;
+        try
+          TDpccModeReport.Poll;
+        except
+          // Die Prüfung darf den Wächter nie beenden.
+        end;
+      end;
       if AtomicCmpExchange(FStarted, 0, 0) = 0 then
       begin
         Continue;

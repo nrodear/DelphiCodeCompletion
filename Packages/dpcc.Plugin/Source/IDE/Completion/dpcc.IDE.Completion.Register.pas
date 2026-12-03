@@ -97,8 +97,10 @@ uses
   dpcc.IDE.Foundation.About,
   dpcc.IDE.Foundation.InsightSwitch,
   dpcc.IDE.Foundation.LspRedirect,
+  dpcc.IDE.Foundation.ModeReport,
   dpcc.IDE.Foundation.FpuGuard,
   dpcc.Core.Settings.OperatingMode,
+  dpcc.Core.Settings.ModeState,
   dpcc.IDE.Settings.Options,
   dpcc.IDE.Completion.History,
   dpcc.IDE.Completion.Favorites,
@@ -370,6 +372,20 @@ begin
     ManagerRef := ManagerInstance;
     ManagerIndex := mServices.AddCodeInsightManager(ManagerInstance);
   end;
+  // Stand des eingebauten Servers für den gemessenen Satz „wer antwortet“ (Auftrag MS, Schritt 3a); nur im
+  // Hauptthread gefragt. Ohne Manager startet er nie.
+  TDpccModeReport.BuiltInProbe :=
+    function: TDpccBuiltInReading
+    begin
+      if ManagerInstance <> nil then
+      begin
+        Result := ManagerInstance.BuiltInReading;
+      end
+      else
+      begin
+        Result := TDpccBuiltInReading.From(nil, False, False, 0);
+      end;
+    end;
 end;
 
 procedure StopManager;
@@ -837,6 +853,9 @@ begin
     TDpccMasterSwitchChange.TurnedOff:
       QueueMasterSwitch(False);
   end;
+  // Gewählte Betriebsart kann sich geändert haben (OK im Optionsdialog, Wahl im Code-Insight-Dialog der IDE): Der Satz
+  // „wer antwortet“ wird nach dem laufenden Ereignis neu gemessen und nur bei einer Änderung angesagt.
+  TDpccModeReport.Check;
 end;
 
 /// <summary>Optionsseite „dpcc“ (#227).</summary>
@@ -944,6 +963,9 @@ begin
   TDpccIdeSettings.OnChanged := SettingsChanged;
   Start('Options', RegisterOptions);
   TDpccGuard.Log('dpcc angemeldet (Code Completion)');
+  // Der gemessene Satz „wer antwortet“ (Auftrag MS, Schritt 3a): Jetzt steht alles (Betriebsart der Sitzung,
+  // Umleitung, Manager); die erste Zeile im Reiter „dpcc“ kommt nach dem Laden, danach nur bei einer Änderung.
+  Start('ModeReport', TDpccModeReport.Start);
 end;
 
 /// <summary>Abbau rückwärts zur Anmeldung, jeder Schritt für sich (#886); die Zeile „dpcc entladen“ steht immer im
@@ -965,6 +987,8 @@ begin
   try
     // Zuerst das gemeinsame Abbruchsignal: Jeder Hintergrund-Thread hört auf zu warten (#493).
     TDpccShutdown.Signal;
+    // Ab jetzt keine Ansage des Satzes „wer antwortet“ mehr (auch nicht aus dem Wächter-Thread).
+    mTeardown.Step('ModeReport', TDpccModeReport.Stop);
     // Wächter zuerst beenden (begrenzt): Er schreibt ins Protokoll und antwortet über ein eigenes Fenster.
     mTeardown.Step('Watchdog', TDpccWatchdog.Stop);
     // Was jetzt noch wartet oder während des Abbaus eingereiht wird, liefe nach dem Entladen in nicht mehr

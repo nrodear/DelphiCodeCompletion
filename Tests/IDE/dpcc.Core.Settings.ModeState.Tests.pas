@@ -5,7 +5,9 @@
 // die gewählte), wer antwortet, Fall und IST-Satz als Tabelle mit allen Fällen (auch Fehlerfälle), Hinweiszeile zum
 // Wechsel, alle Kombinationen der Angaben in beiden Sprachen (genau ein Satz, nennt die Wahl), Texttabelle und
 // Protokollzeile. Seit Schritt 2: die Zeile nach einer geänderten Wahl (ChoiceHint, auch zurück auf die Betriebsart vom
-// Start) und die Betriebsart, nach der die Umleitung entscheidet (RedirectMode).
+// Start) und die Betriebsart, nach der die Umleitung entscheidet (RedirectMode). Seit Schritt 3a: die Messung
+// (Rohwerte der Umleitung von Hand, Stand des eingebauten Servers aus einer durchgespielten Sitzung), die Ansage „Satz
+// nur bei Änderung“ und die Protokollzeile, warum der eingebaute Server nicht startet.
 
 interface
 
@@ -57,6 +59,30 @@ type
     /// <summary>Protokollzeile nennt alle Angaben und den Fall und ist nie übersetzt.</summary>
     [Test]
     procedure LogLineIsUntranslated;
+    /// <summary>Schritt 3a, Messung: Aus den Rohwerten der Umleitung (Ersatz: von Hand gesetzt) entstehen die Angaben
+    /// und der Satz für die wichtigen Lagen (Server wartet auf das erste Projekt, läuft, beendet, EXE fehlt, Umleitung
+    /// fehlt, Aus, Wechsel ausstehend unter Delphi 12 und dieselbe Messung unter Delphi 13); ein Lebenszeichen ohne
+    /// Prozessnummer zählt nicht.</summary>
+    [Test]
+    procedure ReadingFromHookGivesFacts;
+    /// <summary>Schritt 3a, Messung: Stand des eingebauten Servers aus einer durchgespielten Sitzung
+    /// (TDpccSessionLifecycle): nicht angefragt, startet, läuft neben DelphiLSP, von selbst beendet, nach Abstürzen
+    /// angehalten, Sperrzeit nach einem Fehlschlag, Neuaufbau des Index, abgebaut, ohne Manager.</summary>
+    [Test]
+    procedure BuiltInFromLifecycle;
+    /// <summary>Schritt 3a: Der eingebaute Server darf nur in der wirksamen Betriebsart Plugin und nie neben einem
+    /// lebenden dpcc.LspServer.exe starten; Rangfolge läuft, startet, gesperrt, nicht angefragt.</summary>
+    [Test]
+    procedure BuiltInStateRules;
+    /// <summary>Schritt 3a: Die Ansage nennt den Satz nur bei einer Änderung (nicht bei gleicher Messung, nicht bei
+    /// anderer Sprache, nicht im Übergang „startet gerade“), die Protokollzeile bei jeder Änderung der Angaben;
+    /// „beendet“ und ein Neustart mit anderer Prozessnummer sind Änderungen.</summary>
+    [Test]
+    procedure AnnouncerOnlyOnChange;
+    /// <summary>Schritt 3a, ersetzter Text: Die Protokollzeile, warum der eingebaute Server nicht startet, nennt die
+    /// wirksame Betriebsart und wer antwortet (nicht mehr „läuft noch“); leer, wenn er starten darf.</summary>
+    [Test]
+    procedure BuiltInBlockLineSaysWhatIs;
   end;
 
 implementation
@@ -65,6 +91,7 @@ uses
   System.SysUtils,
   System.StrUtils,
   dpcc.Core.Localization.Language,
+  dpcc.Core.Lsp.SessionLifecycle,
   dpcc.Core.Settings.OperatingMode,
   dpcc.Core.Settings.ModeState;
 
@@ -673,6 +700,322 @@ begin
   Assert.AreEqual('Betriebsart in Delphi 12 (23.0): gewählt Plugin, wirksam Server; Umleitung eingebaut, ' +
     '1 Umleitung(en), dpcc.LspServer.exe läuft (PID 1234) (gefunden); DelphiLSP beendet (PID 99); eingebauter ' +
     'Server gesperrt; Fall Neustart', mGerman);
+end;
+
+/// <summary>Messung, wie die Umleitung sie liefert (hier von Hand): Hook eingebaut, dpcc.LspServer.exe gefunden,
+/// eingebauter Server ABuiltIn.</summary>
+function ReadingOf(const AVersion: string; AChosen, AStart: TDpccOperatingMode; ARedirects, AServerPid: Integer;
+  AServerRunning: Boolean; AOriginalPid: Integer; AOriginalRunning: Boolean;
+  const ABuiltIn: TDpccBuiltInReading): TDpccModeReading;
+begin
+  Result := Default(TDpccModeReading);
+  Result.Version := AVersion;
+  Result.Chosen := AChosen;
+  Result.StartMode := AStart;
+  Result.HookInstalled := True;
+  Result.ServerExeFound := True;
+  Result.RedirectCount := ARedirects;
+  Result.ServerPid := AServerPid;
+  Result.ServerRunning := AServerRunning;
+  Result.OriginalPid := AOriginalPid;
+  Result.OriginalRunning := AOriginalRunning;
+  Result.BuiltIn := ABuiltIn;
+end;
+
+function GermanOf(const AReading: TDpccModeReading): string;
+begin
+  Result := TDpccModeState.Sentence(AReading.Facts, TDpccLanguage.German);
+end;
+
+procedure TDpccModeStateTests.ReadingFromHookGivesFacts;
+var
+  mReading: TDpccModeReading;
+  mFacts: TDpccModeFacts;
+  mNone: TDpccBuiltInReading;
+begin
+  mNone := Default(TDpccBuiltInReading);
+  // Delphi 12, Server: noch kein Projekt, die IDE hat ihren Sprachserver noch nicht gestartet.
+  mReading := ReadingOf('23.0', TDpccOperatingMode.Server, TDpccOperatingMode.Server, 0, 0, False, 0, False, mNone);
+  mFacts := mReading.Facts;
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(mFacts.Effective), 'wirksam');
+  Assert.IsTrue(mFacts.HookInstalled and mFacts.ServerExeFound, 'Hook und EXE übernommen');
+  Assert.AreEqual(Ord(TDpccBuiltInServerState.Blocked), Ord(mFacts.BuiltIn), 'eingebauter Server in Server gesperrt');
+  Assert.AreEqual(Ord(TDpccModeSituation.FirstProject), Ord(TDpccModeState.Situation(mFacts)), 'Fall');
+  Assert.AreEqual('Server gewählt; es antwortet noch niemand, dpcc.LspServer.exe startet mit dem ersten Projekt.',
+    GermanOf(mReading));
+  // Umgeleitet gestartet und lebt.
+  mReading.RedirectCount := 1;
+  mReading.ServerPid := 4711;
+  mReading.ServerRunning := True;
+  mFacts := mReading.Facts;
+  Assert.IsTrue(mFacts.RedirectedAlive, 'lebt');
+  Assert.AreEqual(4711, mFacts.RedirectedPid, 'Prozessnummer');
+  Assert.AreEqual('Server gewählt; es antwortet dpcc.LspServer.exe (PID 4711).', GermanOf(mReading));
+  // Nach dem Start beendet.
+  mReading.ServerRunning := False;
+  Assert.AreEqual(Ord(TDpccModeSituation.Ended), Ord(TDpccModeState.Situation(mReading.Facts)), 'beendet');
+  Assert.AreEqual('Server gewählt; es antwortet niemand mehr, weil dpcc.LspServer.exe (PID 4711) beendet ist; er ' +
+    'startet wieder, wenn die Projektgruppe neu geöffnet wird.', GermanOf(mReading));
+  // Ein Lebenszeichen ohne Prozessnummer zählt nicht (es gibt keinen Prozess, nach dem gefragt wurde).
+  mReading := ReadingOf('23.0', TDpccOperatingMode.Server, TDpccOperatingMode.Server, 0, 0, True, 0, True, mNone);
+  mFacts := mReading.Facts;
+  Assert.IsFalse(mFacts.RedirectedAlive or mFacts.OriginalAlive or mFacts.OriginalStarted, 'ohne Prozessnummer');
+  // EXE fehlt: Das originale DelphiLSP antwortet.
+  mReading.ServerExeFound := False;
+  mReading.OriginalPid := 99;
+  mReading.OriginalRunning := True;
+  mFacts := mReading.Facts;
+  Assert.IsTrue(mFacts.OriginalStarted and mFacts.OriginalAlive, 'DelphiLSP gestartet und lebt');
+  Assert.AreEqual(99, mFacts.OriginalPid, 'Prozessnummer DelphiLSP');
+  Assert.AreEqual('Server gewählt; dpcc.LspServer.exe wurde nicht gefunden, deshalb antwortet DelphiLSP von ' +
+    'Embarcadero.', GermanOf(mReading));
+  // Umleitung nicht eingebaut.
+  mReading.ServerExeFound := True;
+  mReading.HookInstalled := False;
+  Assert.AreEqual('Server gewählt; die Umleitung von dpcc ist nicht eingebaut, deshalb antwortet DelphiLSP von ' +
+    'Embarcadero.', GermanOf(mReading));
+  // Aus.
+  mReading := ReadingOf('23.0', TDpccOperatingMode.Off, TDpccOperatingMode.Off, 0, 0, False, 99, True, mNone);
+  Assert.AreEqual('Aus gewählt; es antwortet DelphiLSP von Embarcadero.', GermanOf(mReading));
+  // Delphi 12, Wechsel steht aus: Plugin gewählt, die Sitzung begann als Server.
+  mReading := ReadingOf('23.0', TDpccOperatingMode.Plugin, TDpccOperatingMode.Server, 1, 4711, True, 0, False, mNone);
+  mFacts := mReading.Facts;
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(mFacts.Effective), 'wirksam bleibt Server');
+  Assert.AreEqual('Plugin gewählt; es antwortet noch dpcc.LspServer.exe (PID 4711), die Wahl gilt nach dem Neustart ' +
+    'von Delphi 12.', GermanOf(mReading));
+  // Dieselbe Messung unter Delphi 13: Plugin gilt schon, der Server der IDE bleibt bis zur nächsten Projektgruppe.
+  mReading.Version := '37.0';
+  mFacts := mReading.Facts;
+  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mFacts.Effective), 'Delphi 13: wirksam ist die gewählte');
+  Assert.AreEqual(Ord(TDpccBuiltInServerState.Blocked), Ord(mFacts.BuiltIn), 'eingebauter Server wartet');
+  Assert.AreEqual('Plugin gewählt; es antwortet noch dpcc.LspServer.exe (PID 4711), bis die Projektgruppe neu ' +
+    'geöffnet wird.', GermanOf(mReading));
+end;
+
+procedure TDpccModeStateTests.BuiltInFromLifecycle;
+var
+  mLife: TDpccSessionLifecycle;
+  mGeneration: Cardinal;
+  mBuiltIn: TDpccBuiltInReading;
+
+  /// <summary>Delphi 12, Plugin, DelphiLSP (PID 99) lebt daneben; eingebauter Server aus mLife.</summary>
+  function ReadNow(ASessionAlive, ACrashHeld: Boolean; ANow: UInt64): TDpccModeReading;
+  begin
+    Result := ReadingOf('23.0', TDpccOperatingMode.Plugin, TDpccOperatingMode.Plugin, 0, 0, False, 99, True,
+      TDpccBuiltInReading.From(mLife, ASessionAlive, ACrashHeld, ANow));
+  end;
+
+  function StateNow(ASessionAlive, ACrashHeld: Boolean; ANow: UInt64): TDpccBuiltInServerState;
+  begin
+    Result := ReadNow(ASessionAlive, ACrashHeld, ANow).Facts.BuiltIn;
+  end;
+
+begin
+  mLife := TDpccSessionLifecycle.Create;
+  try
+    // Noch keine Anfrage im Editor.
+    Assert.AreEqual(Ord(TDpccBuiltInServerState.NotRequested), Ord(StateNow(False, False, 1000)), 'Idle');
+    Assert.AreEqual('Plugin gewählt; es antwortet noch DelphiLSP von Embarcadero, der eingebaute Sprachserver von ' +
+      'dpcc startet mit der ersten Anfrage im Editor.', GermanOf(ReadNow(False, False, 1000)));
+    // Start läuft.
+    Assert.IsTrue(mLife.TryBeginStart(1000, mGeneration), 'Start beginnt');
+    Assert.AreEqual(Ord(TDpccBuiltInServerState.Starting), Ord(StateNow(False, False, 1100)), 'Starting');
+    Assert.AreEqual('Plugin gewählt; es antwortet noch DelphiLSP von Embarcadero, der eingebaute Sprachserver von ' +
+      'dpcc startet gerade.', GermanOf(ReadNow(False, False, 1100)));
+    // Übernommen: läuft neben DelphiLSP.
+    Assert.AreEqual(Ord(TDpccStartOutcome.Adopt), Ord(mLife.FinishStart(mGeneration, True, True, 2000)), 'übernommen');
+    Assert.AreEqual(Ord(TDpccBuiltInServerState.Running), Ord(StateNow(True, False, 2000)), 'Ready und lebt');
+    Assert.AreEqual('Plugin gewählt; es antwortet der eingebaute Sprachserver von dpcc (daneben DelphiLSP von ' +
+      'Embarcadero).', GermanOf(ReadNow(True, False, 2000)));
+    // Bereit, aber der Prozess lebt nicht mehr: Die nächste Anfrage startet ihn wieder.
+    Assert.AreEqual(Ord(TDpccBuiltInServerState.NotRequested), Ord(StateNow(False, False, 2100)), 'von selbst beendet');
+    // Zweimal gleich abgestürzt: angehalten.
+    mLife.SessionLost;
+    Assert.AreEqual(Ord(TDpccBuiltInServerState.Blocked), Ord(StateNow(False, True, 2200)), 'nach Abstürzen');
+    Assert.AreEqual('Plugin gewählt; es antwortet DelphiLSP von Embarcadero, weil der eingebaute Sprachserver von ' +
+      'dpcc gesperrt ist.', GermanOf(ReadNow(False, True, 2200)));
+    // Fehlgeschlagener Start: gesperrt, bis die Sperrzeit abgelaufen ist.
+    Assert.IsTrue(mLife.TryBeginStart(3000, mGeneration), 'zweiter Start');
+    Assert.AreEqual(Ord(TDpccStartOutcome.Failed), Ord(mLife.FinishStart(mGeneration, False, True, 4000, 'Fehler')),
+      'fehlgeschlagen');
+    Assert.AreEqual(Ord(TDpccBuiltInServerState.Blocked), Ord(StateNow(False, False, 5000)), 'Sperrzeit läuft');
+    Assert.AreEqual(Ord(TDpccBuiltInServerState.NotRequested),
+      Ord(StateNow(False, False, 4000 + TDpccSessionLifecycle.cRetryBlockMs)), 'Sperrzeit abgelaufen');
+    // „Index neu aufbauen“: startet danach neu.
+    Assert.IsTrue(mLife.TryBeginRebuild, 'Neuaufbau beginnt');
+    Assert.AreEqual(Ord(TDpccBuiltInServerState.Starting), Ord(StateNow(False, False, 60000)), 'Neuaufbau');
+    mLife.EndRebuild;
+    Assert.AreEqual(Ord(TDpccBuiltInServerState.NotRequested), Ord(StateNow(False, False, 60000)), 'Neuaufbau fertig');
+    // Abgebaut: Es startet nichts mehr.
+    mLife.Close;
+    Assert.AreEqual(Ord(TDpccBuiltInServerState.Blocked), Ord(StateNow(False, False, 60000)), 'abgebaut');
+  finally
+    mLife.Free;
+  end;
+  // Ohne Manager.
+  mBuiltIn := TDpccBuiltInReading.From(nil, True, False, 0);
+  Assert.IsTrue(mBuiltIn.Held and not mBuiltIn.Running and not mBuiltIn.Starting, 'ohne Sitzung zurückgehalten');
+  // Server gewählt und wirksam, der eingebaute Server läuft noch (Delphi 13 nach OK).
+  mBuiltIn := Default(TDpccBuiltInReading);
+  mBuiltIn.Running := True;
+  Assert.AreEqual('Server gewählt; es antwortet noch der eingebaute Sprachserver von dpcc, bis dpcc ihn beendet.',
+    GermanOf(ReadingOf('37.0', TDpccOperatingMode.Server, TDpccOperatingMode.Server, 0, 0, False, 0, False,
+    mBuiltIn)));
+end;
+
+procedure TDpccModeStateTests.BuiltInStateRules;
+var
+  mMode: TDpccOperatingMode;
+  mReading: TDpccBuiltInReading;
+begin
+  for mMode := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
+  begin
+    Assert.IsTrue((mMode = TDpccOperatingMode.Plugin) = TDpccModeState.BuiltInMayStart(mMode, False),
+      'ohne umgeleiteten Prozess: ' + TDpccOperatingModes.LogName(mMode));
+    Assert.IsFalse(TDpccModeState.BuiltInMayStart(mMode, True),
+      'neben dpcc.LspServer.exe nie: ' + TDpccOperatingModes.LogName(mMode));
+  end;
+  mReading := Default(TDpccBuiltInReading);
+  Assert.AreEqual(Ord(TDpccBuiltInServerState.NotRequested),
+    Ord(TDpccModeState.BuiltInState(TDpccOperatingMode.Plugin, False, mReading)), 'Plugin, nichts');
+  Assert.AreEqual(Ord(TDpccBuiltInServerState.Blocked),
+    Ord(TDpccModeState.BuiltInState(TDpccOperatingMode.Plugin, True, mReading)), 'Plugin neben dpcc.LspServer.exe');
+  Assert.AreEqual(Ord(TDpccBuiltInServerState.Blocked),
+    Ord(TDpccModeState.BuiltInState(TDpccOperatingMode.Server, False, mReading)), 'Server');
+  Assert.AreEqual(Ord(TDpccBuiltInServerState.Blocked),
+    Ord(TDpccModeState.BuiltInState(TDpccOperatingMode.Off, False, mReading)), 'Aus');
+  mReading.Held := True;
+  Assert.AreEqual(Ord(TDpccBuiltInServerState.Blocked),
+    Ord(TDpccModeState.BuiltInState(TDpccOperatingMode.Plugin, False, mReading)), 'zurückgehalten');
+  // Ein laufender Start geht vor „gesperrt“, ein laufender Server vor allem (auch wo er nicht mehr starten dürfte).
+  mReading.Starting := True;
+  Assert.AreEqual(Ord(TDpccBuiltInServerState.Starting),
+    Ord(TDpccModeState.BuiltInState(TDpccOperatingMode.Plugin, False, mReading)), 'startet');
+  mReading.Running := True;
+  Assert.AreEqual(Ord(TDpccBuiltInServerState.Running),
+    Ord(TDpccModeState.BuiltInState(TDpccOperatingMode.Server, True, mReading)), 'läuft');
+end;
+
+procedure TDpccModeStateTests.AnnouncerOnlyOnChange;
+const
+  cPluginWaits = 'Plugin gewählt; es antwortet noch niemand, der eingebaute Sprachserver von dpcc startet mit der ' +
+    'ersten Anfrage im Editor.';
+var
+  mAnnouncer: TDpccModeAnnouncer;
+  mOut: TDpccModeAnnouncement;
+  mReading, mPlugin: TDpccModeReading;
+  mNone: TDpccBuiltInReading;
+begin
+  mNone := Default(TDpccBuiltInReading);
+  mAnnouncer := Default(TDpccModeAnnouncer);
+  // Erste Messung nach dem Start: der Zwischenstand „wartet auf das erste Projekt“.
+  mReading := ReadingOf('23.0', TDpccOperatingMode.Server, TDpccOperatingMode.Server, 0, 0, False, 0, False, mNone);
+  mOut := mAnnouncer.Update(mReading.Facts, TDpccLanguage.German);
+  Assert.AreEqual('Server gewählt; es antwortet noch niemand, dpcc.LspServer.exe startet mit dem ersten Projekt.',
+    mOut.Sentence);
+  Assert.IsTrue(StartsText('Betriebsart in Delphi 12 (23.0): gewählt Server, wirksam Server;', mOut.LogLine),
+    mOut.LogLine);
+  Assert.IsTrue(EndsText('Fall erstes Projekt', mOut.LogLine), mOut.LogLine);
+  // Dieselbe Messung noch einmal: nichts, auch nicht in einer anderen Sprache.
+  mOut := mAnnouncer.Update(mReading.Facts, TDpccLanguage.German);
+  Assert.AreEqual('', mOut.Sentence + mOut.LogLine, 'keine Wiederholung');
+  mOut := mAnnouncer.Update(mReading.Facts, TDpccLanguage.English);
+  Assert.AreEqual('', mOut.Sentence + mOut.LogLine, 'andere Sprache ist keine Änderung');
+  // Erstes Projekt: umgeleitet gestartet (Satz in der verlangten Sprache).
+  mReading.RedirectCount := 1;
+  mReading.ServerPid := 4711;
+  mReading.ServerRunning := True;
+  mOut := mAnnouncer.Update(mReading.Facts, TDpccLanguage.English);
+  Assert.AreEqual('Server selected; dpcc.LspServer.exe (PID 4711) answers.', mOut.Sentence);
+  Assert.IsTrue(ContainsText(mOut.LogLine, 'dpcc.LspServer.exe läuft (PID 4711)'), mOut.LogLine);
+  mOut := mAnnouncer.Update(mReading.Facts, TDpccLanguage.German);
+  Assert.AreEqual('', mOut.Sentence + mOut.LogLine, 'läuft weiter: nichts');
+  // Angaben ändern sich, der Satz nicht (ein DelphiLSP daneben): nur die Protokollzeile.
+  mReading.OriginalPid := 99;
+  mReading.OriginalRunning := True;
+  mOut := mAnnouncer.Update(mReading.Facts, TDpccLanguage.German);
+  Assert.AreEqual('', mOut.Sentence, 'Satz unverändert');
+  Assert.IsTrue(ContainsText(mOut.LogLine, 'DelphiLSP läuft (PID 99)'), mOut.LogLine);
+  // dpcc.LspServer.exe endet nach dem Start: „beendet“ erscheint, genau einmal.
+  mReading.ServerRunning := False;
+  mReading.OriginalRunning := False;
+  mOut := mAnnouncer.Update(mReading.Facts, TDpccLanguage.German);
+  Assert.AreEqual('Server gewählt; es antwortet niemand mehr, weil dpcc.LspServer.exe (PID 4711) beendet ist; er ' +
+    'startet wieder, wenn die Projektgruppe neu geöffnet wird.', mOut.Sentence);
+  Assert.IsTrue(EndsText('Fall beendet', mOut.LogLine), mOut.LogLine);
+  mOut := mAnnouncer.Update(mReading.Facts, TDpccLanguage.German);
+  Assert.AreEqual('', mOut.Sentence + mOut.LogLine, 'beendet nur einmal');
+  // Projektgruppe neu geöffnet: neuer Prozess.
+  mReading.RedirectCount := 2;
+  mReading.ServerPid := 4812;
+  mReading.ServerRunning := True;
+  mOut := mAnnouncer.Update(mReading.Facts, TDpccLanguage.German);
+  Assert.AreEqual('Server gewählt; es antwortet dpcc.LspServer.exe (PID 4812).', mOut.Sentence);
+  // Plugin unter Delphi 13: Der Übergang „startet gerade“ steht nicht im Reiter, nur im Protokoll.
+  mAnnouncer.Reset;
+  mPlugin := ReadingOf('37.0', TDpccOperatingMode.Plugin, TDpccOperatingMode.Plugin, 0, 0, False, 0, False, mNone);
+  mOut := mAnnouncer.Update(mPlugin.Facts, TDpccLanguage.German);
+  Assert.AreEqual(cPluginWaits, mOut.Sentence);
+  mPlugin.BuiltIn.Starting := True;
+  Assert.IsFalse(TDpccModeAnnouncer.Settled(mPlugin.Facts), 'Übergang');
+  mOut := mAnnouncer.Update(mPlugin.Facts, TDpccLanguage.German);
+  Assert.AreEqual('', mOut.Sentence, 'Übergang nicht im Reiter');
+  Assert.IsTrue(ContainsText(mOut.LogLine, 'eingebauter Server startet'), mOut.LogLine);
+  // Start abgebrochen: zurück im schon gezeigten Stand, also nichts Neues im Reiter.
+  mPlugin.BuiltIn.Starting := False;
+  Assert.IsTrue(TDpccModeAnnouncer.Settled(mPlugin.Facts), 'steht fest');
+  mOut := mAnnouncer.Update(mPlugin.Facts, TDpccLanguage.German);
+  Assert.AreEqual('', mOut.Sentence, 'derselbe Stand wie gezeigt');
+  Assert.IsTrue(mOut.LogLine <> '', 'Protokollzeile zum Rückweg');
+  // Nächster Start gelingt.
+  mPlugin.BuiltIn.Starting := True;
+  mAnnouncer.Update(mPlugin.Facts, TDpccLanguage.German);
+  mPlugin.BuiltIn.Starting := False;
+  mPlugin.BuiltIn.Running := True;
+  mOut := mAnnouncer.Update(mPlugin.Facts, TDpccLanguage.German);
+  Assert.AreEqual('Plugin gewählt; es antwortet der eingebaute Sprachserver von dpcc.', mOut.Sentence);
+  // Reset (neue Sitzung): Derselbe Stand wird wieder genannt.
+  mAnnouncer.Reset;
+  mOut := mAnnouncer.Update(mPlugin.Facts, TDpccLanguage.German);
+  Assert.AreEqual('Plugin gewählt; es antwortet der eingebaute Sprachserver von dpcc.', mOut.Sentence);
+  Assert.IsTrue(mOut.LogLine <> '', 'Protokollzeile nach Reset');
+end;
+
+procedure TDpccModeStateTests.BuiltInBlockLineSaysWhatIs;
+var
+  mNone: TDpccBuiltInReading;
+  mLine: string;
+begin
+  mNone := Default(TDpccBuiltInReading);
+  // Betriebsart Server, dpcc.LspServer.exe antwortet: der Normalfall, kein „läuft noch“.
+  mLine := TDpccModeState.BuiltInBlockLine(ReadingOf('23.0', TDpccOperatingMode.Server, TDpccOperatingMode.Server, 1,
+    4711, True, 0, False, mNone).Facts);
+  Assert.AreEqual('Eingebauter Server startet nicht: Betriebsart Server, es antwortet dpcc.LspServer.exe (PID 4711) ' +
+    'an Stelle von DelphiLSP', mLine);
+  Assert.IsFalse(ContainsText(mLine, 'läuft noch'), mLine);
+  // Delphi 12, Plugin nur gewählt: Die Zeile nennt die wirksame Betriebsart und ab wann die Wahl gilt.
+  mLine := TDpccModeState.BuiltInBlockLine(ReadingOf('23.0', TDpccOperatingMode.Plugin, TDpccOperatingMode.Server, 1,
+    4711, True, 0, False, mNone).Facts);
+  Assert.AreEqual('Eingebauter Server startet nicht: Betriebsart Server, es antwortet dpcc.LspServer.exe (PID 4711) ' +
+    'an Stelle von DelphiLSP; gewählt ist Plugin, das gilt nach dem Neustart von Delphi 12', mLine);
+  // Server, noch kein Projekt.
+  mLine := TDpccModeState.BuiltInBlockLine(ReadingOf('37.0', TDpccOperatingMode.Server, TDpccOperatingMode.Server, 0,
+    0, False, 0, False, mNone).Facts);
+  Assert.AreEqual('Eingebauter Server startet nicht: Betriebsart Server, dort antwortet dpcc.LspServer.exe an Stelle ' +
+    'von DelphiLSP (Stand: erstes Projekt)', mLine);
+  // Delphi 13, Plugin gilt schon, der Server der IDE lebt noch.
+  mLine := TDpccModeState.BuiltInBlockLine(ReadingOf('37.0', TDpccOperatingMode.Plugin, TDpccOperatingMode.Server, 1,
+    4711, True, 0, False, mNone).Facts);
+  Assert.AreEqual('Eingebauter Server wartet: Betriebsart Plugin, es antwortet noch dpcc.LspServer.exe (PID 4711) an ' +
+    'Stelle von DelphiLSP, bis die IDE es beendet (Projektgruppe schließen)', mLine);
+  // Aus.
+  mLine := TDpccModeState.BuiltInBlockLine(ReadingOf('37.0', TDpccOperatingMode.Off, TDpccOperatingMode.Off, 0, 0,
+    False, 99, True, mNone).Facts);
+  Assert.AreEqual('Eingebauter Server startet nicht: Betriebsart ' +
+    TDpccOperatingModes.LogName(TDpccOperatingMode.Off) + ', dort antwortet DelphiLSP', mLine);
+  // Plugin ohne umgeleiteten Prozess: Er darf starten, keine Zeile.
+  Assert.AreEqual('', TDpccModeState.BuiltInBlockLine(ReadingOf('23.0', TDpccOperatingMode.Plugin,
+    TDpccOperatingMode.Plugin, 0, 0, False, 99, True, mNone).Facts), 'darf starten');
 end;
 
 initialization

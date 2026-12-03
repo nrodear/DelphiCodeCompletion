@@ -62,6 +62,7 @@ uses
   dpcc.Core.Files.WatchedChanges,
   dpcc.Core.Diagnostics.ThreadList,
   dpcc.Core.Lsp.IdeSlices,
+  dpcc.Core.Settings.ModeState,
   dpcc.IDE.CodeInsight.Manager.State;
 
 type
@@ -212,6 +213,9 @@ type
     /// <summary>Neustarts des Servers in dieser Sitzung (Starts nach dem ersten; Fenster „dpcc-Server“, #1356).
     /// </summary>
     function ServerRestarts: Integer;
+    /// <summary>Stand des eingebauten Servers für den gemessenen Satz „wer antwortet“ (Auftrag MS, Schritt 3a): nur
+    /// Zustand der Sitzung und ein Lebenszeichen, startet nichts und wartet auf nichts (Hauptthread).</summary>
+    function BuiltInReading: TDpccBuiltInReading;
   end;
 
 implementation
@@ -229,6 +233,7 @@ uses
   dpcc.Core.Projects.Contract,
   dpcc.IDE.Foundation.Settings,
   dpcc.IDE.Foundation.LspRedirect,
+  dpcc.IDE.Foundation.ModeReport,
   dpcc.Core.Settings.OperatingMode,
   dpcc.IDE.Projects.Context,
   dpcc.IDE.CodeInsight.Manager.Paths,
@@ -1147,35 +1152,53 @@ var
   BlockedStartReason: string;
 
 /// <summary>Darf der eingebaute Server starten? Nur in der Betriebsart Plugin und nur, solange kein an Stelle von
-/// DelphiLSP gestartetes dpcc.LspServer.exe mehr läuft (nie beide gleichzeitig). Früher galt jede Umleitung in der
-/// Sitzung bis zum Neustart; seit die IDE beim Abgleich der beiden Optionsstellen mit OK sofort auf dpcc umstellt und
-/// dabei ihren Server beendet, zählt der laufende Prozess. Sonst eine Zeile ins Protokoll (je Grund einmal).
-/// Maßgeblich ist die wirksame Betriebsart der Sitzung (TDpccIdeSettings.EffectiveMode): Unter Delphi 12 ist das bis
-/// zum Neustart die vom Start, eine nur gewählte Betriebsart sperrt oder erlaubt den Start dort nicht.</summary>
+/// DelphiLSP gestartetes dpcc.LspServer.exe mehr läuft (nie beide gleichzeitig; TDpccModeState.BuiltInMayStart). Früher
+/// galt jede Umleitung in der Sitzung bis zum Neustart; seit die IDE beim Abgleich der beiden Optionsstellen mit OK
+/// sofort auf dpcc umstellt und dabei ihren Server beendet, zählt der laufende Prozess. Sonst eine Zeile ins Protokoll
+/// (je Grund einmal). Maßgeblich ist die wirksame Betriebsart der Sitzung (TDpccIdeSettings.EffectiveMode): Unter
+/// Delphi 12 ist das bis zum Neustart die vom Start, eine nur gewählte Betriebsart sperrt oder erlaubt den Start dort
+/// nicht. Seit Schritt 3a sagt die Zeile, was gemessen ist (TDpccModeState.BuiltInBlockLine: wirksame Betriebsart und
+/// wer an Stelle des eingebauten Servers antwortet), statt „dpcc.LspServer.exe läuft noch“; ändert sich der Grund,
+/// prüft die Ansage des Satzes „wer antwortet“ neu.</summary>
 function StartAllowed: Boolean;
 var
   mReason: string;
+  mPid: Integer;
 begin
-  mReason := '';
+  mPid := 0;
   if TDpccLspRedirectHook.ServerRunning then
   begin
-    mReason := 'dpcc.LspServer.exe läuft noch an Stelle von DelphiLSP (die IDE beendet ihn beim Wechsel auf dpcc ' +
-      'bzw. beim Schließen der Projektgruppe)';
-  end
-  else if not TDpccIdeSettings.EffectiveEnabled then
-  begin
-    mReason := 'Betriebsart ' + TDpccOperatingModes.LogName(TDpccIdeSettings.EffectiveMode);
+    mPid := TDpccLspRedirectHook.ServerPid;
   end;
-  Result := mReason = '';
+  Result := TDpccModeState.BuiltInMayStart(TDpccIdeSettings.EffectiveMode, mPid <> 0);
   if Result then
   begin
-    BlockedStartReason := '';
-  end
-  else if mReason <> BlockedStartReason then
+    if BlockedStartReason <> '' then
+    begin
+      BlockedStartReason := '';
+      TDpccModeReport.Check;
+    end;
+    Exit;
+  end;
+  // Kurzer Schlüssel je Grund; die Zeile selbst (mit Messung) nur, wenn er sich ändert.
+  mReason := Format('%d/%d', [Ord(TDpccIdeSettings.EffectiveMode), mPid]);
+  if mReason <> BlockedStartReason then
   begin
     BlockedStartReason := mReason;
-    TDpccGuard.Log('Eingebauter Server nicht gestartet: ' + mReason);
+    TDpccGuard.Log(TDpccModeState.BuiltInBlockLine(TDpccModeReport.Measure));
+    TDpccModeReport.Check;
   end;
+end;
+
+function TDpccCodeInsightSession.BuiltInReading: TDpccBuiltInReading;
+begin
+  if FShutDown then
+  begin
+    // Abgebaut: Es startet nichts mehr.
+    Exit(TDpccBuiltInReading.From(nil, False, False, 0));
+  end;
+  Result := TDpccBuiltInReading.From(FLifecycle, ReadySession <> nil, (FCrashes <> nil) and FCrashes.Held,
+    TDpccTicks.Now);
 end;
 
 procedure TDpccCodeInsightSession.RequestStart;

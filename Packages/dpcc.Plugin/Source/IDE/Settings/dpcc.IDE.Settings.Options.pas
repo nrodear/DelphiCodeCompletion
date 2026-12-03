@@ -110,6 +110,9 @@ begin
   FPage.DiagnoseFile := TDpccCodeInsightPaths.DiagnoseLog;
   // Betriebsart Server nur mit installierter dpcc.LspServer.exe (Ort relativ zum Plugin).
   FPage.ServerExe := TDpccLspRedirectHook.ServerExe;
+  // Betriebsart: der gemessene Satz „wer antwortet“ (Auftrag MS, Schritt 3a), beim Öffnen frisch gemessen; nach
+  // ServerExe, das den Stand der Suche nach dpcc.LspServer.exe gerade erneuert hat.
+  TDpccPageOptions.ConnectModeSentence(FPage);
   TDpccIdeSettings.RefreshDiagnose;
   FPage.LoadFrom(TDpccIdeSettings.Current);
   // Abgleich mit dem Feld „Code Insight-Manager“ der IDE im selben Dialog (zuletzt geändert gilt); lebt mit der Seite.

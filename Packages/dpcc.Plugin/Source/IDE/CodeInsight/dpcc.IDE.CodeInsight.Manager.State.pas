@@ -134,6 +134,7 @@ uses
   dpcc.Core.Notifications.Sources,
   dpcc.Core.Diagnostics.Flow,
   dpcc.IDE.CodeInsight.Manager.Paths,
+  dpcc.IDE.Foundation.ModeReport,
   ToolsAPI;
 
 var
@@ -200,9 +201,12 @@ begin
 end;
 
 procedure TDpccCodeInsightState.SetPhase(APhase: TDpccServerPhase; const AError: string; AEnded: Boolean);
+var
+  mChanged: Boolean;
 begin
   // Ein beendeter Server bleibt beendet, bis er wieder startet; der Zeitpunkt bleibt der erste.
-  if (APhase <> FPhase.Phase) or (AEnded <> FPhase.Ended) then
+  mChanged := (APhase <> FPhase.Phase) or (AEnded <> FPhase.Ended);
+  if mChanged then
   begin
     FPhase.Since := Now;
   end;
@@ -210,6 +214,12 @@ begin
   FPhase.Error := AError;
   FPhase.Ended := (APhase = TDpccServerPhase.Stopped) and AEnded;
   ServerChanged;
+  if mChanged then
+  begin
+    // Der eingebaute Server startet, läuft oder endet: Der Satz „wer antwortet“ kann sich geändert haben (Auftrag MS,
+    // Schritt 3a). Nur einreihen; gemessen und angesagt wird nach dem laufenden Ereignis im Hauptthread.
+    TDpccModeReport.Check;
+  end;
 end;
 
 function TDpccCodeInsightState.LogActions: TArray<TDpccNotificationAction>;

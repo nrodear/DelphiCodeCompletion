@@ -107,6 +107,7 @@ contains
   dpcc.IDE.Hover.HelpInsightHide in 'Source\IDE\Hover\dpcc.IDE.Hover.HelpInsightHide.pas',
   dpcc.IDE.Foundation.InsightSwitch in 'Source\IDE\Foundation\dpcc.IDE.Foundation.InsightSwitch.pas',
   dpcc.IDE.Foundation.LspRedirect in 'Source\IDE\Foundation\dpcc.IDE.Foundation.LspRedirect.pas',
+  dpcc.IDE.Foundation.ModeReport in 'Source\IDE\Foundation\dpcc.IDE.Foundation.ModeReport.pas',
   dpcc.IDE.Foundation.IdeSettingsCheck in 'Source\IDE\Foundation\dpcc.IDE.Foundation.IdeSettingsCheck.pas',
   dpcc.IDE.Foundation.FpuWatch in 'Source\IDE\Foundation\dpcc.IDE.Foundation.FpuWatch.pas',
   dpcc.IDE.Foundation.FpuGuard in 'Source\IDE\Foundation\dpcc.IDE.Foundation.FpuGuard.pas',

@@ -67,8 +67,14 @@ type
     class function OriginalRunning: Boolean; static;
     /// <summary>Ist der Hook gerade eingebaut (mindestens ein Eintrag umgebogen)?</summary>
     class function Installed: Boolean; static;
-    /// <summary>Ort von dpcc.LspServer.exe zum geladenen Plugin; '' ohne.</summary>
+    /// <summary>Ort von dpcc.LspServer.exe zum geladenen Plugin; '' ohne. Sucht bei jedem Aufruf neu (Dateizugriff).
+    /// </summary>
     class function ServerExe: string; static;
+    /// <summary>Wurde dpcc.LspServer.exe bei der letzten Suche gefunden? Der gemerkte Stand, ohne Dateizugriff (für
+    /// die Messung „wer antwortet“); gesucht wird beim Einbau des Hooks, bei jedem Start von DelphiLSP in der
+    /// Betriebsart Server und beim Öffnen der Seite „dpcc“ (ServerExe). Nur vor der ersten Suche sucht der Aufruf
+    /// einmal selbst.</summary>
+    class function ServerExeFound: Boolean; static;
     /// <summary>Name des Moduls, in dem der Hook sitzt (IDELSP290.bpl bzw. IDELSP370.bpl).</summary>
     class function TargetModule: string; static;
     /// <summary>Betriebsart der offenen Seite „dpcc“, solange der Optionsdialog offen ist: Mit OK stellt die IDE einen
@@ -136,6 +142,9 @@ var
   GServerPid: Integer;
   /// <summary>PID des zuletzt nicht umgeleitet gestarteten DelphiLSP.exe; 0 ohne.</summary>
   GOriginalPid: Integer;
+  /// <summary>Ergebnis der letzten Suche nach dpcc.LspServer.exe (0 = noch nie gesucht, 1 = nicht gefunden,
+  /// 2 = gefunden); ein Integer, damit die Messung es ohne Dateizugriff aus jedem Thread lesen kann.</summary>
+  GServerExeFound: Integer;
 
 procedure Log(const AText: string);
 begin
@@ -176,6 +185,8 @@ begin
     begin
       Result := FileExists(APath);
     end);
+  // Für die Messung „wer antwortet“ (ServerExeFound): Sie fragt den Stand, sucht aber nicht selbst.
+  AtomicExchange(GServerExeFound, Ord(Result <> '') + 1);
 end;
 
 /// <summary>Betriebsart dieser Version frisch aus HKCU\Software\dpcc\IdePlugin; ohne eigenen Wert wie
@@ -598,6 +609,16 @@ begin
     on Exception do
       Result := '';
   end;
+end;
+
+class function TDpccLspRedirectHook.ServerExeFound: Boolean;
+begin
+  // Noch nie gesucht (Hook nicht eingebaut, Seite nie offen): einmal suchen, danach nur noch der gemerkte Stand.
+  if AtomicCmpExchange(GServerExeFound, 0, 0) = 0 then
+  begin
+    ServerExe;
+  end;
+  Result := AtomicCmpExchange(GServerExeFound, 0, 0) = 2;
 end;
 
 class function TDpccLspRedirectHook.TargetModule: string;

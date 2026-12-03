@@ -112,6 +112,10 @@ type
     FModes: array[TDpccOperatingMode] of TRadioButton;
     FModeInfos: array[TDpccOperatingMode] of TLabel;
     FServerMissing: TLabel;
+    /// <summary>Der gemessene Satz „wer antwortet“ unter den drei Optionsfeldern (Auftrag MS, Schritt 3a); ohne
+    /// OnModeSentence bzw. ohne Text unsichtbar und ohne Höhe.</summary>
+    FModeSentence: TLabel;
+    FOnModeSentence: TFunc<string>;
     FServerExe: string;
     /// <summary>Wahl der Betriebsart durch den Nutzer (Klick auf ein Optionsfeld); nicht bei LoadFrom und ShowMode.
     /// </summary>
@@ -192,6 +196,9 @@ type
     procedure SetOnRebuildStatus(const AValue: TFunc<TDpccRebuildStatus>);
     procedure RebuildTimerTick(Sender: TObject);
     procedure SetOnIdeStatus(const AValue: TFunc<string>);
+    procedure SetOnModeSentence(const AValue: TFunc<string>);
+    /// <summary>Den gemessenen Satz neu lesen (OnModeSentence); '' ohne Rückruf.</summary>
+    procedure ReadModeSentence;
     procedure SetDiagnoseFile(const AValue: string);
     procedure SetServerExe(const AValue: string);
     function GetMode: TDpccOperatingMode;
@@ -235,6 +242,9 @@ type
     property ModeButton[AMode: TDpccOperatingMode]: TRadioButton read GetModeButton;
     /// <summary>Hinweis unter „Server“, wenn dpcc.LspServer.exe fehlt (sichtbar nur dann).</summary>
     property ServerMissing: TLabel read FServerMissing;
+    /// <summary>Zeile mit dem gemessenen Satz „wer antwortet“ unter den Optionsfeldern (sichtbar nur mit Text).
+    /// </summary>
+    property ModeSentence: TLabel read FModeSentence;
     /// <summary>Ort von dpcc.LspServer.exe; setzt die IDE-Schicht. '' = nicht installiert: „Server“ ist nicht
     /// wählbar (außer, es ist schon gewählt) und der Hinweis erscheint.</summary>
     property ServerExe: string read FServerExe write SetServerExe;
@@ -282,6 +292,10 @@ type
     /// <summary>Statuszeilen des Abschnitts IDE (Betriebsart, Anbieter, was dpcc gesetzt hat, Abweichungen); beim
     /// Setzen und mit „Jetzt prüfen“ gelesen. nil = Knopf gesperrt, keine Zeilen.</summary>
     property OnIdeStatus: TFunc<string> read FOnIdeStatus write SetOnIdeStatus;
+    /// <summary>Der gemessene Satz „wer antwortet“ (was gewählt ist, wer gerade antwortet, ab wann die Wahl gilt);
+    /// setzt die IDE-Schicht. Beim Setzen (Öffnen der Seite) und mit „Jetzt prüfen“ gelesen; der Rückruf darf nicht
+    /// warten. nil oder '' = keine Zeile.</summary>
+    property OnModeSentence: TFunc<string> read FOnModeSentence write SetOnModeSentence;
     /// <summary>Der Nutzer hat eine Betriebsart gewählt (Mode ist schon die neue); setzt die IDE-Schicht für den
     /// Abgleich mit dem Feld „Code Insight-Manager“ der IDE (dpcc.IDE.Settings.ProviderSync).</summary>
     property OnModeChanged: TProc read FOnModeChanged write FOnModeChanged;
@@ -481,6 +495,15 @@ begin
     end;
     FServerMissing := NewInfoLabel(Self, FModeRow,
       TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsModeServerMissing));
+    // Der gemessene Satz „wer antwortet“: in der Schrift und Farbe der Seite (nicht gedämpft), umbrechend; den Text
+    // liefert OnModeSentence, bis dahin unsichtbar.
+    FModeSentence := TLabel.Create(Self);
+    FModeSentence.Parent := FModeRow;
+    FModeSentence.AutoSize := False;
+    FModeSentence.WordWrap := True;
+    FModeSentence.ShowAccelChar := False;
+    FModeSentence.Transparent := True;
+    FModeSentence.Visible := False;
     FModes[TDpccOperatingMode.Plugin].Checked := True;
     AddEntry(AItem, FModes[TDpccOperatingMode.Plugin], nil);
   end
@@ -872,6 +895,13 @@ begin
       Place(FServerMissing);
     end;
     Inc(mTop, ScaleValue(4));
+  end;
+  // Darunter über die ganze Breite der gemessene Satz „wer antwortet“, nur mit Text.
+  FModeSentence.Visible := FModeSentence.Caption <> '';
+  if FModeSentence.Visible then
+  begin
+    FModeSentence.SetBounds(0, mTop, mRowWidth, WrappedHeight(FModeSentence, mRowWidth));
+    Inc(mTop, FModeSentence.Height + ScaleValue(4));
   end;
   if FModeRow.Height <> mTop then
   begin
@@ -1337,10 +1367,35 @@ begin
   Screen.Cursor := crHourGlass;
   try
     FIdeStatus.Caption := FOnIdeStatus();
+    // Auch der gemessene Satz bei der Betriebsart: „Jetzt prüfen“ zeigt den Stand von jetzt.
+    ReadModeSentence;
     ArrangeRows;
   finally
     Screen.Cursor := mCursor;
   end;
+end;
+
+procedure TDpccSettingsPage.ReadModeSentence;
+var
+  mText: string;
+begin
+  mText := '';
+  if Assigned(FOnModeSentence) then
+  begin
+    mText := FOnModeSentence();
+  end;
+  if FModeSentence <> nil then
+  begin
+    FModeSentence.Caption := mText;
+  end;
+end;
+
+procedure TDpccSettingsPage.SetOnModeSentence(const AValue: TFunc<string>);
+begin
+  FOnModeSentence := AValue;
+  ReadModeSentence;
+  // Höhe der Zeile der Betriebsart nach dem Satz.
+  ArrangeRows;
 end;
 
 end.

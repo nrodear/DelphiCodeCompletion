@@ -222,7 +222,9 @@ end;
 
 class function TDpccIdeSettingsCheck.Status(const ASettings: TDpccPluginSettings): string;
 begin
-  Result := TDpccIdeContext.StatusText(Read(ASettings));
+  // Mit der wirksamen Betriebsart der Sitzung (Auftrag MS, Schritt 3a): Steht unter Delphi 12 ein Wechsel aus, sagt
+  // die erste Zeile das, statt die gewählte Betriebsart als schon wirksam zu beschreiben.
+  Result := TDpccIdeContext.StatusText(Read(ASettings), TDpccIdeSettings.EffectiveMode);
 end;
 
 /// <summary>"Help Insight" unter ABase\AKey, nur gelesen.</summary>

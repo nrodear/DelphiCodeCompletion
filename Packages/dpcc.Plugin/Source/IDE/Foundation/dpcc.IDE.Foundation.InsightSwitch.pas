@@ -462,6 +462,7 @@ class function TDpccIdeInsightSwitch.Apply(ATrigger: TDpccIdeContextTrigger; con
 var
   mInput: TDpccIdeCheckInput;
   mWritten: Boolean;
+  mStartNotice: string;
 begin
   mInput := TDpccIdeSettingsCheck.Read(TDpccIdeSettings.Current);
   if AProviderOverride <> '' then
@@ -499,6 +500,19 @@ begin
   else
   begin
     ShowNotice(Result.Notice);
+  end;
+  // Schritt 3a, Delphi 12: Musste schon der Abgleich beim Start Optionen der IDE schreiben (erster Start nach dem
+  // Setup, Altbestand), hat die IDE sie für diese Sitzung längst gelesen. Dann dieselbe klare Zeile wie nach OK,
+  // soweit der Hinweis des Plans sie nicht schon enthält (TDpccIdeContext.StartNotice; '' unter Delphi 13).
+  if not StartDone and mWritten then
+  begin
+    mStartNotice := TDpccIdeContext.StartNotice(Result, mInput.BaseKey);
+    if mStartNotice <> '' then
+    begin
+      TDpccGuard.Log('IDE-Kontext: Die beim Start geschriebenen Optionen liest Delphi 12 erst beim nächsten Start; ' +
+        'bis dahin gelten die bisherigen');
+      ShowNotice(mStartNotice);
+    end;
   end;
 end;
 

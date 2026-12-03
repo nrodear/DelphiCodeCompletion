@@ -137,6 +137,11 @@ type
     /// (früher fest 64 Punkte).</summary>
     [Test]
     procedure IdeStatusRowGrowsWithLines;
+    /// <summary>Auftrag MS, Schritt 3a: Der gemessene Satz „wer antwortet“ steht unter den drei Optionsfeldern der
+    /// Betriebsart, sobald OnModeSentence gesetzt ist (einmal gelesen), „Jetzt prüfen“ liest ihn neu; ohne Rückruf
+    /// oder ohne Text gibt es die Zeile nicht und die Betriebsart ist so hoch wie zuvor.</summary>
+    [Test]
+    procedure ModeSentenceBelowModes;
   end;
 
 implementation
@@ -148,9 +153,11 @@ uses
   Vcl.Controls,
   Vcl.Graphics,
   Vcl.StdCtrls,
+  dpcc.Core.Localization.Language,
   dpcc.Core.Settings.Plugin,
   dpcc.Core.Settings.CompletionView,
   dpcc.Core.Settings.OperatingMode,
+  dpcc.Core.Settings.ModeState,
   dpcc.UI.Strings,
   dpcc.UI.Settings.Strings,
   dpcc.UI.Settings.Page,
@@ -998,12 +1005,27 @@ begin
   end;
 end;
 
+/// <summary>Der längste Satz, den die Messung bilden kann (Aus gewählt, dpcc.LspServer.exe beendet), in ALanguage.
+/// </summary>
+function LongestModeSentence(ALanguage: TDpccLanguage): string;
+var
+  mFacts: TDpccModeFacts;
+begin
+  mFacts := TDpccModeFacts.ForSession(TDpccOperatingMode.Off, TDpccOperatingMode.Off, '37.0');
+  mFacts.HookInstalled := True;
+  mFacts.ServerExeFound := True;
+  mFacts.RedirectCount := 1;
+  mFacts.RedirectedPid := 123456;
+  Result := TDpccModeState.Sentence(mFacts, ALanguage);
+end;
+
 procedure TDpccSettingsPageTests.LabelsDoNotOverlapFields(AEnglish: Boolean);
 var
   mPage: TDpccSettingsPage;
   mEntry: TDpccSettingsPageEntry;
   mLeft: TControl;
   mRight: Integer;
+  mSentence: string;
 begin
   if AEnglish then
   begin
@@ -1016,6 +1038,19 @@ begin
   mPage := TDpccSettingsPage.Create(nil);
   try
     mPage.LoadFrom(PluginDefaults);
+    // Schritt 3a: mit dem gemessenen Satz „wer antwortet“ in seiner längsten Fassung, damit die Höhen unten auch für
+    // die Seite in der IDE gelten (dort setzt die IDE-Schicht den Rückruf).
+    mSentence := LongestModeSentence(Low(TDpccLanguage));
+    if AEnglish then
+    begin
+      mSentence := LongestModeSentence(High(TDpccLanguage));
+    end;
+    mPage.OnModeSentence :=
+      function: string
+      begin
+        Result := mSentence;
+      end;
+    Assert.IsTrue(mPage.ModeSentence.Visible, 'Satz der Betriebsart sichtbar');
     Assert.IsTrue(AEnglish = StartsText('Off', mPage.ModeButton[TDpccOperatingMode.Off].Caption), 'Sprache');
     for mEntry in mPage.Entries do
     begin
@@ -1057,8 +1092,9 @@ begin
     // erklärenden Sätzen und dem Hinweis zur fehlenden dpcc.LspServer.exe 900, vorher 640; seit CI-OPT mit zwei
     // Zeilen mehr im Abschnitt Vervollständigung 950; seit den Sätzen zu sofort bzw. nach dem Neustart je Delphi-Version
     // 990; seit den IDE-Vorlagen mit einer Zeile mehr im Abschnitt Vervollständigung 1015; seit K1 mit dem Schalter
-    // für „Anweisung vervollständigen“ 1040; seit K2 mit „Argumente beim Übernehmen vorbelegen“ 1065). Der Bereich der
-    // IDE rollt, wenn er kleiner ist.
+    // für „Anweisung vervollständigen“ 1040; seit K2 mit „Argumente beim Übernehmen vorbelegen“ 1065; der gemessene
+    // Satz aus Schritt 3a braucht zwei Zeilen, dafür ist der Satz zu Server um zwei Zeilen gekürzt, die Grenze bleibt).
+    // Der Bereich der IDE rollt, wenn er kleiner ist.
     Assert.IsTrue(mPage.Height <= mPage.ScaleValue(1065), 'Höhe ' + IntToStr(mPage.Height));
     // CI-OPT: die beiden Häkchen eingerückt wie die übrigen Optionen.
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.OpenAfterDot.Left, 'Einrückung Nach dem Punkt');
@@ -1500,6 +1536,70 @@ begin
     Assert.IsTrue(mPage.IdeStatus.Height < mNeeded, 'schrumpft wieder');
   finally
     mBitmap.Free;
+    mPage.Free;
+  end;
+end;
+
+procedure TDpccSettingsPageTests.ModeSentenceBelowModes;
+var
+  mPage: TDpccSettingsPage;
+  mRow: TWinControl;
+  mText: string;
+  mCalls, mRowHeight, mPageHeight: Integer;
+begin
+  mText := LongestModeSentence(TDpccLanguage.German);
+  Assert.IsTrue(StartsText('Aus gewählt; es antwortet niemand mehr, weil dpcc.LspServer.exe (PID 123456) beendet ist',
+    mText), mText);
+  mCalls := 0;
+  mPage := TDpccSettingsPage.Create(nil);
+  try
+    mPage.LoadFrom(PluginDefaults);
+    mRow := mPage.ModeButton[TDpccOperatingMode.Server].Parent;
+    Assert.AreSame(mRow, mPage.ModeSentence.Parent, 'in der Zeile der Betriebsart');
+    // Ohne IDE-Schicht: keine Zeile, keine Höhe.
+    Assert.IsFalse(mPage.ModeSentence.Visible, 'ohne Rückruf unsichtbar');
+    mRowHeight := mRow.Height;
+    mPageHeight := mPage.Height;
+    mPage.OnIdeStatus :=
+      function: string
+      begin
+        Result := 'Betriebsart IDE';
+      end;
+    mPage.OnModeSentence :=
+      function: string
+      begin
+        Inc(mCalls);
+        Result := mText;
+      end;
+    Assert.AreEqual(1, mCalls, 'beim Setzen (Öffnen der Seite) gemessen');
+    Assert.IsTrue(mPage.ModeSentence.Visible, 'mit Text sichtbar');
+    Assert.AreEqual(mText, mPage.ModeSentence.Caption, 'der Satz');
+    Assert.IsTrue(mPage.ModeSentence.WordWrap and not mPage.ModeSentence.AutoSize, 'bricht um');
+    // Unter den drei Optionsfeldern und ihren Sätzen, ganz in der Zeile, die mit ihm wächst.
+    Assert.IsTrue(mPage.ModeSentence.Top >= mPage.ServerMissing.Top + mPage.ServerMissing.Height,
+      'unter dem letzten Satz der Betriebsart');
+    Assert.IsTrue(mPage.ModeSentence.Top + mPage.ModeSentence.Height <= mRow.Height, 'ganz in der Zeile');
+    Assert.IsTrue(mPage.ModeSentence.Height > 0, 'hat Höhe');
+    Assert.IsTrue(mRow.Height > mRowHeight, 'Zeile wächst');
+    Assert.AreEqual(mRow.Height - mRowHeight, mPage.Height - mPageHeight, 'Seite wächst um dasselbe');
+    // „Jetzt prüfen“ misst neu.
+    mText := 'Server gewählt; es antwortet dpcc.LspServer.exe (PID 4711).';
+    mPage.CheckIde.Click;
+    Assert.AreEqual(2, mCalls, 'Jetzt prüfen liest neu');
+    Assert.AreEqual(mText, mPage.ModeSentence.Caption, 'neuer Satz');
+    // Kein Text: keine Zeile, Höhe wie zuvor.
+    mText := '';
+    mPage.CheckIde.Click;
+    Assert.IsFalse(mPage.ModeSentence.Visible, 'ohne Text unsichtbar');
+    Assert.AreEqual(mRowHeight, mRow.Height, 'Zeile wieder wie ohne Satz');
+    // Rückruf gelöst.
+    mText := 'x';
+    mPage.CheckIde.Click;
+    Assert.IsTrue(mPage.ModeSentence.Visible, 'wieder da');
+    mPage.OnModeSentence := nil;
+    Assert.IsFalse(mPage.ModeSentence.Visible, 'ohne Rückruf unsichtbar');
+    Assert.AreEqual('', mPage.ModeSentence.Caption, 'leer');
+  finally
     mPage.Free;
   end;
 end;

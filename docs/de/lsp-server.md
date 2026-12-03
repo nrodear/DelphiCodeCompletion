@@ -115,18 +115,44 @@ Jeder Schritt steht als Zeile in `dpcc.log` (`%LOCALAPPDATA%\dpcc\Logs`):
 | `Eingebauter Server: startet nicht (Betriebsart Server)` | Beim Anmelden des Plugins: In den Betriebsarten Aus und Server startet der eingebaute Server nicht, solange sie gelten (bei Plugin: `… startet bei Bedarf (Betriebsart Plugin); keine Umleitung von DelphiLSP`). |
 | `Eingebauter Server: gestartet` | Der eingebaute Server läuft, etwa gleich nach dem Wechsel auf Plugin, wenn die IDE den Anbieter mit OK sofort umgestellt hat (Delphi 13). |
 | `Eingebauter Server: gestoppt (Betriebsart Server, nie gleichzeitig mit dpcc.LspServer.exe)` | Beim Wechsel auf Server mit OK hat dpcc den eingebauten Server gestoppt. |
-| `Eingebauter Server nicht gestartet: …` | Der eingebaute Server des Plugins bleibt aus, mit Grund: die Betriebsart oder `dpcc.LspServer.exe läuft noch an Stelle von DelphiLSP (die IDE beendet ihn beim Wechsel auf dpcc bzw. beim Schließen der Projektgruppe)` (siehe unten). |
+| `Eingebauter Server startet nicht: Betriebsart Server, es antwortet dpcc.LspServer.exe (PID n) an Stelle von DelphiLSP` | Der eingebaute Server des Plugins bleibt aus; die Zeile nennt die wirksame Betriebsart und wer an seiner Stelle antwortet (gemessen). Varianten: `… dort antwortet dpcc.LspServer.exe an Stelle von DelphiLSP (Stand: erstes Projekt)`, `… Betriebsart Aus, dort antwortet DelphiLSP`; steht in Delphi 12 ein Wechsel aus, mit dem Zusatz `; gewählt ist Plugin, das gilt nach dem Neustart von Delphi 12`. Je Grund einmal. Ersetzt die frühere Zeile `Eingebauter Server nicht gestartet: dpcc.LspServer.exe läuft noch …`. |
+| `Eingebauter Server wartet: Betriebsart Plugin, es antwortet noch dpcc.LspServer.exe (PID n) an Stelle von DelphiLSP, bis die IDE es beendet (Projektgruppe schließen)` | Delphi 13 nach dem Wechsel von Server auf Plugin: Plugin gilt schon, der Server der IDE läuft noch (siehe unten). |
+| `Betriebsart: Server gewählt; es antwortet dpcc.LspServer.exe (PID n).` | Der gemessene Satz „wer antwortet“, derselbe wie im Reiter **dpcc** des Meldungsfensters und auf der Seite; einmal nach dem Start und danach bei jeder Änderung (siehe [Wer antwortet](#wer-antwortet)). |
 
 Das eigene Protokoll der EXE liegt unter ihrer [Ablage](#ablage).
+
+### Wer antwortet
+
+Ob wirklich `dpcc.LspServer.exe` antwortet, sagt ein gemessener Satz: im Reiter **dpcc** des Meldungsfensters
+(Ansicht › Tool-Fenster › Meldungen), auf der Seite dpcc unter der Betriebsart und in `dpcc.log`. Er entsteht aus
+dem, was läuft (Umleitung eingebaut, Zahl der Umleitungen, Prozessnummer und Lebenszeichen von `dpcc.LspServer.exe`
+und vom originalen `DelphiLSP.exe`, Stand des eingebauten Servers), nicht aus der Registry.
+
+| Lage | Satz |
+|---|---|
+| Nach dem Start von Delphi, noch kein Projekt | „Server gewählt; es antwortet noch niemand, dpcc.LspServer.exe startet mit dem ersten Projekt.“ |
+| Die IDE hat ihren Server gestartet | „Server gewählt; es antwortet dpcc.LspServer.exe (PID 1234).“ |
+| `dpcc.LspServer.exe` hat sich beendet | „Server gewählt; es antwortet niemand mehr, weil dpcc.LspServer.exe (PID 1234) beendet ist; er startet wieder, wenn die Projektgruppe neu geöffnet wird.“ |
+| `dpcc.LspServer.exe` fehlt | „Server gewählt; dpcc.LspServer.exe wurde nicht gefunden, deshalb antwortet DelphiLSP von Embarcadero.“ |
+| Der Hook sitzt nicht | „Server gewählt; die Umleitung von dpcc ist nicht eingebaut, deshalb antwortet DelphiLSP von Embarcadero.“ |
+| Ein originales DelphiLSP läuft noch (Delphi 13 nach OK) | „Server gewählt; es antwortet noch DelphiLSP von Embarcadero, bis die Projektgruppe neu geöffnet wird.“ |
+| Delphi 12, Server nur gewählt | „Server gewählt; es antwortet noch der eingebaute Sprachserver von dpcc (daneben DelphiLSP von Embarcadero), die Wahl gilt nach dem Neustart von Delphi 12.“ |
+
+Im Reiter steht der Satz einmal nach dem Start und danach nur, wenn er sich ändert. Start und Ende der Prozesse
+bemerkt dpcc im Hintergrund innerhalb etwa einer Sekunde; die IDE wartet dabei auf nichts. Grenzen: Gemessen wird
+nur, was seit dem Laden des Plugins gestartet wurde, und je Art der zuletzt gestartete Prozess.
 
 ### Gegenseitiger Ausschluss
 
 - Der eingebaute Server des Plugins startet nur in der Betriebsart Plugin.
 - Solange ein vom Hook gestartetes `dpcc.LspServer.exe` noch läuft, startet der eingebaute Server nicht, auch wenn
-  inzwischen Plugin gilt (Protokoll „Eingebauter Server nicht gestartet: dpcc.LspServer.exe läuft noch an Stelle von
-  DelphiLSP …“). Die IDE beendet den Prozess beim Wechsel auf dpcc bzw. beim Schließen der Projektgruppe; danach kann
-  der eingebaute Server starten. In Delphi 12 wechselt der Anbieter mit Plugin nicht; dort endet der Prozess erst mit
-  dem Schließen der Projektgruppe. Früher galt die Sperre nach einer Umleitung bis zum Neustart von Delphi.
+  inzwischen Plugin gilt (Protokoll „Eingebauter Server wartet: Betriebsart Plugin, es antwortet noch
+  dpcc.LspServer.exe (PID n) an Stelle von DelphiLSP …“). Die IDE beendet den Prozess beim Wechsel auf dpcc bzw. beim
+  Schließen der Projektgruppe; danach kann der eingebaute Server starten. In Delphi 12 gilt ein Wechsel der
+  Betriebsart erst nach dem Neustart; bis dahin bleibt es bei der Betriebsart vom Start, und die Zeile nennt sie
+  („Eingebauter Server startet nicht: Betriebsart Server, es antwortet dpcc.LspServer.exe (PID n) an Stelle von
+  DelphiLSP; gewählt ist Plugin, das gilt nach dem Neustart von Delphi 12“). Früher galt die Sperre nach einer
+  Umleitung bis zum Neustart von Delphi.
 - Beim Wechsel auf Server stoppt dpcc den eingebauten Server (Protokoll „Eingebauter Server: gestoppt …“).
 - In der Betriebsart Plugin leitet der Hook nie um. In Delphi 13 ruft die IDE DelphiLSP dann ohnehin nicht. In
   Delphi 12 bleibt DelphiLSP der Anbieter: Die IDE startet das originale `DelphiLSP.exe` (Protokoll „… nicht

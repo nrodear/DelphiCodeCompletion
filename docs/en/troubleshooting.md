@@ -102,13 +102,21 @@ redirected) or no line “LSP-Umleitung: #n …” at all. The lines are describ
 
 ## Plugin selected, but the built-in server does not start
 
-`dpcc.log` has “Eingebauter Server nicht gestartet: dpcc.LspServer.exe läuft noch an Stelle von DelphiLSP (die IDE
-beendet ihn beim Wechsel auf dpcc bzw. beim Schließen der Projektgruppe)” (built-in server not started:
-dpcc.LspServer.exe is still running instead of DelphiLSP; the IDE ends it when switching to dpcc or when the project
-group is closed). Expected: the built-in server and `dpcc.LspServer.exe` never run at the same time. The block only
-lasts while the process is running (earlier versions: until Delphi was restarted). Remedy: close the project group
-and open it again. In Delphi 12 the provider does not change with Plugin; there `dpcc.LspServer.exe` ends only when
-the project group is closed (or Delphi is closed). See [LSP server](lsp-server.md#mutual-exclusion).
+First read the sentence on the **dpcc** tab of the Messages window (the same one is on the dpcc page below the
+operating mode): it says what is selected, who answers right now and from when the choice applies.
+
+- **Delphi 12**, “Plugin selected; for now dpcc.LspServer.exe (PID n) answers, the choice takes effect after
+  restarting Delphi 12.”: expected. A change of mode takes effect there only after a restart; `dpcc.log` has
+  “Eingebauter Server startet nicht: Betriebsart Server, es antwortet dpcc.LspServer.exe (PID n) an Stelle von
+  DelphiLSP; gewählt ist Plugin, das gilt nach dem Neustart von Delphi 12”. Remedy: restart Delphi 12.
+- **Delphi 13**, “Plugin selected; for now dpcc.LspServer.exe (PID n) answers, until the project group is reopened.”:
+  expected. The built-in server and `dpcc.LspServer.exe` never run at the same time; `dpcc.log` has “Eingebauter
+  Server wartet: Betriebsart Plugin, es antwortet noch dpcc.LspServer.exe (PID n) an Stelle von DelphiLSP, bis die
+  IDE es beendet (Projektgruppe schließen)”. The block only lasts while the process is running (earlier versions:
+  until Delphi was restarted). Remedy: close the project group and open it again.
+
+Earlier versions wrote “Eingebauter Server nicht gestartet: dpcc.LspServer.exe läuft noch an Stelle von DelphiLSP …”
+instead, even when Server was the intended mode. See [LSP server](lsp-server.md#mutual-exclusion).
 
 ## Delphi 12: access violation in IDELSP290.bpl when switching to DelphiLSP
 

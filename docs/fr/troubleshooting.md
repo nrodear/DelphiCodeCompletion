@@ -107,14 +107,25 @@ dès OK ; jusqu'au redémarrage de Delphi 12, DelphiLSP ouvre encore la sienne 
 
 ## Plugin est choisi, mais le serveur intégré ne démarre pas
 
-`dpcc.log` contient « Eingebauter Server nicht gestartet: dpcc.LspServer.exe läuft noch an Stelle von DelphiLSP (die
-IDE beendet ihn beim Wechsel auf dpcc bzw. beim Schließen der Projektgruppe) » (serveur intégré non démarré :
-dpcc.LspServer.exe tourne encore à la place de DelphiLSP ; l'IDE le termine lors du passage à dpcc ou à la fermeture
-du groupe de projets). Attendu : le serveur intégré et `dpcc.LspServer.exe` ne tournent jamais en même temps. Le
-blocage ne dure que tant que le processus tourne (versions antérieures : jusqu'au redémarrage de Delphi). Remède :
-fermer puis rouvrir le groupe de projets. Dans Delphi 12, le fournisseur ne change pas avec Plugin ;
-`dpcc.LspServer.exe` ne s'y termine qu'à la fermeture du groupe de projets (ou de Delphi). Voir
-[Serveur LSP](lsp-server.md#exclusion-mutuelle).
+Lire d'abord la phrase dans l'onglet **dpcc** de la fenêtre Messages (la même figure sur la page dpcc sous le mode de
+fonctionnement) : elle dit ce qui est choisi, qui répond en ce moment et à partir de quand le choix s'applique.
+
+- **Delphi 12**, « Plugin selected; for now dpcc.LspServer.exe (PID n) answers, the choice takes effect after
+  restarting Delphi 12. » (Plugin choisi ; pour l'instant c'est dpcc.LspServer.exe qui répond, le choix s'applique
+  après le redémarrage de Delphi 12) : attendu. Un changement de mode n'y prend effet qu'après le redémarrage ;
+  `dpcc.log` contient « Eingebauter Server startet nicht: Betriebsart Server, es antwortet dpcc.LspServer.exe (PID n)
+  an Stelle von DelphiLSP; gewählt ist Plugin, das gilt nach dem Neustart von Delphi 12 ». Remède : redémarrer
+  Delphi 12.
+- **Delphi 13**, « Plugin selected; for now dpcc.LspServer.exe (PID n) answers, until the project group is reopened. »
+  (Plugin choisi ; pour l'instant c'est dpcc.LspServer.exe qui répond, jusqu'à la réouverture du groupe de projets) :
+  attendu. Le serveur intégré et `dpcc.LspServer.exe` ne tournent jamais en même temps ; `dpcc.log` contient
+  « Eingebauter Server wartet: Betriebsart Plugin, es antwortet noch dpcc.LspServer.exe (PID n) an Stelle von
+  DelphiLSP, bis die IDE es beendet (Projektgruppe schließen) ». Le blocage ne dure que tant que le processus tourne
+  (versions antérieures : jusqu'au redémarrage de Delphi). Remède : fermer puis rouvrir le groupe de projets.
+
+Les versions antérieures écrivaient à la place « Eingebauter Server nicht gestartet: dpcc.LspServer.exe läuft noch an
+Stelle von DelphiLSP … », même lorsque Server était le mode voulu. Voir [Serveur
+LSP](lsp-server.md#exclusion-mutuelle).
 
 ## Delphi 12 : violation d'accès dans IDELSP290.bpl lors du passage à DelphiLSP
 

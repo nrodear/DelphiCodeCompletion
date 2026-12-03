@@ -100,12 +100,22 @@ In `dpcc.log` steht dann „LSP-Umleitung: #n Start von DelphiLSP nicht umgeleit
 
 ## Plugin gewählt, aber der eingebaute Server startet nicht
 
-In `dpcc.log` steht „Eingebauter Server nicht gestartet: dpcc.LspServer.exe läuft noch an Stelle von DelphiLSP (die
-IDE beendet ihn beim Wechsel auf dpcc bzw. beim Schließen der Projektgruppe)“. Erwartet: Der eingebaute Server und
-`dpcc.LspServer.exe` laufen nie gleichzeitig. Die Sperre gilt nur, solange der Prozess läuft (frühere Fassungen:
-bis zum Neustart von Delphi). Abhilfe: die Projektgruppe schließen und wieder öffnen. In Delphi 12 wechselt der
-Anbieter mit Plugin nicht; dort endet `dpcc.LspServer.exe` nur mit dem Schließen der Projektgruppe (oder dem Beenden
-von Delphi). Siehe [LSP-Server](lsp-server.md#gegenseitiger-ausschluss).
+Zuerst den Satz im Reiter **dpcc** des Meldungsfensters lesen (derselbe steht auf der Seite dpcc unter der
+Betriebsart): Er sagt, was gewählt ist, wer gerade antwortet und ab wann die Wahl gilt.
+
+- **Delphi 12**, „Plugin gewählt; es antwortet noch dpcc.LspServer.exe (PID n), die Wahl gilt nach dem Neustart von
+  Delphi 12.“: Erwartet. Ein Wechsel der Betriebsart gilt dort erst nach dem Neustart; in `dpcc.log` steht
+  „Eingebauter Server startet nicht: Betriebsart Server, es antwortet dpcc.LspServer.exe (PID n) an Stelle von
+  DelphiLSP; gewählt ist Plugin, das gilt nach dem Neustart von Delphi 12“. Abhilfe: Delphi 12 neu starten.
+- **Delphi 13**, „Plugin gewählt; es antwortet noch dpcc.LspServer.exe (PID n), bis die Projektgruppe neu geöffnet
+  wird.“: Erwartet. Der eingebaute Server und `dpcc.LspServer.exe` laufen nie gleichzeitig; in `dpcc.log` steht
+  „Eingebauter Server wartet: Betriebsart Plugin, es antwortet noch dpcc.LspServer.exe (PID n) an Stelle von
+  DelphiLSP, bis die IDE es beendet (Projektgruppe schließen)“. Die Sperre gilt nur, solange der Prozess läuft
+  (frühere Fassungen: bis zum Neustart von Delphi). Abhilfe: die Projektgruppe schließen und wieder öffnen.
+
+Frühere Fassungen schrieben statt dessen „Eingebauter Server nicht gestartet: dpcc.LspServer.exe läuft noch an Stelle
+von DelphiLSP …“, auch wenn Server die gewollte Betriebsart war. Siehe
+[LSP-Server](lsp-server.md#gegenseitiger-ausschluss).
 
 ## Delphi 12: Zugriffsverletzung in IDELSP290.bpl beim Wechsel auf DelphiLSP
 

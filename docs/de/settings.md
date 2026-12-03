@@ -42,7 +42,29 @@ Die drei Optionsfelder und ihr Text auf der Seite:
 |---|---|
 | „Aus – Delphi arbeitet ohne dpcc“ | „Delphi nutzt seinen eigenen Code-Insight-Anbieter (DelphiLSP); dpcc zeigt keine Fenster und leitet nichts um.“ |
 | „Plugin – Code Insight von dpcc im Editor“ | „dpcc zeigt im Editor eigene Liste, Tooltip und Parameter-Hint. In Delphi 13 wird dpcc dafür Code-Insight-Anbieter; der Wechsel wirkt mit OK sofort, wenn das Feld „Code Insight-Manager“ der IDE (Editor › Sprache, Sprache Delphi) im selben Dialog mitgegangen ist, sonst nach dem Neustart. In Delphi 12 bleibt DelphiLSP Anbieter (Error Insight, Strg+Klick) und dpcc arbeitet daneben.“ |
-| „Server – dpcc.LspServer.exe an Stelle von DelphiLSP (Vorgabe)“ | „Delphi bleibt im LSP-Betrieb und zeigt seine eigenen Fenster; die Antworten liefert dpcc.LspServer.exe statt DelphiLSP.exe. Die Fehlermarkierung der IDE (Error Insight) bleibt leer. dpcc schaltet in den Code-Insight-Optionen der IDE Programmierhilfe, Automatisch aufrufen, Code-Parameter und die drei Kurzhinweise ein und stellt sie beim Verlassen von Server zurück; dort muss man für den Server nichts abschalten. Der Wechsel von oder zu Plugin wirkt in Delphi 13 mit OK sofort, wenn das Feld „Code Insight-Manager“ der IDE im selben Dialog mitgegangen ist, sonst nach dem Neustart von Delphi; zwischen Aus und Server beim nächsten Öffnen einer Projektgruppe. Diese Optionen liest die IDE erst beim nächsten Start.“ |
+| „Server – dpcc.LspServer.exe an Stelle von DelphiLSP (Vorgabe)“ | „Delphi bleibt im LSP-Betrieb und zeigt seine eigenen Fenster; die Antworten liefert dpcc.LspServer.exe statt DelphiLSP.exe. Error Insight bleibt leer. dpcc schaltet in den Code-Insight-Optionen der IDE Programmierhilfe, Automatisch aufrufen, Code-Parameter und die drei Kurzhinweise ein und stellt sie beim Verlassen von Server zurück; die IDE liest sie erst beim nächsten Start. In Delphi 12 gilt jeder Wechsel nach dem Neustart, in Delphi 13 der zwischen Aus und Server beim nächsten Öffnen einer Projektgruppe.“ |
+
+Unter den drei Optionsfeldern steht ein Satz, **wer gerade antwortet**. Er ist gemessen, nicht aus der Registry
+gelesen: aus der Umleitung (eingebaut, Zahl der Umleitungen), den Prozessen (`dpcc.LspServer.exe` bzw. das originale
+`DelphiLSP.exe`, je mit Lebenszeichen) und dem Stand des eingebauten Servers. Der Satz nennt immer die gewählte
+Betriebsart, wer antwortet und, wenn das abweicht, ab wann die Wahl gilt. Er wird beim Öffnen der Seite gemessen;
+„Jetzt prüfen“ misst neu. Die Messung wartet auf nichts und sucht keine Dateien.
+
+| Lage | Satz |
+|---|---|
+| Server, `dpcc.LspServer.exe` läuft | „Server gewählt; es antwortet dpcc.LspServer.exe (PID 1234).“ |
+| Server, noch kein Projekt offen | „Server gewählt; es antwortet noch niemand, dpcc.LspServer.exe startet mit dem ersten Projekt.“ |
+| Server, `dpcc.LspServer.exe` hat sich beendet | „Server gewählt; es antwortet niemand mehr, weil dpcc.LspServer.exe (PID 1234) beendet ist; er startet wieder, wenn die Projektgruppe neu geöffnet wird.“ |
+| Server, `dpcc.LspServer.exe` fehlt | „Server gewählt; dpcc.LspServer.exe wurde nicht gefunden, deshalb antwortet DelphiLSP von Embarcadero.“ |
+| Plugin in Delphi 12 | „Plugin gewählt; es antwortet der eingebaute Sprachserver von dpcc (daneben DelphiLSP von Embarcadero).“ |
+| Plugin, vor der ersten Anfrage im Editor | „Plugin gewählt; es antwortet noch niemand, der eingebaute Sprachserver von dpcc startet mit der ersten Anfrage im Editor.“ |
+| Delphi 12, Wechsel steht aus | „Plugin gewählt; es antwortet noch dpcc.LspServer.exe (PID 1234), die Wahl gilt nach dem Neustart von Delphi 12.“ |
+| Delphi 13, alter Server der IDE läuft noch | „Server gewählt; es antwortet noch DelphiLSP von Embarcadero, bis die Projektgruppe neu geöffnet wird.“ |
+| Aus | „Aus gewählt; es antwortet DelphiLSP von Embarcadero.“ |
+
+Derselbe Satz steht im Reiter **dpcc** des Meldungsfensters: einmal nach dem Start von Delphi und danach nur, wenn er
+sich ändert (etwa beim ersten Projekt, wenn `dpcc.LspServer.exe` endet oder nach OK). Siehe
+[Umschalten](#umschalten). Die Messung sieht nur, was seit dem Laden des Plugins gestartet wurde.
 
 - **Aus** (früher „Hauptschalter aus“): Delphi arbeitet mit seinem eigenen Code-Insight-Anbieter (DelphiLSP,
   `Insight Manager` = `Borland.CodeInsight.LSP.Pascal`). dpcc zeigt keine Fenster und leitet nichts um.
@@ -170,7 +192,7 @@ bestimmt die IDE die Farben.
 
 | Option | Registry-Wert | Schlüssel | Vorgabe | Wirkung |
 |---|---|---|---|---|
-| Knopf „Jetzt prüfen“ | – | – | – | Rechts daneben stehen die Statuszeilen: Betriebsart und Anbieter, ob ein Wechsel noch auf den Neustart von Delphi wartet (verglichen mit dem Anbieter, mit dem die laufende IDE arbeitet), was dpcc an der IDE gesetzt hat und das Ergebnis der Prüfung (etwa „1 Abweichung: Auto Code Completions“). Die Zeile wächst mit dem Text; in der Schrift des Dialogs, grau. Beim Öffnen der Seite gelesen, der Knopf liest neu. Liest nur, ändert nichts; hängt nicht an der Betriebsart. Siehe [Was dpcc an der IDE umstellt](#was-dpcc-an-der-ide-umstellt). |
+| Knopf „Jetzt prüfen“ | – | – | – | Rechts daneben stehen die Statuszeilen: Betriebsart und Anbieter, ob ein Wechsel noch auf den Neustart von Delphi wartet (verglichen mit dem Anbieter, mit dem die laufende IDE arbeitet), was dpcc an der IDE gesetzt hat und das Ergebnis der Prüfung (etwa „1 Abweichung: Auto Code Completions“). Die Zeile wächst mit dem Text; in der Schrift des Dialogs, grau. Steht in Delphi 12 ein Wechsel der Betriebsart aus, sagt die erste Statuszeile das („Betriebsart Server gilt nach dem Neustart von Delphi 12; bis dahin arbeitet dpcc weiter in der Betriebsart Plugin.“), statt die gewählte Betriebsart als schon wirksam zu beschreiben. Beim Öffnen der Seite gelesen, der Knopf liest neu und misst auch den Satz unter der [Betriebsart](#betriebsart) neu. Liest nur, ändert nichts; hängt nicht an der Betriebsart. Siehe [Was dpcc an der IDE umstellt](#was-dpcc-an-der-ide-umstellt). |
 | Ablauf protokollieren (Log) | `Diagnose` | – | aus | Schreibt für jede Aktion (Strg+Klick bzw. „Deklaration suchen“, Vervollständigung, Hover, Parameterhilfe) jeden Schritt vom Aufruf der IDE bis zum Ergebnis ins Diagnoseprotokoll neben der Plugin-BPL. Ohne Quelltext außer dem Wort an der Stelle. Derselbe DWORD wie das frühere `Diagnose` = 1 von Hand: Ein so gesetzter Wert erscheint angehakt. Wirkt nach OK sofort, ohne Neustart; das Meldungsfenster nennt dann die Datei, der Hint am Schalter ebenso. Hängt nicht an der Betriebsart. Siehe [Fehlersuche](troubleshooting.md#ablaufprotokoll). |
 
 ## Fest eingestellte Werte
@@ -369,13 +391,28 @@ gelesen. dpcc liest und schreibt sie dort, versionsneutral über den Basisschlü
   „Code Insight-Manager“ der IDE im selben Dialog mitgegangen ist (siehe [Beide Stellen im
   Optionsdialog](#beide-stellen-im-optionsdialog)), sonst nach dem Neustart von Delphi: wenn die Code-Insight-Seite
   der IDE im selben Dialog nicht mit der Sprache Delphi angezeigt wurde.
-- In **Delphi 12** wechselt der Anbieter dabei nicht (immer DelphiLSP). Die Fenster von dpcc folgen der Wahl mit OK.
-  Die Umleitung auf `dpcc.LspServer.exe` gilt ab dem nächsten Start von DelphiLSP (Projektgruppe schließen und
-  wieder öffnen), die geänderten Code-Insight-Optionen gelten nach dem Neustart von Delphi 12; das Meldungsfenster
-  nennt sie („Delphi 12: dpcc hat Code-Insight-Optionen der IDE umgestellt (…). Die IDE liest sie erst beim
-  nächsten Start von Delphi 12; bis dahin gelten die bisherigen.“). Von Server auf Plugin startet der eingebaute
-  Server erst, wenn `dpcc.LspServer.exe` beendet ist, also nach dem Schließen der Projektgruppe (siehe
-  [LSP-Server](lsp-server.md#gegenseitiger-ausschluss)). Am einfachsten Delphi 12 nach dem Wechsel neu starten.
+- In **Delphi 12** gilt jeder Wechsel der Betriebsart erst nach dem Neustart von Delphi 12: Die IDE liest ihre
+  Code-Insight-Optionen nur beim Start und startet ihren Sprachserver nur je Projektgruppe. OK speichert die Wahl und
+  schreibt die Registry für den nächsten Start; die Sitzung arbeitet bis dahin in der Betriebsart weiter, mit der sie
+  begann (Fenster von dpcc, eingebauter Server und Umleitung bleiben, wie sie sind). Der Reiter **dpcc** sagt es mit
+  einer Zeile („Betriebsart Server gilt nach dem Neustart von Delphi 12; bis dahin arbeitet dpcc weiter in der
+  Betriebsart Plugin.“); wählt man wieder die Betriebsart vom Start, steht dort, dass kein Wechsel mehr aussteht.
+  Der Anbieter wechselt in Delphi 12 nie (immer DelphiLSP).
+- **Wer gerade antwortet**, steht als gemessener Satz im Reiter **dpcc** und auf der Seite unter der
+  [Betriebsart](#betriebsart): einmal nach dem Start von Delphi (in der Betriebsart Server zunächst der Zwischenstand
+  „… es antwortet noch niemand, dpcc.LspServer.exe startet mit dem ersten Projekt.“), danach nur, wenn sich der Satz
+  ändert: wenn die IDE ihren Sprachserver startet, wenn `dpcc.LspServer.exe` nach dem Start endet („… es antwortet
+  niemand mehr, weil dpcc.LspServer.exe (PID n) beendet ist; …“), wenn der eingebaute Server läuft oder nach OK. Es
+  gibt dafür keinen Zeitgeber, der den Reiter füllt, kein Fenster und kein Kennzeichen in der Liste. Start und Ende
+  der beiden Prozesse bemerkt dpcc im Hintergrund innerhalb etwa einer Sekunde. In `dpcc.log` steht derselbe Satz auf
+  Deutsch („Betriebsart: Server gewählt; es antwortet …“); mit „Ablauf protokollieren (Log)“ steht im
+  Diagnoseprotokoll zusätzlich eine Zeile mit allen Messwerten („Betriebsart in Delphi 12 (23.0): gewählt Server,
+  wirksam Server; Umleitung eingebaut, 1 Umleitung(en), dpcc.LspServer.exe läuft (PID n) (gefunden); DelphiLSP nicht
+  gestartet; eingebauter Server gesperrt; Fall passt“).
+- Musste dpcc in **Delphi 12** schon beim Start Optionen der IDE schreiben (erster Start nach dem Setup, Altbestand),
+  hat die IDE sie für diese Sitzung bereits gelesen. Das Meldungsfenster nennt sie dann wie nach OK („Delphi 12: dpcc
+  hat Code-Insight-Optionen der IDE umgestellt (…). Die IDE liest sie erst beim nächsten Start von Delphi 12; bis
+  dahin gelten die bisherigen.“).
 - **Zwischen Aus und Server** (die IDE ist schon im LSP-Betrieb) braucht es keinen Neustart. Die IDE startet ihren
   Server, wenn die erste Unit einer Projektgruppe angezeigt wird, einen je Projektgruppe; ein laufender Server bleibt,
   bis die Gruppe geschlossen wird. Die Umleitung liest die Betriebsart bei jedem Start von DelphiLSP neu. Also: die
@@ -425,7 +462,9 @@ gelesen. dpcc liest und schreibt sie dort, versionsneutral über den Basisschlü
   Start aus, und das Meldungsfenster sagt es. Dann die Betriebsart Plugin erneut wählen oder dpcc in den Optionen der
   IDE wählen.
 - Jede Entscheidung steht als eine Zeile im Protokoll, etwa „IDE-Kontext (Start): Borland.CodeInsight.LSP.Pascal →
-  dpcc aus; Betriebsart Server; …“ bzw. „IDE-Kontext (Hauptschalter an): … → dpcc an; Betriebsart Plugin (geändert);
+  Umleitung von DelphiLSP auf dpcc.LspServer.exe (eigene Fenster und eingebauter Server von dpcc aus); Betriebsart
+  Server; …“ (in der Betriebsart Aus „… → dpcc aus; Betriebsart Aus; …“; früher stand auch bei Server „dpcc aus“)
+  bzw. „IDE-Kontext (Hauptschalter an): … → dpcc an; Betriebsart Plugin (geändert);
   Anbieter → dpcc.CodeInsight (wirkt nach dem Neustart); gesetzt: …“. Der Anlass in Klammern heißt im Protokoll
   weiter „Hauptschalter an“ (Plugin), „Hauptschalter aus“ (Aus) bzw. „Betriebsart Server“. Ein Wechsel auf der Seite
   steht zusätzlich als „IDE-Kontext: Betriebsart mit OK umgestellt: Aus → Server“, eine Wahl im Code-Insight-Dialog

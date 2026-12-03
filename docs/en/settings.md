@@ -40,7 +40,29 @@ The three radio buttons and their text on the page:
 |---|---|
 | “Off – Delphi works without dpcc” | “Delphi uses its own Code Insight provider (DelphiLSP); dpcc shows no windows and redirects nothing.” |
 | “Plugin – Code Insight by dpcc in the editor” | “dpcc shows its own list, tooltip and parameter hint in the editor. In Delphi 13, dpcc becomes the Code Insight provider for this; switching takes effect on OK if the IDE's “Code Insight Manager” field (Editor › Language, language Delphi) followed in the same dialog, otherwise after a restart. In Delphi 12, DelphiLSP stays the provider (Error Insight, Ctrl+click) and dpcc works beside it.” |
-| “Server – dpcc.LspServer.exe instead of DelphiLSP (default)” | “Delphi stays in LSP mode and shows its own windows; the answers come from dpcc.LspServer.exe instead of DelphiLSP.exe. The IDE's error marks (Error Insight) stay empty. dpcc turns on code completion, auto invoke, code parameters and the three tooltips in the IDE's Code Insight options and restores them when leaving Server; nothing needs to be turned off there for the server. Switching to or from Plugin takes effect on OK in Delphi 13 if the IDE's “Code Insight Manager” field followed in the same dialog, otherwise after restarting Delphi; between Off and Server the next time a project group is opened. The IDE reads these options only at the next start.” |
+| “Server – dpcc.LspServer.exe instead of DelphiLSP (default)” | “Delphi stays in LSP mode and shows its own windows; the answers come from dpcc.LspServer.exe instead of DelphiLSP.exe. The IDE's error marks (Error Insight) stay empty. dpcc turns on code completion, auto invoke, code parameters and the three tooltips in the IDE's Code Insight options and restores them when leaving Server; the IDE reads them only at the next start. In Delphi 12 every change of mode takes effect after a restart, in Delphi 13 the one between Off and Server when a project group is next opened.” |
+
+Below the three options there is one sentence saying **who answers right now**. It is measured, not read from the
+registry: from the redirection (installed, number of redirections), the processes (`dpcc.LspServer.exe` or the
+original `DelphiLSP.exe`, each with a liveness check) and the state of the built-in server. The sentence always names
+the selected mode, who answers and, if that differs, from when the choice applies. It is measured when the page opens;
+“Check now” measures again. The measurement waits for nothing and searches no files.
+
+| Situation | Sentence |
+|---|---|
+| Server, `dpcc.LspServer.exe` is running | “Server selected; dpcc.LspServer.exe (PID 1234) answers.” |
+| Server, no project open yet | “Server selected; for now nobody answers, dpcc.LspServer.exe starts with the first project.” |
+| Server, `dpcc.LspServer.exe` has ended | “Server selected; nobody answers any more because dpcc.LspServer.exe (PID 1234) has ended; it starts again when the project group is reopened.” |
+| Server, `dpcc.LspServer.exe` is missing | “Server selected; dpcc.LspServer.exe was not found, so DelphiLSP from Embarcadero answers.” |
+| Plugin in Delphi 12 | “Plugin selected; the built-in language server of dpcc (alongside DelphiLSP from Embarcadero) answers.” |
+| Plugin, before the first request in the editor | “Plugin selected; for now nobody answers, the built-in language server of dpcc starts with the first request in the editor.” |
+| Delphi 12, a change is pending | “Plugin selected; for now dpcc.LspServer.exe (PID 1234) answers, the choice takes effect after restarting Delphi 12.” |
+| Delphi 13, the IDE's previous server is still running | “Server selected; for now DelphiLSP from Embarcadero answers, until the project group is reopened.” |
+| Off | “Off selected; DelphiLSP from Embarcadero answers.” |
+
+The same sentence appears on the **dpcc** tab of the Messages window: once after Delphi has started and after that
+only when it changes (for example with the first project, when `dpcc.LspServer.exe` ends, or after OK). See
+[Switching](#switching). The measurement only sees what was started since the plugin was loaded.
 
 - **Off** (formerly “master switch off”): Delphi works with its own Code Insight provider (DelphiLSP,
   `Insight Manager` = `Borland.CodeInsight.LSP.Pascal`). dpcc shows no windows and redirects nothing.
@@ -169,7 +191,7 @@ decides the colors.
 
 | Option | Registry value | Key | Default | Effect |
 |---|---|---|---|---|
-| Button “Check now” | – | – | – | The status lines to its right: mode and provider, whether a change is still waiting for Delphi to restart (compared with the provider the running IDE works with), what dpcc has set in the IDE, and the result of the check (for example “1 difference: Auto Code Completions”). The line grows with the text; in the dialog's font, gray. Read when the page opens; the button reads again. Only reads, changes nothing; does not depend on the operating mode. See [What dpcc changes in the IDE](#what-dpcc-changes-in-the-ide). |
+| Button “Check now” | – | – | – | The status lines to its right: mode and provider, whether a change is still waiting for Delphi to restart (compared with the provider the running IDE works with), what dpcc has set in the IDE, and the result of the check (for example “1 difference: Auto Code Completions”). The line grows with the text; in the dialog's font, gray. If a change of mode is pending in Delphi 12, the first status line says so (“Mode Server takes effect after restarting Delphi 12; until then dpcc keeps working in mode Plugin.”) instead of describing the selected mode as already in effect. Read when the page opens; the button reads again and also measures the sentence below the [operating mode](#operating-mode) again. Only reads, changes nothing; does not depend on the operating mode. See [What dpcc changes in the IDE](#what-dpcc-changes-in-the-ide). |
 | Log the flow (log file) | `Diagnose` | – | off | For every action (Ctrl+click or “Find Declaration”, completion, hover, parameter hints) writes each step from the IDE's call to the result into the diagnostic log next to the plugin BPL. No source code except the word at the position. The same DWORD as the former manually set `Diagnose` = 1: a value set that way shows as checked. Takes effect immediately after OK, without a restart; the Messages window then names the file, so does the hint on the check box. Does not depend on the operating mode. See [Troubleshooting](troubleshooting.md#flow-log). |
 
 ## Fixed values
@@ -360,13 +382,26 @@ reads and writes them there, version-neutrally via the base key of the running I
   field followed in the same dialog (see [Both places in the options dialog](#both-places-in-the-options-dialog)),
   otherwise after restarting Delphi: if the IDE's Code Insight page was not shown with the language Delphi in the same
   dialog.
-- In **Delphi 12** the provider does not change (always DelphiLSP). The dpcc windows follow the choice on OK. The
-  redirection to `dpcc.LspServer.exe` applies from the next start of DelphiLSP (close the project group and open it
-  again), the changed Code Insight options after restarting Delphi 12; the Messages window names them (“Delphi 12:
-  dpcc changed Code Insight options of the IDE (…). The IDE reads them only at the next start of Delphi 12; until
-  then the previous ones apply.”). From Server to Plugin, the built-in server starts only once `dpcc.LspServer.exe`
-  has ended, that is after the project group has been closed (see [LSP server](lsp-server.md#mutual-exclusion)).
-  Simplest: restart Delphi 12 after the change.
+- In **Delphi 12** every change of mode takes effect only after restarting Delphi 12: the IDE reads its Code Insight
+  options only at startup and starts its language server only once per project group. OK saves the choice and writes
+  the registry for the next start; until then the session keeps working in the mode it started with (dpcc windows,
+  built-in server and redirection stay as they are). The **dpcc** tab says so in one line (“Mode Server takes effect
+  after restarting Delphi 12; until then dpcc keeps working in mode Plugin.”); if the mode from startup is selected
+  again, it says that no switch is pending any more. The provider never changes in Delphi 12 (always DelphiLSP).
+- **Who answers right now** is a measured sentence on the **dpcc** tab and on the page below the
+  [operating mode](#operating-mode): once after Delphi has started (in mode Server at first the interim state “… for
+  now nobody answers, dpcc.LspServer.exe starts with the first project.”), after that only when the sentence changes:
+  when the IDE starts its language server, when `dpcc.LspServer.exe` ends after it was started (“… nobody answers any
+  more because dpcc.LspServer.exe (PID n) has ended; …”), when the built-in server is running, or after OK. There is
+  no timer filling the tab, no window and no marker in the list. dpcc notices the start and end of the two processes
+  in the background within about a second. `dpcc.log` has the same sentence in German (“Betriebsart: Server gewählt;
+  es antwortet …”); with “Log the flow (log file)” the diagnostics log additionally has a line with all measured
+  values (“Betriebsart in Delphi 12 (23.0): gewählt Server, wirksam Server; Umleitung eingebaut, 1 Umleitung(en),
+  dpcc.LspServer.exe läuft (PID n) (gefunden); DelphiLSP nicht gestartet; eingebauter Server gesperrt; Fall passt”).
+- If dpcc had to write IDE options already at startup in **Delphi 12** (first start after the setup, legacy values),
+  the IDE has already read them for this session. The Messages window then names them as after OK (“Delphi 12: dpcc
+  changed Code Insight options of the IDE (…). The IDE reads them only at the next start of Delphi 12; until then
+  the previous ones apply.”).
 - **Between Off and Server** (the IDE is already in LSP mode) no restart is needed. The IDE starts its server when the
   first unit of a project group is shown, one per project group; a running server stays until the group is closed.
   The redirection reads the mode anew each time DelphiLSP starts. So: close the project group and open it again.
@@ -411,8 +446,10 @@ reads and writes them there, version-neutrally via the base key of the running I
   overwritten values again, as after OK on the dpcc page. The repair when Delphi exits remains.
 - If the switch to dpcc still does not stick (the IDE wrote its choice back), dpcc is off at the next start and the
   Messages window says so. Then select the Plugin mode again or select dpcc in the IDE options.
-- Each decision is one line in the log, for example “IDE-Kontext (Start): Borland.CodeInsight.LSP.Pascal → dpcc aus;
-  Betriebsart Server; …” or “IDE-Kontext (Hauptschalter an): … → dpcc an; Betriebsart Plugin (geändert); Anbieter →
+- Each decision is one line in the log, for example “IDE-Kontext (Start): Borland.CodeInsight.LSP.Pascal → Umleitung
+  von DelphiLSP auf dpcc.LspServer.exe (eigene Fenster und eingebauter Server von dpcc aus); Betriebsart Server; …”
+  (in mode Off “… → dpcc aus; Betriebsart Aus; …”; earlier versions wrote “dpcc aus” for Server as well) or
+  “IDE-Kontext (Hauptschalter an): … → dpcc an; Betriebsart Plugin (geändert); Anbieter →
   dpcc.CodeInsight (wirkt nach dem Neustart); gesetzt: …” (log lines are always German). The trigger in parentheses is
   still called “Hauptschalter an” (Plugin), “Hauptschalter aus” (Off) or “Betriebsart Server” in the log. A change on
   the page is also logged as “IDE-Kontext: Betriebsart mit OK umgestellt: Aus → Server”, a choice in the Code

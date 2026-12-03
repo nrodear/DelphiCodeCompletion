@@ -123,12 +123,10 @@ const
      'Sprache, Sprache Delphi) im selben Dialog mitgegangen ist, sonst nach dem Neustart. In Delphi 12 bleibt ' +
      'DelphiLSP Anbieter (Error Insight, Strg+Klick) und dpcc arbeitet daneben.',
      'Delphi bleibt im LSP-Betrieb und zeigt seine eigenen Fenster; die Antworten liefert dpcc.LspServer.exe statt ' +
-     'DelphiLSP.exe. Die Fehlermarkierung der IDE (Error Insight) bleibt leer. dpcc schaltet in den ' +
-     'Code-Insight-Optionen der IDE Programmierhilfe, Automatisch aufrufen, Code-Parameter und die drei ' +
-     'Kurzhinweise ein und stellt sie beim Verlassen von Server zurück; dort muss man für den Server nichts ' +
-     'abschalten. Der Wechsel von oder zu Plugin wirkt in Delphi 13 mit OK sofort, wenn das Feld „Code ' +
-     'Insight-Manager“ der IDE im selben Dialog mitgegangen ist, sonst nach dem Neustart von Delphi; zwischen Aus ' +
-     'und Server beim nächsten Öffnen einer Projektgruppe. Diese Optionen liest die IDE erst beim nächsten Start.',
+     'DelphiLSP.exe. Error Insight bleibt leer. dpcc schaltet in den Code-Insight-Optionen der IDE ' +
+     'Programmierhilfe, Automatisch aufrufen, Code-Parameter und die drei Kurzhinweise ein und stellt sie beim ' +
+     'Verlassen von Server zurück; die IDE liest sie erst beim nächsten Start. In Delphi 12 gilt jeder Wechsel nach ' +
+     'dem Neustart, in Delphi 13 der zwischen Aus und Server beim nächsten Öffnen einer Projektgruppe.',
      'Nicht wählbar: dpcc.LspServer.exe ist nicht installiert (im Setup die Komponente „LSP-Server“ wählen).',
      'Programm: %s',
      'Nach dem Punkt automatisch öffnen',
@@ -211,10 +209,8 @@ const
      'Delphi stays in LSP mode and shows its own windows; the answers come from dpcc.LspServer.exe instead of ' +
      'DelphiLSP.exe. The IDE''s error marks (Error Insight) stay empty. dpcc turns on code completion, auto ' +
      'invoke, code parameters and the three tooltips in the IDE''s Code Insight options and restores them when ' +
-     'leaving Server; nothing needs to be turned off there for the server. Switching to or from Plugin takes effect ' +
-     'on OK in Delphi 13 if the IDE''s “Code Insight Manager” field followed in the same dialog, otherwise after ' +
-     'restarting Delphi; between Off and Server the next time a project group is opened. The IDE reads these ' +
-     'options only at the next start.',
+     'leaving Server; the IDE reads them only at the next start. In Delphi 12 every change of mode takes effect ' +
+     'after a restart, in Delphi 13 the one between Off and Server when a project group is next opened.',
      'Not available: dpcc.LspServer.exe is not installed (select the component “LSP server” in the setup).',
      'Program: %s',
      'Open automatically after the dot',

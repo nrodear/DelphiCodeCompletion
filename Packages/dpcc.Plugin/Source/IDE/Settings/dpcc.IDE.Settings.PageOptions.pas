@@ -14,6 +14,8 @@
 // Favoriten (#458): Strg+D in der Liste bleibt, favorites.json auch.
 // Seit IDECHECK der Abschnitt „IDE“: Statuszeilen zur Betriebsart (Anbieter, was dpcc gesetzt hat, Abweichungen) aus
 // der Registry, nur gelesen (TDpccIdeSettingsCheck.Status); „Jetzt prüfen“ liest neu.
+// Seit Schritt 3a (Auftrag MS) bei der Betriebsart der gemessene Satz „wer antwortet“ (ConnectModeSentence), auf
+// demselben Weg wie die Statuszeilen: Die Seite kennt nur den Rückruf.
 
 interface
 
@@ -38,6 +40,10 @@ type
     class function RebuildStatus: TDpccRebuildStatus; static;
     /// <summary>Abschnitt „IDE“: Status der Betriebsart nach den gespeicherten Einstellungen (IDECHECK).</summary>
     class procedure ConnectIdeStatus(APage: TDpccSettingsPage); static;
+    /// <summary>Betriebsart: der gemessene Satz „wer antwortet“ (Auftrag MS, Schritt 3a), beim Verbinden und bei
+    /// „Jetzt prüfen“ frisch gemessen (TDpccModeReport.Sentence: nur Zustände im Speicher und zwei Lebenszeichen,
+    /// keine Wartezeit).</summary>
+    class procedure ConnectModeSentence(APage: TDpccSettingsPage); static;
   end;
 
 implementation
@@ -47,6 +53,7 @@ uses
   dpcc.UI.Settings.Strings,
   dpcc.IDE.Foundation.Settings,
   dpcc.IDE.Foundation.IdeSettingsCheck,
+  dpcc.IDE.Foundation.ModeReport,
   dpcc.Core.Diagnostics.Hangs;
 
 var
@@ -190,6 +197,15 @@ begin
         on E: Exception do
           Result := E.Message;
       end;
+    end;
+end;
+
+class procedure TDpccPageOptions.ConnectModeSentence(APage: TDpccSettingsPage);
+begin
+  APage.OnModeSentence :=
+    function: string
+    begin
+      Result := TDpccModeReport.Sentence;
     end;
 end;
 

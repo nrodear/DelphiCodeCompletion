@@ -342,6 +342,23 @@ type
     /// Delphi 12 und 13, mit und ohne Überführung des Altbestands.</summary>
     [Test]
     procedure TooltipPlansNeverTouchErrorInsight;
+    /// <summary>Schritt 3a, ersetzter Text: Die Protokollzeile des Plans sagt in der Betriebsart Server „Umleitung
+    /// von DelphiLSP auf dpcc.LspServer.exe“, nicht mehr „dpcc aus“; in der Betriebsart Aus bleibt „dpcc aus“.
+    /// </summary>
+    [Test]
+    [TestCase('Delphi 12', 'Software\Embarcadero\BDS\23.0')]
+    [TestCase('Delphi 13', 'Software\Embarcadero\BDS\37.0')]
+    procedure ServerLogLineSaysRedirect(ABaseKey: string);
+    /// <summary>Schritt 3a: Steht unter Delphi 12 ein Wechsel aus (wirksam ist eine andere Betriebsart als die
+    /// gewählte), sagt die erste Statuszeile das, statt die gewählte als wirksam zu beschreiben; ohne Abweichung und
+    /// unter Delphi 13 bleibt sie wie bisher.</summary>
+    [Test]
+    procedure StatusFirstLineWithPendingSwitch;
+    /// <summary>Schritt 3a, Zeile nach dem Abgleich beim Start: unter Delphi 12 für geschriebene Optionen, die der
+    /// Hinweis des Plans nicht schon nennt (Server: eingeschaltete nennt er; Anbieter hat eigenen Hinweis); unter
+    /// Delphi 13 und ohne geschriebene Werte nichts.</summary>
+    [Test]
+    procedure StartNoticeForWrittenOptions;
   end;
 
 implementation
@@ -3873,6 +3890,129 @@ begin
       end;
     end;
   end;
+end;
+
+procedure TDpccIdeCheckTests.ServerLogLineSaysRedirect(ABaseKey: string);
+var
+  mInput: TDpccIdeCheckInput;
+  mPlan: TDpccIdeContextPlan;
+begin
+  // Betriebsart Server: dpcc.LspServer.exe antwortet; „dpcc aus“ stimmte dafür nicht.
+  mInput := WithProvider(ABaseKey, TDpccIdeCheck.cDelphiLspId, ServerState);
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(mPlan.OperatingMode), 'bleibt Server');
+  Assert.IsTrue(StartsText('IDE-Kontext (Start): Borland.CodeInsight.LSP.Pascal → Umleitung von DelphiLSP auf ' +
+    'dpcc.LspServer.exe (eigene Fenster und eingebauter Server von dpcc aus); Betriebsart ' +
+    TDpccOperatingModes.LogName(TDpccOperatingMode.Server), mPlan.LogLine), mPlan.LogLine);
+  Assert.IsFalse(ContainsText(mPlan.LogLine, '→ dpcc aus'), mPlan.LogLine);
+  // Server mit OK.
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.ServerOn);
+  Assert.IsTrue(StartsText('IDE-Kontext (Betriebsart Server): Borland.CodeInsight.LSP.Pascal → Umleitung von ' +
+    'DelphiLSP auf dpcc.LspServer.exe', mPlan.LogLine), mPlan.LogLine);
+  // Betriebsart Aus: dort ist dpcc wirklich aus.
+  mInput := WithProvider(ABaseKey, TDpccIdeCheck.cDelphiLspId, State(False, True, True));
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(mPlan.OperatingMode), 'bleibt Aus');
+  Assert.IsTrue(StartsText('IDE-Kontext (Start): Borland.CodeInsight.LSP.Pascal → dpcc aus; Betriebsart ' +
+    TDpccOperatingModes.LogName(TDpccOperatingMode.Off), mPlan.LogLine), mPlan.LogLine);
+end;
+
+procedure TDpccIdeCheckTests.StatusFirstLineWithPendingSwitch;
+var
+  mInput: TDpccIdeCheckInput;
+  mStatus: string;
+begin
+  // Delphi 12: Server gewählt, die Sitzung arbeitet bis zum Neustart als Plugin.
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, ServerState);
+  mStatus := TDpccIdeContext.StatusText(mInput, TDpccOperatingMode.Plugin);
+  Assert.IsTrue(StartsText('Betriebsart Server gilt nach dem Neustart von Delphi 12; bis dahin arbeitet dpcc weiter ' +
+    'in der Betriebsart Plugin.', mStatus), mStatus);
+  Assert.IsFalse(ContainsText(mStatus, 'Die IDE startet dpcc.LspServer.exe'), 'gewählte nicht als wirksam: ' + mStatus);
+  Assert.IsTrue(ContainsText(mStatus, 'Von dpcc gesetzt'), 'übrige Zeilen bleiben: ' + mStatus);
+  // Wirksam ist die gewählte: wie ohne Angabe.
+  Assert.AreEqual(TDpccIdeContext.StatusText(mInput), TDpccIdeContext.StatusText(mInput, TDpccOperatingMode.Server),
+    'kein Wechsel offen');
+  Assert.IsTrue(StartsText('Betriebsart Server: Die IDE startet dpcc.LspServer.exe',
+    TDpccIdeContext.StatusText(mInput)), TDpccIdeContext.StatusText(mInput));
+  // Plugin gewählt, die Sitzung arbeitet als Server.
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, State(True, True, True));
+  mStatus := TDpccIdeContext.StatusText(mInput, TDpccOperatingMode.Server);
+  Assert.IsTrue(StartsText('Betriebsart Plugin gilt nach dem Neustart von Delphi 12; bis dahin arbeitet dpcc weiter ' +
+    'in der Betriebsart Server.', mStatus), mStatus);
+  Assert.IsFalse(ContainsText(mStatus, 'Betriebsart Plugin (Delphi 12): Der Code-Insight-Anbieter'), mStatus);
+  // Aus gewählt, die Sitzung arbeitet als Server.
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, State(False, True, True));
+  mStatus := TDpccIdeContext.StatusText(mInput, TDpccOperatingMode.Server);
+  Assert.IsTrue(StartsText('Betriebsart Aus gilt nach dem Neustart von Delphi 12;', mStatus), mStatus);
+  Assert.IsFalse(ContainsText(mStatus, 'dpcc ist aus'), 'Aus gilt noch nicht: ' + mStatus);
+  // Delphi 13: Wirksam ist immer die gewählte; eine abweichende Angabe ändert die Zeilen nicht.
+  mInput := WithProvider(cBase13, TDpccIdeCheck.cDelphiLspId, ServerState);
+  Assert.AreEqual(TDpccIdeContext.StatusText(mInput), TDpccIdeContext.StatusText(mInput, TDpccOperatingMode.Plugin),
+    'Delphi 13');
+  // Englisch.
+  TDpccTextLanguage.Current := TDpccLanguage.English;
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, ServerState);
+  mStatus := TDpccIdeContext.StatusText(mInput, TDpccOperatingMode.Plugin);
+  Assert.IsTrue(StartsText('Mode Server takes effect after restarting Delphi 12; until then dpcc keeps working in ' +
+    'mode Plugin.', mStatus), mStatus);
+end;
+
+procedure TDpccIdeCheckTests.StartNoticeForWrittenOptions;
+const
+  cLine = 'Delphi 12: dpcc hat Code-Insight-Optionen der IDE umgestellt (%s). Die IDE liest sie erst beim nächsten ' +
+    'Start von Delphi 12; bis dahin gelten die bisherigen.';
+var
+  mInput: TDpccIdeCheckInput;
+  mPlan: TDpccIdeContextPlan;
+  mNames: string;
+begin
+  // Delphi 12, Plugin, Abgleich beim Start stellt Schalter: Der Plan selbst sagt dazu nichts, die Zeile schon.
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, State(True, True, True));
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.IsTrue(Length(mPlan.SetNames) + Length(mPlan.RestoredNames) > 0, 'der Plan schreibt: ' + mPlan.LogLine);
+  Assert.AreEqual('', mPlan.Notice, 'Plan ohne Hinweis beim Start');
+  mNames := string.Join(', ', mPlan.SetNames + mPlan.RestoredNames);
+  Assert.AreEqual(Format(cLine, [mNames]), TDpccIdeContext.StartNotice(mPlan, cBase12));
+  Assert.AreEqual(Format(cLine, [mNames]), TDpccIdeContext.StartNotice(mPlan, '23.0'), 'Version statt Schlüssel');
+  // Delphi 13: Dort gibt es die Zeile nicht.
+  Assert.AreEqual('', TDpccIdeContext.StartNotice(mPlan, cBase13), 'Delphi 13');
+  Assert.AreEqual('', TDpccIdeContext.StartNotice(mPlan, ''), 'ohne Version');
+  // Danach ist nichts mehr zu schreiben: keine Zeile.
+  mPlan.ApplyTo(mInput);
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual('', TDpccIdeContext.StartNotice(mPlan, cBase12), 'nichts geschrieben');
+  // Erster Start als Plugin (wie Plugin mit OK): Der Hinweis des Plans ist schon diese Zeile, nicht doppelt.
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, State(False, True, True));
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn);
+  Assert.IsTrue(StartsText('Delphi 12: dpcc hat Code-Insight-Optionen der IDE umgestellt (', mPlan.Notice),
+    mPlan.Notice);
+  Assert.AreEqual('', TDpccIdeContext.StartNotice(mPlan, cBase12), 'schon im Hinweis des Plans');
+  // Server: Was der Plan einschaltet, nennt sein eigener Hinweis; zurückgedrehte Werte nennt die Zeile.
+  mPlan := Default(TDpccIdeContextPlan);
+  mPlan.OperatingMode := TDpccOperatingMode.Server;
+  mPlan.SetNames := [TDpccIdeCheck.cAutoInvoke];
+  Assert.AreEqual('', TDpccIdeContext.StartNotice(mPlan, cBase12), 'Server: nur eingeschaltet');
+  mPlan.RestoredNames := [TDpccIdeCheck.cHelpInsight];
+  Assert.AreEqual(Format(cLine, [TDpccIdeCheck.cHelpInsight]), TDpccIdeContext.StartNotice(mPlan, cBase12));
+  // Der Anbieter hat seinen eigenen Hinweis (wirkt nach dem Neustart).
+  mPlan := Default(TDpccIdeContextPlan);
+  mPlan.OperatingMode := TDpccOperatingMode.Plugin;
+  mPlan.ProviderChanged := True;
+  mPlan.RestoredNames := [TDpccIdeCheck.cProviderValue];
+  Assert.AreEqual('', TDpccIdeContext.StartNotice(mPlan, cBase12), 'nur der Anbieter');
+  mPlan.RestoredNames := [TDpccIdeCheck.cProviderValue, TDpccIdeCheck.cAutoInvoke];
+  Assert.AreEqual(Format(cLine, [TDpccIdeCheck.cAutoInvoke]), TDpccIdeContext.StartNotice(mPlan, cBase12));
+  // Aus (Altbestand zurückgedreht): auch das gilt erst nach dem Neustart.
+  mPlan := Default(TDpccIdeContextPlan);
+  mPlan.OperatingMode := TDpccOperatingMode.Off;
+  mPlan.RestoredNames := [TDpccIdeCheck.cAutoInvoke, TDpccIdeCheck.cAutoCodeParameters];
+  Assert.AreEqual(Format(cLine, [TDpccIdeCheck.cAutoInvoke + ', ' + TDpccIdeCheck.cAutoCodeParameters]),
+    TDpccIdeContext.StartNotice(mPlan, cBase12));
+  Assert.AreEqual('', TDpccIdeContext.StartNotice(mPlan, cBase13), 'Aus unter Delphi 13');
+  // Englisch.
+  TDpccTextLanguage.Current := TDpccLanguage.English;
+  Assert.IsTrue(StartsText('Delphi 12: dpcc changed Code Insight options of the IDE (',
+    TDpccIdeContext.StartNotice(mPlan, cBase12)), TDpccIdeContext.StartNotice(mPlan, cBase12));
 end;
 
 initialization

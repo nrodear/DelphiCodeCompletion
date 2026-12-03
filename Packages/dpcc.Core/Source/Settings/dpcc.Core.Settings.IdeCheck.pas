@@ -469,8 +469,18 @@ type
     class function DecodeLegacyMarker(const ABaseKey, AStoreName: string; AValue: Int64;
       out AMarker: TDpccIdeMarker): Boolean; static;
     /// <summary>Statuszeilen für die Optionsseite (aktuelle Sprache): Betriebsart und Anbieter, was dpcc gesetzt
-    /// hat, Ergebnis der Prüfung.</summary>
-    class function StatusText(const AInput: TDpccIdeCheckInput): string; static;
+    /// hat, Ergebnis der Prüfung. Die erste Zeile beschreibt die gespeicherte (gewählte) Betriebsart.</summary>
+    class function StatusText(const AInput: TDpccIdeCheckInput): string; overload; static;
+    /// <summary>Wie oben mit der wirksamen Betriebsart der Sitzung (Schritt 3a): Weicht sie unter Delphi 12 von der
+    /// gewählten ab (Wechsel steht aus), sagt die erste Zeile genau das (TDpccModeState.SwitchHint), statt die
+    /// gewählte Betriebsart als schon wirksam zu beschreiben. Sonst wie ohne AEffective.</summary>
+    class function StatusText(const AInput: TDpccIdeCheckInput; AEffective: TDpccOperatingMode): string; overload;
+      static;
+    /// <summary>Zeile nach dem Abgleich beim START (Schritt 3a), nur unter Delphi 12: Hat APlan dabei Optionen der IDE
+    /// geschrieben (gesetzt oder zurückgedreht), die sein Hinweis (Notice) nicht schon nennt, dieselbe klare Zeile wie
+    /// nach OK: Die IDE liest sie erst beim nächsten Start, bis dahin gelten die bisherigen. '' ohne solche Werte und
+    /// unter jeder anderen Version von ABaseKey (Basisschlüssel oder Version wie "23.0").</summary>
+    class function StartNotice(const APlan: TDpccIdeContextPlan; const ABaseKey: string): string; static;
   end;
 
   /// <summary>Startwerte der Schalter „Nach dem Punkt automatisch öffnen“ und „Reservierte Wörter in der Liste
@@ -501,6 +511,7 @@ uses
   System.SysUtils,
   System.Classes,
   dpcc.Core.Localization.Language,
+  dpcc.Core.Settings.ModeState,
   dpcc.Core.Editor.CodeInsightKeys;
 
 type
@@ -2295,6 +2306,51 @@ begin
 end;
 
 class function TDpccIdeContext.StatusText(const AInput: TDpccIdeCheckInput): string;
+begin
+  Result := StatusText(AInput, AInput.Dpcc.OperatingMode);
+end;
+
+class function TDpccIdeContext.StartNotice(const APlan: TDpccIdeContextPlan; const ABaseKey: string): string;
+var
+  mNames: TArray<string>;
+  mName: string;
+begin
+  Result := '';
+  // Delphi 13 und unbekannte Versionen: wie bisher nur der Hinweis des Plans.
+  if not TDpccModeState.SwitchNeedsRestart(ABaseKey) then
+  begin
+    Exit;
+  end;
+  mNames := nil;
+  // Betriebsart Server: Was der Plan für den Server einschaltet, nennt sein Hinweis schon (NoticeServerOptions).
+  if APlan.OperatingMode <> TDpccOperatingMode.Server then
+  begin
+    for mName in APlan.SetNames do
+    begin
+      AddName(mNames, mName);
+    end;
+  end;
+  for mName in APlan.RestoredNames do
+  begin
+    // Der Anbieter hat seinen eigenen Hinweis (wirkt nach dem Neustart).
+    if not (APlan.ProviderChanged and SameText(mName, TDpccIdeCheck.cProviderValue)) then
+    begin
+      AddName(mNames, mName);
+    end;
+  end;
+  if Length(mNames) = 0 then
+  begin
+    Exit;
+  end;
+  Result := Format(Txt(TIdeCheckText.NoticeKeepLspOptions), [string.Join(', ', mNames)]);
+  // Plugin mit OK bzw. erster Start in der Betriebsart Plugin: Der Hinweis des Plans ist schon genau diese Zeile.
+  if Result = APlan.Notice then
+  begin
+    Result := '';
+  end;
+end;
+
+class function TDpccIdeContext.StatusText(const AInput: TDpccIdeCheckInput; AEffective: TDpccOperatingMode): string;
 var
   mLines: TStringList;
   mResult: TDpccIdeCheckResult;
@@ -2302,6 +2358,7 @@ var
   mSet: TArray<string>;
   mMarker: TDpccIdeMarker;
   mKeepsLsp: Boolean;
+  mPending: string;
 begin
   mProvider := TDpccIdeCheck.ProviderOf(AInput.ProviderId);
   // Anbieter der laufenden IDE: Den umgestellten Wert in der Registry liest sie erst beim nächsten Start.
@@ -2315,28 +2372,39 @@ begin
   try
     // Erste Zeile nach der gespeicherten Betriebsart, mit dem Anbieter, der in der Registry steht.
     mKeepsLsp := TDpccIdeCheck.PluginKeepsLsp(AInput.BaseKey);
-    case AInput.Dpcc.OperatingMode of
-      TDpccOperatingMode.Plugin:
-        if mKeepsLsp then
-        begin
-          // Delphi 12: DelphiLSP als Anbieter ist in der Betriebsart Plugin so vorgesehen, keine Abweichung.
-          if Trim(AInput.ProviderId) = '' then
+    // Delphi 12, Wechsel steht aus: Die gewählte Betriebsart gilt noch nicht; die Zeile sagt, was bis zum Neustart
+    // gilt, statt die gewählte als wirksam zu beschreiben.
+    mPending := TDpccModeState.SwitchHint(AInput.Dpcc.OperatingMode, AEffective, AInput.BaseKey);
+    if mPending <> '' then
+    begin
+      mLines.Add(mPending);
+    end
+    else
+    begin
+      case AInput.Dpcc.OperatingMode of
+        TDpccOperatingMode.Plugin:
+          if mKeepsLsp then
           begin
-            mLines.Add(Format(Txt(TIdeCheckText.StatusModePluginLsp), [Txt(TIdeCheckText.ProviderNameUnknown)]));
+            // Delphi 12: DelphiLSP als Anbieter ist in der Betriebsart Plugin so vorgesehen, keine Abweichung.
+            if Trim(AInput.ProviderId) = '' then
+            begin
+              mLines.Add(Format(Txt(TIdeCheckText.StatusModePluginLsp), [Txt(TIdeCheckText.ProviderNameUnknown)]));
+            end
+            else
+            begin
+              mLines.Add(Format(Txt(TIdeCheckText.StatusModePluginLsp), [Trim(AInput.ProviderId)]));
+            end;
           end
           else
           begin
-            mLines.Add(Format(Txt(TIdeCheckText.StatusModePluginLsp), [Trim(AInput.ProviderId)]));
+            mLines.Add(Format(Txt(TIdeCheckText.StatusModeDpcc), [Trim(AInput.ProviderId)]));
           end;
-        end
-        else
-        begin
-          mLines.Add(Format(Txt(TIdeCheckText.StatusModeDpcc), [Trim(AInput.ProviderId)]));
-        end;
-      TDpccOperatingMode.Server:
-        mLines.Add(Format(Txt(TIdeCheckText.StatusModeServer), [ProviderName(mProvider, Trim(AInput.ProviderId))]));
-    else
-      mLines.Add(Format(Txt(TIdeCheckText.StatusModeIde), [ProviderName(mProvider, Trim(AInput.ProviderId))]));
+        TDpccOperatingMode.Server:
+          mLines.Add(Format(Txt(TIdeCheckText.StatusModeServer),
+            [ProviderName(mProvider, Trim(AInput.ProviderId))]));
+      else
+        mLines.Add(Format(Txt(TIdeCheckText.StatusModeIde), [ProviderName(mProvider, Trim(AInput.ProviderId))]));
+      end;
     end;
     // Betriebsart und Anbieter der laufenden IDE passen nicht zusammen: Der Wechsel wirkt erst nach dem Neustart.
     // Delphi 12 Plugin: Nur ein anderer laufender Anbieter als DelphiLSP wartet auf den Neustart.
@@ -2409,6 +2477,13 @@ begin
   else if Mode = TDpccIdeMode.Dpcc then
   begin
     Result := Format('IDE-Kontext (%s): %s → dpcc an', [cTriggers[Trigger], mProvider]);
+  end
+  else if OperatingMode = TDpccOperatingMode.Server then
+  begin
+    // Nicht „dpcc aus“: In der Betriebsart Server antwortet dpcc.LspServer.exe; aus sind nur die eigenen Fenster und
+    // der eingebaute Server des Plugins.
+    Result := Format('IDE-Kontext (%s): %s → Umleitung von DelphiLSP auf dpcc.LspServer.exe (eigene Fenster und ' +
+      'eingebauter Server von dpcc aus)', [cTriggers[Trigger], mProvider]);
   end
   else
   begin
