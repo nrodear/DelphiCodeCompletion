@@ -312,6 +312,8 @@
         <DCCReference Include="IDE\dpcc.Core.Forms.Text.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Forms\dpcc.Core.Forms.Sync.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Forms.Sync.Tests.pas"/>
+        <DCCReference Include="..\Packages\dpcc.Common\Source\Editing\dpcc.Common.Editing.CallArguments.pas"/>
+        <DCCReference Include="Common\Editing\dpcc.Common.Editing.CallArguments.Tests.pas"/>
         <DCCReference Include="Memory\dpcc.Memory.Bench.Tests.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
