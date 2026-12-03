@@ -125,13 +125,17 @@ sécurité et journal, langue, écran de démarrage, mode de fonctionnement (con
 liaison de touches, fiches, notificateur d'enregistrement, changement de mode sans redémarrage, page d'options. Chaque étape
 s'exécute séparément ; une erreur ne coûte que cette étape et figure dans le journal.
 
-L'accord du mode de fonctionnement avec le fournisseur Code Insight (Plugin : dpcc est le fournisseur ; Off et
-Server : DelphiLSP) est décidé par
+L'accord du mode de fonctionnement avec le fournisseur Code Insight (Plugin : dans Delphi 13, dpcc est le
+fournisseur, dans Delphi 12 cela reste DelphiLSP, `TDpccIdeCheck.PluginKeepsLsp` ; Off et Server : DelphiLSP) est
+décidé par
 `dpcc.Core.Settings.IdeCheck` sans le registre (`TDpccIdeContext.Plan` : actions d'écriture et marqueurs,
 `TDpccIdeCheck.Evaluate` : vérification) ; la lecture se fait dans `dpcc.IDE.Foundation.IdeSettingsCheck`, l'écriture
 dans `dpcc.IDE.Foundation.InsightSwitch` (au démarrage avant le gestionnaire, après OK dans la boîte de dialogue des
 options, lors du choix dans la boîte de dialogue Code Insight de l'IDE via `IOTACodeInsightManagerEnvOptions` et à
 la fermeture). Voir [Réglages](settings.md#ce-que-dpcc-modifie-dans-lide).
+Comme l'IDE n'appelle alors pas le gestionnaire de dpcc dans Delphi 12, `TDpccEditorCompletion`
+(`dpcc.IDE.Completion.Editor`, `CheckDot` et `CheckSignature`) y reconnaît lui-même « . » ainsi que « ( » et « , »
+après la saisie (`TDpccIdeSettings.PluginBesideLsp`).
 
 `Unregister` démonte dans l'ordre inverse, lui aussi étape par étape. Il s'exécute lors de la destruction de la
 fenêtre principale de l'IDE ou lors de la finalisation, selon ce qui arrive en premier. À la fin, la ligne
@@ -157,7 +161,8 @@ Le survol et l'aide aux paramètres passent de la même façon par la session (`
 `textDocument/signatureHelp`). L'infobulle n'est pas déclenchée par l'IDE, mais par le mouvement de la souris, via
 l'API de l'éditeur de code.
 
-Ctrl+clic et « Find Declaration » n'atteignent dpcc que s'il est le fournisseur Code Insight choisi : l'IDE appelle
+Ctrl+clic et « Find Declaration » n'atteignent dpcc que s'il est le fournisseur Code Insight choisi (mode Plugin
+sous Delphi 13 ; dans Delphi 12, c'est DelphiLSP qui saute) : l'IDE appelle
 `GotoDefinition` du gestionnaire. Celui-ci synchronise le tampon et interroge `textDocument/declaration` via
 `TLspSession.GotoTargetAt` dans un thread d'arrière-plan (sur la déclaration elle-même ensuite
 `textDocument/definition`). Le thread principal attend au plus 250 ms. Sans cible, il répond True avec un nom de

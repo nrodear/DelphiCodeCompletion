@@ -20,6 +20,9 @@
 // TDpccTypingTracker erkennt aus zwei aufeinanderfolgenden Ständen einer Zeile, ob genau ein Zeichen eines
 // Bezeichners direkt vor dem Cursor dazugekommen ist. Einfügen, das Übernehmen eines Eintrags, Rücktaste und
 // Änderungen mit mehreren Zeichen lösen nichts aus.
+// Delphi 12, Betriebsart Plugin (der Code-Insight-Manager bleibt DelphiLSP, die IDE fragt dpcc bei „.“, „(“ und „,“
+// nicht): TDpccTypingTracker.Added meldet zusätzlich das eine hinzugekommene Zeichen jeder Art; DotTrigger entscheidet
+// über den eigenen Auslöser für „.“ (Liste), SignatureTrigger über den für „(“ und „,“ (Parameter-Hint).
 
 interface
 
@@ -68,6 +71,18 @@ type
     /// "." nur mit AOpenAfterDot („Nach dem Punkt automatisch öffnen“); alle übrigen Zeichen, auch #0
     /// (Strg+Leertaste), wie bisher.</summary>
     class function TriggerAllowed(AChar: Char; AOpenAfterDot: Boolean): Boolean; static;
+    /// <summary>Delphi 12, Betriebsart Plugin (siehe Kopf): Öffnet ein gerade getippter „.“ die Liste (eigener
+    /// Auslöser, weil die IDE dpcc dann nicht fragt)? ALine: Zeile danach, ACharacter: Zeichen vor dem
+    /// Cursor, der „.“ ist das letzte davon. Nur mit AOpenAfterDot („Nach dem Punkt automatisch öffnen“), nur im Code
+    /// (nicht in Kommentar oder String, InCode), nicht bei „..“ und nicht hinter einer Zahl (1., $FF., #13.).</summary>
+    class function DotTrigger(const ALine: string; ACharacter: Integer; AOpenAfterDot: Boolean): Boolean; static;
+    /// <summary>Delphi 12, Betriebsart Plugin (siehe Kopf): Öffnet ein gerade getipptes „(“ oder „,“ den
+    /// Parameter-Hint (eigener Auslöser wie DotTrigger)? ALine: Zeile danach, ACharacter: Zeichen vor dem Cursor, das
+    /// Zeichen ist das letzte davon. Nur mit AParameterHints (Parameter-Hint von dpcc an) und nur im Code (nicht in
+    /// Kommentar oder String dieser Zeile, InCode), wie die IDE es für ihren Parameter-Hint hält. Ob dort ein Aufruf
+    /// steht, prüft der Parameter-Hint selbst (ohne Aufruf schließt er bzw. öffnet nicht).</summary>
+    class function SignatureTrigger(const ALine: string; ACharacter: Integer; AParameterHints: Boolean): Boolean;
+      static;
   end;
 
   /// <summary>Letzter Stand der Zeile des Cursors, um ein getipptes Zeichen zu erkennen.</summary>
@@ -77,6 +92,8 @@ type
     FFileName: string;
     FLine: Integer;
     FLineText: string;
+    // Zuletzt hinzugekommenes Zeichen (Delphi 12, Betriebsart Plugin: eigene Auslöser, siehe Kopf).
+    FAdded: Char;
   public
     /// <summary>Neuer Stand nach einer Änderung im Editor (Zeile ALine, ALineText, Cursor nach ACharacter Zeichen).
     /// True, wenn gegenüber dem vorigen Stand derselben Zeile genau ein Zeichen eines Bezeichners direkt vor dem
@@ -84,6 +101,9 @@ type
     function Typed(const AFileName: string; ALine, ACharacter: Integer; const ALineText: string): Boolean;
     /// <summary>Vergisst den Stand; die nächste Änderung zählt nicht als Tippen.</summary>
     procedure Reset;
+    /// <summary>Das eine Zeichen (beliebiger Art, auch „.“, „(“ und „,“), das beim letzten Typed direkt vor dem Cursor
+    /// hinzugekommen ist, sonst nichts geändert; #0 ohne (auch ohne vorigen Stand derselben Zeile).</summary>
+    property Added: Char read FAdded;
   end;
 
 implementation
@@ -195,6 +215,53 @@ begin
   Result := (AChar <> '.') or AOpenAfterDot;
 end;
 
+class function TDpccAutoOpen.DotTrigger(const ALine: string; ACharacter: Integer; AOpenAfterDot: Boolean): Boolean;
+var
+  mStart: Integer;
+begin
+  // Delphi 12, Betriebsart Plugin (siehe Kopf).
+  Result := False;
+  if not AOpenAfterDot or (ACharacter <= 0) or (ACharacter > Length(ALine)) or (ALine[ACharacter] <> '.') then
+  begin
+    Exit;
+  end;
+  // Bereich „..“ (1..Max): weder der zweite Punkt noch ein Punkt direkt vor einem weiteren.
+  if ((ACharacter > 1) and (ALine[ACharacter - 1] = '.')) or
+    ((ACharacter < Length(ALine)) and (ALine[ACharacter + 1] = '.')) then
+  begin
+    Exit;
+  end;
+  // Hinter einer Zahl (1., 1E5.) bzw. Zahl mit Vorzeichen ($FF., #13., %101.): Dezimalpunkt, keine Mitgliederliste.
+  mStart := TDpccWord.StartBefore(ALine, ACharacter - 1);
+  if mStart < ACharacter - 1 then
+  begin
+    if CharInSet(ALine[mStart + 1], ['0'..'9']) or ((mStart > 0) and CharInSet(ALine[mStart], ['$', '#', '%'])) then
+    begin
+      Exit;
+    end;
+  end;
+  // Der Punkt selbst muss im Code stehen, nicht in Kommentar oder String dieser Zeile.
+  Result := InCode(ALine, ACharacter - 1);
+end;
+
+class function TDpccAutoOpen.SignatureTrigger(const ALine: string; ACharacter: Integer;
+  AParameterHints: Boolean): Boolean;
+begin
+  // Delphi 12, Betriebsart Plugin (siehe Kopf).
+  Result := False;
+  if not AParameterHints or (ACharacter <= 0) or (ACharacter > Length(ALine)) or
+    not CharInSet(ALine[ACharacter], ['(', ',']) then
+  begin
+    Exit;
+  end;
+  // „(*“ beginnt einen Kommentar, keinen Aufruf.
+  if (ALine[ACharacter] = '(') and (ACharacter < Length(ALine)) and (ALine[ACharacter + 1] = '*') then
+  begin
+    Exit;
+  end;
+  Result := InCode(ALine, ACharacter - 1);
+end;
+
 class function TDpccAutoOpen.Action(ASource: TDpccCompletionSource; const ALine: string; ACharacter: Integer;
   AListOpen: Boolean; AMinChars: Integer): TDpccAutoOpenAction;
 begin
@@ -221,13 +288,21 @@ end;
 
 function TDpccTypingTracker.Typed(const AFileName: string; ALine, ACharacter: Integer;
   const ALineText: string): Boolean;
+var
+  mOne: Boolean;
 begin
   // Nur der Text zählt, nicht der vorige Cursor: Pfeiltasten und Mausklicks melden keine Änderung, der gemerkte
   // Cursor wäre dann veraltet.
-  Result := FValid and (ALine = FLine) and SameText(AFileName, FFileName) and
+  mOne := FValid and (ALine = FLine) and SameText(AFileName, FFileName) and
     (Length(ALineText) = Length(FLineText) + 1) and (ACharacter >= 1) and (ACharacter <= Length(ALineText)) and
-    TDpccWord.IsIdentifierChar(ALineText[ACharacter]) and
     (Copy(ALineText, 1, ACharacter - 1) + Copy(ALineText, ACharacter + 1, MaxInt) = FLineText);
+  // Das hinzugekommene Zeichen jeder Art merken (Added, eigene Auslöser unter Delphi 12).
+  FAdded := #0;
+  if mOne then
+  begin
+    FAdded := ALineText[ACharacter];
+  end;
+  Result := mOne and TDpccWord.IsIdentifierChar(ALineText[ACharacter]);
   FValid := True;
   FFileName := AFileName;
   FLine := ALine;
@@ -240,6 +315,7 @@ begin
   FFileName := '';
   FLine := 0;
   FLineText := '';
+  FAdded := #0;
 end;
 
 end.

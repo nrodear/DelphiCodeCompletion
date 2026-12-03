@@ -24,6 +24,9 @@
 // behält die bisherigen Namen.
 // Seit CI-OPT speichert SaveAdoption beim Start die einmal aus der IDE übernommenen Startwerte (OpenAfterDot,
 // completion.keywords) und die Merker „IdeAdopted …“; die übrigen Werte schreibt weiter nur Update.
+// Delphi 12 (Entscheidung vom 03.12.2026): PluginBesideLsp sagt den übrigen Teilen, dass dpcc in der Betriebsart Plugin
+// neben DelphiLSP arbeitet (der Code-Insight-Manager der IDE bleibt DelphiLSP, TDpccIdeCheck.PluginKeepsLsp) und seine
+// Auslöser für „.“, „(“ und „,“ selbst erkennen muss.
 
 interface
 
@@ -61,11 +64,16 @@ type
     class function IdeScope: string; static;
     /// <summary>Einmal True, wenn beim Laden für diese Version weder ein eigener Wert der Betriebsart noch das frühere
     /// Enabled stand (erster Start nach der Installation): Dann gilt die Vorgabe Server (Anbieter DelphiLSP auch aus
-    /// einem anderen), ohne installierte dpcc.LspServer.exe die Vorgabe Plugin (Anbieter dpcc).</summary>
+    /// einem anderen), ohne installierte dpcc.LspServer.exe die Vorgabe Plugin (Anbieter dpcc, unter Delphi 12
+    /// DelphiLSP).</summary>
     class function TakeFreshDefault: Boolean; static;
     /// <summary>Nach Update (Optionsseite, gezogene Breite): z. B. Hauptschalter und Tooltips abgleichen (#494).
     /// </summary>
     class property OnChanged: TProc read FOnChanged write FOnChanged;
+    /// <summary>Delphi 12, Betriebsart Plugin: dpcc ist an, der Code-Insight-Manager der IDE bleibt aber DelphiLSP
+    /// (TDpccIdeCheck.PluginKeepsLsp). Die IDE fragt dpcc dann bei „.“, „(“ und „,“ nicht; dpcc erkennt sie selbst.
+    /// Unter Delphi 13 immer False.</summary>
+    class function PluginBesideLsp: Boolean; static;
   end;
 
 const
@@ -80,6 +88,7 @@ uses
   dpcc.Core.Files.TextFile,
   dpcc.Core.Settings.Scopes,
   dpcc.Core.Settings.OperatingMode,
+  dpcc.Core.Settings.IdeCheck,
   dpcc.Core.Editor.CodeInsightKeys,
   dpcc.Core.Diagnostics.Guard,
   dpcc.IDE.Foundation.LspRedirect,
@@ -358,6 +367,12 @@ class function TDpccIdeSettings.Current: TDpccPluginSettings;
 begin
   EnsureLoaded;
   Result := GState.Settings;
+end;
+
+class function TDpccIdeSettings.PluginBesideLsp: Boolean;
+begin
+  // Enabled = Betriebsart Plugin; die Version nach CompilerVersion (IdeVersion), auch mit eigenem Registry-Profil.
+  Result := TDpccIdeCheck.PluginKeepsLsp(IdeVersion) and Current.Enabled;
 end;
 
 class procedure TDpccIdeSettings.Update(const ASettings: TDpccPluginSettings);

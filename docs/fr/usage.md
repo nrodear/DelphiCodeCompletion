@@ -26,35 +26,44 @@ qu'une de ses fenêtres est ouverte et a besoin de la touche.
 ## Interaction avec DelphiLSP
 
 Delphi 12 et 13 ne transmettent les déclencheurs automatiques (saisie de « . », « ( », « , ») qu'au fournisseur Code
-Insight choisi pour Delphi dans les options de l'IDE. La valeur par défaut de l'IDE est DelphiLSP. dpcc et DelphiLSP
-ne fonctionnent donc pas côte à côte, mais dans l'un de trois modes de fonctionnement, choisi pour chaque version de
+Insight choisi pour Delphi dans les options de l'IDE. La valeur par défaut de l'IDE est DelphiLSP. dpcc fonctionne
+dans l'un de trois modes de fonctionnement, choisi pour chaque version de
 Delphi sous **Tools › Options › Third Party › dpcc** (détails sous [Réglages](settings.md#mode-de-fonctionnement) et
 [Ce que dpcc modifie dans l'IDE](settings.md#ce-que-dpcc-modifie-dans-lide)) :
 
-- **Plugin** (par défaut seulement si `dpcc.LspServer.exe` manque) : dpcc est le fournisseur. La liste après « . »,
-  l'aide aux paramètres sur « ( » et « , », Ctrl+Espace, Ctrl+Maj+Espace et l'infobulle viennent de dpcc. dpcc règle
-  lui-même les options de l'IDE dont il a besoin. Ce que dpcc règle figure sur la page dpcc et est masqué dans la
-  boîte de dialogue Code Insight de l'IDE ; « Open automatically after the dot » désactive la liste après « . » (voir
-  [Code Insight de l'IDE](settings.md#code-insight-de-lide)).
+- **Plugin** (par défaut seulement si `dpcc.LspServer.exe` manque) : la liste après « . », l'aide aux paramètres
+  sur « ( » et « , », Ctrl+Espace, Ctrl+Maj+Espace et l'infobulle viennent de dpcc. dpcc règle lui-même les options
+  de l'IDE dont il a besoin ; « Open automatically after the dot » désactive la liste après « . ».
+  - Delphi 13 : dpcc est le fournisseur. Ce que dpcc règle figure sur la page dpcc et est masqué dans la boîte de
+    dialogue Code Insight de l'IDE (voir [Code Insight de l'IDE](settings.md#code-insight-de-lide)).
+  - Delphi 12 : DelphiLSP reste le fournisseur et fournit Error Insight et Ctrl+clic. dpcc travaille à côté et
+    reconnaît lui-même « . », « ( » et « , » dans le code (pas dans un commentaire ni dans une chaîne). Les autres
+    déclencheurs de l'IDE (« [ », « < » en XMLDoc, « ; » après un constructeur accepté, « ' » dans `FieldByName(`)
+    n'y existent pas ; Ctrl+Espace fonctionne toujours. Voir
+    [Mode Plugin dans Delphi 12](settings.md#mode-plugin-dans-delphi-12).
 - **Off** : DelphiLSP est le fournisseur, dpcc n'affiche aucune fenêtre. Si DelphiLSP est choisi au démarrage de
   Delphi, Off s'applique, à moins que Server ne soit choisi.
 - **Server** (par défaut après l'installation) : DelphiLSP reste le fournisseur et l'IDE affiche ses propres
   fenêtres ; les réponses viennent de `dpcc.LspServer.exe` au lieu de `DelphiLSP.exe` (voir
   [Serveur LSP](lsp-server.md#mode-server)). Les fenêtres de dpcc n'apparaissent pas, Error Insight reste vide.
-- Le passage depuis ou vers Plugin bascule le fournisseur. La page dpcc et le champ « Code Insight Manager »
-  (gestionnaire Code Insight) de l'IDE (Editor › Language › Code Insight) se synchronisent dans la boîte de dialogue
-  ouverte. Si le champ a suivi dans Delphi 13, l'IDE bascule le fournisseur avec OK immédiatement, sans redémarrage.
-  Sinon (la page Code Insight n'a pas été affichée avec le langage Delphi dans la même boîte de dialogue, et toujours
-  dans Delphi 12), le changement prend effet après le redémarrage de Delphi ; d'ici là, ce qui suit vaut pour l'ancien
-  fournisseur. Entre Off et Server, le changement prend effet à la prochaine ouverture d'un groupe de projets. Voir [Les
+- Dans Delphi 13, le passage depuis ou vers Plugin bascule le fournisseur. La page dpcc et le champ « Code Insight
+  Manager » (gestionnaire Code Insight) de l'IDE (Editor › Language › Code Insight) se synchronisent dans la boîte de
+  dialogue ouverte. Si le champ a suivi, l'IDE bascule le fournisseur avec OK immédiatement, sans redémarrage. Sinon
+  (la page Code Insight n'a pas été affichée avec le langage Delphi dans la même boîte de dialogue), le changement
+  prend effet après le redémarrage de Delphi ; d'ici là, ce qui suit vaut pour l'ancien fournisseur. Entre Off et
+  Server, le changement prend effet à la prochaine ouverture d'un groupe de projets. Voir [Les
   deux emplacements dans la boîte de dialogue des
   options](settings.md#les-deux-emplacements-dans-la-boîte-de-dialogue-des-options).
+- Dans Delphi 12, le fournisseur reste DelphiLSP dans chaque mode. Les fenêtres de dpcc suivent le choix avec OK ;
+  les options de l'IDE que dpcc règle pour cela ne s'appliquent qu'après le redémarrage de Delphi 12. D'ici là,
+  après un passage à Plugin, DelphiLSP ouvre encore à côté sa propre liste et sa propre aide aux paramètres.
 - La liste qui s'ouvre d'elle-même pendant la saisie d'un nom (seulement si activée, voir
   [Ouverture pendant la saisie](#ouverture-pendant-la-saisie)) vient de dpcc : pour cela, dpcc observe lui-même
   l'éditeur.
 
 Au démarrage, dpcc écrit dans le journal quel fournisseur est choisi (ligne « Code Insight für Delphi-Dateien:
-gewählt … », c'est-à-dire Code Insight pour les fichiers Delphi : choisi …).
+gewählt … », c'est-à-dire Code Insight pour les fichiers Delphi : choisi … ; dans Delphi 12, mode Plugin, avec
+l'ajout « so vorgesehen, dpcc arbeitet daneben », c'est-à-dire prévu ainsi, dpcc travaille à côté).
 
 ### Liste de l'IDE quand dpcc ne trouve rien
 
@@ -72,16 +81,18 @@ du serveur.
   n'ouvre alors pas de seconde liste à côté.
 
 La liste de l'IDE vient du fournisseur Code Insight choisi pour Delphi dans les options de l'IDE (par défaut
-DelphiLSP). Si dpcc lui-même y est choisi, il n'y a pas de liste de l'IDE : l'IDE rappelle dpcc même pour un
+DelphiLSP). Si dpcc lui-même y est choisi (Delphi 13, mode Plugin), il n'y a pas de liste de l'IDE : l'IDE rappelle
+dpcc même pour un
 Ctrl+Espace que dpcc lui transmet, jamais DelphiLSP. Le message du pied n'apparaît alors pas, et un second
-Ctrl+Espace interroge de nouveau dpcc. Pour garder la liste de DelphiLSP comme recours, laissez DelphiLSP choisi
-dans les options.
+Ctrl+Espace interroge de nouveau dpcc. Dans Delphi 12, DelphiLSP reste choisi même dans le mode Plugin ; le
+second Ctrl+Espace y ouvre la liste de DelphiLSP.
 
 ### Quand dpcc est choisi comme fournisseur
 
 Si dpcc est choisi comme fournisseur Code Insight pour Delphi dans les options de l'IDE, l'IDE n'interroge que dpcc
-pour Ctrl+clic et « Find Declaration » (rechercher la déclaration, Alt+↑). Avec DelphiLSP (par défaut), l'IDE saute
-comme d'habitude via DelphiLSP ; dpcc n'y participe pas.
+pour Ctrl+clic et « Find Declaration » (rechercher la déclaration, Alt+↑). C'est le cas dans le mode Plugin sous
+Delphi 13. Avec DelphiLSP (par défaut ; dans Delphi 12 aussi dans le mode Plugin), l'IDE saute comme d'habitude via
+DelphiLSP ; dpcc n'y participe pas.
 
 - Depuis une utilisation, dpcc saute à la déclaration (pour les méthodes, celle de la classe ou de la section
   interface). Si la position est déjà sur la déclaration elle-même, il va à l'implémentation, et de là en retour.
@@ -118,9 +129,10 @@ comme d'habitude via DelphiLSP ; dpcc n'y participe pas.
 La première fois de chaque session, la fenêtre Messages indique que dpcc est choisi et ce qui manque alors : Error
 Insight (marques d'erreur dans l'éditeur) et les autres services de DelphiLSP. Si vous en avez besoin, choisissez le
 mode Off (ou de nouveau DelphiLSP dans les options de l'IDE) ; dpcc est alors désactivé dans Delphi 13 avec OK
-immédiatement si l'IDE reprend le fournisseur depuis son champ « Code Insight Manager », sinon (et toujours dans
-Delphi 12) à partir du prochain démarrage. Le mode Server garde les fenêtres de l'IDE, mais Error Insight y reste vide
-aussi.
+immédiatement si l'IDE reprend le fournisseur depuis son champ « Code Insight Manager », sinon à partir du prochain
+démarrage. Le mode Server garde les fenêtres de l'IDE, mais Error Insight y reste vide aussi. Dans Delphi 12, le
+message n'apparaît plus que dans la session où dpcc remet sur DelphiLSP un fournisseur dpcc inscrit auparavant ;
+ensuite, Error Insight et Ctrl+clic y viennent de DelphiLSP, même dans le mode Plugin.
 
 ## La liste
 
@@ -155,7 +167,7 @@ demanderait un temps de calcul sensible.
   automatically after the dot » est activé (par défaut). Interrupteur désactivé, seul Ctrl+Espace ouvre la liste
   après « . » ; cela prend effet après OK sans redémarrage. Les autres
   déclencheurs restent eux aussi inchangés (« [ », « ( » après un nom, « ; » et Entrée après un constructeur
-  accepté).
+  accepté ; dans Delphi 12 sans « [ » ni « ; », voir [Interaction avec DelphiLSP](#interaction-avec-delphilsp)).
 - La saisie n'ouvre rien dans les commentaires (y compris `{$…}`), les chaînes, les nombres et au milieu d'un mot.
   Si le serveur ne trouve rien (par exemple dans un commentaire sur plusieurs lignes), la liste reste fermée sans
   message.

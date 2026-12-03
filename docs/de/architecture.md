@@ -124,12 +124,15 @@ siehe [LSP-Server](lsp-server.md#betriebsart-server)), Code-Insight-Manager, Tas
 Speicher-Notifier, Wechsel der Betriebsart ohne Neustart, Optionsseite. Jeder Schritt läuft für sich; ein Fehler kostet nur diesen Schritt und steht im
 Protokoll.
 
-Den Abgleich der Betriebsart mit dem Code-Insight-Anbieter (Plugin: dpcc ist Anbieter; Aus und Server: DelphiLSP)
-entscheidet `dpcc.Core.Settings.IdeCheck` ohne Registry
+Den Abgleich der Betriebsart mit dem Code-Insight-Anbieter (Plugin: in Delphi 13 ist dpcc Anbieter, in Delphi 12
+bleibt es DelphiLSP, `TDpccIdeCheck.PluginKeepsLsp`; Aus und Server: DelphiLSP) entscheidet `dpcc.Core.Settings.IdeCheck` ohne Registry
 (`TDpccIdeContext.Plan`: Schreibaktionen und Merker, `TDpccIdeCheck.Evaluate`: Prüfung); gelesen wird in
 `dpcc.IDE.Foundation.IdeSettingsCheck`, geschrieben in `dpcc.IDE.Foundation.InsightSwitch` (beim Start vor dem
 Manager, nach OK im Optionsdialog, bei der Wahl im Code-Insight-Dialog der IDE über
 `IOTACodeInsightManagerEnvOptions` und beim Beenden). Siehe [Einstellungen](settings.md#was-dpcc-an-der-ide-umstellt).
+Weil die IDE in Delphi 12 dann den Manager von dpcc nicht ruft, erkennt `TDpccEditorCompletion`
+(`dpcc.IDE.Completion.Editor`, `CheckDot` und `CheckSignature`) dort „.“ sowie „(“ und „,“ nach dem Tippen selbst
+(`TDpccIdeSettings.PluginBesideLsp`).
 
 `Unregister` baut in umgekehrter Reihenfolge ab, ebenfalls Schritt für Schritt. Es läuft beim Zerstören des
 Hauptfensters der IDE oder in der Finalisierung, je nachdem, was zuerst kommt. Am Ende steht die Zeile „dpcc entladen
@@ -154,7 +157,8 @@ in n ms …“ im Protokoll.
 Hover und Parameterhilfe laufen genauso über die Sitzung (`textDocument/hover`, `textDocument/signatureHelp`). Den
 Tooltip löst nicht die IDE aus, sondern die Mausbewegung über die Code-Editor-API.
 
-Strg+Klick und „Deklaration suchen“ erreichen dpcc nur, wenn es der gewählte Code-Insight-Anbieter ist: Die IDE ruft
+Strg+Klick und „Deklaration suchen“ erreichen dpcc nur, wenn es der gewählte Code-Insight-Anbieter ist (Betriebsart
+Plugin unter Delphi 13; in Delphi 12 springt DelphiLSP): Die IDE ruft
 `GotoDefinition` des Managers. Er gleicht den Puffer ab und fragt in einem Hintergrund-Thread über
 `TLspSession.GotoTargetAt` `textDocument/declaration` (auf der Deklaration selbst danach `textDocument/definition`).
 Der Hauptthread wartet höchstens 250 ms. Ohne Ziel antwortet er True mit leerem Dateinamen, die IDE bricht dann still

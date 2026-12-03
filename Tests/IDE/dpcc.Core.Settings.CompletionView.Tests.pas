@@ -108,6 +108,10 @@ type
     /// umgeleitet.</summary>
     [Test]
     procedure FormerSettingsAreNeitherStoredNorRouted;
+    /// <summary>Ablageort: usage.json (lernende Gewichtung) liegt nach derselben Regel wie settings.json unter
+    /// %APPDATA%\dpcc (TDpccSettingsFiles.DataFile); ohne APPDATA kein Ort.</summary>
+    [Test]
+    procedure DataFilesShareTheAppDataFolder;
   end;
 
 implementation
@@ -976,6 +980,31 @@ begin
   mStore := mRouted;
   Assert.IsFalse(mRouted.TakeOverLegacy, 'kaputte Datei');
   Assert.AreEqual('{"language": ', mRouted.Text, 'kaputte Datei unverändert');
+end;
+
+procedure TDpccCompletionViewTests.DataFilesShareTheAppDataFolder;
+const
+  cAppData = 'C:\Users\Nutzer\AppData\Roaming';
+begin
+  Assert.AreEqual('usage.json', TDpccSettingsFiles.cUsageName);
+  Assert.AreEqual(cAppData + '\dpcc\usage.json', TDpccSettingsFiles.DataFile(cAppData,
+    TDpccSettingsFiles.cUsageName), 'usage.json');
+  Assert.AreEqual(cAppData + '\dpcc\settings.json', TDpccSettingsFiles.GlobalFile(cAppData), 'settings.json');
+  // Beide im selben Ordner.
+  Assert.AreEqual(ExtractFileDir(TDpccSettingsFiles.GlobalFile(cAppData)), ExtractFileDir(
+    TDpccSettingsFiles.DataFile(cAppData, TDpccSettingsFiles.cUsageName)), 'derselbe Ordner');
+  // Ohne APPDATA (bzw. ohne Namen) kein Ort, wie bei settings.json.
+  Assert.AreEqual('', TDpccSettingsFiles.DataFile('', TDpccSettingsFiles.cUsageName), 'ohne APPDATA');
+  Assert.AreEqual('', TDpccSettingsFiles.GlobalFile(''), 'settings.json ohne APPDATA');
+  Assert.AreEqual('', TDpccSettingsFiles.DataFile(cAppData, ''), 'ohne Namen');
+  // favorites.json (Favoriten, #458) nach derselben Regel, nicht mehr über TPath.GetHomePath.
+  Assert.AreEqual('favorites.json', TDpccSettingsFiles.cFavoritesName);
+  Assert.AreEqual(cAppData + '\dpcc\favorites.json', TDpccSettingsFiles.DataFile(cAppData,
+    TDpccSettingsFiles.cFavoritesName), 'favorites.json');
+  Assert.AreEqual(ExtractFileDir(TDpccSettingsFiles.GlobalFile(cAppData)), ExtractFileDir(
+    TDpccSettingsFiles.DataFile(cAppData, TDpccSettingsFiles.cFavoritesName)), 'derselbe Ordner wie settings.json');
+  Assert.AreEqual('', TDpccSettingsFiles.DataFile('', TDpccSettingsFiles.cFavoritesName),
+    'favorites.json ohne APPDATA');
 end;
 
 initialization

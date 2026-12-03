@@ -41,6 +41,13 @@
 //     wie bisher weiter; Strg+Leertaste öffnet bei jeder Länge.
 // Aufgeteilt in eine Kette von Stufen (dpcc.IDE.Completion.EditorState …EditorCommit); hier Tasten und
 // Weitertippen. Die Vorschau im Editor (#434) ist seit OPT2 entfallen (war fest aus).
+// Delphi 12, Betriebsart Plugin (TDpccIdeSettings.PluginBesideLsp): Der Code-Insight-Anbieter der IDE bleibt DelphiLSP,
+// die IDE fragt dpcc daher weder nach „.“ noch nach „(“ und „,“. Eigene Auslöser nach dem Tippen ersetzen das:
+//   - CheckDot: „.“ öffnet die Liste von dpcc (TDpccAutoOpen.DotTrigger, „Nach dem Punkt automatisch öffnen“).
+//   - CheckSignature: „(“ und „,“ im Code öffnen den Parameter-Hint von dpcc (TDpccAutoOpen.SignatureTrigger,
+//     „Parameter-Hint bei ( und ,“) über OnTypedSignature. CheckCallOpened (#472) bleibt davon unberührt.
+// Weitere Auslöser der IDE (etwa „[“ oder Tippen nach der Verzögerung) baut dpcc nicht nach. Delphi 13 fragt dpcc
+// als gewählten Anbieter selbst; dort laufen diese Auslöser nicht.
 
 interface
 
@@ -66,6 +73,7 @@ type
 
   TDpccEditorCompletion = class(TDpccEditorCompletionCommit)
   private
+    FOnTypedSignature: TProc<IOTAEditView>;
     procedure Recheck;
     /// <summary>IDE inaktiv, anderes Fenster im Fokus, gescrollt, Größe geändert (#414): schließt; True dann.
     /// </summary>
@@ -93,6 +101,12 @@ type
     /// <summary>Getipptes Zeichen (L5): ab completion.autoMinChars Zeichen gleich nach der Benachrichtigung öffnen.
     /// </summary>
     procedure CheckTyped(const AView: IOTAEditView; const ALineText: string; ACharacter: Integer);
+    /// <summary>Delphi 12, Betriebsart Plugin: gerade getippter „.“ öffnet die Liste selbst
+    /// (TDpccAutoOpen.DotTrigger), weil die IDE mit DelphiLSP als Anbieter dpcc nicht fragt.</summary>
+    procedure CheckDot(const AView: IOTAEditView; const ALineText: string; ACharacter: Integer);
+    /// <summary>Delphi 12, Betriebsart Plugin: gerade getipptes „(“ oder „,“ im Code öffnet den Parameter-Hint von
+    /// dpcc (TDpccAutoOpen.SignatureTrigger, OnTypedSignature), weil die IDE dpcc auch dafür nicht fragt.</summary>
+    procedure CheckSignature(const AView: IOTAEditView; const ALineText: string; ACharacter: Integer);
     /// <summary>")" vor der automatischen Klammer (#430): diese überspringen.</summary>
     procedure TrackAutoParen(const AView: IOTAEditView);
     /// <summary>Stelle des Cursors in AView für das zweite Strg+Leertaste (L3): Datei, Zeile, Zeichen, Zeilentext.
@@ -125,6 +139,9 @@ type
     property OnEnsureSession: TFunc<Boolean> read FOnEnsureSession write FOnEnsureSession;
     /// <summary>Ist die Liste der IDE gerade offen (L4)? Dann öffnet Tippen keine zweite Liste (L5).</summary>
     property OnIdeListOpen: TFunc<Boolean> read FOnIdeListOpen write FOnIdeListOpen;
+    /// <summary>Delphi 12, Betriebsart Plugin: „(“ oder „,“ wurde im Code getippt (CheckSignature); öffnet den
+    /// Parameter-Hint von dpcc. Gerufen gleich nach der Benachrichtigung im Hauptthread.</summary>
+    property OnTypedSignature: TProc<IOTAEditView> read FOnTypedSignature write FOnTypedSignature;
   end;
 
 implementation
@@ -499,6 +516,71 @@ begin
     end);
 end;
 
+procedure TDpccEditorCompletion.CheckDot(const AView: IOTAEditView; const ALineText: string; ACharacter: Integer);
+var
+  mView: IOTAEditView;
+begin
+  // Delphi 12, Betriebsart Plugin (siehe Kopf).
+  if (FTyping.Added <> '.') or
+    not TDpccAutoOpen.DotTrigger(ALineText, ACharacter, TDpccIdeSettings.Current.OpenAfterDot) then
+  begin
+    Exit;
+  end;
+  // Dieselben Vorprüfungen wie CheckTyped: Datei von dpcc, kein Platzhalter-Modus, Liste der IDE nicht offen.
+  if not Assigned(FOnHandles) or not FOnHandles(AView.Buffer.FileName) or PlaceholdersActive or
+    (Assigned(FOnIdeListOpen) and FOnIdeListOpen()) then
+  begin
+    Exit;
+  end;
+  Log('Punkt → Liste (Delphi 12, eigener Auslöser)');
+  mView := AView;
+  // Nicht im Benachrichtigungsaufruf selbst, sondern gleich danach (wie CheckTyped). Wie der Weg der IDE nach „.“
+  // (InvokeCodeCompletion): Sitzung anstoßen und trotzdem fragen; die übrigen Quellen liefern auch ohne Server.
+  TDpccMainThread.ForceQueue(TDpccFeature.Completion,
+    procedure
+    begin
+      if (mView.Buffer <> nil) and not FController.Active then
+      begin
+        if Assigned(FOnEnsureSession) then
+        begin
+          FOnEnsureSession();
+        end;
+        Invoke(mView, TDpccCompletionSource.Trigger);
+      end;
+    end);
+end;
+
+procedure TDpccEditorCompletion.CheckSignature(const AView: IOTAEditView; const ALineText: string;
+  ACharacter: Integer);
+var
+  mView: IOTAEditView;
+  mOpen: TProc<IOTAEditView>;
+begin
+  // Delphi 12, Betriebsart Plugin (siehe Kopf). Ob der Parameter-Hint von der Sicherung abgeschaltet ist, prüft der
+  // Haken (OnTypedSignature) des Managers.
+  if not CharInSet(FTyping.Added, ['(', ',']) or not Assigned(FOnTypedSignature) or
+    not TDpccAutoOpen.SignatureTrigger(ALineText, ACharacter, TDpccIdeSettings.Current.ParameterHints) then
+  begin
+    Exit;
+  end;
+  if not Assigned(FOnHandles) or not FOnHandles(AView.Buffer.FileName) then
+  begin
+    Exit;
+  end;
+  Log(Format('„%s“ → Parameter-Hint (Delphi 12, eigener Auslöser)', [string(FTyping.Added)]));
+  mView := AView;
+  mOpen := FOnTypedSignature;
+  // Nicht im Benachrichtigungsaufruf selbst, sondern gleich danach (wie CheckDot).
+  TDpccMainThread.ForceQueue(TDpccFeature.Signature,
+    procedure
+    begin
+      if mView.Buffer <> nil then
+      begin
+        mOpen(mView);
+      end;
+    end);
+end;
+
 procedure TDpccEditorCompletion.TrackAutoParen(const AView: IOTAEditView);
 var
   mRemoveAt: Integer;
@@ -595,6 +677,12 @@ begin
     if mTyped then
     begin
       CheckTyped(AView, mLineText, mCharacter);
+    end
+    // Delphi 12, Betriebsart Plugin: eigene Auslöser für „.“ sowie „(“ und „,“ (siehe Kopf).
+    else if TDpccIdeSettings.PluginBesideLsp then
+    begin
+      CheckDot(AView, mLineText, mCharacter);
+      CheckSignature(AView, mLineText, mCharacter);
     end;
   end;
   if FAutoParen.Active and mHasBuffer then

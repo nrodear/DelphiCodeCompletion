@@ -4,6 +4,8 @@
 // ganze Plugin, gelesen aus %APPDATA%\dpcc\usage.json beim ersten Zugriff,
 // gespeichert alle paar Übernahmen und beim Entladen. „Verlauf zurücksetzen“
 // auf der Optionsseite leert ihn sofort.
+// Ort nach derselben Regel wie settings.json (TDpccSettingsFiles.DataFile, Umgebungsvariable APPDATA); bis dahin
+// TPath.GetHomePath, das unter Windows derselbe Ordner ist. Ohne APPDATA bleibt der Verlauf nur im Speicher.
 
 interface
 
@@ -29,14 +31,15 @@ implementation
 
 uses
   System.SysUtils,
-  System.IOUtils,
-  dpcc.Core.Files.DataFile;
+  dpcc.Core.Files.DataFile,
+  dpcc.Core.Settings.Scopes;
 
 { TDpccIdeHistory }
 
 class function TDpccIdeHistory.FileName: string;
 begin
-  Result := TPath.Combine(TPath.Combine(TPath.GetHomePath, 'dpcc'), 'usage.json');
+  // Wie settings.json (dpcc.IDE.Foundation.Settings): %APPDATA%\dpcc; '' ohne APPDATA.
+  Result := TDpccSettingsFiles.DataFile(GetEnvironmentVariable('APPDATA'), TDpccSettingsFiles.cUsageName);
 end;
 
 class function TDpccIdeHistory.Instance: TDpccUsage;
@@ -45,8 +48,11 @@ begin
   begin
     FUsage := TDpccUsage.Create;
     // Fehlt, unbrauchbar oder gesperrt: leer beginnen; TDpccDataFile legt Unbrauchbares beiseite und
-    // protokolliert, eine gesperrte Datei schreibt Save nicht.
-    FUsage.LoadFromFile(FileName);
+    // protokolliert, eine gesperrte Datei schreibt Save nicht. Ohne Ort (kein APPDATA) nur im Speicher.
+    if FileName <> '' then
+    begin
+      FUsage.LoadFromFile(FileName);
+    end;
   end;
   Result := FUsage;
 end;
@@ -62,7 +68,7 @@ end;
 
 class procedure TDpccIdeHistory.Save;
 begin
-  if (FUsage = nil) or not FUsage.Changed then
+  if (FUsage = nil) or not FUsage.Changed or (FileName = '') then
   begin
     Exit;
   end;

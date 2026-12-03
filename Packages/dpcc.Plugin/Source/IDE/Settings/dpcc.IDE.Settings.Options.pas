@@ -113,6 +113,7 @@ begin
   TDpccIdeSettings.RefreshDiagnose;
   FPage.LoadFrom(TDpccIdeSettings.Current);
   // Abgleich mit dem Feld „Code Insight-Manager“ der IDE im selben Dialog (zuletzt geändert gilt); lebt mit der Seite.
+  // Delphi 12: Der Abgleich setzt das Feld der IDE nie auf dpcc (Plugin ≙ DelphiLSP, dpcc.Core.Settings.ProviderSync).
   TDpccProviderFieldSync.Attach(FPage);
 end;
 

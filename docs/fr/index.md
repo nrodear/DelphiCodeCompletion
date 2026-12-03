@@ -39,7 +39,8 @@ parenthèses.
 | Complétion | Ctrl+Espace | dpcc |
 | Aide aux paramètres | Ctrl+Maj+Espace | dpcc |
 | Infobulle sur les identificateurs | La souris s'attarde sur un identificateur | dpcc |
-| Liste qui s'ouvre d'elle-même après « . » | Saisie de « . » | dpcc s'il est le fournisseur Code Insight (mode Plugin) ; sinon DelphiLSP (IDE), et dpcc est désactivé |
+| Liste qui s'ouvre d'elle-même après « . » | Saisie de « . » | dpcc dans le mode Plugin (Delphi 13 comme fournisseur Code Insight, Delphi 12 avec un déclencheur propre à côté de DelphiLSP) ; sinon DelphiLSP (IDE), et dpcc est désactivé |
+| Aller à la définition, marques d'erreur (Error Insight) | Ctrl+clic, Alt+↑ ; pendant la saisie | Delphi 13 : saut par dpcc, Error Insight absent ; Delphi 12 : les deux par DelphiLSP |
 
 Le tableau vaut pour le mode Plugin. dpcc traite les fichiers portant les extensions `.pas`, `.dpr`,
 `.dpk` et `.inc`. Dans tous les autres fichiers, et dans le mode Off, c'est l'IDE qui reste responsable. Dans le mode

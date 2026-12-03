@@ -224,10 +224,13 @@ si elle est trouvée : sans EXE, « Server » est grisé.
 - Sans `dpcc.LspServer.exe` (composant « LSP server » désélectionné), Plugin s'applique : dpcc bascule le fournisseur
   sur dpcc et règle les options de l'IDE dont il a besoin (Help Insight, infobulles, délai). Cela prend effet après le
   redémarrage de Delphi ; la fenêtre Messages le signale. D'ici là, la liste après « . » vient encore de DelphiLSP.
+  Dans Delphi 12, le fournisseur reste DelphiLSP : les fenêtres de dpcc apparaissent aussitôt à côté, les options
+  (là aussi « Auto invoke » et « Code parameters » désactivés) s'appliquent après le redémarrage.
 - Un mode enregistré (y compris l'ancien interrupteur principal) continue de s'appliquer ; une mise à jour ne le
   change pas.
 - Un autre mode se choisit sous **Tools › Options › Third Party › dpcc** : « Off » (Delphi sans dpcc), « Plugin »
-  (dpcc est le fournisseur Code Insight, avec sa propre liste, son infobulle et son aide aux paramètres) ou « Server »
+  (propre liste, infobulle et aide aux paramètres de dpcc ; dans Delphi 13, dpcc est pour cela le fournisseur Code
+  Insight, dans Delphi 12 il travaille à côté de DelphiLSP) ou « Server »
   (l'IDE garde ses fenêtres, les réponses viennent de `dpcc.LspServer.exe`). Voir
   [Réglages](settings.md#mode-de-fonctionnement) et
   [Ce que dpcc modifie dans l'IDE](settings.md#ce-que-dpcc-modifie-dans-lide).
@@ -249,7 +252,8 @@ les supprimer.
 
 1. Pour que dpcc rende le fournisseur et les réglages de l'IDE : sous **Tools › Options › Third Party › dpcc**,
    choisir le mode « Off », fermer avec **OK** et redémarrer Delphi une fois. dpcc rétablit alors le fournisseur
-   (par défaut DelphiLSP) et annule ses réglages. Cela vaut pour chaque version de Delphi.
+   (par défaut DelphiLSP ; dans Delphi 12, c'est déjà le cas) et annule ses réglages. Cela vaut pour chaque version de
+   Delphi.
 2. Ouvrir **Component › Install Packages…**, choisir « dpcc - Delphi Pascal Code Completion » puis **Remove**.
 3. Fermer l'IDE.
 4. Retirer l'entrée du PATH : `powershell -NoProfile -File Tools\IdePath.ps1 -Action Remove` ou à la main sous
@@ -265,7 +269,8 @@ Ce qui reste ensuite et peut être supprimé à la main :
 | `%LOCALAPPDATA%\dpcc.LspServer` | caches et journal de `dpcc.LspServer.exe`, si le mode Server a été utilisé (voir [Serveur LSP](lsp-server.md#stockage)) |
 | dossier des BPL | `dpcc.IDE.Expert370.log`, si le journal de diagnostic était activé |
 
-Si l'on a sauté l'étape 1, dpcc peut rester inscrit comme fournisseur, et Help Insight, les infobulles et
-l'infobulle de valeur de l'IDE peuvent rester désactivés. Il faut alors choisir DelphiLSP dans les options Code
+Si l'on a sauté l'étape 1, dpcc peut rester inscrit comme fournisseur (Delphi 13), et Help Insight, les infobulles
+et l'infobulle de valeur de l'IDE peuvent rester désactivés, dans Delphi 12 aussi « Auto invoke » et « Code
+parameters ». Il faut alors choisir DelphiLSP dans les options Code
 Insight de l'IDE et réactiver ces réglages. Les emplacements dans le registre figurent sous
 [Réglages](settings.md#ce-que-dpcc-modifie-dans-lide).

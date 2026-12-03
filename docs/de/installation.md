@@ -219,10 +219,13 @@ zeigt die Seite dpcc: Ohne EXE ist „Server“ grau.
   Meldungsfenster.
 - Ohne `dpcc.LspServer.exe` (Komponente „LSP-Server“ abgewählt) gilt Plugin: dpcc stellt den Anbieter auf dpcc und
   die nötigen Schalter der IDE (Help Insight, Kurzhinweise, Verzögerung). Das wirkt nach dem Neustart von Delphi; das
-  Meldungsfenster nennt es. Bis dahin kommt die Liste nach „.“ noch von DelphiLSP.
+  Meldungsfenster nennt es. Bis dahin kommt die Liste nach „.“ noch von DelphiLSP. In Delphi 12 bleibt der Anbieter
+  DelphiLSP: Die Fenster von dpcc erscheinen gleich daneben, die Schalter (dort auch „Automatisch aufrufen“ und
+  „Code-Parameter“ aus) gelten nach dem Neustart.
 - Eine gespeicherte Betriebsart (auch der frühere Hauptschalter) gilt weiter; ein Update ändert sie nicht.
 - Eine andere Betriebsart wählt man unter **Tools › Optionen › Drittanbieter › dpcc**: „Aus“ (Delphi ohne dpcc),
-  „Plugin“ (dpcc ist der Code-Insight-Anbieter, mit eigener Liste, Tooltip und Parameter-Hint) oder „Server“ (die
+  „Plugin“ (eigene Liste, Tooltip und Parameter-Hint von dpcc; in Delphi 13 ist dpcc dafür der Code-Insight-Anbieter,
+  in Delphi 12 arbeitet es neben DelphiLSP) oder „Server“ (die
   IDE behält ihre Fenster, die Antworten kommen von `dpcc.LspServer.exe`). Siehe
   [Einstellungen](settings.md#betriebsart) und [Was dpcc an der IDE umstellt](settings.md#was-dpcc-an-der-ide-umstellt).
 
@@ -242,7 +245,8 @@ Neubau liegen diese Dateien noch im BPL-Ordner; das Plugin lädt sie nicht mehr,
 
 1. Damit dpcc den Anbieter und die Schalter der IDE zurückgibt: unter **Tools › Optionen › Drittanbieter › dpcc**
    die Betriebsart „Aus“ wählen, mit **OK** schließen und Delphi einmal neu starten. dpcc stellt dann den Anbieter
-   zurück (Vorgabe DelphiLSP) und dreht seine Schalter zurück. Das gilt je Delphi-Version.
+   zurück (Vorgabe DelphiLSP; in Delphi 12 ist er das schon) und dreht seine Schalter zurück. Das gilt je
+   Delphi-Version.
 2. **Komponenten › Packages installieren** öffnen, „dpcc - Delphi Pascal Code Completion“ wählen und **Entfernen**.
 3. Die IDE schließen.
 4. Den PATH-Eintrag entfernen: `powershell -NoProfile -File Tools\IdePath.ps1 -Action Remove` oder von Hand unter
@@ -258,7 +262,7 @@ Was danach noch liegt und von Hand gelöscht werden kann:
 | `%LOCALAPPDATA%\dpcc.LspServer` | Caches und Protokoll von `dpcc.LspServer.exe`, falls die Betriebsart Server lief (siehe [LSP-Server](lsp-server.md#ablage)) |
 | BPL-Ordner | `dpcc.IDE.Expert370.log`, falls das Diagnoseprotokoll an war |
 
-Hat man Schritt 1 ausgelassen, bleibt eventuell dpcc als Anbieter eingetragen, und Help Insight, die Kurzhinweise und
-der Wert-Tooltip der IDE bleiben aus. Dann in den Code-Insight-Optionen der IDE DelphiLSP wählen und die Schalter
-wieder einschalten. Die Registry-Orte stehen unter
+Hat man Schritt 1 ausgelassen, bleibt eventuell dpcc als Anbieter eingetragen (Delphi 13), und Help Insight, die
+Kurzhinweise und der Wert-Tooltip der IDE bleiben aus, in Delphi 12 auch „Automatisch aufrufen“ und
+„Code-Parameter“. Dann in den Code-Insight-Optionen der IDE DelphiLSP wählen und die Schalter wieder einschalten. Die Registry-Orte stehen unter
 [Einstellungen](settings.md#was-dpcc-an-der-ide-umstellt).

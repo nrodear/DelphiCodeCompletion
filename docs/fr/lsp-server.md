@@ -68,12 +68,16 @@ par exemple depuis un autre mode :
    paramètres de code (`Auto Code Parameters`) et infobulle Symbol Insight (`Declaration Information`). Lors du
    passage à Off, il les remet aux valeurs antérieures. Dans la boîte de dialogue Code Insight de l’IDE, il n’y a rien
    à désactiver pour le serveur. Détails : [Réglages](settings.md#options-dans-le-mode-server).
-3. Si le changement vient du mode Plugin (ou si un autre fournisseur était choisi), le fournisseur change. Si, dans
-   Delphi 13, le champ « Code Insight Manager » de l’IDE a suivi dans la même boîte de dialogue, cela s’applique avec
+3. Si, dans Delphi 13, le changement vient du mode Plugin (ou si un autre fournisseur était choisi), le fournisseur
+   change. Si le champ « Code Insight Manager » de l’IDE a suivi dans la même boîte de dialogue, cela s’applique avec
    OK : si l’IDE relance alors son serveur, c’est directement `dpcc.LspServer.exe` ; un `DelphiLSP.exe` d’origine déjà
    lancé reste jusqu’à la prochaine ouverture d’un groupe de projets (voir
-   [Réglages](settings.md#les-deux-emplacements-dans-la-boîte-de-dialogue-des-options)). Sinon (et toujours dans
-   Delphi 12), redémarrer Delphi. S’il vient du mode Off, fermer puis rouvrir le groupe de projets : l’IDE lance son
+   [Réglages](settings.md#les-deux-emplacements-dans-la-boîte-de-dialogue-des-options)). Sinon, redémarrer Delphi.
+   Dans Delphi 12, le fournisseur est déjà DelphiLSP, même en mode Plugin ; seul un autre fournisseur y change, avec
+   effet après le redémarrage. Depuis Plugin, il faut dans Delphi 12, comme depuis Off, rouvrir le groupe de projets ;
+   comme Plugin y avait désactivé « Auto invoke » et « Code parameters », que Server réactive, l’IDE n’interroge le
+   serveur avec ces options qu’après le redémarrage de Delphi 12. S’il vient du mode Off, fermer puis rouvrir le
+   groupe de projets : l’IDE lance son
    serveur lorsque la première unité d’un groupe de projets est affichée, un par groupe, et un serveur lancé reste
    jusqu’à la fermeture du groupe. Si dpcc a activé à cette occasion l’une des quatre options (la fenêtre Messages les
    nomme), elle ne s’applique qu’après le prochain démarrage de Delphi : l’IDE ne lit ces options qu’au démarrage.
@@ -124,10 +128,13 @@ Le journal propre de l’EXE se trouve sous son [stockage](#stockage).
 - Tant qu’un `dpcc.LspServer.exe` lancé par le hook tourne encore, le serveur intégré ne démarre pas, même si Plugin
   s’applique entre-temps (journal « Eingebauter Server nicht gestartet: dpcc.LspServer.exe läuft noch an Stelle von
   DelphiLSP … »). L’IDE termine le processus lors du passage à dpcc ou à la fermeture du groupe de projets ; ensuite,
-  le serveur intégré peut démarrer. Les versions antérieures le bloquaient après une redirection jusqu’au redémarrage
-  de Delphi.
+  le serveur intégré peut démarrer. Dans Delphi 12, le fournisseur ne change pas avec Plugin ; le processus ne s’y
+  termine qu’à la fermeture du groupe de projets. Les versions antérieures le bloquaient après une redirection
+  jusqu’au redémarrage de Delphi.
 - Lors du passage à Server, dpcc arrête le serveur intégré (journal « Eingebauter Server: gestoppt … »).
-- Dans le mode Plugin, le hook ne redirige jamais ; l’IDE n’appelle de toute façon pas DelphiLSP.
+- Dans le mode Plugin, le hook ne redirige jamais. Dans Delphi 13, l’IDE n’appelle de toute façon pas DelphiLSP. Dans
+  Delphi 12, DelphiLSP reste le fournisseur : l’IDE lance le `DelphiLSP.exe` d’origine (journal « … nicht umgeleitet
+  (Betriebsart Plugin) »), qui tourne à côté du serveur intégré de dpcc et fournit Error Insight et Ctrl+clic.
 
 ### Limites
 
@@ -137,8 +144,9 @@ Le journal propre de l’EXE se trouve sous son [stockage](#stockage).
   et ne s’y charge pas.
 - Si l’EXE manque ou si son lancement échoue, c’est le DelphiLSP d’origine qui démarre ; une ligne figure dans le
   journal.
-- Le plantage de Delphi 12 à l’affichage d’une unité contenant un nombre à virgule flottante ne se produit pas en
-  fonctionnement LSP ; en dehors, la protection anti-plantage l’intercepte (voir
+- Le plantage de Delphi 12 à l’affichage d’une unité contenant un nombre à virgule flottante ne se produit pas avec
+  DelphiLSP comme gestionnaire, donc dans aucun mode de dpcc (dans Delphi 12, DelphiLSP reste gestionnaire même en
+  mode Plugin) ; avec un autre gestionnaire, la protection anti-plantage l’intercepte (voir
   [Dépannage](troubleshooting.md#plantage-de-delphi-12-à-laffichage-dune-unité-avec-un-nombre-à-virgule-flottante)).
 
 ## Stockage

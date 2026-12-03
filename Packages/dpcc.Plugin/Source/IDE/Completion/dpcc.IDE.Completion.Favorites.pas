@@ -7,6 +7,9 @@
 // Einstellungsseite listet und entfernt sie über Items und Remove. Andere Teile des Plugins (etwa der Reiter
 // „Gemerkt“ der Willkommensseite, #755) lesen die Datei über FileName und TDpccFavorites.LoadFromFile, ohne
 // Server.
+// Ort nach derselben Regel wie settings.json und usage.json (TDpccSettingsFiles.DataFile, Umgebungsvariable
+// APPDATA); bis dahin TPath.GetHomePath, das unter Windows derselbe Ordner ist. Ohne APPDATA bleiben die Favoriten
+// nur im Speicher.
 
 interface
 
@@ -18,7 +21,7 @@ type
   private class var
     FFavorites: TDpccFavorites;
   public
-    /// <summary>%APPDATA%\dpcc\favorites.json.</summary>
+    /// <summary>%APPDATA%\dpcc\favorites.json; '' ohne APPDATA.</summary>
     class function FileName: string; static;
     class function Instance: TDpccFavorites; static;
     /// <summary>Speichert, wenn sich etwas geändert hat; Fehler stören die IDE nie.</summary>
@@ -34,14 +37,15 @@ implementation
 
 uses
   System.SysUtils,
-  System.IOUtils,
-  dpcc.Core.Files.DataFile;
+  dpcc.Core.Files.DataFile,
+  dpcc.Core.Settings.Scopes;
 
 { TDpccIdeFavorites }
 
 class function TDpccIdeFavorites.FileName: string;
 begin
-  Result := TPath.Combine(TPath.Combine(TPath.GetHomePath, 'dpcc'), 'favorites.json');
+  // Wie settings.json und usage.json (dpcc.IDE.Completion.History): %APPDATA%\dpcc; '' ohne APPDATA.
+  Result := TDpccSettingsFiles.DataFile(GetEnvironmentVariable('APPDATA'), TDpccSettingsFiles.cFavoritesName);
 end;
 
 class function TDpccIdeFavorites.Instance: TDpccFavorites;
@@ -50,15 +54,18 @@ begin
   begin
     FFavorites := TDpccFavorites.Create;
     // Fehlt, unbrauchbar oder gesperrt: leer beginnen; TDpccDataFile legt Unbrauchbares beiseite und
-    // protokolliert, eine gesperrte Datei schreibt Save nicht.
-    FFavorites.LoadFromFile(FileName);
+    // protokolliert, eine gesperrte Datei schreibt Save nicht. Ohne Ort (kein APPDATA) nur im Speicher.
+    if FileName <> '' then
+    begin
+      FFavorites.LoadFromFile(FileName);
+    end;
   end;
   Result := FFavorites;
 end;
 
 class procedure TDpccIdeFavorites.Save;
 begin
-  if (FFavorites = nil) or not FFavorites.Changed then
+  if (FFavorites = nil) or not FFavorites.Changed or (FileName = '') then
   begin
     Exit;
   end;

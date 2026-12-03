@@ -15,7 +15,8 @@
 //     unverändert durch. Flags, Handles, Umgebung, Arbeitsordner und StartupInfo bleiben, wie die IDE sie setzt.
 //   - Gegenseitiger Ausschluss: Nach einer Umleitung in dieser Sitzung (Redirected) startet der eingebaute Server
 //     nicht mehr, bis Delphi neu startet (dpcc.IDE.CodeInsight.Manager.Session.RequestStart). Im Plugin-Betrieb
-//     leitet der Hook nie um (Betriebsart <> Server), und die IDE ruft DelphiLSP dann ohnehin nicht.
+//     leitet der Hook nie um (Betriebsart <> Server). Delphi 13 ruft DelphiLSP dann ohnehin nicht; unter Delphi 12
+//     bleibt DelphiLSP dort der Code-Insight-Anbieter und läuft wie gewohnt (das Original geht unverändert durch).
 //   - Solange der Optionsdialog mit der Seite „dpcc“ offen ist, gilt deren Betriebsart (SetPendingMode): Mit OK stellt
 //     die IDE einen über den Abgleich gesetzten Anbieter sofort um und startet DelphiLSP schon, bevor die Seite
 //     speichert (gemessen in Delphi 13 am 30.11.2026). Nach dem Speichern bzw. Abbrechen ClearPendingMode.

@@ -49,6 +49,19 @@ type
     /// Auslöser bleiben, wie sie sind; Vorgabe an.</summary>
     [Test]
     procedure DotOpensOnlyWithSetting;
+    /// <summary>Delphi 12, Betriebsart Plugin (eigene Auslöser): Der Tracker meldet das eine hinzugekommene Zeichen
+    /// jeder Art (auch „.“), sonst #0; Typed bleibt, wie es war.</summary>
+    [Test]
+    procedure TrackerReportsAddedCharacter;
+    /// <summary>Delphi 12, Plugin: eigener Auslöser für „.“ im Code hinter einem Namen, „)“ oder „]“; nicht ohne den
+    /// Schalter, nicht bei „..“, nicht hinter einer Zahl, nicht in Kommentar oder String, nicht ohne „.“ vor dem
+    /// Cursor.</summary>
+    [Test]
+    procedure DotTriggerRules;
+    /// <summary>Delphi 12, Plugin: eigener Auslöser für den Parameter-Hint bei „(“ und „,“ im Code; nicht ohne den
+    /// Parameter-Hint von dpcc, nicht in Kommentar oder String, nicht bei „(*“, nicht bei anderen Zeichen.</summary>
+    [Test]
+    procedure SignatureTriggerRules;
   end;
 
 implementation
@@ -571,6 +584,113 @@ begin
     Assert.IsTrue(TDpccAutoOpen.TriggerAllowed(mChar, False), 'aus: #' + IntToStr(Ord(mChar)));
     Assert.IsTrue(TDpccAutoOpen.TriggerAllowed(mChar, True), 'an: #' + IntToStr(Ord(mChar)));
   end;
+end;
+
+{ Delphi 12, Betriebsart Plugin: eigene Auslöser }
+
+/// <summary>Zeichen als Text für den Vergleich; #0 als „#0“.</summary>
+function CharText(AChar: Char): string;
+begin
+  if AChar = #0 then
+  begin
+    Result := '#0';
+  end
+  else
+  begin
+    Result := AChar;
+  end;
+end;
+
+procedure TDpccAutoOpenTests.TrackerReportsAddedCharacter;
+var
+  mTracker: TDpccTypingTracker;
+begin
+  mTracker := Default(TDpccTypingTracker);
+  Assert.AreEqual('#0', CharText(mTracker.Added), 'ohne Stand');
+  Assert.IsFalse(mTracker.Typed('A.pas', 1, 3, 'abc'), 'ohne vorigen Stand');
+  Assert.AreEqual('#0', CharText(mTracker.Added), 'ohne vorigen Stand nichts gemeldet');
+  // Punkt: kein Tippen eines Bezeichners, aber gemeldet.
+  Assert.IsFalse(mTracker.Typed('A.pas', 1, 4, 'abc.'));
+  Assert.AreEqual('.', CharText(mTracker.Added), 'Punkt');
+  // Bezeichnerzeichen: Typed wie bisher, auch gemeldet.
+  Assert.IsTrue(mTracker.Typed('A.pas', 1, 5, 'abc.X'));
+  Assert.AreEqual('X', CharText(mTracker.Added), 'Buchstabe');
+  // Zwei Zeichen auf einmal, Rücktaste, keine Änderung: nichts.
+  Assert.IsFalse(mTracker.Typed('A.pas', 1, 7, 'abc.XYZ'));
+  Assert.AreEqual('#0', CharText(mTracker.Added), 'zwei Zeichen');
+  Assert.IsFalse(mTracker.Typed('A.pas', 1, 6, 'abc.XY'));
+  Assert.AreEqual('#0', CharText(mTracker.Added), 'Rücktaste');
+  Assert.IsFalse(mTracker.Typed('A.pas', 1, 6, 'abc.XY'));
+  Assert.AreEqual('#0', CharText(mTracker.Added), 'keine Änderung');
+  // Klammer gemeldet; andere Zeile: nichts; Reset vergisst auch das Zeichen.
+  Assert.IsFalse(mTracker.Typed('A.pas', 1, 7, 'abc.XY('));
+  Assert.AreEqual('(', CharText(mTracker.Added), 'Klammer');
+  Assert.IsFalse(mTracker.Typed('A.pas', 2, 1, '.'));
+  Assert.AreEqual('#0', CharText(mTracker.Added), 'andere Zeile');
+  Assert.IsFalse(mTracker.Typed('A.pas', 2, 2, '..'));
+  Assert.AreEqual('.', CharText(mTracker.Added), 'zweiter Punkt');
+  mTracker.Reset;
+  Assert.AreEqual('#0', CharText(mTracker.Added), 'nach Reset');
+end;
+
+procedure TDpccAutoOpenTests.DotTriggerRules;
+
+  function Dot(const ALine: string; AOpenAfterDot: Boolean = True): Boolean;
+  begin
+    // Cursor direkt hinter dem letzten Zeichen der Zeile.
+    Result := TDpccAutoOpen.DotTrigger(ALine, Length(ALine), AOpenAfterDot);
+  end;
+
+begin
+  Assert.IsTrue(Dot('  Self.'), 'hinter einem Namen');
+  Assert.IsTrue(Dot('  List.Items[0].'), 'hinter ]');
+  Assert.IsTrue(Dot('  GetFoo().'), 'hinter )');
+  Assert.IsTrue(Dot('  x1.'), 'Name mit Ziffer');
+  Assert.IsTrue(Dot('  s := ''a.b''; Self.'), 'hinter einem geschlossenen String');
+  Assert.IsTrue(Dot('  { x } Self.'), 'hinter einem geschlossenen Kommentar');
+  Assert.IsFalse(Dot('  Self.', False), 'ohne „Nach dem Punkt automatisch öffnen“');
+  Assert.IsFalse(Dot('  for i := 1..'), 'zweiter Punkt eines Bereichs');
+  Assert.IsFalse(Dot('  x := 1.'), 'hinter einer Zahl');
+  Assert.IsFalse(Dot('  x := 1E5.'), 'hinter einer Zahl mit Exponent');
+  Assert.IsFalse(Dot('  x := $FF.'), 'hinter einer Hexzahl');
+  Assert.IsFalse(Dot('  c := #13.'), 'hinter einem Zeichencode');
+  Assert.IsFalse(Dot('  // Self.'), 'im Zeilenkommentar');
+  Assert.IsFalse(Dot('  { Self.'), 'im offenen Kommentar');
+  Assert.IsFalse(Dot('  s := ''Self.'), 'im String');
+  Assert.IsFalse(Dot('  Self'), 'kein Punkt vor dem Cursor');
+  Assert.IsFalse(Dot(''), 'leere Zeile');
+  // Erster Punkt eines Bereichs, mitten in der Zeile getippt („Low.|.High“).
+  Assert.IsFalse(TDpccAutoOpen.DotTrigger('  Low..High', 6, True), 'vor einem zweiten Punkt');
+  Assert.IsTrue(TDpccAutoOpen.DotTrigger('  Self.Free', 7, True), 'mitten in der Zeile');
+  Assert.IsFalse(TDpccAutoOpen.DotTrigger('  Self.', 0, True), 'Cursor am Zeilenanfang');
+  Assert.IsFalse(TDpccAutoOpen.DotTrigger('  Self.', 99, True), 'Cursor hinter der Zeile');
+end;
+
+procedure TDpccAutoOpenTests.SignatureTriggerRules;
+
+  function Sig(const ALine: string; AParameterHints: Boolean = True): Boolean;
+  begin
+    // Cursor direkt hinter dem letzten Zeichen der Zeile.
+    Result := TDpccAutoOpen.SignatureTrigger(ALine, Length(ALine), AParameterHints);
+  end;
+
+begin
+  Assert.IsTrue(Sig('  ShowMessage('), '„(“ hinter einem Namen');
+  Assert.IsTrue(Sig('  Format(''%d'','), '„,“ hinter einem geschlossenen String');
+  Assert.IsTrue(Sig('  Foo(1, Bar(2),'), '„,“ in einem verschachtelten Aufruf');
+  Assert.IsTrue(Sig('  { x } Foo('), 'hinter einem geschlossenen Kommentar');
+  Assert.IsFalse(Sig('  ShowMessage(', False), 'ohne Parameter-Hint von dpcc');
+  Assert.IsFalse(Sig('  // Foo('), 'im Zeilenkommentar');
+  Assert.IsFalse(Sig('  { Foo('), 'im offenen Kommentar');
+  Assert.IsFalse(Sig('  s := ''a,'), 'im String');
+  Assert.IsFalse(Sig('  Self.'), 'Punkt ist kein Auslöser des Parameter-Hints');
+  Assert.IsFalse(Sig('  x := [1'), 'anderes Zeichen');
+  Assert.IsFalse(Sig(''), 'leere Zeile');
+  // „(“ vor „*“ beginnt einen Kommentar; mitten in der Zeile getippt.
+  Assert.IsFalse(TDpccAutoOpen.SignatureTrigger('  (* x *)', 3, True), '„(*“');
+  Assert.IsTrue(TDpccAutoOpen.SignatureTrigger('  Foo(x)', 6, True), 'mitten in der Zeile');
+  Assert.IsFalse(TDpccAutoOpen.SignatureTrigger('  Foo(', 0, True), 'Cursor am Zeilenanfang');
+  Assert.IsFalse(TDpccAutoOpen.SignatureTrigger('  Foo(', 99, True), 'Cursor hinter der Zeile');
 end;
 
 initialization

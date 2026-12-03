@@ -16,6 +16,11 @@
 // ihn); alte Merker an Borland.EditOptions.Pascal werden aufgeräumt; Plugin und Server teilen sich den Satz.
 // Fehler der IDE-Prüfung vom 28.11.2026: Wahl im Code-Insight-Dialog samt OK und Beenden, Hinweis bei Aus ↔ Server,
 // Merker je Registry-Profil, „wartet auf den Neustart“, Texte ohne Hauptschalter, Protokollzeile ohne Enabled.
+// Delphi 12 seit 03.12.2026 (Entscheidung des Nutzers): In der Betriebsart Plugin bleibt der Code-Insight-Manager
+// DelphiLSP (TDpccIdeCheck.PluginKeepsLsp). Ein gespeichertes Plugin mit DelphiLSP bleibt beim Start Plugin, dpcc wird
+// nie Anbieter, und dpcc stellt dort Auto Invoke und Auto Code Parameters aus, Auto Code Completions nicht mehr an.
+// Die Tests mit Delphi-12-Eingaben, die das frühere Verhalten erwarteten, sind darauf angepasst (Kommentar „Delphi 12
+// seit 03.12.2026“); Delphi 13 bleibt unverändert.
 
 interface
 
@@ -255,6 +260,36 @@ type
     /// erneut, aber nur, wo wieder der Wert von vor dem Rückweg steht.</summary>
     [Test]
     procedure ExitRepairsRestoreAfterIdeWriteBack;
+    /// <summary>Delphi 12 (Entscheidung vom 03.12.2026): Betriebsart Plugin ohne Managerwechsel nur unter BDS 23.0
+    /// (auch mit eigenem Registry-Profil und als blanke Version), nicht unter 37.0, nicht ohne Basisschlüssel.
+    /// </summary>
+    [Test]
+    procedure PluginKeepsLspOnlyDelphi12;
+    /// <summary>Delphi 12, Start: Plugin mit DelphiLSP (oder ohne Anbieterwert) bleibt Plugin, der Anbieter bleibt
+    /// unberührt; Plugin mit dpcc (Altbestand) bleibt Plugin, der Anbieter geht ohne Merker zurück auf DelphiLSP, der
+    /// Merker „Anbieter = dpcc“ entfällt, Hinweis „wirkt nach dem Neustart von Delphi 12“; Plugin mit einem anderen
+    /// Anbieter → Aus wie bisher; Aus und Server unverändert. Delphi 13 mit denselben Eingaben wie bisher.</summary>
+    [Test]
+    procedure Delphi12PluginPlanAtStart;
+    /// <summary>Delphi 12, Plugin: Auto Invoke und Auto Code Parameters aus, Help Insight und Declaration Information
+    /// nur mit dem eigenen Tooltip, ToolTip Watches wie bisher; Auto Code Completions und Error Insight nie; je ein
+    /// Merker mit dem Wert davor. Rückweg bei Plugin → Server und Plugin → Aus, Hinweg Server → Plugin.</summary>
+    [Test]
+    procedure Delphi12PluginTargetsAndWayBack;
+    /// <summary>Delphi 12: Die einmalige Übernahme der Startwerte nimmt die von dpcc geschriebenen False-Werte (Auto
+    /// Invoke) nicht als Wunsch des Nutzers, sondern den Wert davor aus dem Merker.</summary>
+    [Test]
+    procedure Delphi12AdoptionIgnoresOwnValues;
+    /// <summary>Delphi 12, Wahl im Code-Insight-Dialog (wie ProviderChosen, Gegenprüfung und AtExit): dpcc gewählt →
+    /// Plugin, der Anbieter geht zurück auf DelphiLSP und wird in keinem Anlass dpcc; DelphiLSP unter Plugin bleibt
+    /// Plugin, unter Server Server, unter Aus Aus.</summary>
+    [Test]
+    procedure Delphi12ProviderChoice;
+    /// <summary>Delphi 12, Plugin mit DelphiLSP: Statuszeilen und Prüfung ohne Fehler und ohne Abweichung,
+    /// Protokollzeile „(Delphi 12: Manager bleibt DelphiLSP)“; läuft noch dpcc, wartet nur der Anbieter DelphiLSP auf
+    /// den Neustart; Hinweis nach OK, wenn Optionen umgestellt wurden.</summary>
+    [Test]
+    procedure Delphi12PluginStatusAndLogLines;
   end;
 
 implementation
@@ -476,6 +511,9 @@ var
   mResult: TDpccIdeCheckResult;
 begin
   mInput := Delphi12;
+  // Delphi 12 seit 03.12.2026: Ein gespeichertes Plugin bliebe mit DelphiLSP Plugin (Delphi12PluginPlanAtStart);
+  // hier die Betriebsart Aus.
+  mInput.Dpcc := State(False, True, True);
   mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
   Assert.AreEqual(Ord(TDpccIdeMode.Ide), Ord(mPlan.Mode), 'Betriebsart');
   Assert.IsFalse(mPlan.Enabled, 'dpcc aus');
@@ -654,7 +692,15 @@ begin
   mBefore.Values := Copy(mInput.Values);
   mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn);
   mPlan.ApplyTo(mInput);
-  Assert.AreEqual(TDpccIdeCheck.cDpccId, mInput.ProviderId, 'Anbieter dpcc');
+  // Delphi 12 seit 03.12.2026: Der Anbieter bleibt DelphiLSP.
+  if ABaseKey = cBase12 then
+  begin
+    Assert.AreEqual(TDpccIdeCheck.cDelphiLspId, mInput.ProviderId, 'Delphi 12: Anbieter bleibt DelphiLSP');
+  end
+  else
+  begin
+    Assert.AreEqual(TDpccIdeCheck.cDpccId, mInput.ProviderId, 'Anbieter dpcc');
+  end;
   Assert.AreEqual('-1', ValueOf(mInput, mKey, TDpccIdeCheck.cAutoInvokeDelay), 'Verzögerung');
   Assert.AreEqual('False', ValueOf(mInput, mKey, TDpccIdeCheck.cHelpInsight), 'Help Insight');
   Assert.AreEqual('False', ValueOf(mInput, cGlobal, TDpccIdeCheck.cAutoInvokeOnParameterInsight), 'global');
@@ -666,7 +712,8 @@ begin
   mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOff);
   Assert.AreEqual(Ord(TDpccIdeMode.Ide), Ord(mPlan.Mode), 'Betriebsart IDE');
   Assert.IsFalse(mPlan.Enabled, 'dpcc aus');
-  Assert.IsTrue(mPlan.ProviderChanged, 'Anbieter zurück');
+  // Delphi 12 seit 03.12.2026: Der Anbieter war nie umgestellt, nichts zurückzustellen.
+  Assert.IsTrue((ABaseKey <> cBase12) = mPlan.ProviderChanged, 'Anbieter zurück (nur Delphi 13)');
   Assert.AreEqual(0, Integer(Length(mPlan.KeptNames)), 'nichts fremd geändert');
   mPlan.ApplyTo(mInput);
   Assert.AreEqual(0, Integer(Length(mInput.Markers)), 'Merker entfallen');
@@ -725,26 +772,42 @@ begin
   mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
   Assert.AreEqual(Ord(TDpccIdeMode.Dpcc), Ord(mPlan.Mode), 'Betriebsart dpcc');
   Assert.IsTrue(mPlan.Enabled and mPlan.EnabledChanged, 'Plugin an');
-  Assert.IsFalse(mPlan.ProviderChanged, 'Anbieter ist schon dpcc');
-  // Werte mit passender Vorgabe bzw. schon passend (Auto Code Completions, Verzögerung, Parameter) bleiben.
-  Assert.IsFalse(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoCodeCompletions, mWrite), 'passt schon');
+  // Delphi 12 seit 03.12.2026: Der Anbieter dpcc geht zurück auf DelphiLSP (ohne Merker), dpcc stellt dort Auto
+  // Invoke und Auto Code Parameters aus.
+  Assert.IsTrue(mPlan.ProviderChanged, 'Anbieter zurück auf DelphiLSP');
+  Assert.IsTrue(HasWrite(mPlan, cSrc, TDpccIdeCheck.cProviderValue, mWrite) and
+    (mWrite.Value = TDpccIdeCheck.cDelphiLspId), 'Anbieter DelphiLSP');
+  // Werte mit passender Vorgabe bzw. schon passend (Verzögerung) bleiben; Programmierhilfe fasst dpcc nicht an.
+  Assert.IsFalse(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoCodeCompletions, mWrite), 'Programmierhilfe unberührt');
   Assert.IsFalse(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoInvokeDelay, mWrite), '-1 passt');
   for mName in cNames do
   begin
     Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'False') and not mWrite.Delete,
       mName + ' am Ort von DelphiLSP');
   end;
+  for mName in [TDpccIdeCheck.cAutoInvoke, TDpccIdeCheck.cAutoCodeParameters] do
+  begin
+    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'False') and not mWrite.Delete,
+      mName + ' am Ort von DelphiLSP aus');
+  end;
   Assert.IsFalse(WritesAt(mPlan, cPas), 'nichts an Borland.EditOptions.Pascal');
-  Assert.AreEqual(3, Integer(Length(mPlan.Writes)), 'Schreibaktionen');
-  Assert.AreEqual(3, Integer(Length(mPlan.MarkerWrites)), 'Merker');
+  Assert.AreEqual(6, Integer(Length(mPlan.Writes)), 'Schreibaktionen');
+  Assert.AreEqual(5, Integer(Length(mPlan.MarkerWrites)), 'Merker');
   for mMarker in mPlan.MarkerWrites do
   begin
     Assert.IsTrue(StartsText('IdeSet 23.0 Code Insight\', mMarker.StoreName), mMarker.StoreName);
     Assert.AreEqual(cLsp, mMarker.Key, mMarker.Name + ': Ort');
-    Assert.IsTrue(mMarker.OriginalExists and (mMarker.Original = 'True'), mMarker.Name + ': davor True');
+    if SameText(mMarker.Name, TDpccIdeCheck.cAutoInvoke) then
+    begin
+      Assert.IsFalse(mMarker.OriginalExists, mMarker.Name + ': fehlte davor');
+    end
+    else
+    begin
+      Assert.IsTrue(mMarker.OriginalExists and (mMarker.Original = 'True'), mMarker.Name + ': davor True');
+    end;
   end;
-  Assert.IsTrue(ContainsText(mPlan.LogLine, 'gesetzt: Help Insight, Declaration Information, ToolTip Watches'),
-    mPlan.LogLine);
+  Assert.IsTrue(ContainsText(mPlan.LogLine, 'gesetzt: Auto Invoke, Auto Code Parameters, Help Insight, ' +
+    'Declaration Information, ToolTip Watches'), mPlan.LogLine);
   Assert.AreEqual(0, Integer(Length(mPlan.CleanedNames)), 'nichts aufzuräumen');
   mPlan.ApplyTo(mInput);
   mResult := TDpccIdeCheck.Evaluate(mInput);
@@ -809,7 +872,8 @@ var
   mTrigger: TDpccIdeContextTrigger;
   mName: string;
 begin
-  // 0: Hauptschalter aus; 1: DelphiLSP im Code-Insight-Dialog der IDE (ProviderChosen: Start mit dem Anbieter).
+  // 0: Hauptschalter aus; 1: Neustart mit gespeicherter Betriebsart Aus. Delphi 12 seit 03.12.2026: Durchgang 1 war
+  // „DelphiLSP im Code-Insight-Dialog der IDE“; das lässt Plugin jetzt stehen (Delphi12ProviderChoice).
   for mPass := 0 to 1 do
   begin
     mInput := Delphi12;
@@ -822,7 +886,7 @@ begin
     else
     begin
       mTrigger := TDpccIdeContextTrigger.Start;
-      mInput.ProviderId := TDpccIdeCheck.cDelphiLspId;
+      mInput.Dpcc.Enabled := False;
     end;
     mPlan := TDpccIdeContext.Plan(mInput, mTrigger);
     Assert.AreEqual(Ord(TDpccIdeMode.Ide), Ord(mPlan.Mode), 'Betriebsart IDE, Durchgang ' + IntToStr(mPass));
@@ -835,9 +899,10 @@ begin
     end;
     Assert.IsFalse(WritesAt(mPlan, cPas), 'nichts an Borland.EditOptions.Pascal');
     Assert.AreEqual(0, Integer(Length(mPlan.CleanedNames)), 'nichts aufzuräumen');
-    Assert.IsTrue(HasWrite(mPlan, cSrc, TDpccIdeCheck.cProviderValue, mWrite), 'Anbieter zurück');
-    Assert.AreEqual(TDpccIdeCheck.cDelphiLspId, mWrite.Value, 'DelphiLSP');
+    // Delphi 12 seit 03.12.2026: Der Anbieter blieb DelphiLSP, nichts zurückzustellen.
+    Assert.IsFalse(WritesAt(mPlan, cSrc), 'Anbieter unberührt');
     mPlan.ApplyTo(mInput);
+    Assert.AreEqual(TDpccIdeCheck.cDelphiLspId, mInput.ProviderId, 'DelphiLSP');
     for mName in cNames do
     begin
       Assert.AreEqual('True', ValueOf(mInput, cLsp, mName), mName + ': wie vorher');
@@ -876,18 +941,25 @@ begin
     Assert.IsTrue(MatchText(mName, mPlan.CleanedNames), mName + ': aufgeräumt');
   end;
   Assert.IsTrue(ContainsText(mPlan.LogLine, 'aufgeräumt (alter Ort)'), mPlan.LogLine);
-  Assert.AreEqual(3, Integer(Length(mPlan.MarkerWrites)), 'neue Merker nur am Ort von DelphiLSP');
+  // Delphi 12 seit 03.12.2026: dazu Auto Invoke und Auto Code Parameters aus; der Anbieter zurück auf DelphiLSP, sein
+  // Merker entfällt.
+  Assert.AreEqual(5, Integer(Length(mPlan.MarkerWrites)), 'neue Merker nur am Ort von DelphiLSP');
   for mMarker in mPlan.MarkerWrites do
   begin
     Assert.AreEqual(cLsp, mMarker.Key, mMarker.Name + ': neuer Merker am Ort von DelphiLSP');
-    Assert.IsTrue(mMarker.OriginalExists and (mMarker.Original = 'True'), mMarker.Name + ': davor True');
+    Assert.IsTrue(SameText(mMarker.Name, TDpccIdeCheck.cAutoInvoke) or
+      (mMarker.OriginalExists and (mMarker.Original = 'True')), mMarker.Name + ': davor True');
   end;
+  Assert.IsTrue(HasWrite(mPlan, cSrc, TDpccIdeCheck.cProviderValue, mWrite) and
+    (mWrite.Value = TDpccIdeCheck.cDelphiLspId), 'Anbieter zurück auf DelphiLSP');
+  Assert.IsTrue(mInput.TryGetMarker(cSrc, TDpccIdeCheck.cProviderValue, mOld) and
+    MatchText(mOld.StoreName, mPlan.MarkerDeletes), 'Merker des Anbieters entfällt');
   mPlan.ApplyTo(mInput);
   for mName in cNames do
   begin
     Assert.AreEqual('<fehlt>', ValueOf(mInput, cPas, mName), mName + ': an Pascal wieder ohne Wert');
   end;
-  Assert.AreEqual(4, Integer(Length(mInput.Markers)), 'Anbieter und drei Merker am Ort von DelphiLSP');
+  Assert.AreEqual(5, Integer(Length(mInput.Markers)), 'fünf Merker am Ort von DelphiLSP, keiner für den Anbieter');
   Assert.IsFalse(TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start).HasChanges, 'danach nichts mehr');
   // Zurück zu DelphiLSP: am Ort von DelphiLSP wieder die Werte des Nutzers, keine Merker.
   TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOff).ApplyTo(mInput);
@@ -898,9 +970,11 @@ begin
   Assert.AreEqual(TDpccIdeCheck.cDelphiLspId, mInput.ProviderId, 'Anbieter DelphiLSP');
   Assert.AreEqual(0, Integer(Length(mInput.Markers)), 'Merker entfallen');
 
-  // Betriebsart Aus mit den alten Merkern: Pascal zurückgedreht, der Ort von DelphiLSP unberührt.
+  // Betriebsart Aus mit den alten Merkern: Pascal zurückgedreht, der Ort von DelphiLSP unberührt. Delphi 12 seit
+  // 03.12.2026: ausdrücklich gespeichert Aus (ein gespeichertes Plugin bliebe mit DelphiLSP Plugin).
   mInput := Delphi12WithOldMarkers;
   mInput.ProviderId := TDpccIdeCheck.cDelphiLspId;
+  mInput.Dpcc.Enabled := False;
   mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
   Assert.AreEqual(Ord(TDpccIdeMode.Ide), Ord(mPlan.Mode), 'Betriebsart IDE');
   Assert.IsFalse(WritesAt(mPlan, cLsp), 'Ort von DelphiLSP unberührt');
@@ -1245,6 +1319,8 @@ var
   mWrite: TDpccIdeWrite;
 begin
   mInput := Delphi12;
+  // Delphi 12 seit 03.12.2026: Betriebsart Aus (ein gespeichertes Plugin bliebe mit DelphiLSP Plugin).
+  mInput.Dpcc.Enabled := False;
   mInput.SetValue(cLsp, TDpccIdeCheck.cAutoInvoke, 'False');
   mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
   Assert.AreEqual(Ord(TDpccIdeMode.Ide), Ord(mPlan.Mode), 'Betriebsart IDE');
@@ -1350,10 +1426,17 @@ begin
   Assert.IsTrue(mPlan.OperatingModeChanged, 'geändert');
   Assert.IsTrue(ContainsText(mPlan.Notice, 'anderer Code-Insight-Anbieter'), mPlan.Notice);
   Assert.IsFalse(WritesAt(mPlan, cSrc), 'Anbieter nicht angefasst');
-  // Plugin mit DelphiLSP: wie früher Aus.
+  // Plugin mit DelphiLSP: unter Delphi 13 wie früher Aus; Delphi 12 seit 03.12.2026: bleibt Plugin.
   mInput := WithProvider(ABaseKey, TDpccIdeCheck.cDelphiLspId, State(True, True, True));
   mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
-  Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(mPlan.OperatingMode), 'Plugin mit DelphiLSP → Aus');
+  if ABaseKey = cBase12 then
+  begin
+    Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mPlan.OperatingMode), 'Delphi 12: Plugin mit DelphiLSP bleibt');
+  end
+  else
+  begin
+    Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(mPlan.OperatingMode), 'Plugin mit DelphiLSP → Aus');
+  end;
 end;
 
 procedure TDpccIdeCheckTests.ServerOnFromEachMode;
@@ -1635,8 +1718,10 @@ var
   mName: string;
 begin
   mInput := UserDelphi12;
-  // Ausgangslage stimmt: In der Betriebsart Plugin ist nichts zu tun.
-  Assert.IsFalse(TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start).HasChanges, 'Plugin: nichts zu tun');
+  // Delphi 12 seit 03.12.2026: Diese Ausgangslage (Anbieter dpcc) ist Altbestand; ein Start in der Betriebsart Plugin
+  // stellte den Anbieter zurück auf DelphiLSP (Delphi12PluginPlanAtStart). Hier geht es direkt mit OK nach Server.
+  Assert.AreEqual(TDpccIdeCheck.cDelphiLspId, TDpccIdeContext.Plan(mInput,
+    TDpccIdeContextTrigger.Start).ProviderAfter, 'Plugin: Anbieter zurück auf DelphiLSP');
   mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.ServerOn);
   Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(mPlan.OperatingMode), 'Server');
   Assert.IsTrue(HasWrite(mPlan, cSrc, TDpccIdeCheck.cProviderValue, mWrite) and
@@ -1876,17 +1961,27 @@ begin
   TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOff).ApplyTo(mInput);
   Assert.AreEqual('False', ValueOf(mInput, cLsp, TDpccIdeCheck.cDeclarationInformation),
     'Server → Aus: Wert des Nutzers');
-  // Zum Vergleich die Betriebsart Plugin mit Programmierhilfe.
+  // Zum Vergleich die Betriebsart Plugin mit Programmierhilfe. Delphi 12 seit 03.12.2026: Programmierhilfe fasst
+  // dpcc dort nicht an; dieselbe Regel mit Auto Code Parameters (Plugin: aus, Wert des Nutzers an).
   mInput := WithProvider(ABaseKey, TDpccIdeCheck.cDpccId, State(True, True, True));
-  mInput.SetValue(cLsp, TDpccIdeCheck.cAutoCodeCompletions, 'False');
+  if ABaseKey = cBase12 then
+  begin
+    mName := TDpccIdeCheck.cAutoCodeParameters;
+    mInput.SetValue(cLsp, mName, 'True');
+  end
+  else
+  begin
+    mName := TDpccIdeCheck.cAutoCodeCompletions;
+    mInput.SetValue(cLsp, mName, 'False');
+  end;
   mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
-  Assert.IsTrue(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoCodeCompletions, mWrite) and (mWrite.Value = 'True'),
-    'Plugin: wieder an');
-  Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, TDpccIdeCheck.cAutoCodeCompletions, mMarker) and
-    (mMarker.Original = 'False'), 'Plugin: Merker mit dem Wert des Nutzers');
+  Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value <> ValueOf(mInput, cLsp, mName)),
+    'Plugin: wieder gesetzt');
+  Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, mName, mMarker) and
+    (mMarker.Original = ValueOf(mInput, cLsp, mName)), 'Plugin: Merker mit dem Wert des Nutzers');
   mPlan.ApplyTo(mInput);
   TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOff).ApplyTo(mInput);
-  Assert.AreEqual('False', ValueOf(mInput, cLsp, TDpccIdeCheck.cAutoCodeCompletions), 'Plugin → Aus: Wert des Nutzers');
+  Assert.AreEqual(mMarker.Original, ValueOf(mInput, cLsp, mName), 'Plugin → Aus: Wert des Nutzers');
 end;
 
 procedure TDpccIdeCheckTests.UserMarkersBeforeUpdate;
@@ -2304,6 +2399,9 @@ begin
     mChoice.ProviderId := TDpccIdeCheck.cDpccId;
     TDpccIdeContext.Plan(mChoice, TDpccIdeContextTrigger.Start).ApplyTo(mInput);
     Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mInput.Dpcc.OperatingMode), mBase + ': Wahl dpcc → Plugin');
+    // Delphi 12 seit 03.12.2026: Der Plan stellt den Anbieter in der Registry gleich zurück auf DelphiLSP.
+    Assert.IsTrue((mBase = cBase12) = SameText(mInput.ProviderId, TDpccIdeCheck.cDelphiLspId),
+      mBase + ': Anbieter nach der Wahl');
     // Die IDE schreibt den gewählten Anbieter.
     mInput.SetValue(cSrc, TDpccIdeCheck.cProviderValue, TDpccIdeCheck.cDpccId);
     mInput.ProviderId := TDpccIdeCheck.cDpccId;
@@ -2315,12 +2413,28 @@ begin
     mTrigger := TDpccIdeContext.ModeTrigger(mInput.Dpcc.OperatingMode);
     Assert.AreEqual(Ord(TDpccIdeContextTrigger.MasterOn), Ord(mTrigger), mBase + ': Anlass Plugin');
     mPlan := TDpccIdeContext.Plan(mInput, mTrigger);
-    Assert.IsFalse(mPlan.ProviderChanged, mBase + ': Anbieter bleibt dpcc');
+    // Delphi 12 seit 03.12.2026: Die Gegenprüfung stellt den Anbieter wieder auf DelphiLSP, nie dpcc.
+    if mBase = cBase12 then
+    begin
+      Assert.IsTrue(mPlan.ProviderChanged and SameText(mPlan.ProviderAfter, TDpccIdeCheck.cDelphiLspId),
+        mBase + ': Anbieter wieder DelphiLSP');
+    end
+    else
+    begin
+      Assert.IsFalse(mPlan.ProviderChanged, mBase + ': Anbieter bleibt dpcc');
+    end;
     mPlan.ApplyTo(mInput);
     // Beim Beenden (AtExit, letzter Anlass): kein Anbieterwechsel.
     mPlan := TDpccIdeContext.Plan(mInput, mTrigger);
     Assert.IsFalse(WritesAt(mPlan, cSrc), mBase + ': beim Beenden bleibt der Anbieter');
-    Assert.AreEqual(TDpccIdeCheck.cDpccId, mInput.ProviderId, mBase + ': Anbieter dpcc');
+    if mBase = cBase12 then
+    begin
+      Assert.AreEqual(TDpccIdeCheck.cDelphiLspId, mInput.ProviderId, mBase + ': Anbieter DelphiLSP');
+    end
+    else
+    begin
+      Assert.AreEqual(TDpccIdeCheck.cDpccId, mInput.ProviderId, mBase + ': Anbieter dpcc');
+    end;
     // Neustart: Plugin ohne Wechsel.
     mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
     Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mPlan.OperatingMode), mBase + ': nach dem Neustart Plugin');
@@ -2330,20 +2444,32 @@ begin
     mChoice := Clone(mInput);
     mChoice.ProviderId := TDpccIdeCheck.cDelphiLspId;
     TDpccIdeContext.Plan(mChoice, TDpccIdeContextTrigger.Start).ApplyTo(mInput);
-    Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(mInput.Dpcc.OperatingMode), mBase + ': DelphiLSP → Aus');
-    mInput.SetValue(cSrc, TDpccIdeCheck.cProviderValue, TDpccIdeCheck.cDelphiLspId);
-    mInput.ProviderId := TDpccIdeCheck.cDelphiLspId;
-    // Früher: Anlass Plugin (beim Schließen gelesen) schrieb dpcc wieder als Anbieter.
-    mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContext.ModeTrigger(TDpccOperatingMode.Plugin));
-    Assert.IsTrue(SameText(mPlan.ProviderAfter, TDpccIdeCheck.cDpccId), mBase + ': alter Anlass hätte dpcc geschrieben');
-    mTrigger := TDpccIdeContext.ModeTrigger(mInput.Dpcc.OperatingMode);
-    Assert.AreEqual(Ord(TDpccIdeContextTrigger.MasterOff), Ord(mTrigger), mBase + ': Anlass Aus');
-    TDpccIdeContext.Plan(mInput, mTrigger).ApplyTo(mInput);
-    mPlan := TDpccIdeContext.Plan(mInput, mTrigger);
-    Assert.IsFalse(mPlan.HasChanges, mBase + ': beim Beenden nichts: ' + mPlan.LogLine);
-    mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
-    Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(mPlan.OperatingMode), mBase + ': nach dem Neustart Aus');
-    Assert.AreEqual(0, Integer(Length(mPlan.Notice)), mBase + ': keine Meldung: ' + mPlan.Notice);
+    if mBase = cBase12 then
+    begin
+      // Delphi 12 seit 03.12.2026: DelphiLSP ist der Anbieter der Betriebsart Plugin; sie bleibt
+      // (Delphi12ProviderChoice).
+      Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mInput.Dpcc.OperatingMode), mBase + ': DelphiLSP → Plugin');
+      Assert.IsFalse(TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn).HasChanges,
+        mBase + ': Gegenprüfung nichts');
+    end
+    else
+    begin
+      Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(mInput.Dpcc.OperatingMode), mBase + ': DelphiLSP → Aus');
+      mInput.SetValue(cSrc, TDpccIdeCheck.cProviderValue, TDpccIdeCheck.cDelphiLspId);
+      mInput.ProviderId := TDpccIdeCheck.cDelphiLspId;
+      // Früher: Anlass Plugin (beim Schließen gelesen) schrieb dpcc wieder als Anbieter.
+      mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContext.ModeTrigger(TDpccOperatingMode.Plugin));
+      Assert.IsTrue(SameText(mPlan.ProviderAfter, TDpccIdeCheck.cDpccId),
+        mBase + ': alter Anlass hätte dpcc geschrieben');
+      mTrigger := TDpccIdeContext.ModeTrigger(mInput.Dpcc.OperatingMode);
+      Assert.AreEqual(Ord(TDpccIdeContextTrigger.MasterOff), Ord(mTrigger), mBase + ': Anlass Aus');
+      TDpccIdeContext.Plan(mInput, mTrigger).ApplyTo(mInput);
+      mPlan := TDpccIdeContext.Plan(mInput, mTrigger);
+      Assert.IsFalse(mPlan.HasChanges, mBase + ': beim Beenden nichts: ' + mPlan.LogLine);
+      mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+      Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(mPlan.OperatingMode), mBase + ': nach dem Neustart Aus');
+      Assert.AreEqual(0, Integer(Length(mPlan.Notice)), mBase + ': keine Meldung: ' + mPlan.Notice);
+    end;
 
     // Server, im Dialog DelphiLSP gewählt (die IDE meldet keinen Wechsel): Server bleibt.
     mInput := WithProvider(mBase, TDpccIdeCheck.cDelphiLspId, ServerState);
@@ -2569,7 +2695,9 @@ var
     for mName in ANames do
     begin
       Assert.IsTrue(mInput.TryGetMarker(cLsp, mName, mMarker), AWhat + ': Merker ' + mName);
-      Assert.AreEqual(ValueOf(mStart, cLsp, mName), mMarker.Original, AWhat + ': ' + mName + ' gemerkt vom Nutzer');
+      // Ohne Wert davor (Auto Invoke fehlte): der Merker sagt „-“.
+      Assert.AreEqual(ValueOf(mStart, cLsp, mName), IfThen(mMarker.OriginalExists, mMarker.Original, '<fehlt>'),
+        AWhat + ': ' + mName + ' gemerkt vom Nutzer');
     end;
   end;
 
@@ -2586,31 +2714,39 @@ begin
   mStart := Clone(mInput);
   Assert.AreEqual(cLsp, string.Join(',', TDpccIdeCheck.DpccKeys(mInput)), 'ein Satz für Plugin und Server');
 
-  // Aus → Plugin: alles im Satz von DelphiLSP, der alte Merker an Pascal aufgeräumt.
+  // Aus → Plugin: alles im Satz von DelphiLSP, der alte Merker an Pascal aufgeräumt. Delphi 12 seit 03.12.2026:
+  // Programmierhilfe bleibt beim Wert des Nutzers, Code-Parameter und Auto Invoke aus (Code-Parameter war schon aus:
+  // kein Merker), der Anbieter bleibt DelphiLSP.
   Switch(TDpccIdeContextTrigger.MasterOn, 'Aus → Plugin');
   Assert.IsTrue(HasWrite(mPlan, cPas, TDpccIdeCheck.cHelpInsight, mWrite) and mWrite.Delete, 'Pascal aufgeräumt');
   Assert.AreEqual(TDpccIdeCheck.cHelpInsight, string.Join(',', mPlan.CleanedNames), 'aufgeräumt (alter Ort)');
-  ExpectLsp('Aus → Plugin', ['True', 'True', 'False', 'False', 'False']);
-  ExpectMarkers('Aus → Plugin', cShared);
-  Assert.AreEqual(TDpccIdeCheck.cDpccId, mInput.ProviderId, 'Anbieter dpcc');
+  ExpectLsp('Aus → Plugin', ['False', 'False', 'False', 'False', 'False']);
+  ExpectMarkers('Aus → Plugin', [TDpccIdeCheck.cAutoInvoke, TDpccIdeCheck.cDeclarationInformation,
+    TDpccIdeCheck.cHelpInsight, TDpccIdeCheck.cToolTipWatches]);
+  Assert.AreEqual('False', ValueOf(mInput, cLsp, TDpccIdeCheck.cAutoInvoke), 'Auto Invoke aus');
+  Assert.AreEqual(TDpccIdeCheck.cDelphiLspId, mInput.ProviderId, 'Anbieter bleibt DelphiLSP');
 
-  // Plugin → Server: gemeinsame Optionen bleiben stehen, Declaration Information an, Tooltips zurück.
+  // Plugin → Server: Programmierhilfe, Code-Parameter, Auto Invoke und Declaration Information an (Merker mit dem
+  // Wert des Nutzers), Tooltips zurück.
   Switch(TDpccIdeContextTrigger.ServerOn, 'Plugin → Server');
-  Assert.IsFalse(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoCodeCompletions, mWrite), 'Programmierhilfe bleibt');
-  Assert.IsFalse(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoCodeParameters, mWrite), 'Code-Parameter bleiben');
+  Assert.IsTrue(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoCodeCompletions, mWrite), 'Programmierhilfe an');
+  Assert.IsTrue(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoCodeParameters, mWrite), 'Code-Parameter an');
   Assert.IsFalse(WritesAt(mPlan, cPas), 'nichts an Pascal');
   ExpectLsp('Plugin → Server', ['True', 'True', 'True', 'True', 'True']);
-  ExpectMarkers('Plugin → Server', [TDpccIdeCheck.cAutoCodeCompletions, TDpccIdeCheck.cAutoCodeParameters,
-    TDpccIdeCheck.cDeclarationInformation]);
+  ExpectMarkers('Plugin → Server', [TDpccIdeCheck.cAutoCodeCompletions, TDpccIdeCheck.cAutoInvoke,
+    TDpccIdeCheck.cAutoCodeParameters, TDpccIdeCheck.cDeclarationInformation]);
   Assert.AreEqual(TDpccIdeCheck.cDelphiLspId, mInput.ProviderId, 'Anbieter DelphiLSP');
 
-  // Server → Plugin.
+  // Server → Plugin: Programmierhilfe zurück auf den Wert des Nutzers, die übrigen aus.
   Switch(TDpccIdeContextTrigger.MasterOn, 'Server → Plugin');
-  Assert.IsFalse(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoCodeCompletions, mWrite), 'Programmierhilfe bleibt');
-  Assert.IsFalse(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoCodeParameters, mWrite), 'Code-Parameter bleiben');
+  Assert.IsTrue(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoCodeCompletions, mWrite) and (mWrite.Value = 'False'),
+    'Programmierhilfe zurück');
+  Assert.IsTrue(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoCodeParameters, mWrite) and (mWrite.Value = 'False'),
+    'Code-Parameter aus');
   Assert.IsFalse(WritesAt(mPlan, cPas), 'nichts an Pascal');
-  ExpectLsp('Server → Plugin', ['True', 'True', 'False', 'False', 'False']);
-  ExpectMarkers('Server → Plugin', cShared);
+  ExpectLsp('Server → Plugin', ['False', 'False', 'False', 'False', 'False']);
+  ExpectMarkers('Server → Plugin', [TDpccIdeCheck.cAutoInvoke, TDpccIdeCheck.cAutoCodeParameters,
+    TDpccIdeCheck.cDeclarationInformation, TDpccIdeCheck.cHelpInsight, TDpccIdeCheck.cToolTipWatches]);
 
   // Plugin → Aus: alles auf die Werte des Nutzers.
   Switch(TDpccIdeContextTrigger.MasterOff, 'Plugin → Aus');
@@ -2673,15 +2809,365 @@ begin
   // Hat der Nutzer etwas anderes eingestellt (hier: Wert entfernt), bleibt es.
   mInput.RemoveValue(cLsp, TDpccIdeCheck.cAutoCodeParameters);
   Assert.AreEqual(1, Integer(Length(TDpccIdeContext.ExitRepairs(mInput, mUndos))), 'nur der überschriebene');
-  // Setzt ein späterer Plan den Wert wieder mit Merker, entfällt der Rückweg.
+  // Setzt ein späterer Plan den Wert wieder mit Merker, entfällt der Rückweg. Delphi 12 seit 03.12.2026: Plugin setzt
+  // Programmierhilfe und Code-Parameter dort nicht mehr auf True; Server tut es (mit Merkern).
   mInput.SetValue(cLsp, TDpccIdeCheck.cAutoCodeParameters, 'False');
   mInput.SetValue(cLsp, TDpccIdeCheck.cAutoCodeCompletions, 'False');
-  mInput.Dpcc := State(True, True, True);
+  mInput.Dpcc := ServerState;
   mBefore := Clone(mInput);
-  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn);
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.ServerOn);
   mPlan.ApplyTo(mInput);
   TDpccIdeContext.TrackUndos(mUndos, mBefore, mPlan);
-  Assert.AreEqual(0, Integer(Length(mUndos)), 'Plugin setzt beide mit Merkern');
+  Assert.AreEqual(0, Integer(Length(mUndos)), 'Server setzt beide mit Merkern');
+end;
+
+{ Delphi 12: Betriebsart Plugin ohne Managerwechsel (Entscheidung vom 03.12.2026) }
+
+procedure TDpccIdeCheckTests.PluginKeepsLspOnlyDelphi12;
+begin
+  Assert.AreEqual(23, TDpccIdeCheck.cPluginKeepsLspVersion, 'Delphi 12');
+  Assert.IsTrue(TDpccIdeCheck.PluginKeepsLsp(cBase12), 'BDS 23.0');
+  Assert.IsTrue(TDpccIdeCheck.PluginKeepsLsp(cTestProfile12), 'eigenes Profil 23.0');
+  Assert.IsTrue(TDpccIdeCheck.PluginKeepsLsp('23.0'), 'blanke Version (TDpccIdeSettings.IdeVersion)');
+  Assert.IsFalse(TDpccIdeCheck.PluginKeepsLsp(cBase13), 'Delphi 13');
+  Assert.IsFalse(TDpccIdeCheck.PluginKeepsLsp(cTestProfile13), 'eigenes Profil 37.0');
+  Assert.IsFalse(TDpccIdeCheck.PluginKeepsLsp('37.0'), 'blanke Version 37.0');
+  Assert.IsFalse(TDpccIdeCheck.PluginKeepsLsp(''), 'ohne Basisschlüssel');
+  Assert.IsFalse(TDpccIdeCheck.PluginKeepsLsp('Software\Embarcadero\BDS'), 'unbekannte Version');
+end;
+
+procedure TDpccIdeCheckTests.Delphi12PluginPlanAtStart;
+var
+  mInput: TDpccIdeCheckInput;
+  mPlan: TDpccIdeContextPlan;
+  mWrite: TDpccIdeWrite;
+  mMarker, mOld: TDpccIdeMarker;
+  mProvider: string;
+begin
+  // Plugin mit DelphiLSP und ohne Anbieterwert (Vorgabe der IDE): Plugin bleibt, der Anbieter bleibt unberührt.
+  for mProvider in [TDpccIdeCheck.cDelphiLspId, ''] do
+  begin
+    mInput := WithProvider(cBase12, mProvider, State(True, True, True));
+    mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+    Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mPlan.OperatingMode), 'Plugin bleibt: "' + mProvider + '"');
+    Assert.AreEqual(Ord(TDpccIdeMode.Dpcc), Ord(mPlan.Mode), 'eigene Fenster von dpcc');
+    Assert.IsTrue(mPlan.Enabled and not mPlan.OperatingModeChanged and not mPlan.EnabledChanged, 'nicht geändert');
+    Assert.IsTrue(mPlan.KeepsLsp, 'Manager bleibt DelphiLSP');
+    Assert.IsFalse(WritesAt(mPlan, cSrc), 'Anbieter unberührt');
+    Assert.IsFalse(mPlan.ProviderChanged, 'kein Anbieterwechsel');
+    Assert.AreEqual(mInput.ProviderId, mPlan.ProviderAfter, 'Anbieter danach');
+    Assert.IsTrue(ContainsText(mPlan.LogLine,
+      ' → dpcc an (Delphi 12: Manager bleibt DelphiLSP); Betriebsart Plugin'), mPlan.LogLine);
+    mPlan.ApplyTo(mInput);
+    Assert.IsFalse(TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start).HasChanges, 'danach nichts');
+  end;
+  Assert.IsTrue(StartsText('IDE-Kontext (Start): Borland.CodeInsight.LSP.Pascal → dpcc an (Delphi 12: Manager ' +
+    'bleibt DelphiLSP); Betriebsart Plugin', TDpccIdeContext.Plan(WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId,
+    State(True, True, True)), TDpccIdeContextTrigger.Start).LogLine), 'Startzeile');
+
+  // Plugin mit dpcc (Altbestand vor dem 03.12.2026, Merker „Anbieter = dpcc“ mit einem anderen Wert davor): Plugin,
+  // der Anbieter zurück auf DelphiLSP (nicht auf den gemerkten Wert), ohne neuen Merker; der alte entfällt.
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDpccId, State(True, True, True));
+  mOld := MarkerAt(cBase12, cSrc, TDpccIdeCheck.cProviderValue, TDpccIdeCheck.cDpccId + #9'=Acme.Insight');
+  mInput.Markers := [mOld];
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mPlan.OperatingMode), 'dpcc: Plugin');
+  Assert.IsTrue(mPlan.KeepsLsp, 'Manager bleibt DelphiLSP');
+  Assert.IsTrue(HasWrite(mPlan, cSrc, TDpccIdeCheck.cProviderValue, mWrite), 'Anbieter geschrieben');
+  Assert.AreEqual(TDpccIdeCheck.cDelphiLspId, mWrite.Value, 'zurück auf DelphiLSP');
+  Assert.IsTrue(mPlan.ProviderChanged, 'Anbieterwechsel');
+  Assert.AreEqual(TDpccIdeCheck.cDelphiLspId, mPlan.ProviderAfter, 'Anbieter danach');
+  Assert.IsTrue(MatchText(mOld.StoreName, mPlan.MarkerDeletes), 'Merker „Anbieter = dpcc“ entfällt');
+  Assert.IsFalse(HasMarkerWrite(mPlan, cSrc, TDpccIdeCheck.cProviderValue, mMarker), 'kein Merker für den Anbieter');
+  Assert.IsTrue(ContainsText(mPlan.Notice, 'wirkt nach dem Neustart von Delphi 12'), mPlan.Notice);
+  Assert.IsTrue(ContainsText(mPlan.LogLine, '; Anbieter → Borland.CodeInsight.LSP.Pascal (wirkt nach dem Neustart)'),
+    mPlan.LogLine);
+  mPlan.ApplyTo(mInput);
+  Assert.AreEqual(TDpccIdeCheck.cDelphiLspId, mInput.ProviderId, 'danach DelphiLSP');
+  Assert.IsFalse(TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start).HasChanges, 'Neustart: nichts');
+
+  // Plugin mit einem anderen Anbieter: Aus wie bisher, der Anbieter bleibt.
+  mInput := WithProvider(cBase12, 'Acme.Insight', State(True, True, True));
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(mPlan.OperatingMode), 'anderer Anbieter: Aus');
+  Assert.IsFalse(mPlan.KeepsLsp, 'nicht im Plugin-Betrieb');
+  Assert.IsFalse(WritesAt(mPlan, cSrc), 'anderer Anbieter bleibt');
+
+  // Aus und Server unverändert.
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, State(False, True, True));
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(mPlan.OperatingMode), 'Aus bleibt');
+  Assert.IsFalse(mPlan.HasChanges, 'Aus: nichts');
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, ServerState);
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(mPlan.OperatingMode), 'Server bleibt');
+  Assert.IsFalse(mPlan.HasChanges, 'Server: nichts');
+  // Server mit dpcc (im Dialog gewählt): Wunsch nach Plugin, der Anbieter zurück auf DelphiLSP.
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDpccId, ServerState);
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mPlan.OperatingMode), 'Server + dpcc: Plugin');
+  Assert.IsTrue(HasWrite(mPlan, cSrc, TDpccIdeCheck.cProviderValue, mWrite) and
+    (mWrite.Value = TDpccIdeCheck.cDelphiLspId), 'Server + dpcc: Anbieter DelphiLSP');
+
+  // Delphi 13 unverändert: Plugin mit DelphiLSP → Aus; Plugin mit dpcc bleibt dpcc.
+  mInput := WithProvider(cBase13, TDpccIdeCheck.cDelphiLspId, State(True, True, True));
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(mPlan.OperatingMode), 'Delphi 13: Plugin + DelphiLSP → Aus');
+  Assert.IsFalse(mPlan.KeepsLsp, 'Delphi 13');
+  mInput := WithProvider(cBase13, TDpccIdeCheck.cDpccId, State(True, True, True));
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mPlan.OperatingMode), 'Delphi 13: dpcc → Plugin');
+  Assert.IsFalse(mPlan.KeepsLsp, 'Delphi 13: Manager dpcc');
+  Assert.IsFalse(WritesAt(mPlan, cSrc), 'Delphi 13: Anbieter bleibt dpcc');
+  Assert.IsFalse(ContainsText(mPlan.LogLine, 'Delphi 12'), mPlan.LogLine);
+  mPlan := TDpccIdeContext.Plan(WithProvider(cBase13, TDpccIdeCheck.cDelphiLspId, State(True, True, True)),
+    TDpccIdeContextTrigger.MasterOn);
+  Assert.IsTrue(HasWrite(mPlan, cSrc, TDpccIdeCheck.cProviderValue, mWrite) and
+    (mWrite.Value = TDpccIdeCheck.cDpccId), 'Delphi 13: Plugin mit OK stellt dpcc');
+end;
+
+procedure TDpccIdeCheckTests.Delphi12PluginTargetsAndWayBack;
+const
+  cOwn: array[0..4] of string = (TDpccIdeCheck.cAutoInvoke, TDpccIdeCheck.cAutoCodeParameters,
+    TDpccIdeCheck.cHelpInsight, TDpccIdeCheck.cDeclarationInformation, TDpccIdeCheck.cToolTipWatches);
+  cTooltip: array[0..2] of string = (TDpccIdeCheck.cHelpInsight, TDpccIdeCheck.cDeclarationInformation,
+    TDpccIdeCheck.cToolTipWatches);
+var
+  mInput, mStart: TDpccIdeCheckInput;
+  mPlan: TDpccIdeContextPlan;
+  mWrite: TDpccIdeWrite;
+  mMarker: TDpccIdeMarker;
+  mValue: TDpccIdeRegValue;
+  mName: string;
+begin
+  // Werte des Nutzers: alles an, Error Insight aus (gehört dem Nutzer, dpcc fasst ihn nie an).
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, State(False, True, True));
+  mInput.SetValue(cLsp, TDpccIdeCheck.cAutoInvoke, 'True');
+  mInput.SetValue(cLsp, TDpccIdeCheck.cErrorInsight, 'False');
+  mStart := Clone(mInput);
+
+  // Aus → Plugin (OK).
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn);
+  Assert.IsTrue(mPlan.KeepsLsp, 'Manager bleibt DelphiLSP');
+  for mName in cOwn do
+  begin
+    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'False') and not mWrite.Delete,
+      mName + ': aus');
+    Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, mName, mMarker), mName + ': Merker');
+    Assert.IsTrue(mMarker.OriginalExists and (mMarker.Original = 'True'), mName + ': Wert davor');
+    Assert.AreEqual(TDpccIdeContext.MarkerName(cBase12, cLsp, mName), mMarker.StoreName, mName + ': Name');
+  end;
+  Assert.IsFalse(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoCodeCompletions, mWrite), 'Programmierhilfe unberührt');
+  Assert.IsFalse(HasWrite(mPlan, cLsp, TDpccIdeCheck.cErrorInsight, mWrite), 'Error Insight unberührt');
+  Assert.IsFalse(WritesAt(mPlan, cSrc), 'Anbieter unberührt');
+  Assert.IsFalse(WritesAt(mPlan, cPas), 'nichts an Borland.EditOptions.Pascal');
+  Assert.IsTrue(ContainsText(mPlan.Notice, 'erst beim nächsten Start von Delphi 12'), mPlan.Notice);
+  Assert.IsTrue(ContainsText(mPlan.Notice, TDpccIdeCheck.cAutoInvoke), mPlan.Notice);
+  mPlan.ApplyTo(mInput);
+  Assert.AreEqual('Error Insight', string.Join(',', TDpccIdeCheck.Evaluate(mInput).DeviationNames),
+    'nur der Wert des Nutzers weicht ab');
+  Assert.IsFalse(TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn).HasChanges, 'Gegenprüfung: nichts');
+
+  // Eigener Tooltip aus: Help Insight, Declaration Information und ToolTip Watches zurück, Auto Invoke bleibt aus.
+  mInput.Dpcc.HoverTooltip := False;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn);
+  for mName in cTooltip do
+  begin
+    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'True'), mName + ': zurück');
+    Assert.IsTrue(MatchText(mName, mPlan.RestoredNames), mName + ': als zurückgedreht gemeldet');
+  end;
+  Assert.IsFalse(HasWrite(mPlan, cLsp, TDpccIdeCheck.cAutoInvoke, mWrite), 'Auto Invoke bleibt aus');
+  mPlan.ApplyTo(mInput);
+  mInput.Dpcc.HoverTooltip := True;
+  TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn).ApplyTo(mInput);
+
+  // Plugin → Server: Auto Invoke, Auto Code Parameters und Declaration Information braucht der Server an; die Merker
+  // behalten den Wert des Nutzers. Help Insight und ToolTip Watches zurück, ihre Merker entfallen.
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.ServerOn);
+  for mName in [TDpccIdeCheck.cAutoInvoke, TDpccIdeCheck.cAutoCodeParameters,
+    TDpccIdeCheck.cDeclarationInformation] do
+  begin
+    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'True'), mName + ': Server an');
+    Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, mName, mMarker) and mMarker.OriginalExists and
+      (mMarker.Original = 'True'), mName + ': Wert des Nutzers bleibt gemerkt');
+  end;
+  for mName in [TDpccIdeCheck.cHelpInsight, TDpccIdeCheck.cToolTipWatches] do
+  begin
+    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'True'), mName + ': zurück');
+    Assert.IsTrue(mInput.TryGetMarker(cLsp, mName, mMarker) and MatchText(mMarker.StoreName, mPlan.MarkerDeletes),
+      mName + ': Merker entfällt');
+  end;
+  Assert.IsFalse(WritesAt(mPlan, cSrc), 'Anbieter bleibt DelphiLSP');
+  Assert.IsFalse(HasWrite(mPlan, cLsp, TDpccIdeCheck.cErrorInsight, mWrite), 'Server: Error Insight unberührt');
+  mPlan.ApplyTo(mInput);
+
+  // Server → Plugin: wieder aus, die Merker behalten den Wert des Nutzers.
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn);
+  for mName in cOwn do
+  begin
+    Assert.IsTrue(HasWrite(mPlan, cLsp, mName, mWrite) and (mWrite.Value = 'False'), mName + ': Plugin aus');
+    Assert.IsTrue(HasMarkerWrite(mPlan, cLsp, mName, mMarker) and mMarker.OriginalExists and
+      (mMarker.Original = 'True'), mName + ': Server → Plugin, Wert des Nutzers');
+  end;
+  mPlan.ApplyTo(mInput);
+
+  // Plugin → Aus: alles wie vorher, keine Merker, kein Anbieterwechsel.
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOff);
+  Assert.IsFalse(mPlan.ProviderChanged, 'Aus: Anbieter bleibt');
+  Assert.AreEqual(0, Integer(Length(mPlan.KeptNames)), 'nichts fremd geändert');
+  mPlan.ApplyTo(mInput);
+  Assert.AreEqual(0, Integer(Length(mInput.Markers)), 'Merker entfallen');
+  for mValue in mStart.Values do
+  begin
+    Assert.AreEqual(mValue.Value, ValueOf(mInput, mValue.Key, mValue.Name), 'am Ende: ' + mValue.Key + '\' +
+      mValue.Name);
+  end;
+  Assert.AreEqual(Integer(Length(mStart.Values)), Integer(Length(mInput.Values)), 'keine neuen Werte');
+end;
+
+procedure TDpccIdeCheckTests.Delphi12AdoptionIgnoresOwnValues;
+var
+  mInput: TDpccIdeCheckInput;
+  mSettings: TDpccPluginSettings;
+begin
+  // Nutzer: Programmierhilfe und Automatisch aufrufen an. dpcc stellt Auto Invoke im Plugin-Betrieb aus.
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, State(True, True, True));
+  mInput.SetValue(cLsp, TDpccIdeCheck.cAutoInvoke, 'True');
+  Assert.IsTrue(TDpccIdeStartValues.OpenAfterDot(mInput), 'vor dem Plan: an');
+  TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start).ApplyTo(mInput);
+  Assert.AreEqual('False', ValueOf(mInput, cLsp, TDpccIdeCheck.cAutoInvoke), 'dpcc hat Auto Invoke aus');
+  Assert.IsTrue(TDpccIdeStartValues.UserFlag(mInput, TDpccIdeCheck.cAutoInvoke, False), 'Wert des Nutzers davor');
+  Assert.IsTrue(TDpccIdeStartValues.OpenAfterDot(mInput), 'nach dem Plan: Wert des Nutzers');
+  mSettings := TDpccPluginSettings.Defaults;
+  mSettings.OpenAfterDot := False;
+  TDpccIdeStartValues.Adopt(mInput, mSettings);
+  Assert.IsTrue(mSettings.OpenAfterDot, 'Übernahme: an, nicht der Wert von dpcc');
+  // Ohne Wert davor (Auto Invoke fehlte = an): die Vorgabe, nicht das von dpcc geschriebene False.
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, State(True, True, True));
+  TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start).ApplyTo(mInput);
+  Assert.AreEqual('False', ValueOf(mInput, cLsp, TDpccIdeCheck.cAutoInvoke), 'von dpcc angelegt');
+  Assert.IsTrue(TDpccIdeStartValues.OpenAfterDot(mInput), 'fehlte: an');
+  // Ein Wert ohne Merker (Programmierhilfe fasst dpcc unter Delphi 12 nicht an) gilt, wie er steht.
+  mInput.SetValue(cLsp, TDpccIdeCheck.cAutoCodeCompletions, 'False');
+  Assert.IsFalse(TDpccIdeStartValues.OpenAfterDot(mInput), 'Programmierhilfe vom Nutzer aus');
+end;
+
+procedure TDpccIdeCheckTests.Delphi12ProviderChoice;
+var
+  mInput, mChoice: TDpccIdeCheckInput;
+  mPlan: TDpccIdeContextPlan;
+  mWrite: TDpccIdeWrite;
+  mTrigger: TDpccIdeContextTrigger;
+begin
+  // Plugin (DelphiLSP), im Dialog dpcc gewählt: ProviderChosen plant den Start mit dpcc als Vorgabe.
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, State(True, True, True));
+  mChoice := Clone(mInput);
+  mChoice.ProviderId := TDpccIdeCheck.cDpccId;
+  mPlan := TDpccIdeContext.Plan(mChoice, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mPlan.OperatingMode), 'dpcc gewählt: Plugin');
+  Assert.IsTrue(HasWrite(mPlan, cSrc, TDpccIdeCheck.cProviderValue, mWrite) and
+    (mWrite.Value = TDpccIdeCheck.cDelphiLspId), 'Anbieter in der Registry zurück auf DelphiLSP');
+  Assert.IsTrue(ContainsText(mPlan.Notice, 'Neustart von Delphi 12'), mPlan.Notice);
+  mPlan.ApplyTo(mInput);
+  // Mit OK schreibt die IDE danach dpcc; die Gegenprüfung (MasterOn, ohne Vorgabe) liest die Registry.
+  mInput.SetValue(cSrc, TDpccIdeCheck.cProviderValue, TDpccIdeCheck.cDpccId);
+  mInput.ProviderId := TDpccIdeCheck.cDpccId;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn);
+  Assert.IsTrue(HasWrite(mPlan, cSrc, TDpccIdeCheck.cProviderValue, mWrite) and
+    (mWrite.Value = TDpccIdeCheck.cDelphiLspId), 'Gegenprüfung: wieder DelphiLSP');
+  mPlan.ApplyTo(mInput);
+  Assert.IsFalse(WritesAt(TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn), cSrc),
+    'beim Beenden: Anbieter bleibt DelphiLSP');
+  // In keinem Anlass wird der Anbieter dpcc, auch nicht mit dpcc als Vorgabe (LastProvider von AtExit).
+  mChoice := Clone(mInput);
+  mChoice.ProviderId := TDpccIdeCheck.cDpccId;
+  mChoice.SetValue(cSrc, TDpccIdeCheck.cProviderValue, TDpccIdeCheck.cDpccId);
+  for mTrigger := Low(TDpccIdeContextTrigger) to High(TDpccIdeContextTrigger) do
+  begin
+    mPlan := TDpccIdeContext.Plan(mChoice, mTrigger);
+    Assert.IsFalse(SameText(mPlan.ProviderAfter, TDpccIdeCheck.cDpccId), 'nie dpcc, Anlass ' +
+      IntToStr(Ord(mTrigger)));
+    if HasWrite(mPlan, cSrc, TDpccIdeCheck.cProviderValue, mWrite) then
+    begin
+      Assert.AreNotEqual(TDpccIdeCheck.cDpccId, mWrite.Value, 'nie dpcc geschrieben, Anlass ' +
+        IntToStr(Ord(mTrigger)));
+    end;
+  end;
+  // Aus bzw. Server, im Dialog dpcc gewählt: Wunsch nach Plugin, Anbieter DelphiLSP.
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, State(False, True, True));
+  mInput.ProviderId := TDpccIdeCheck.cDpccId;
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mPlan.OperatingMode), 'Aus + dpcc gewählt: Plugin');
+  Assert.IsTrue(mPlan.EnabledChanged and mPlan.OperatingModeChanged, 'umgestellt');
+  Assert.IsTrue(HasWrite(mPlan, cSrc, TDpccIdeCheck.cProviderValue, mWrite) and
+    (mWrite.Value = TDpccIdeCheck.cDelphiLspId), 'Aus + dpcc gewählt: Anbieter DelphiLSP');
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, ServerState);
+  mInput.ProviderId := TDpccIdeCheck.cDpccId;
+  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(TDpccIdeContext.Plan(mInput,
+    TDpccIdeContextTrigger.Start).OperatingMode), 'Server + dpcc gewählt: Plugin');
+  // Plugin, im Dialog DelphiLSP gewählt (ProviderChosen(False)): bleibt Plugin, kein Wechsel nach Aus oder Server.
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, State(True, True, True));
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mPlan.OperatingMode), 'Plugin + DelphiLSP gewählt: Plugin');
+  Assert.IsFalse(mPlan.OperatingModeChanged, 'nicht umgestellt');
+  Assert.IsFalse(WritesAt(mPlan, cSrc), 'Anbieter unberührt');
+  Assert.AreEqual(Ord(TDpccIdeContextTrigger.MasterOn), Ord(TDpccIdeContext.ModeTrigger(mPlan.OperatingMode)),
+    'Gegenprüfung danach: Plugin');
+  // Server bzw. Aus, DelphiLSP gewählt: bleibt.
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, ServerState);
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(TDpccIdeContext.Plan(mInput,
+    TDpccIdeContextTrigger.Start).OperatingMode), 'Server + DelphiLSP: Server');
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, State(False, True, True));
+  Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(TDpccIdeContext.Plan(mInput,
+    TDpccIdeContextTrigger.Start).OperatingMode), 'Aus + DelphiLSP: Aus');
+end;
+
+procedure TDpccIdeCheckTests.Delphi12PluginStatusAndLogLines;
+var
+  mInput: TDpccIdeCheckInput;
+  mResult: TDpccIdeCheckResult;
+  mStatus: string;
+  mPlan: TDpccIdeContextPlan;
+begin
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, State(True, True, True));
+  mInput.RunningProviderId := TDpccIdeCheck.cDelphiLspId;
+  // Vor dem Abgleich: Die Prüfung nennt nur die Schalter, die dpcc stellt, und keinen Fehler am Anbieter.
+  mResult := TDpccIdeCheck.Evaluate(mInput);
+  Assert.AreEqual(0, CountOf(mResult, TDpccIdeSeverity.Hint), 'Anbieter DelphiLSP: kein Hinweis');
+  Assert.IsFalse(MatchText(TDpccIdeCheck.cProviderValue, mResult.DeviationNames), 'Anbieter keine Abweichung');
+  TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.Start).ApplyTo(mInput);
+  mResult := TDpccIdeCheck.Evaluate(mInput);
+  Assert.AreEqual(0, CountOf(mResult, TDpccIdeSeverity.Deviation), 'danach keine Abweichung: ' + mResult.Report);
+  Assert.AreEqual(0, CountOf(mResult, TDpccIdeSeverity.Hint), 'danach kein Hinweis: ' + mResult.Report);
+  Assert.IsTrue(StartsText('IDE-Einstellungen: keine Abweichung', mResult.LogLine), mResult.LogLine);
+  mStatus := TDpccIdeContext.StatusText(mInput);
+  Assert.IsTrue(StartsText('Betriebsart Plugin (Delphi 12): Der Code-Insight-Anbieter der IDE bleibt DelphiLSP ' +
+    '(Borland.CodeInsight.LSP.Pascal)', mStatus), mStatus);
+  Assert.IsFalse(ContainsText(mStatus, 'nächsten Start'), 'nichts wartet: ' + mStatus);
+  Assert.IsFalse(ContainsText(mStatus, 'Abweichung:'), 'keine Abweichung: ' + mStatus);
+  // Die IDE arbeitet noch mit dpcc (Wahl im Dialog bzw. Altbestand): DelphiLSP wartet auf den Neustart.
+  mInput.RunningProviderId := TDpccIdeCheck.cDpccId;
+  mStatus := TDpccIdeContext.StatusText(mInput);
+  Assert.IsTrue(ContainsText(mStatus, 'Der Anbieter wird beim nächsten Start von Delphi wieder DelphiLSP.'), mStatus);
+  // Ohne laufenden Anbieter (nicht ermittelt): nichts offen.
+  mInput.RunningProviderId := '';
+  Assert.IsFalse(ContainsText(TDpccIdeContext.StatusText(mInput), 'nächsten Start'), 'ohne laufenden Anbieter');
+  TDpccTextLanguage.Current := TDpccLanguage.English;
+  mStatus := TDpccIdeContext.StatusText(mInput);
+  Assert.IsTrue(StartsText('Mode Plugin (Delphi 12): the IDE''s Code Insight provider stays DelphiLSP', mStatus),
+    mStatus);
+  TDpccTextLanguage.Current := TDpccLanguage.German;
+  // Plugin mit OK aus Aus: Hinweis auf die Optionen, die erst nach dem Neustart gelten.
+  mInput := WithProvider(cBase12, TDpccIdeCheck.cDelphiLspId, State(False, True, True));
+  mPlan := TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn);
+  Assert.IsTrue(StartsText('IDE-Kontext (Hauptschalter an): Borland.CodeInsight.LSP.Pascal → dpcc an (Delphi 12: ' +
+    'Manager bleibt DelphiLSP); Betriebsart Plugin (geändert)', mPlan.LogLine), mPlan.LogLine);
+  Assert.IsFalse(ContainsText(mPlan.LogLine, 'Anbieter →'), mPlan.LogLine);
+  Assert.IsTrue(StartsText('Delphi 12: dpcc hat Code-Insight-Optionen der IDE umgestellt (', mPlan.Notice),
+    mPlan.Notice);
+  // Eine Gegenprüfung ohne Änderung bringt keinen Hinweis.
+  mPlan.ApplyTo(mInput);
+  Assert.AreEqual('', TDpccIdeContext.Plan(mInput, TDpccIdeContextTrigger.MasterOn).Notice, 'Gegenprüfung');
 end;
 
 initialization

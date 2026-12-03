@@ -41,8 +41,8 @@
 // keine Hinweisfenster und kein allgemeiner Vectored Exception Handler mehr. Fehler stehen im Protokoll; dass der
 // Server nach zwei gleichen Abstürzen angehalten ist, meldet eine Zeile im Meldungsfenster und eine Rückfrage
 // „Server neu starten?“.
-// Einzige Ausnahme ist der Gleitkomma-Schutz (FPU2, TDpccIdeFpuGuard, nur Delphi 12, in diesem Stand per Vorgabe
-// aus): ein Vectored Exception Handler nur für x87-Ausnahmen in clr.dll/clrjit.dll, gleich nach den Grundlagen
+// Einzige Ausnahme ist der Gleitkomma-Schutz (FPU2, TDpccIdeFpuGuard, nur Delphi 12, per Vorgabe an):
+// ein Vectored Exception Handler nur für x87-Ausnahmen in clr.dll/clrjit.dll, gleich nach den Grundlagen
 // eingebaut und als letzter Schritt des Abbaus entfernt.
 // Wächter des Hauptthreads (TDpccWatchdog, abgespeckt: nur Messung und Zeilen im dpcc.log, ohne Stapelabzug): nach
 // der Grundausstattung angemeldet, beim Abbau direkt nach dem Abbruchsignal beendet, solange Protokoll und Fenster
@@ -89,6 +89,7 @@ uses
   dpcc.Core.Notifications.Sources,
   dpcc.Core.Lsp.Session,
   dpcc.Core.Settings.MasterSwitch,
+  dpcc.Core.Settings.IdeCheck,
   dpcc.IDE.Foundation.Settings,
   dpcc.IDE.Foundation.About,
   dpcc.IDE.Foundation.InsightSwitch,
@@ -405,7 +406,7 @@ const
 var
   mServices: IOTACodeInsightServices;
   mIndex: Integer;
-  mSelected: string;
+  mSelected, mShown, mNote: string;
 begin
   if not Supports(BorlandIDEServices, IOTACodeInsightServices, mServices) then
   begin
@@ -420,8 +421,20 @@ begin
       mSelected := mServices.CodeInsightManager[mIndex].GetIDString;
     end;
   end;
-  TDpccGuard.Log(Format('Code Insight für Delphi-Dateien: gewählt „%s“, dpcc an Index %d von %d',
-    [mSelected, ManagerIndex, mServices.CodeInsightManagerCount]));
+  // Delphi 12, Betriebsart Plugin: DelphiLSP bleibt dort gewählt (TDpccIdeCheck.PluginKeepsLsp); das ist so gewollt.
+  mNote := '';
+  if TDpccIdeSettings.PluginBesideLsp and SameText(mSelected, TDpccIdeCheck.cDelphiLspId) then
+  begin
+    mNote := ' (Delphi 12, Betriebsart Plugin: so vorgesehen, dpcc arbeitet daneben)';
+  end;
+  // Kein Manager meldet HandlesFile (z. B. Übergangssitzung): ehrlich „nicht ermittelt“ statt leerer Anführungszeichen.
+  mShown := '„' + mSelected + '“';
+  if mSelected = '' then
+  begin
+    mShown := '(nicht ermittelt)';
+  end;
+  TDpccGuard.Log(Format('Code Insight für Delphi-Dateien: gewählt %s, dpcc an Index %d von %d%s',
+    [mShown, ManagerIndex, mServices.CodeInsightManagerCount, mNote]));
   if (ManagerInstance <> nil) and SameText(mSelected, ManagerInstance.GetIDString) and
     TDpccProviderNotice.TakeFirst then
   begin

@@ -34,7 +34,8 @@ project group without tests, see [Building for Delphi 12](installation.md#buildi
 | Completion | Ctrl+Space | dpcc |
 | Parameter hint | Ctrl+Shift+Space | dpcc |
 | Tooltip over identifiers | Mouse rests over an identifier | dpcc |
-| List that opens by itself after “.” | Typing “.” | dpcc if it is the Code Insight provider (Plugin mode); otherwise DelphiLSP (IDE), and dpcc is off |
+| List that opens by itself after “.” | Typing “.” | dpcc in the Plugin mode (Delphi 13 as the Code Insight provider, Delphi 12 with its own trigger beside DelphiLSP); otherwise DelphiLSP (IDE), and dpcc is off |
+| Go to definition, error marks (Error Insight) | Ctrl+click, Alt+↑; while typing | Delphi 13: jump by dpcc, Error Insight missing; Delphi 12: both DelphiLSP |
 
 The table applies to the Plugin mode. dpcc serves files with the extensions `.pas`, `.dpr`, `.dpk` and
 `.inc`. In all other files and in the Off mode, the IDE stays in charge. In the Server mode (default after

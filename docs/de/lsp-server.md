@@ -67,11 +67,15 @@ anderen Betriebsart:
    Symbol-Insight (`Declaration Information`). Beim Wechsel nach Aus stellt es sie auf die Werte davor zurück. Im
    Code-Insight-Dialog der IDE muss für den Server nichts abgeschaltet werden. Einzelheiten:
    [Einstellungen](settings.md#optionen-in-der-betriebsart-server).
-3. Kam der Wechsel aus Plugin (oder war ein anderer Anbieter gewählt), wechselt der Anbieter. Ist in Delphi 13 das Feld
-   „Code Insight-Manager“ der IDE im selben Dialog mitgegangen, gilt das mit OK sofort: Startet die IDE ihren Server
-   dabei neu, ist es gleich `dpcc.LspServer.exe`; ein schon laufendes originales `DelphiLSP.exe` bleibt bis zum nächsten
-   Öffnen einer Projektgruppe (siehe [Einstellungen](settings.md#beide-stellen-im-optionsdialog)). Sonst (und in
-   Delphi 12 immer) Delphi neu starten. Kam er aus Aus, die Projektgruppe schließen und wieder öffnen: Die IDE startet
+3. Kam der Wechsel in Delphi 13 aus Plugin (oder war ein anderer Anbieter gewählt), wechselt der Anbieter. Ist das
+   Feld „Code Insight-Manager“ der IDE im selben Dialog mitgegangen, gilt das mit OK sofort: Startet die IDE ihren
+   Server dabei neu, ist es gleich `dpcc.LspServer.exe`; ein schon laufendes originales `DelphiLSP.exe` bleibt bis zum
+   nächsten Öffnen einer Projektgruppe (siehe [Einstellungen](settings.md#beide-stellen-im-optionsdialog)). Sonst
+   Delphi neu starten. In Delphi 12 ist der Anbieter auch in Plugin schon DelphiLSP; nur ein anderer Anbieter
+   wechselt dort, wirksam nach dem Neustart. Aus Plugin gilt in Delphi 12 wie aus Aus die Projektgruppe neu öffnen;
+   weil Plugin dort „Automatisch aufrufen“ und „Code-Parameter“ ausgeschaltet hatte, die Server wieder einschaltet,
+   fragt die IDE den Server damit erst nach dem Neustart von Delphi 12. Kam er aus Aus, die Projektgruppe schließen
+   und wieder öffnen: Die IDE startet
    ihren Server, wenn die erste Unit einer Projektgruppe angezeigt wird, einen je Gruppe, und ein laufender Server
    bleibt, bis die Gruppe geschlossen wird. Hat dpcc dabei eine der vier Optionen eingeschaltet (das Meldungsfenster
    nennt sie), gilt sie erst nach dem nächsten Start von Delphi: Die IDE liest diese Optionen nur beim Start.
@@ -120,9 +124,13 @@ Das eigene Protokoll der EXE liegt unter ihrer [Ablage](#ablage).
 - Solange ein vom Hook gestartetes `dpcc.LspServer.exe` noch läuft, startet der eingebaute Server nicht, auch wenn
   inzwischen Plugin gilt (Protokoll „Eingebauter Server nicht gestartet: dpcc.LspServer.exe läuft noch an Stelle von
   DelphiLSP …“). Die IDE beendet den Prozess beim Wechsel auf dpcc bzw. beim Schließen der Projektgruppe; danach kann
-  der eingebaute Server starten. Früher galt die Sperre nach einer Umleitung bis zum Neustart von Delphi.
+  der eingebaute Server starten. In Delphi 12 wechselt der Anbieter mit Plugin nicht; dort endet der Prozess erst mit
+  dem Schließen der Projektgruppe. Früher galt die Sperre nach einer Umleitung bis zum Neustart von Delphi.
 - Beim Wechsel auf Server stoppt dpcc den eingebauten Server (Protokoll „Eingebauter Server: gestoppt …“).
-- In der Betriebsart Plugin leitet der Hook nie um; die IDE ruft DelphiLSP dann ohnehin nicht.
+- In der Betriebsart Plugin leitet der Hook nie um. In Delphi 13 ruft die IDE DelphiLSP dann ohnehin nicht. In
+  Delphi 12 bleibt DelphiLSP der Anbieter: Die IDE startet das originale `DelphiLSP.exe` (Protokoll „… nicht
+  umgeleitet (Betriebsart Plugin)“), das neben dem eingebauten Server von dpcc läuft und Error Insight und Strg+Klick
+  liefert.
 
 ### Grenzen
 
@@ -132,8 +140,9 @@ Das eigene Protokoll der EXE liegt unter ihrer [Ablage](#ablage).
 - Nicht unterstützt: die 64-Bit-IDE von Delphi 13 (`bin64\bds.exe`, `Known Packages x64`). Das Plugin ist 32 Bit
   und lädt dort nicht.
 - Fehlt die EXE oder schlägt ihr Start fehl, startet das originale DelphiLSP; eine Zeile steht im Protokoll.
-- Der Absturz von Delphi 12 beim Anzeigen einer Unit mit Gleitkommazahl tritt im LSP-Betrieb nicht auf; außerhalb
-  davon fängt ihn der Gleitkomma-Schutz ab (siehe
+- Der Absturz von Delphi 12 beim Anzeigen einer Unit mit Gleitkommazahl tritt mit DelphiLSP als Manager nicht auf,
+  also in keiner Betriebsart von dpcc (in Delphi 12 bleibt DelphiLSP auch in Plugin Manager); mit einem anderen
+  Manager fängt ihn der Gleitkomma-Schutz ab (siehe
   [Fehlersuche](troubleshooting.md#delphi-12-absturz-beim-anzeigen-einer-unit-mit-gleitkommazahl)).
 
 ## Ablage

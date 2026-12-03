@@ -123,12 +123,15 @@ log, language, splash screen, mode (IDE context), redirection for the Server mod
 (`dpcc.IDE.Foundation.LspRedirect`, see [LSP server](lsp-server.md#server-mode)), Code Insight manager, key binding,
 forms, save notifier, switching the mode without restart, options page. Each step runs on its own; an error costs only that step and is written to the log.
 
-The reconciliation of the mode with the Code Insight provider (Plugin: dpcc is the provider; Off and Server:
-DelphiLSP) is decided by `dpcc.Core.Settings.IdeCheck` without the registry
+The reconciliation of the mode with the Code Insight provider (Plugin: in Delphi 13 dpcc is the provider, in Delphi 12
+it stays DelphiLSP, `TDpccIdeCheck.PluginKeepsLsp`; Off and Server: DelphiLSP) is decided by `dpcc.Core.Settings.IdeCheck` without the registry
 (`TDpccIdeContext.Plan`: write actions and markers, `TDpccIdeCheck.Evaluate`: check); reading happens in
 `dpcc.IDE.Foundation.IdeSettingsCheck`, writing in `dpcc.IDE.Foundation.InsightSwitch` (at startup before the
 manager, after OK in the options dialog, on the choice in the IDE's Code Insight dialog via
 `IOTACodeInsightManagerEnvOptions` and on exit). See [Settings](settings.md#what-dpcc-changes-in-the-ide).
+Because the IDE in Delphi 12 then does not call dpcc's manager, `TDpccEditorCompletion` (`dpcc.IDE.Completion.Editor`,
+`CheckDot` and `CheckSignature`) detects “.” as well as “(” and “,” after typing there itself
+(`TDpccIdeSettings.PluginBesideLsp`).
 
 `Unregister` shuts down in reverse order, also step by step. It runs when the IDE's main window is destroyed or in
 finalization, whichever comes first. At the end, the line “dpcc entladen in n ms …” (dpcc unloaded in n ms …) is in
@@ -153,7 +156,8 @@ the log.
 Hover and parameter hint run the same way through the session (`textDocument/hover`, `textDocument/signatureHelp`).
 The tooltip is not triggered by the IDE but by the mouse movement, via the Code Editor API.
 
-Ctrl+click and “Find Declaration” only reach dpcc if it is the selected Code Insight provider: the IDE calls the
+Ctrl+click and “Find Declaration” only reach dpcc if it is the selected Code Insight provider (Plugin mode under
+Delphi 13; in Delphi 12 DelphiLSP jumps): the IDE calls the
 manager's `GotoDefinition`. It syncs the buffer and asks `textDocument/declaration` through
 `TLspSession.GotoTargetAt` in a background thread (on the declaration itself then `textDocument/definition`). The
 main thread waits at most 250 ms. Without a target it answers True with an empty file name, and the IDE then cancels

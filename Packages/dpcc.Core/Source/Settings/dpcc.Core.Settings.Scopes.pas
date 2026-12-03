@@ -71,14 +71,22 @@ type
     property Text: string read FText;
   end;
 
-  /// <summary>Die globale Datei settings.json (wie im Server).</summary>
+  /// <summary>Die globale Datei settings.json (wie im Server) und die übrigen Dateien des Plugins im selben Ordner.
+  /// </summary>
   TDpccSettingsFiles = class
   public const
     cGlobalFolder = 'dpcc';
     cGlobalName = 'settings.json';
+    /// <summary>Verlauf der lernenden Gewichtung (#418, dpcc.IDE.Completion.History).</summary>
+    cUsageName = 'usage.json';
+    /// <summary>Angeheftete Favoriten (#458, dpcc.IDE.Completion.Favorites).</summary>
+    cFavoritesName = 'favorites.json';
   public
     /// <summary>Globale Datei unter AAppData (%APPDATA%); '' ohne AAppData.</summary>
     class function GlobalFile(const AAppData: string): string; static;
+    /// <summary>Datei AName im Ordner von dpcc unter AAppData (%APPDATA%\dpcc\AName), nach derselben Regel wie
+    /// GlobalFile; '' ohne AAppData oder ohne AName.</summary>
+    class function DataFile(const AAppData, AName: string): string; static;
   end;
 
 implementation
@@ -350,10 +358,15 @@ end;
 
 class function TDpccSettingsFiles.GlobalFile(const AAppData: string): string;
 begin
+  Result := DataFile(AAppData, cGlobalName);
+end;
+
+class function TDpccSettingsFiles.DataFile(const AAppData, AName: string): string;
+begin
   Result := '';
-  if AAppData <> '' then
+  if (AAppData <> '') and (AName <> '') then
   begin
-    Result := TPath.Combine(TPath.Combine(AAppData, cGlobalFolder), cGlobalName);
+    Result := TPath.Combine(TPath.Combine(AAppData, cGlobalFolder), AName);
   end;
 end;
 

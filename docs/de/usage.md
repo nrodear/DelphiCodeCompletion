@@ -26,32 +26,39 @@ offen ist und die Taste braucht.
 ## Zusammenspiel mit DelphiLSP
 
 Delphi 12 und 13 leiten automatische Auslöser (Tippen von „.“, „(“, „,“) nur an den Code-Insight-Anbieter weiter,
-der in den Optionen der IDE für Delphi gewählt ist. Die Vorgabe der IDE ist DelphiLSP. dpcc und DelphiLSP laufen
-deshalb nicht nebeneinander, sondern in einer von drei Betriebsarten, je Delphi-Version gewählt unter
-**Tools › Optionen › Drittanbieter › dpcc** (Einzelheiten unter [Einstellungen](settings.md#betriebsart) und
+der in den Optionen der IDE für Delphi gewählt ist. Die Vorgabe der IDE ist DelphiLSP. dpcc arbeitet in einer von
+drei Betriebsarten, je Delphi-Version gewählt unter **Tools › Optionen › Drittanbieter › dpcc** (Einzelheiten unter
+[Einstellungen](settings.md#betriebsart) und
 [Was dpcc an der IDE umstellt](settings.md#was-dpcc-an-der-ide-umstellt)):
 
-- **Plugin** (Vorgabe nur, wenn `dpcc.LspServer.exe` fehlt): dpcc ist der Anbieter. Die Liste nach „.“, die
-  Parameterhilfe bei „(“ und „,“, Strg+Leertaste, Strg+Umschalt+Leertaste und der Tooltip kommen von dpcc. dpcc stellt
-  die nötigen Schalter der IDE selbst. Was dpcc regelt, steht auf der Seite dpcc und ist im Code-Insight-Dialog der
-  IDE ausgeblendet; die Liste nach „.“ schaltet „Nach dem Punkt automatisch öffnen“ ab (siehe
-  [Code Insight der IDE](settings.md#code-insight-der-ide)).
+- **Plugin** (Vorgabe nur, wenn `dpcc.LspServer.exe` fehlt): Die Liste nach „.“, die Parameterhilfe bei „(“ und „,“,
+  Strg+Leertaste, Strg+Umschalt+Leertaste und der Tooltip kommen von dpcc. dpcc stellt die nötigen Schalter der IDE
+  selbst; die Liste nach „.“ schaltet „Nach dem Punkt automatisch öffnen“ ab.
+  - Delphi 13: dpcc ist der Anbieter. Was dpcc regelt, steht auf der Seite dpcc und ist im Code-Insight-Dialog der
+    IDE ausgeblendet (siehe [Code Insight der IDE](settings.md#code-insight-der-ide)).
+  - Delphi 12: DelphiLSP bleibt der Anbieter und liefert Error Insight und Strg+Klick. dpcc arbeitet daneben und
+    erkennt „.“, „(“ und „,“ im Code selbst (nicht in Kommentar oder Zeichenkette). Die übrigen Auslöser der IDE
+    („[“, „<“ in XMLDoc, „;“ hinter einem übernommenen Konstruktor, „'“ in `FieldByName(`) gibt es dort nicht;
+    Strg+Leertaste geht immer. Siehe [Betriebsart Plugin in Delphi 12](settings.md#betriebsart-plugin-in-delphi-12).
 - **Aus**: DelphiLSP ist der Anbieter, dpcc zeigt keine Fenster. Ist beim Start von Delphi DelphiLSP gewählt, gilt
   Aus, sofern nicht Server gewählt ist.
 - **Server** (Vorgabe nach der Installation): DelphiLSP bleibt der Anbieter, und die IDE zeigt ihre eigenen Fenster;
   die Antworten liefert `dpcc.LspServer.exe` an Stelle von `DelphiLSP.exe` (siehe
   [LSP-Server](lsp-server.md#betriebsart-server)). Die Fenster von dpcc erscheinen nicht, Error Insight bleibt leer.
-- Der Wechsel von oder zu Plugin stellt den Anbieter um. Die Seite dpcc und das Feld „Code Insight-Manager“ der IDE
-  (Editor › Sprache › Code Insight) gleichen sich im offenen Dialog ab. Ist das Feld in Delphi 13 mitgegangen, stellt
-  die IDE den Anbieter mit OK sofort um, ohne Neustart. Sonst (die Code-Insight-Seite wurde im selben Dialog nicht mit
-  der Sprache Delphi angezeigt, und in Delphi 12 immer) wirkt der Wechsel nach dem Neustart von Delphi; bis dahin gilt
+- In Delphi 13 stellt der Wechsel von oder zu Plugin den Anbieter um. Die Seite dpcc und das Feld „Code
+  Insight-Manager“ der IDE (Editor › Sprache › Code Insight) gleichen sich im offenen Dialog ab. Ist das Feld
+  mitgegangen, stellt die IDE den Anbieter mit OK sofort um, ohne Neustart. Sonst (die Code-Insight-Seite wurde im
+  selben Dialog nicht mit der Sprache Delphi angezeigt) wirkt der Wechsel nach dem Neustart von Delphi; bis dahin gilt
   das Folgende für den alten Anbieter. Zwischen Aus und Server wirkt der Wechsel beim nächsten Öffnen einer
   Projektgruppe. Siehe [Beide Stellen im Optionsdialog](settings.md#beide-stellen-im-optionsdialog).
+- In Delphi 12 bleibt der Anbieter in jeder Betriebsart DelphiLSP. Die Fenster von dpcc folgen der Wahl mit OK; die
+  Optionen der IDE, die dpcc dafür stellt, gelten erst nach dem Neustart von Delphi 12. Bis dahin öffnet DelphiLSP
+  nach einem Wechsel auf Plugin daneben noch seine eigene Liste und Parameterhilfe.
 - Die Liste, die beim Tippen eines Namens von selbst aufgeht (nur wenn eingeschaltet, siehe
   [Öffnen beim Tippen](#öffnen-beim-tippen)), kommt von dpcc: Dafür beobachtet dpcc den Editor selbst.
 
 Welcher Anbieter gewählt ist, schreibt dpcc beim Start ins Protokoll (Zeile „Code Insight für Delphi-Dateien:
-gewählt …“).
+gewählt …“; in Delphi 12, Betriebsart Plugin, mit dem Zusatz „so vorgesehen, dpcc arbeitet daneben“).
 
 ### Liste der IDE, wenn dpcc nichts findet
 
@@ -68,16 +75,17 @@ heißt hier: nichts gefunden, kein passender Kontext, ein Fehler oder das Zeitli
   zweite Liste daneben.
 
 Die Liste der IDE kommt vom Code-Insight-Anbieter, der in den Optionen der IDE für Delphi gewählt ist (Vorgabe
-DelphiLSP). Ist dort dpcc selbst gewählt, gibt es keine Liste der IDE: Die IDE ruft auch für ein durchgereichtes
-Strg+Leertaste wieder dpcc auf, nie DelphiLSP. Der Hinweis in der Fußzeile entfällt dann, und ein zweites
-Strg+Leertaste fragt wieder dpcc. Wer die Liste von DelphiLSP als Ausweg haben will, lässt in den Optionen DelphiLSP
-gewählt.
+DelphiLSP). Ist dort dpcc selbst gewählt (Delphi 13, Betriebsart Plugin), gibt es keine Liste der IDE: Die IDE ruft
+auch für ein durchgereichtes Strg+Leertaste wieder dpcc auf, nie DelphiLSP. Der Hinweis in der Fußzeile entfällt
+dann, und ein zweites Strg+Leertaste fragt wieder dpcc. In Delphi 12 bleibt DelphiLSP auch in der Betriebsart Plugin
+gewählt; dort öffnet das zweite Strg+Leertaste die Liste von DelphiLSP.
 
 ### Wenn dpcc als Anbieter gewählt ist
 
 Ist in den Optionen der IDE dpcc als Code-Insight-Anbieter für Delphi gewählt, fragt die IDE für Strg+Klick und
-„Deklaration suchen“ (Alt+↑) nur dpcc. Mit DelphiLSP (Vorgabe) springt die IDE wie gewohnt über DelphiLSP; dpcc ist
-daran nicht beteiligt.
+„Deklaration suchen“ (Alt+↑) nur dpcc. Das ist in der Betriebsart Plugin unter Delphi 13 der Fall. Mit DelphiLSP
+(Vorgabe; in Delphi 12 auch in der Betriebsart Plugin) springt die IDE wie gewohnt über DelphiLSP; dpcc ist daran
+nicht beteiligt.
 
 - Von einer Verwendung springt dpcc zur Deklaration (bei Methoden die in der Klasse bzw. im interface). Steht die
   Stelle schon auf der Deklaration selbst, geht es zur Implementierung, von dort wieder zurück. Bei Überladungen gilt
@@ -112,8 +120,10 @@ daran nicht beteiligt.
 Beim ersten Mal je Sitzung nennt das Meldungsfenster, dass dpcc gewählt ist und was dann fehlt: Error Insight
 (Fehlermarkierungen im Editor) und die übrigen Dienste von DelphiLSP. Wer sie braucht, wählt die Betriebsart Aus (oder
 in den Optionen der IDE wieder DelphiLSP); dpcc ist dann in Delphi 13 mit OK sofort aus, wenn die IDE den Anbieter aus
-ihrem Feld „Code Insight-Manager“ übernimmt, sonst (und in Delphi 12 immer) ab dem nächsten Start. Die Betriebsart
-Server behält die Fenster der IDE, Error Insight bleibt dort aber ebenfalls leer.
+ihrem Feld „Code Insight-Manager“ übernimmt, sonst ab dem nächsten Start. Die Betriebsart Server behält die Fenster
+der IDE, Error Insight bleibt dort aber ebenfalls leer. In Delphi 12 erscheint die Meldung nur noch in der Sitzung,
+in der dpcc einen früher eingetragenen Anbieter dpcc auf DelphiLSP zurückstellt; danach kommen Error Insight und
+Strg+Klick dort auch in der Betriebsart Plugin von DelphiLSP.
 
 ## Die Liste
 
@@ -144,7 +154,8 @@ Anfang oft über tausend Einträge und bräuchte spürbar Rechenzeit.
 - Nach „.“ gilt die Schwelle nicht: Die Mitgliederliste kommt wie bisher mit dem Punkt, solange „Nach dem Punkt
   automatisch öffnen“ an ist (Vorgabe). Ist der Schalter aus, öffnet nach „.“ nur Strg+Leertaste die Liste; das wirkt
   nach OK ohne Neustart. Die übrigen Auslöser bleiben unverändert („[“, „(“ hinter einem Namen, „;“ und Enter hinter
-  einem übernommenen Konstruktor).
+  einem übernommenen Konstruktor; in Delphi 12 ohne „[“ und „;“, siehe
+  [Zusammenspiel mit DelphiLSP](#zusammenspiel-mit-delphilsp)).
 - In Kommentaren (auch `{$…}`), Strings, Zahlen und mitten in einem Wort öffnet Tippen nichts. Findet der Server
   nichts (etwa in einem mehrzeiligen Kommentar), bleibt die Liste ohne Meldung zu.
 - In `uses`, nach `raise` und in Attributklammern gilt dieselbe Schwelle; welche Liste kommt, entscheidet wie bei

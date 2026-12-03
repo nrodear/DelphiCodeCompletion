@@ -9,6 +9,9 @@
 // das Öffnen beim Tippen von Anfang an wirkt, beobachtet ein kleiner Editor-Beobachter die Änderungen, bis sie
 // existiert: Beim ersten Tippen in einer Datei, die dpcc bedient, legt er sie gleich nach der Benachrichtigung an und
 // merkt sich den Stand der Zeile; ab dann übernimmt ihr eigener Beobachter.
+// Delphi 12, Betriebsart Plugin (TDpccIdeSettings.PluginBesideLsp): Der Anbieter der IDE bleibt DelphiLSP, dpcc löst
+// „.“, „(“ und „,“ selbst aus. Dafür entsteht die Vervollständigung auch bei autoMinChars = 0, und zwar schon beim
+// Aktivieren einer Datei von dpcc; „(“ und „,“ öffnen den Parameter-Hint über OnTypedSignature.
 // Vorladen beim Öffnen und Aktivieren (dpcc/prewarm): Derselbe Beobachter (er lebt bis ReleaseViews) meldet jede
 // aktive Ansicht. Bedient dpcc die Datei, wartet TDpccPrewarmGate cQuietMs Ruhe ab (schnelles Durchblättern der Tabs
 // löst nichts aus); ist sie dann noch vorn und die Sitzung bereit (nie ein Start), liest der Hauptthread den Puffer
@@ -109,10 +112,12 @@ type
     /// <summary>Vor der Sitzung freigeben: wartet auf laufende Anfragen und meldet Tasten und Beobachter ab.</summary>
     procedure ReleaseViews;
     /// <summary>Änderung in AView, solange es noch keine Vervollständigung gibt (L5): beim ersten Tippen in einer
-    /// Datei von dpcc anlegen, wenn completion.autoMinChars nicht 0 ist.</summary>
+    /// Datei von dpcc anlegen, wenn completion.autoMinChars nicht 0 ist (Delphi 12, Betriebsart Plugin: immer).
+    /// </summary>
     procedure TypingSeen(const AView: IOTAEditView);
     /// <summary>AView wurde aktiv (Öffnen, Tab-Wechsel, Sprung): Bedient dpcc die Datei, nach der Ruhe vorladen;
-    /// sonst eine wartende Aktivierung verwerfen. Nur im Hauptthread.</summary>
+    /// sonst eine wartende Aktivierung verwerfen. Delphi 12, Betriebsart Plugin: dazu die Vervollständigung anlegen
+    /// bzw. den Stand der Zeile merken (eigene Auslöser). Nur im Hauptthread.</summary>
     procedure ViewActivated(const AView: IOTAEditView);
   end;
 
@@ -121,6 +126,7 @@ implementation
 uses
   System.Classes,
   DockForm,
+  dpcc.Core.Diagnostics.Flow,
   dpcc.Core.Diagnostics.Guard,
   dpcc.Core.Diagnostics.Hangs,
   dpcc.Core.Diagnostics.MainThread,
@@ -304,7 +310,10 @@ procedure TDpccCodeInsightEditors.TypingSeen(const AView: IOTAEditView);
 var
   mView: IOTAEditView;
 begin
-  if (FCompletion <> nil) or FCreating or FReleased or (TDpccIdeSettings.Current.AutoMinChars <= 0) or
+  // Delphi 12, Betriebsart Plugin: auch bei autoMinChars = 0 anlegen, damit der Beobachter der Vervollständigung
+  // hängt (eigene Auslöser für „.“, „(“ und „,“, dpcc.IDE.Completion.Editor).
+  if (FCompletion <> nil) or FCreating or FReleased or
+    ((TDpccIdeSettings.Current.AutoMinChars <= 0) and not TDpccIdeSettings.PluginBesideLsp) or
     (AView = nil) or (AView.Buffer = nil) or not Assigned(FHooks.Handles) or
     not FHooks.Handles(AView.Buffer.FileName) then
   begin
@@ -345,6 +354,19 @@ begin
     FPrewarmTimer.Enabled := False;
     FPrewarmGate.Cancel;
     Exit;
+  end;
+  // Delphi 12, Betriebsart Plugin: Vervollständigung samt Beobachter schon beim Aktivieren anlegen bzw. den Stand der
+  // Zeile merken, damit schon der erste „.“, „(“ oder „,“ in der Datei die eigenen Auslöser erreicht.
+  if TDpccIdeSettings.PluginBesideLsp then
+  begin
+    if FCompletion <> nil then
+    begin
+      FCompletion.SeedTyping(AView);
+    end
+    else
+    begin
+      TypingSeen(AView);
+    end;
   end;
   // Die Ruhe beginnt neu: Schnelles Durchblättern der Tabs löst nichts aus.
   FPrewarmGate.Activated(mFileName);
@@ -515,6 +537,7 @@ var
   mRunning: TFunc<TLspSession>;
   mDiagnose: TProc<string>;
   mEditView: TFunc<IOTAEditView>;
+  mEnsure: TFunc<Boolean>;
 begin
   if FCompletion = nil then
   begin
@@ -542,6 +565,30 @@ begin
     FCompletion.OnHandles := FHooks.Handles;
     FCompletion.OnEnsureSession := FHooks.EnsureSession;
     FCompletion.OnIdeListOpen := FHooks.IdeListOpen;
+    // Delphi 12, Betriebsart Plugin: „(“ oder „,“ im Code öffnet den Parameter-Hint wie InvokeParameterCodeInsight
+    // des Managers (Sitzung anstoßen, nie warten; nicht, wenn die Sicherung den Parameter-Hint abgeschaltet hat).
+    mEnsure := FHooks.EnsureSession;
+    FCompletion.OnTypedSignature :=
+      procedure(AView: IOTAEditView)
+      var
+        mFlow: Integer;
+      begin
+        // Ablaufprotokoll (LOG1): eigene Kennung wie beim Eintritt über die IDE (InvokeParameterCodeInsight).
+        mFlow := TDpccFlow.Start(TDpccFlowArea.Signature);
+        if TDpccGuard.Disabled(TDpccFeature.Signature) then
+        begin
+          TDpccFlow.Step(mFlow, TDpccFlowArea.Signature, 'Eintritt eigener Auslöser „(“ bzw. „,“ (Delphi 12): ' +
+            'Ende, Parameterhilfe ist von der Sicherung abgeschaltet');
+          Exit;
+        end;
+        TDpccFlow.Step(mFlow, TDpccFlowArea.Signature, 'Eintritt eigener Auslöser „(“ bzw. „,“ (Delphi 12, ' +
+          'Betriebsart Plugin)');
+        if Assigned(mEnsure) then
+        begin
+          mEnsure();
+        end;
+        Signature.Invoke(AView);
+      end;
   end;
   Result := FCompletion;
 end;

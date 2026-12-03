@@ -34,7 +34,8 @@ Projektgruppe ohne Tests, siehe [Bauen für Delphi 12](installation.md#bauen-fü
 | Vervollständigung | Strg+Leertaste | dpcc |
 | Parameterhilfe | Strg+Umschalt+Leertaste | dpcc |
 | Tooltip über Bezeichnern | Maus verweilt über einem Bezeichner | dpcc |
-| Liste, die nach „.“ von selbst aufgeht | Tippen von „.“ | dpcc, wenn es der Code-Insight-Anbieter ist (Betriebsart Plugin); sonst DelphiLSP (IDE), dann ist dpcc aus |
+| Liste, die nach „.“ von selbst aufgeht | Tippen von „.“ | dpcc in der Betriebsart Plugin (Delphi 13 als Code-Insight-Anbieter, Delphi 12 mit eigenem Auslöser neben DelphiLSP); sonst DelphiLSP (IDE), dann ist dpcc aus |
+| Gehe zu Definition, Fehlermarkierung (Error Insight) | Strg+Klick, Alt+↑; beim Tippen | Delphi 13: Sprung von dpcc, Error Insight fehlt; Delphi 12: beides DelphiLSP |
 
 Die Tabelle gilt für die Betriebsart Plugin. dpcc bedient Dateien mit den Endungen `.pas`, `.dpr`, `.dpk`
 und `.inc`. In allen anderen Dateien und in der Betriebsart Aus bleibt die IDE zuständig. In der Betriebsart Server

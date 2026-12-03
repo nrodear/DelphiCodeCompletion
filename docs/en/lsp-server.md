@@ -65,11 +65,15 @@ itself, usually without a restart (see [Settings](settings.md#storage)). By hand
    invoke (`Auto Invoke`), code parameters (`Auto Code Parameters`) and tooltip symbol insight (`Declaration
    Information`). When switching to Off it sets them back to the previous values. Nothing needs to be turned off in
    the IDE's Code Insight dialog for the server. Details: [Settings](settings.md#options-in-the-server-mode).
-3. If the change came from Plugin (or another provider was selected), the provider changes. If in Delphi 13 the IDE's
+3. If in Delphi 13 the change came from Plugin (or another provider was selected), the provider changes. If the IDE's
    “Code Insight Manager” field followed in the same dialog, this applies on OK: if the IDE restarts its server in the
    process, it is `dpcc.LspServer.exe` right away; an original `DelphiLSP.exe` that is already running stays until a
-   project group is opened next (see [Settings](settings.md#both-places-in-the-options-dialog)). Otherwise (and always
-   in Delphi 12) restart Delphi. If it came from Off, close the project group and open it again: the IDE starts its
+   project group is opened next (see [Settings](settings.md#both-places-in-the-options-dialog)). Otherwise restart
+   Delphi. In Delphi 12 the provider already is DelphiLSP in Plugin too; only another provider changes there,
+   effective after the restart. Coming from Plugin, in Delphi 12 reopen the project group as when coming from Off;
+   because Plugin had turned off “Auto invoke” and “Code parameters”, which Server turns back on, the IDE asks the
+   server with them only after Delphi 12 is restarted. If it came from Off, close the project group and open it again:
+   the IDE starts its
    server when the first unit of a project group is shown, one per group, and a running server stays until the group is
    closed. If dpcc turned on one of the four options in the process (the Messages window names them), it only applies
    after the next start of Delphi: the IDE reads these options only at startup.
@@ -118,9 +122,12 @@ The EXE's own log is in its [storage](#storage).
 - As long as a `dpcc.LspServer.exe` started by the hook is still running, the built-in server does not start, even if
   Plugin applies by now (log “Eingebauter Server nicht gestartet: dpcc.LspServer.exe läuft noch an Stelle von
   DelphiLSP …”). The IDE ends the process when switching to dpcc or when the project group is closed; after that the
-  built-in server can start. Earlier versions blocked it after a redirection until Delphi was restarted.
+  built-in server can start. In Delphi 12 the provider does not change with Plugin; there the process ends only when
+  the project group is closed. Earlier versions blocked it after a redirection until Delphi was restarted.
 - When switching to Server, dpcc stops the built-in server (log “Eingebauter Server: gestoppt …”).
-- In the Plugin mode the hook never redirects; the IDE does not call DelphiLSP then anyway.
+- In the Plugin mode the hook never redirects. In Delphi 13 the IDE does not call DelphiLSP then anyway. In Delphi 12
+  DelphiLSP stays the provider: the IDE starts the original `DelphiLSP.exe` (log “… nicht umgeleitet (Betriebsart
+  Plugin)”, not redirected), which runs beside dpcc's built-in server and provides Error Insight and Ctrl+click.
 
 ### Limits
 
@@ -130,7 +137,8 @@ The EXE's own log is in its [storage](#storage).
 - Not supported: the 64-bit IDE of Delphi 13 (`bin64\bds.exe`, `Known Packages x64`). The plugin is 32-bit and does
   not load there.
 - If the EXE is missing or fails to start, the original DelphiLSP starts; one line goes to the log.
-- The Delphi 12 crash when showing a unit with a floating-point number does not occur in LSP mode; outside it, the
+- The Delphi 12 crash when showing a unit with a floating-point number does not occur with DelphiLSP as the manager,
+  so in no dpcc mode (in Delphi 12 DelphiLSP stays the manager in Plugin too); with another manager the
   floating-point guard catches it (see [Troubleshooting](troubleshooting.md#delphi-12-crash-when-showing-a-unit-with-a-floating-point-number)).
 
 ## Storage

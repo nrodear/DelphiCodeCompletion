@@ -50,6 +50,19 @@
 // (Blockvervollständigung, Vorlagen, Hinweise) nach Borland.EditOptions.Pascal, nur in Lücken und ohne Merker
 // (CopyIdeFeatures, Merker „IdeAdopted 37.0 IdeFeatures“). Unter Delphi 12 schreibt dpcc dafür nichts; in den
 // Betriebsarten Aus und Server keins von beiden.
+// Delphi 12 (BDS 23.0, Entscheidung des Nutzers vom 03.12.2026, TDpccIdeCheck.PluginKeepsLsp): In der Betriebsart
+// Plugin bleibt der Code-Insight-Manager der IDE DelphiLSP (mit jedem anderen läuft dort ein Parser der IDE, der
+// abstürzt, und Delphi 12 stellt den Manager zur Laufzeit nur halb um). Der Plan stellt dort nie dpcc als Anbieter:
+//   - Start: Plugin mit DelphiLSP bleibt Plugin; Plugin mit dpcc (Altbestand) stellt den Anbieter zurück auf DelphiLSP
+//     (wirkt nach dem Neustart von Delphi 12, Hinweis im Meldungsfenster); ein anderer Anbieter → Aus wie bisher.
+//   - Plugin setzt im Satz von DelphiLSP Auto Invoke und Auto Code Parameters aus (sonst öffnete DelphiLSP neben dpcc
+//     seine eigene Liste und Parameterhilfe), mit eigenem Tooltip Help Insight, Declaration Information und ToolTip
+//     Watches wie unter Delphi 13; je ein Merker mit dem Wert davor, Rückweg mit Server bzw. Aus. Error Insight und
+//     Auto Code Completions fasst dpcc dort nicht an. Die IDE liest diese Werte erst beim nächsten Start.
+//   - ProviderChosen: dpcc im Dialog der IDE gewählt = Wunsch nach Plugin; der Anbieter geht in der Registry zurück auf
+//     DelphiLSP (Plan und Gegenprüfung nach dem Dialog). DelphiLSP gewählt lässt Plugin stehen.
+//   - AtExit schreibt denselben Plan, also nie dpcc als Anbieter.
+// Delphi 13 ist davon unberührt.
 
 interface
 
@@ -383,7 +396,8 @@ end;
 /// einmal aus dem Satz von DelphiLSP dieser Version (TDpccIdeStartValues), beim ersten Start in der Betriebsart Plugin
 /// (AMode, wie der Plan ihn ergibt); danach nie wieder. Nach dem Abgleich: Was der Plan am Ort von DelphiLSP gesetzt
 /// hat, trägt einen Merker, und es gilt der Wert des Nutzers davor. In den Betriebsarten Aus und Server nichts, damit
-/// sich dort nichts ändert (completion.keywords läse auch dpcc.LspServer.exe).</summary>
+/// sich dort nichts ändert (completion.keywords läse auch dpcc.LspServer.exe). Delphi 12: Auto Invoke = False schreibt
+/// dpcc dort selbst (mit Merker); TDpccIdeStartValues.UserFlag nimmt dann den Wert davor, nicht dieses False.</summary>
 procedure AdoptStartValues(AMode: TDpccOperatingMode);
 var
   mInput: TDpccIdeCheckInput;
@@ -479,6 +493,7 @@ class procedure TDpccIdeInsightSwitch.ApplyAtStart;
 var
   mInput: TDpccIdeCheckInput;
   mPlan: TDpccIdeContextPlan;
+  mFresh: Boolean;
 begin
   // Diagnose (HI1): "Help Insight" an den Orten von DelphiLSP, dpcc und HTML, wie die IDE sie beim Start vorfand
   // (vor dem Abgleich; nur gelesen). Ein Fehler hier kostet nur diese Zeile, nie den Abgleich.
@@ -493,14 +508,16 @@ begin
   // Mit diesem Anbieter arbeitet die IDE in dieser Sitzung (sie hat ihn vor dem Laden von dpcc gelesen); stellt dpcc
   // ihn um, wartet das auf den Neustart (StatusText).
   TDpccIdeSettingsCheck.RunningProvider := TDpccIdeSettingsCheck.Read(TDpccIdeSettings.Current).ProviderId;
+  mFresh := TDpccIdeSettings.TakeFreshDefault;
   // Ohne ausdrücklichen Anbieter: AtExit folgt dann dem, was in der Registry steht (wählt der Nutzer im Dialog der
   // IDE DelphiLSP, schreibt dpcc beim Beenden den Anbieter nicht wieder auf dpcc).
-  if TDpccIdeSettings.TakeFreshDefault then
+  if mFresh then
   begin
     // Erster Start nach der Installation (kein gespeicherter Wert, auch kein früheres Enabled): Vorgabe Server, also
     // wie Server mit OK (Anbieter DelphiLSP auch aus einem anderen, die vier Optionen des Servers mit Merkern, die
     // Umleitung greift beim nächsten Start von DelphiLSP). Ohne dpcc.LspServer.exe hat EnsureLoaded Plugin gesetzt:
-    // dann wie Plugin mit OK (Anbieter dpcc, wirkt nach dem Neustart). Hinweise nur, wenn der Plan etwas umstellt.
+    // dann wie Plugin mit OK (Anbieter dpcc, wirkt nach dem Neustart; unter Delphi 12 bleibt DelphiLSP). Hinweise nur,
+    // wenn der Plan etwas umstellt.
     TDpccGuard.Log('IDE-Kontext: erster Start ohne gespeicherte Betriebsart, Vorgabe ' +
       TDpccOperatingModes.LogName(TDpccIdeSettings.Current.Mode));
     mPlan := Apply(TDpccIdeContext.ModeTrigger(TDpccIdeSettings.Current.Mode), '', True);
@@ -644,7 +661,9 @@ begin
         procedure
         var
           mPlan: TDpccIdeContextPlan;
+          mKeepsLsp: Boolean;
         begin
+          mKeepsLsp := TDpccIdeCheck.PluginKeepsLsp(TDpccIdeSettingsCheck.BaseKey);
           // Die IDE arbeitet ab jetzt mit dem gewählten Anbieter (Statuszeilen der Optionsseite).
           if mSelected then
           begin
@@ -654,7 +673,17 @@ begin
           begin
             TDpccIdeSettingsCheck.RunningProvider := TDpccIdeCheck.cDelphiLspId;
           end;
-          if mSelected then
+          if mSelected and mKeepsLsp then
+          begin
+            // Delphi 12: Wunsch nach Plugin; der Plan stellt den Anbieter in der Registry zurück auf DelphiLSP. Die
+            // Gegenprüfung nach dem Dialog liest die Registry (ohne Vorgabe dpcc): Schreibt die IDE mit OK dpcc,
+            // stellt sie DelphiLSP erneut.
+            TDpccGuard.Log('IDE-Kontext: dpcc im Code-Insight-Dialog der IDE gewählt (Delphi 12: Betriebsart Plugin, ' +
+              'der Anbieter bleibt DelphiLSP; wirkt nach dem Neustart von Delphi 12)');
+            TDpccIdeInsightSwitch.Apply(TDpccIdeContextTrigger.Start, TDpccIdeCheck.cDpccId, True);
+            TDpccIdeInsightSwitch.ScheduleRecheck(TDpccIdeContextTrigger.MasterOn, '');
+          end
+          else if mSelected then
           begin
             TDpccGuard.Log('IDE-Kontext: dpcc im Code-Insight-Dialog der IDE gewählt');
             TDpccIdeInsightSwitch.Apply(TDpccIdeContextTrigger.Start, TDpccIdeCheck.cDpccId, True);
@@ -663,17 +692,16 @@ begin
           end
           else
           begin
-            // Plugin → Aus (wie früher); eine gespeicherte Betriebsart Server bleibt mit DelphiLSP stehen.
+            // Plugin → Aus (wie früher); eine gespeicherte Betriebsart Server bleibt mit DelphiLSP stehen. Delphi 12:
+            // Plugin bleibt mit DelphiLSP stehen (dort sein Anbieter).
             TDpccGuard.Log('IDE-Kontext: anderer Anbieter im Code-Insight-Dialog der IDE gewählt');
             mPlan := TDpccIdeInsightSwitch.Apply(TDpccIdeContextTrigger.Start, TDpccIdeCheck.cDelphiLspId, True);
-            if mPlan.OperatingMode = TDpccOperatingMode.Server then
+            if mKeepsLsp and (mPlan.OperatingMode = TDpccOperatingMode.Plugin) then
             begin
-              TDpccIdeInsightSwitch.ScheduleRecheck(TDpccIdeContextTrigger.ServerOn, TDpccIdeCheck.cDelphiLspId);
-            end
-            else
-            begin
-              TDpccIdeInsightSwitch.ScheduleRecheck(TDpccIdeContextTrigger.MasterOff, TDpccIdeCheck.cDelphiLspId);
+              TDpccGuard.Log('IDE-Kontext: Delphi 12, Betriebsart Plugin bleibt (DelphiLSP ist dort der Anbieter)');
             end;
+            TDpccIdeInsightSwitch.ScheduleRecheck(TDpccIdeContext.ModeTrigger(mPlan.OperatingMode),
+              TDpccIdeCheck.cDelphiLspId);
           end;
         end);
     end);

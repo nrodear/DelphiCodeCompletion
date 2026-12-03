@@ -21,6 +21,11 @@
 // Falle Delphi 12 ohne geöffnetes Projekt: Wechselt das Feld auf DelphiLSP und wird OK gedrückt, wirft die IDE eine
 // Zugriffsverletzung in IDELSP290.bpl (TLSPKibitzManager.ManagerEnabled, Fehler der IDE). Dort setzt dpcc das Feld auf
 // keinen anderen Anbieter als dpcc; die Wahl auf der Seite gilt dann wie bisher über die Registry (nach dem Neustart).
+// Delphi 12 seit 03.12.2026 (TDpccIdeCheck.PluginKeepsLsp): Die Betriebsart Plugin gehört dort zu DelphiLSP. Der
+// Abgleich setzt das Feld nie auf dpcc; Plugin und Server verlangen DelphiLSP (zeigt das Feld es schon, geschieht
+// nichts, also auch kein OK-Wechsel, der die Zugriffsverletzung auslöst). dpcc im Feld gewählt zeigt auf der Seite
+// Plugin, DelphiLSP lässt Plugin stehen. Den Anbieter dpcc nach einer Wahl im Feld stellt der Plan nach dem Dialog in
+// der Registry zurück (TDpccIdeInsightSwitch.ProviderChosen).
 
 interface
 
@@ -238,7 +243,8 @@ begin
     on E: Exception do
       TDpccGuard.Log('Abgleich Code-Insight-Manager: Merker nicht gelesen: ' + TDpccGuard.ErrorText(E));
   end;
-  FSync := TDpccProviderSync.Create(APage.Mode, mRemembered);
+  FSync := TDpccProviderSync.Create(APage.Mode, mRemembered,
+    TDpccIdeCheck.PluginKeepsLsp(TDpccIdeSettingsCheck.BaseKey));
   FPage.OnModeChanged :=
     procedure
     begin

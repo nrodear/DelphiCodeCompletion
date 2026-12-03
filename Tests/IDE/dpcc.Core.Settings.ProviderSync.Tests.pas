@@ -55,6 +55,15 @@ type
     /// Optionen des Servers kommen dazu.</summary>
     [Test]
     procedure SwitchedNowNotice;
+    /// <summary>Delphi 12 (APluginKeepsLsp): Plugin verlangt DelphiLSP, nie dpcc; dpcc im Feld → Plugin; DelphiLSP
+    /// lässt Plugin und Server stehen, aus Aus bleibt Aus; ein anderer Anbieter → Aus. Ohne Schalter wie bisher.
+    /// </summary>
+    [Test]
+    procedure PluginKeepsLspRules;
+    /// <summary>Delphi 12 im offenen Dialog: Plugin mit DelphiLSP im Feld ist kein Abgleich; dpcc im Feld gewählt →
+    /// Plugin, das Feld wird nicht auf dpcc gesetzt; Seite auf Plugin aus Aus setzt das Feld nicht auf dpcc.</summary>
+    [Test]
+    procedure PluginKeepsLspInDialog;
   end;
 
 implementation
@@ -354,6 +363,78 @@ begin
   Assert.IsTrue(ContainsText(mText, 'Auto Code Parameters'), mText);
   mText := TDpccIdeContext.SwitchedNowNotice(mPlan, True);
   Assert.IsTrue(ContainsText(mText, 'dpcc.LspServer.exe') and ContainsText(mText, 'Auto Code Parameters'), mText);
+end;
+
+procedure TDpccProviderSyncTests.PluginKeepsLspRules;
+var
+  mMode: TDpccOperatingMode;
+begin
+  // Stelle 2 → Stelle 1: dpcc ist nie ein Ziel.
+  Assert.AreEqual(cLsp, TDpccProviderSync.ProviderFor(TDpccOperatingMode.Plugin, cLsp, '', True), 'Plugin/LSP');
+  Assert.AreEqual(cLsp, TDpccProviderSync.ProviderFor(TDpccOperatingMode.Plugin, cDpcc, cOther, True),
+    'Plugin aus dpcc');
+  Assert.AreEqual(cLsp, TDpccProviderSync.ProviderFor(TDpccOperatingMode.Plugin, cOther, '', True),
+    'Plugin aus anderem');
+  Assert.AreEqual(cLsp, TDpccProviderSync.ProviderFor(TDpccOperatingMode.Server, cDpcc, '', True), 'Server');
+  Assert.AreEqual(cLsp, TDpccProviderSync.ProviderFor(TDpccOperatingMode.Off, cDpcc, cDpcc, True), 'Aus: Merker dpcc');
+  Assert.AreEqual(cOther, TDpccProviderSync.ProviderFor(TDpccOperatingMode.Off, cOther, '', True), 'Aus: bleibt');
+  for mMode := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
+  begin
+    Assert.AreNotEqual(cDpcc, TDpccProviderSync.ProviderFor(mMode, cDpcc, cDpcc, True), 'nie dpcc');
+    // Stelle 1 → Stelle 2: dpcc gewählt = Wunsch nach Plugin; ein anderer Anbieter → Aus.
+    Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(TDpccProviderSync.ModeFor(cDpcc, mMode, True)), 'dpcc');
+    Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(TDpccProviderSync.ModeFor(cOther, mMode, True)), 'anderer');
+  end;
+  Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(TDpccProviderSync.ModeFor(cLsp, TDpccOperatingMode.Plugin,
+    True)), 'LSP bei Plugin: bleibt Plugin');
+  Assert.AreEqual(Ord(TDpccOperatingMode.Server), Ord(TDpccProviderSync.ModeFor(cLsp, TDpccOperatingMode.Server,
+    True)), 'LSP bei Server');
+  Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(TDpccProviderSync.ModeFor(cLsp, TDpccOperatingMode.Off, True)),
+    'LSP bei Aus');
+  Assert.IsTrue(TDpccProviderSync.Matches(TDpccOperatingMode.Plugin, cLsp, True), 'Plugin/LSP passt');
+  Assert.IsFalse(TDpccProviderSync.Matches(TDpccOperatingMode.Plugin, cDpcc, True), 'Plugin/dpcc passt nicht');
+  // Ohne Schalter (Delphi 13) unverändert.
+  Assert.AreEqual(cDpcc, TDpccProviderSync.ProviderFor(TDpccOperatingMode.Plugin, cLsp, ''), 'D13 Plugin');
+  Assert.AreEqual(Ord(TDpccOperatingMode.Off), Ord(TDpccProviderSync.ModeFor(cLsp, TDpccOperatingMode.Plugin)),
+    'D13 LSP bei Plugin');
+end;
+
+procedure TDpccProviderSyncTests.PluginKeepsLspInDialog;
+var
+  mSync: TDpccProviderSync;
+  mTarget: string;
+begin
+  mSync := TDpccProviderSync.Create(TDpccOperatingMode.Plugin, '', True);
+  try
+    Assert.IsTrue(mSync.KeepsLsp);
+    Assert.IsFalse(mSync.Observe(cLsp, cLsp), 'Plugin mit DelphiLSP: passt');
+    Assert.IsFalse(mSync.Pending, 'nichts zu setzen');
+    Assert.IsFalse(mSync.Target(cLsp, mTarget));
+    // Am sichtbaren Feld dpcc gewählt: Plugin bleibt, das Feld wird nicht angefasst.
+    Assert.IsFalse(mSync.Observe(cDpcc, '', True), 'dpcc gewählt: Seite bleibt Plugin');
+    Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mSync.Mode));
+    Assert.IsFalse(mSync.Target(cDpcc, mTarget), 'kein Setzen');
+    // Am sichtbaren Feld zurück auf DelphiLSP: Plugin bleibt.
+    Assert.IsFalse(mSync.Observe(cLsp, '', True), 'LSP gewählt: Plugin bleibt');
+    Assert.AreEqual(Ord(TDpccOperatingMode.Plugin), Ord(mSync.Mode));
+  finally
+    mSync.Free;
+  end;
+  mSync := TDpccProviderSync.Create(TDpccOperatingMode.Off, '', True);
+  try
+    mSync.Observe(cLsp, cLsp);
+    mSync.PageChanged(TDpccOperatingMode.Plugin);
+    Assert.IsFalse(mSync.Target(cLsp, mTarget), 'Aus → Plugin: Feld bleibt DelphiLSP');
+    Assert.AreEqual(cLsp, mTarget);
+    mSync.PageChanged(TDpccOperatingMode.Server);
+    Assert.IsFalse(mSync.Target(cLsp, mTarget), 'Server: Feld bleibt DelphiLSP');
+    // Aus mit dpcc im Feld (Altbestand): zurück auf DelphiLSP, nie dpcc.
+    mSync.PageChanged(TDpccOperatingMode.Off);
+    Assert.IsTrue(mSync.Target(cDpcc, mTarget));
+    Assert.AreEqual(cLsp, mTarget);
+  finally
+    mSync.Free;
+  end;
 end;
 
 initialization
