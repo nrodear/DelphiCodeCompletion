@@ -159,6 +159,7 @@
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.LspRedirect.pas"/>
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.IdeSettingsCheck.pas"/>
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.FpuWatch.pas"/>
+        <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.FpuGuard.pas"/>
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.Watchdog.pas"/>
         <DCCReference Include="Source\IDE\Forms\dpcc.IDE.Forms.Designer.pas"/>
         <BuildConfiguration Include="Base">

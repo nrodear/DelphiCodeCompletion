@@ -3,8 +3,10 @@
 // Gleitkomma-Einstellung im dpcc.log (FPU1), ohne VCL und ohne Open Tools API: Anlass war ein Absturz der Delphi-12-IDE
 // mit Stapelüberlauf in clr.dll. Ein Hintergrund-Thread der IDE (Error Insight) rief .NET-Code auf, während im
 // x87-Steuerwort die Ausnahme „Invalid Operation“ nicht maskiert war; System.Default8087CW der gemeinsamen RTL stand
-// auf $137A statt auf der Vorgabe $033F (alle maskiert). dpcc setzt das Steuerwort nirgends und ändert es auch hier
-// nicht: Es protokolliert nur, wie es steht und wann es sich ändert.
+// auf $137A statt auf der Vorgabe $033F (alle maskiert). Hier ändert dpcc das Steuerwort nicht: Es protokolliert
+// nur, wie es steht und wann es sich ändert. Default8087CW setzt dpcc nirgends; das Steuerwort eines Threads ändert
+// nur der Gleitkomma-Schutz (FPU2, dpcc.Core.Diagnostics.FpuGuard, nur Delphi 12, per Vorgabe an),
+// und zwar nur im Kontext eines Threads, der in clr.dll/clrjit.dll an einer nicht maskierten x87-Ausnahme steht.
 // - Diese Unit bekommt nur Zahlen (Word bzw. Cardinal) und baut daraus Texte; gelesen wird in der IDE-Schicht
 //   (dpcc.IDE.Foundation.FpuWatch), dort auch nur unter x86/x64.
 // - Steuerwort: Bits 0–5 sind die Masken der sechs Ausnahmen (Invalid, Denormal, ZeroDivide, Overflow, Underflow,

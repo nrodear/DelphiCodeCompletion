@@ -38,7 +38,8 @@
 //   sind; endet er nicht rechtzeitig, gibt er sich selbst frei.
 // - Gleitkomma-Einstellung (FPU1, TDpccIdeFpuWatch, nur lesend): beim Start eine Zeile mit Default8087CW und dem
 //   Steuerwort des Hauptthreads; danach prüft jede Antwort des Fensters (Hauptthread, etwa alle 50 ms) beide Werte
-//   und schreibt nur bei einer Änderung eine Zeile. Stop setzt den Zustand zurück.
+//   und schreibt nur bei einer Änderung eine Zeile. Stop setzt den Zustand zurück. Bei derselben Antwort schreibt
+//   der Gleitkomma-Schutz (FPU2, TDpccIdeFpuGuard.Poll) neue Eingriffe ins dpcc.log.
 
 interface
 

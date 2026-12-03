@@ -38,9 +38,12 @@
 //     Alt+Eingabe ist in der Standard-Tastaturbelegung von Delphi frei (Strg+Umschalt+Eingabe ist „Referenzen
 //     suchen“); ob schon etwas darauf liegt, steht beim Anmelden einmal im Protokoll.
 // Kein Hauptmenü, keine Kontextmenüs, keine Palette, keine weiteren Tasten, kein Statusfeld, keine Andockfenster,
-// keine Hinweisfenster und kein Vectored Exception Handler mehr. Fehler stehen im Protokoll; dass der
+// keine Hinweisfenster und kein allgemeiner Vectored Exception Handler mehr. Fehler stehen im Protokoll; dass der
 // Server nach zwei gleichen Abstürzen angehalten ist, meldet eine Zeile im Meldungsfenster und eine Rückfrage
 // „Server neu starten?“.
+// Einzige Ausnahme ist der Gleitkomma-Schutz (FPU2, TDpccIdeFpuGuard, nur Delphi 12, in diesem Stand per Vorgabe
+// aus): ein Vectored Exception Handler nur für x87-Ausnahmen in clr.dll/clrjit.dll, gleich nach den Grundlagen
+// eingebaut und als letzter Schritt des Abbaus entfernt.
 // Wächter des Hauptthreads (TDpccWatchdog, abgespeckt: nur Messung und Zeilen im dpcc.log, ohne Stapelabzug): nach
 // der Grundausstattung angemeldet, beim Abbau direkt nach dem Abbruchsignal beendet, solange Protokoll und Fenster
 // noch da sind.
@@ -90,6 +93,7 @@ uses
   dpcc.IDE.Foundation.About,
   dpcc.IDE.Foundation.InsightSwitch,
   dpcc.IDE.Foundation.LspRedirect,
+  dpcc.IDE.Foundation.FpuGuard,
   dpcc.Core.Settings.OperatingMode,
   dpcc.IDE.Settings.Options,
   dpcc.IDE.Completion.History,
@@ -889,6 +893,9 @@ begin
   // Einreihen in den Hauptthread wieder annehmen (nach einem früheren Unregister).
   TDpccMainThread.Start;
   InstallFoundation;
+  // Gleitkomma-Schutz (FPU2, nur Delphi 12, per Vorgabe an): gleich nach den Grundlagen, damit er vor
+  // allem anderen greift; die Zeile dazu geht schon über den Schreib-Thread.
+  Start('FpuGuard', TDpccIdeFpuGuard.Install);
   // Wächter des Hauptthreads: misst Hänger, Dauer von Aktivitäten und Warten auf den Server (dpcc.log).
   Start('Watchdog', TDpccWatchdog.Start);
   Start('IdeContext', ApplyIdeContext);
@@ -963,6 +970,10 @@ begin
     mTeardown.Step('Leftovers', FreeLeftovers);
     // Nach Manager und Threads: Keiner schreibt mehr Ablaufzeilen (LOG1).
     mTeardown.Step('Flow', StopFlow);
+    // Gleitkomma-Schutz (FPU2) als letzter Schritt, rückwärts zur Anmeldung: Handler entfernen und auf laufende
+    // Aufrufe warten, solange der Schreib-Thread die Zählerzeile noch nimmt; danach ruft Windows keinen Code dieser
+    // BPL mehr (Sicherheitsnetz zusätzlich im finalization von dpcc.IDE.Foundation.FpuGuard).
+    mTeardown.Step('FpuGuard', TDpccIdeFpuGuard.Uninstall);
   finally
     TDpccGuard.Log(Format('dpcc entladen in %d ms; Hintergrund-Threads beendet: %s; Fehler beim Abbau: %s',
       [TThread.GetTickCount64 - mStartedAt, BoolToStr(mStopped, True), mTeardown.Summary]));

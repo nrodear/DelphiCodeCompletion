@@ -267,16 +267,20 @@ expert, a package).
 
 ### Delphi 12: crash when showing a unit with a floating-point number
 
-Symptom: Delphi 12 (`bds.exe` 29.0) crashes (stack overflow in `clr.dll`, exception code `0xc00000fd`) as soon as a
-unit with the first floating-point number of the session (for example `4.90` or `1e5`) becomes visible in the editor.
-A Ctrl+click that opens such a unit is enough.
+Symptom: without a countermeasure, Delphi 12 (`bds.exe` 29.0) crashes (stack overflow in `clr.dll`, exception code
+`0xc00000fd`) as soon as a unit with the first floating-point number of the session (for example `4.90` or `1e5`)
+becomes visible in the editor. A Ctrl+click that opens such a unit is enough.
 
 The cause is a bug in the IDE, not dpcc: the IDE's managed parser for code folding and Error Insight fails on this
 floating-point number because “Invalid” is unmasked in the x87 control word (see above). It runs only when Delphi 12
 is not in LSP mode: in the Plugin mode (provider dpcc) or with the classic provider. With DelphiLSP as the provider
 the crash does not occur. Delphi 13 is not affected. Delphi CE 12.1 Patch 1 does not fix it.
 
-Remedy:
+While dpcc is loaded, the [floating-point guard](#floating-point-guard-delphi-12) catches this fault, in every mode:
+the IDE does not crash, and `dpcc.log` records the intervention. This does not change the default after installation;
+it stays the Server mode.
+
+Remedy, needed only if the guard is switched off or a crash still occurs:
 
 1. Under **Tools › Options › Third Party › dpcc** select the mode “Server”: the IDE stays with DelphiLSP, completion
    comes from `dpcc.LspServer.exe` (see [LSP server](lsp-server.md#server-mode)). Or “Off”. In Delphi 12 the change
@@ -295,10 +299,31 @@ Remedy:
 dpcc itself does not set `ErrorInsightLevel`. Turning code folding off or `Error Insight` = `False` does not prevent
 the crash.
 
+### Floating-point guard (Delphi 12)
+
+Delphi 12 only: dpcc catches exactly this floating-point fault in the IDE's parser (an unmasked x87 exception in
+`clr.dll` or `clrjit.dll`) instead of letting the IDE crash. It masks the exception only in the affected thread and
+lets it continue; floating-point faults in other code are left alone, and no IDE setting is changed. At most 32
+interventions per session; after that, further faults pass through unchanged.
+
+| Switch | Values | Effect |
+|---|---|---|
+| DWORD `FpuGuard` under `HKCU\Software\dpcc\IdePlugin` | 1 = on, 0 = off; if missing, on (default) | read when Delphi starts |
+| Environment variable `DPCC_FPUGUARD` | `1` = on, `0` = off; other values are ignored | takes precedence over the DWORD |
+
+Lines in `dpcc.log` (always in German):
+
+| Line | Meaning |
+|---|---|
+| `Gleitkomma-Schutz an (Delphi 12; Vorgabe dieses Stands), Handler eingebaut: …` | At startup: on (“an”) or off (“aus”) and where the switch comes from (`Vorgabe dieses Stands` = default, `DWORD FpuGuard = 0`, `Umgebungsvariable DPCC_FPUGUARD=1`). In Delphi 13: “nicht aktiv in dieser Delphi-Version” (not active in this Delphi version). |
+| `Gleitkomma-Schutz hat eingegriffen (1 von höchstens 32): STATUS_FLOAT_INVALID_OPERATION in clrjit.dll+$… …` | One intercepted crash. |
+| `Gleitkomma-Schutz abgebaut: 1 Eingriff(e); …` | At shutdown: interventions in this session. |
+
 ### Floating-point setting in the log
 
-dpcc never changes this setting. It only reads it and writes these lines to `dpcc.log` (log lines are always in
-German):
+dpcc never changes the process default or the main thread's control word (the floating-point guard masks only the
+affected thread during an intervention, see above). It only reads them and writes these lines to `dpcc.log` (log
+lines are always in German):
 
 | Line | Meaning |
 |---|---|

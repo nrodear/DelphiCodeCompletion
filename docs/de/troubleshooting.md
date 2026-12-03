@@ -264,9 +264,9 @@ Ausnahmen maskiert). Wer sie verstellt (die IDE, ein Experte, ein Package), zeig
 
 ### Delphi 12: Absturz beim Anzeigen einer Unit mit Gleitkommazahl
 
-Bild: Delphi 12 (`bds.exe` 29.0) stürzt ab (Stapelüberlauf in `clr.dll`, Ausnahmecode `0xc00000fd`), sobald eine
-Unit mit der ersten Gleitkommazahl der Sitzung (etwa `4.90` oder `1e5`) im Editor sichtbar wird. Ein Strg+Klick, der
-eine solche Unit öffnet, reicht dafür.
+Bild: Ohne Gegenmittel stürzt Delphi 12 (`bds.exe` 29.0) ab (Stapelüberlauf in `clr.dll`, Ausnahmecode
+`0xc00000fd`), sobald eine Unit mit der ersten Gleitkommazahl der Sitzung (etwa `4.90` oder `1e5`) im Editor sichtbar
+wird. Ein Strg+Klick, der eine solche Unit öffnet, reicht dafür.
 
 Ursache ist ein Fehler der IDE, nicht dpcc: Der verwaltete Parser der IDE für Code-Faltung und Error Insight scheitert
 an dieser Gleitkommazahl, weil im x87-Steuerwort „Invalid“ nicht maskiert ist (siehe oben). Er läuft nur, wenn
@@ -274,7 +274,11 @@ Delphi 12 nicht im LSP-Betrieb ist: in der Betriebsart Plugin (Anbieter dpcc) od
 Mit DelphiLSP als Anbieter tritt der Absturz nicht auf. Delphi 13 ist nicht betroffen. Delphi CE 12.1 Patch 1 behebt
 es nicht.
 
-Abhilfe:
+Ist dpcc geladen, fängt der [Gleitkomma-Schutz](#gleitkomma-schutz-delphi-12) diesen Fehler ab, in jeder
+Betriebsart: Die IDE stürzt nicht ab, `dpcc.log` nennt den Eingriff. An der Vorgabe nach der Installation ändert das
+nichts; sie bleibt die Betriebsart Server.
+
+Abhilfe, nur nötig, wenn der Schutz ausgeschaltet ist oder trotzdem ein Absturz auftritt:
 
 1. Unter **Tools › Optionen › Drittanbieter › dpcc** die Betriebsart „Server“ wählen: Die IDE bleibt bei DelphiLSP,
    die Vervollständigung kommt von `dpcc.LspServer.exe` (siehe [LSP-Server](lsp-server.md#betriebsart-server)). Oder
@@ -294,9 +298,30 @@ Abhilfe:
 dpcc selbst setzt `ErrorInsightLevel` nicht. Code-Faltung aus oder `Error Insight` = `False` verhindern den Absturz
 nicht.
 
+### Gleitkomma-Schutz (Delphi 12)
+
+Nur in Delphi 12: dpcc fängt genau diesen Gleitkommafehler im Parser der IDE ab (nicht maskierte x87-Ausnahme in
+`clr.dll` bzw. `clrjit.dll`), statt die IDE abstürzen zu lassen. Dazu maskiert es nur im betroffenen Thread die
+Ausnahme und lässt ihn weiterlaufen; Gleitkommafehler in anderem Code bleiben unberührt, eine Einstellung der IDE
+ändert es nicht. Höchstens 32 Eingriffe je Sitzung, danach gehen weitere Fehler ungehindert weiter.
+
+| Schalter | Werte | Wirkung |
+|---|---|---|
+| DWORD `FpuGuard` unter `HKCU\Software\dpcc\IdePlugin` | 1 = an, 0 = aus; fehlt er, gilt an (Vorgabe) | gelesen beim Start von Delphi |
+| Umgebungsvariable `DPCC_FPUGUARD` | `1` = an, `0` = aus; andere Werte werden übergangen | hat Vorrang vor dem DWORD |
+
+Zeilen im `dpcc.log`:
+
+| Zeile | Bedeutung |
+|---|---|
+| `Gleitkomma-Schutz an (Delphi 12; Vorgabe dieses Stands), Handler eingebaut: …` | Beim Start: an oder aus und woher der Schalter kommt (`Vorgabe dieses Stands`, `DWORD FpuGuard = 0`, `Umgebungsvariable DPCC_FPUGUARD=1`). In Delphi 13: „nicht aktiv in dieser Delphi-Version“. |
+| `Gleitkomma-Schutz hat eingegriffen (1 von höchstens 32): STATUS_FLOAT_INVALID_OPERATION in clrjit.dll+$… …` | Ein abgefangener Absturz. |
+| `Gleitkomma-Schutz abgebaut: 1 Eingriff(e); …` | Beim Beenden: Eingriffe der Sitzung. |
+
 ### Gleitkomma-Einstellung im Protokoll
 
-dpcc ändert diese Einstellung nie. Es liest sie nur und schreibt dazu ins `dpcc.log`:
+Die Vorgabe des Prozesses und das Steuerwort des Hauptthreads ändert dpcc nie (der Gleitkomma-Schutz maskiert nur bei
+einem Eingriff den betroffenen Thread, siehe oben). Es liest sie nur und schreibt dazu ins `dpcc.log`:
 
 | Zeile | Bedeutung |
 |---|---|

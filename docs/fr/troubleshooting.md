@@ -281,9 +281,9 @@ les exceptions masquées). Le vidage ne dit pas qui l'a modifié (l'IDE, un expe
 
 ### Plantage de Delphi 12 à l'affichage d'une unité avec un nombre à virgule flottante
 
-Symptôme : Delphi 12 (`bds.exe` 29.0) plante (dépassement de pile dans `clr.dll`, code d'exception `0xc00000fd`) dès
-qu'une unité contenant le premier nombre à virgule flottante de la session (par exemple `4.90` ou `1e5`) devient
-visible dans l'éditeur. Un Ctrl+clic qui ouvre une telle unité suffit.
+Symptôme : sans contre-mesure, Delphi 12 (`bds.exe` 29.0) plante (dépassement de pile dans `clr.dll`, code
+d'exception `0xc00000fd`) dès qu'une unité contenant le premier nombre à virgule flottante de la session (par
+exemple `4.90` ou `1e5`) devient visible dans l'éditeur. Un Ctrl+clic qui ouvre une telle unité suffit.
 
 La cause est une erreur de l'IDE, pas de dpcc : l'analyseur managé de l'IDE pour le pliage de code et Error Insight
 échoue sur ce nombre, parce que « Invalid » n'est pas masquée dans le mot de contrôle x87 (voir plus haut). Il ne
@@ -291,7 +291,11 @@ s'exécute que si Delphi 12 n'est pas en fonctionnement LSP : dans le mode Plug
 fournisseur classique. Avec DelphiLSP comme fournisseur, le plantage ne se produit pas. Delphi 13 n'est pas concerné.
 Delphi CE 12.1 Patch 1 ne corrige pas le problème.
 
-Remède :
+Tant que dpcc est chargé, la [protection anti-plantage](#protection-anti-plantage-virgule-flottante-delphi-12)
+intercepte cette erreur, dans tous les modes : l'IDE ne plante pas et `dpcc.log` signale l'intervention. Le mode par
+défaut après l'installation ne change pas ; il reste Server.
+
+Remède, nécessaire seulement si la protection est désactivée ou si un plantage survient malgré tout :
 
 1. Sous **Tools › Options › Third Party › dpcc**, choisir le mode « Server » : l'IDE reste sur DelphiLSP, la complétion
    vient de `dpcc.LspServer.exe` (voir [Serveur LSP](lsp-server.md#mode-server)). Ou « Off ». Dans Delphi 12, le passage
@@ -312,10 +316,32 @@ Remède :
 dpcc lui-même ne règle pas `ErrorInsightLevel`. Désactiver le pliage de code ou `Error Insight` = `False`
 n'empêche pas le plantage.
 
+### Protection anti-plantage virgule flottante (Delphi 12)
+
+Dans Delphi 12 seulement : dpcc intercepte exactement cette erreur de virgule flottante dans l'analyseur de l'IDE
+(exception x87 non masquée dans `clr.dll` ou `clrjit.dll`) au lieu de laisser l'IDE planter. Il masque l'exception
+uniquement dans le thread concerné et le laisse continuer ; les erreurs de virgule flottante dans un autre code ne sont
+pas touchées, et aucun réglage de l'IDE n'est modifié. Au plus 32 interventions par session ; au-delà, les erreurs
+suivantes passent sans changement.
+
+| Commutateur | Valeurs | Effet |
+|---|---|---|
+| DWORD `FpuGuard` sous `HKCU\Software\dpcc\IdePlugin` | 1 = activée, 0 = désactivée ; absent : activée (par défaut) | lu au démarrage de Delphi |
+| Variable d'environnement `DPCC_FPUGUARD` | `1` = activée, `0` = désactivée ; les autres valeurs sont ignorées | prime sur le DWORD |
+
+Lignes dans `dpcc.log` (toujours en allemand) :
+
+| Ligne | Signification |
+|---|---|
+| `Gleitkomma-Schutz an (Delphi 12; Vorgabe dieses Stands), Handler eingebaut: …` | Au démarrage : activée (« an ») ou désactivée (« aus ») et origine du commutateur (`Vorgabe dieses Stands` = valeur par défaut, `DWORD FpuGuard = 0`, `Umgebungsvariable DPCC_FPUGUARD=1`). Dans Delphi 13 : « nicht aktiv in dieser Delphi-Version » (inactive dans cette version de Delphi). |
+| `Gleitkomma-Schutz hat eingegriffen (1 von höchstens 32): STATUS_FLOAT_INVALID_OPERATION in clrjit.dll+$… …` | Un plantage intercepté. |
+| `Gleitkomma-Schutz abgebaut: 1 Eingriff(e); …` | À la fermeture : interventions de la session. |
+
 ### Réglage de la virgule flottante dans le journal
 
-dpcc ne modifie jamais ce réglage. Il se contente de le lire et écrit ces lignes dans `dpcc.log` (les lignes du journal
-sont toujours en allemand) :
+dpcc ne modifie jamais la valeur par défaut du processus ni le mot de contrôle du thread principal (la protection
+anti-plantage ne masque que le thread concerné lors d'une intervention, voir plus haut). Il se contente de les lire et
+écrit ces lignes dans `dpcc.log` (les lignes du journal sont toujours en allemand) :
 
 | Ligne | Signification |
 |---|---|

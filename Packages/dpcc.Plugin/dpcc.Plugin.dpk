@@ -109,6 +109,7 @@ contains
   dpcc.IDE.Foundation.LspRedirect in 'Source\IDE\Foundation\dpcc.IDE.Foundation.LspRedirect.pas',
   dpcc.IDE.Foundation.IdeSettingsCheck in 'Source\IDE\Foundation\dpcc.IDE.Foundation.IdeSettingsCheck.pas',
   dpcc.IDE.Foundation.FpuWatch in 'Source\IDE\Foundation\dpcc.IDE.Foundation.FpuWatch.pas',
+  dpcc.IDE.Foundation.FpuGuard in 'Source\IDE\Foundation\dpcc.IDE.Foundation.FpuGuard.pas',
   dpcc.IDE.Foundation.Watchdog in 'Source\IDE\Foundation\dpcc.IDE.Foundation.Watchdog.pas',
   dpcc.IDE.Forms.Designer in 'Source\IDE\Forms\dpcc.IDE.Forms.Designer.pas';
 

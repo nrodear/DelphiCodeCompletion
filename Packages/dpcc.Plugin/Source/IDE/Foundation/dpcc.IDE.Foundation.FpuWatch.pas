@@ -1,7 +1,10 @@
 ﻿unit dpcc.IDE.Foundation.FpuWatch;
 
-// Gleitkomma-Einstellung der IDE im dpcc.log (FPU1), nur lesend: dpcc setzt weder Default8087CW noch das Steuerwort
-// eines Threads. Hintergrund und Texte in dpcc.Core.Diagnostics.FpuState.
+// Gleitkomma-Einstellung der IDE im dpcc.log (FPU1), nur lesend: Diese Unit setzt weder Default8087CW noch das
+// Steuerwort eines Threads. Hintergrund und Texte in dpcc.Core.Diagnostics.FpuState. Das Steuerwort ändert in dpcc
+// nur der Gleitkomma-Schutz (FPU2, dpcc.IDE.Foundation.FpuGuard, nur Delphi 12, per Vorgabe an), und
+// zwar nur im Kontext eines Threads, der in clr.dll/clrjit.dll an einer nicht maskierten x87-Ausnahme steht; Check
+// gibt ihm bei jedem Aufruf Gelegenheit, seine Eingriffe ins dpcc.log zu schreiben (TDpccIdeFpuGuard.Poll).
 // - Start (beim Anmelden, im Hauptthread, aus TDpccWatchdog.Start nach der Zeile „Wächter des Hauptthreads an …“):
 //   eine Zeile mit System.Default8087CW (Vorgabe der gemeinsamen RTL für den Prozess) und Get8087CW (Steuerwort des
 //   Hauptthreads), dazu DefaultMXCSR und GetMXCSR als Hex.
@@ -35,7 +38,8 @@ uses
   dpcc.Core.Diagnostics.Guard,
   dpcc.Core.Diagnostics.Flow,
   dpcc.Core.Diagnostics.FpuState,
-  dpcc.IDE.CodeInsight.Manager.Paths;
+  dpcc.IDE.CodeInsight.Manager.Paths,
+  dpcc.IDE.Foundation.FpuGuard;
 
 var
   // Nur im Hauptthread benutzt (Start, Check, Stop).
@@ -125,6 +129,9 @@ end;
 
 class procedure TDpccIdeFpuWatch.Check;
 begin
+  // Gleitkomma-Schutz (FPU2): neue Eingriffe ins dpcc.log, unabhängig davon, ob FPU1 noch meldet; ohne Handler nur
+  // ein Vergleich.
+  TDpccIdeFpuGuard.Poll;
   if not Watch.Active then
   begin
     Exit;

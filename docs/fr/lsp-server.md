@@ -138,7 +138,7 @@ Le journal propre de l’EXE se trouve sous son [stockage](#stockage).
 - Si l’EXE manque ou si son lancement échoue, c’est le DelphiLSP d’origine qui démarre ; une ligne figure dans le
   journal.
 - Le plantage de Delphi 12 à l’affichage d’une unité contenant un nombre à virgule flottante ne se produit pas en
-  fonctionnement LSP (voir
+  fonctionnement LSP ; en dehors, la protection anti-plantage l’intercepte (voir
   [Dépannage](troubleshooting.md#plantage-de-delphi-12-à-laffichage-dune-unité-avec-un-nombre-à-virgule-flottante)).
 
 ## Stockage

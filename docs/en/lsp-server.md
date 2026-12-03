@@ -130,8 +130,8 @@ The EXE's own log is in its [storage](#storage).
 - Not supported: the 64-bit IDE of Delphi 13 (`bin64\bds.exe`, `Known Packages x64`). The plugin is 32-bit and does
   not load there.
 - If the EXE is missing or fails to start, the original DelphiLSP starts; one line goes to the log.
-- The Delphi 12 crash when showing a unit with a floating-point number does not occur in LSP mode (see
-  [Troubleshooting](troubleshooting.md#delphi-12-crash-when-showing-a-unit-with-a-floating-point-number)).
+- The Delphi 12 crash when showing a unit with a floating-point number does not occur in LSP mode; outside it, the
+  floating-point guard catches it (see [Troubleshooting](troubleshooting.md#delphi-12-crash-when-showing-a-unit-with-a-floating-point-number)).
 
 ## Storage
 

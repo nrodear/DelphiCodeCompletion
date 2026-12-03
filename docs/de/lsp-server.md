@@ -132,7 +132,8 @@ Das eigene Protokoll der EXE liegt unter ihrer [Ablage](#ablage).
 - Nicht unterstützt: die 64-Bit-IDE von Delphi 13 (`bin64\bds.exe`, `Known Packages x64`). Das Plugin ist 32 Bit
   und lädt dort nicht.
 - Fehlt die EXE oder schlägt ihr Start fehl, startet das originale DelphiLSP; eine Zeile steht im Protokoll.
-- Der Absturz von Delphi 12 beim Anzeigen einer Unit mit Gleitkommazahl tritt im LSP-Betrieb nicht auf (siehe
+- Der Absturz von Delphi 12 beim Anzeigen einer Unit mit Gleitkommazahl tritt im LSP-Betrieb nicht auf; außerhalb
+  davon fängt ihn der Gleitkomma-Schutz ab (siehe
   [Fehlersuche](troubleshooting.md#delphi-12-absturz-beim-anzeigen-einer-unit-mit-gleitkommazahl)).
 
 ## Ablage
