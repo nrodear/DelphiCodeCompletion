@@ -89,7 +89,7 @@ Abhängigkeiten bis zum Ende der IDE geladen. So springt kein Thread in entladen
 | `Lsp` | LSP-Client, Sitzung (initialize, Dokumentabgleich, Anfragen), Adapter zum Server im Prozess, Absturzbehandlung |
 | `Completion` | Ablauf der Liste (`TDpccCompletionController`), Filtern, Rangfolge, Favoriten, Verlauf, Mengenmodus, Platzhalter |
 | `Hover`, `Signature`, `Documentation` | Inhalt von Tooltip und Parameterhilfe, XMLDoc-Darstellung |
-| `Settings` | Plugin-Einstellungen (`TDpccPluginSettings`: genau die Werte der Seite, dazu zwei nur gelesene), Ablage in Registry und `settings.json` (`dpcc.Core.Settings.Scopes`), Aufbau der Optionsseite und fest eingestellte Werte (`dpcc.Core.Settings.CompletionView`), Betriebsart Aus/Plugin/Server je Version (`dpcc.Core.Settings.OperatingMode`), Wechsel der eigenen Fenster ohne Neustart |
+| `Settings` | Plugin-Einstellungen (`TDpccPluginSettings`: genau die Werte der Seite, dazu zwei nur gelesene), Ablage in Registry und `settings.json` (`dpcc.Core.Settings.Scopes`), Aufbau der Optionsseite und fest eingestellte Werte (`dpcc.Core.Settings.CompletionView`), Betriebsart Aus/Plugin/Server je Version (`dpcc.Core.Settings.OperatingMode`), wirksame Betriebsart der Sitzung (`dpcc.Core.Settings.ModeState`: in Delphi 12 bis zum Neustart die vom Start), Wechsel der eigenen Fenster ohne Neustart (Delphi 13) |
 | `Diagnostics` | Sicherung (`TDpccGuard`), Protokoll, Warteschlange zum Hauptthread, Abbau |
 | `Localization` | Sprache der Texte |
 
@@ -121,7 +121,8 @@ Abhängigkeiten bis zum Ende der IDE geladen. So springt kein Thread in entladen
 `dpcc.IDE.Completion.Register` ist die Wurzel. `Register` meldet nacheinander an: Sicherung und Protokoll, Sprache,
 Startbildschirm, Betriebsart (IDE-Kontext), Umleitung für die Betriebsart Server (`dpcc.IDE.Foundation.LspRedirect`,
 siehe [LSP-Server](lsp-server.md#betriebsart-server)), Code-Insight-Manager, Tastenbindung, Formulare,
-Speicher-Notifier, Wechsel der Betriebsart ohne Neustart, Optionsseite. Jeder Schritt läuft für sich; ein Fehler kostet nur diesen Schritt und steht im
+Speicher-Notifier, Wechsel der Betriebsart ohne Neustart (Delphi 13; in Delphi 12 gilt ein Wechsel erst nach
+dem Neustart), Optionsseite. Jeder Schritt läuft für sich; ein Fehler kostet nur diesen Schritt und steht im
 Protokoll.
 
 Den Abgleich der Betriebsart mit dem Code-Insight-Anbieter (Plugin: in Delphi 13 ist dpcc Anbieter, in Delphi 12

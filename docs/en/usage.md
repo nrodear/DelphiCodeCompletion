@@ -48,11 +48,12 @@ version under **Tools › Options › Third Party › dpcc** (details under [Set
   field (Editor › Language › Code Insight) reconcile with each other in the open dialog. If the field followed, the
   IDE switches the provider on OK immediately, without a restart. Otherwise (the Code Insight page was not shown with
   the language Delphi in the same dialog) the change takes effect after restarting Delphi; until then, the following
-  applies to the old provider. Between Off and Server the change takes effect the next time a project group is
-  opened. See [Both places in the options dialog](settings.md#both-places-in-the-options-dialog).
-- In Delphi 12 the provider stays DelphiLSP in every mode. The dpcc windows follow the choice on OK; the IDE options
-  dpcc sets for this apply only after restarting Delphi 12. Until then, after a change to Plugin, DelphiLSP still
-  opens its own list and parameter hint beside dpcc.
+  applies to the old provider. Between Off and Server the change takes effect in Delphi 13 the next time a project
+  group is opened. See [Both places in the options dialog](settings.md#both-places-in-the-options-dialog).
+- In Delphi 12 the provider stays DelphiLSP in every mode. Every change of mode takes effect there only after
+  restarting Delphi 12: OK only saves the choice, and until then the session keeps working entirely in the mode it
+  started with. The **dpcc** tab of the Messages window says so (“Mode Server takes effect after restarting
+  Delphi 12; until then dpcc keeps working in mode Plugin.”). See [Switching](settings.md#switching).
 - The list that opens by itself while you type a name (only if switched on, see
   [Opening while typing](#opening-while-typing)) comes from dpcc: for this, dpcc watches the editor itself.
 

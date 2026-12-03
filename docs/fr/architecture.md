@@ -90,7 +90,7 @@ ses dépendances chargé jusqu'à la fin de l'IDE. Ainsi, aucun thread ne saute 
 | `Lsp` | client LSP, session (initialize, synchronisation des documents, requêtes), adaptateur vers le serveur dans le processus, gestion des plantages |
 | `Completion` | déroulement de la liste (`TDpccCompletionController`), filtrage, classement, favoris, historique, mode ensemble, espaces réservés |
 | `Hover`, `Signature`, `Documentation` | contenu de l'infobulle et de l'aide aux paramètres, présentation du XMLDoc |
-| `Settings` | réglages du plugin (`TDpccPluginSettings` : exactement les valeurs de la page, plus deux en lecture seule), stockage dans le registre et `settings.json` (`dpcc.Core.Settings.Scopes`), structure de la page d'options et valeurs fixes (`dpcc.Core.Settings.CompletionView`), mode de fonctionnement Off/Plugin/Server par version (`dpcc.Core.Settings.OperatingMode`), changement des fenêtres propres sans redémarrage |
+| `Settings` | réglages du plugin (`TDpccPluginSettings` : exactement les valeurs de la page, plus deux en lecture seule), stockage dans le registre et `settings.json` (`dpcc.Core.Settings.Scopes`), structure de la page d'options et valeurs fixes (`dpcc.Core.Settings.CompletionView`), mode de fonctionnement Off/Plugin/Server par version (`dpcc.Core.Settings.OperatingMode`), mode effectif de la session (`dpcc.Core.Settings.ModeState` : dans Delphi 12, celui du démarrage jusqu'au redémarrage), changement des fenêtres propres sans redémarrage (Delphi 13) |
 | `Diagnostics` | fusible de sécurité (`TDpccGuard`), journal, file d'attente vers le thread principal, démontage |
 | `Localization` | langue des textes |
 
@@ -122,7 +122,8 @@ ses dépendances chargé jusqu'à la fin de l'IDE. Ainsi, aucun thread ne saute 
 `dpcc.IDE.Completion.Register` est la racine de composition. `Register` enregistre successivement : fusible de
 sécurité et journal, langue, écran de démarrage, mode de fonctionnement (contexte IDE), redirection pour le mode Server
 (`dpcc.IDE.Foundation.LspRedirect`, voir [Serveur LSP](lsp-server.md#mode-server)), gestionnaire Code Insight,
-liaison de touches, fiches, notificateur d'enregistrement, changement de mode sans redémarrage, page d'options. Chaque étape
+liaison de touches, fiches, notificateur d'enregistrement, changement de mode sans redémarrage (Delphi 13 ;
+dans Delphi 12, un changement ne prend effet qu'après le redémarrage), page d'options. Chaque étape
 s'exécute séparément ; une erreur ne coûte que cette étape et figure dans le journal.
 
 L'accord du mode de fonctionnement avec le fournisseur Code Insight (Plugin : dans Delphi 13, dpcc est le

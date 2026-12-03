@@ -71,18 +71,21 @@ itself, usually without a restart (see [Settings](settings.md#storage)). By hand
    “Code Insight Manager” field followed in the same dialog, this applies on OK: if the IDE restarts its server in the
    process, it is `dpcc.LspServer.exe` right away; an original `DelphiLSP.exe` that is already running stays until a
    project group is opened next (see [Settings](settings.md#both-places-in-the-options-dialog)). Otherwise restart
-   Delphi. In Delphi 12 the provider already is DelphiLSP in Plugin too; only another provider changes there,
-   effective after the restart. Coming from Plugin, in Delphi 12 reopen the project group as when coming from Off;
-   because Plugin had turned off “Auto invoke” and “Code parameters”, which Server turns back on, the IDE asks the
-   server with them only after Delphi 12 is restarted. If it came from Off, close the project group and open it again:
+   Delphi. If in Delphi 13 it came from Off, close the project group and open it again:
    the IDE starts its
    server when the first unit of a project group is shown, one per group, and a running server stays until the group is
    closed. If dpcc turned on one of the six options in the process (the Messages window names them), it only applies
    after the next start of Delphi: the IDE reads these options only at startup.
+   In Delphi 12 the change takes effect only after restarting Delphi 12, whatever mode it came from: OK only saves the
+   choice, until then the session keeps working in the mode it started with, and the **dpcc** tab says so (“Mode
+   Server takes effect after restarting Delphi 12; until then dpcc keeps working in mode Plugin.”; see
+   [Settings](settings.md#switching)). The provider already is DelphiLSP there in Plugin too.
 
-The mode applies per Delphi version (see [Settings](settings.md#operating-mode)). Each time DelphiLSP starts, the
-hook reads it fresh from the registry; so going back to the original DelphiLSP means “Off” and opening the project
-group again. If the EXE is missing, “Server” is grayed out on the page with the note “Not available:
+The mode applies per Delphi version (see [Settings](settings.md#operating-mode)). In Delphi 13 the hook reads it
+fresh from the registry each time DelphiLSP starts; so going back to the original DelphiLSP means “Off” and opening
+the project group again there. In Delphi 12 the hook decides by the mode from startup for the whole session; going
+back means “Off” and restarting Delphi 12 there.
+If the EXE is missing, “Server” is grayed out on the page with the note “Not available:
 dpcc.LspServer.exe is not installed …”. If Server is already selected, it stays selected, and the start falls back
 to the original DelphiLSP. The hint on the radio button names the location found.
 
@@ -113,7 +116,7 @@ Each step is a line in `dpcc.log` (`%LOCALAPPDATA%\dpcc\Logs`; log lines are alw
 | `LSP-Umleitung: Hook abgebaut: …` | When the plugin is unloaded, also in the running IDE. After that the original starts again. |
 | `Eingebauter Server: startet nicht (Betriebsart Server)` | When the plugin registers: in the modes Off and Server the built-in server does not start while they apply (with Plugin: `… startet bei Bedarf (Betriebsart Plugin); keine Umleitung von DelphiLSP`). |
 | `Eingebauter Server: gestartet` | The built-in server is running, for example right after switching to Plugin when the IDE switched the provider immediately on OK (Delphi 13). |
-| `Eingebauter Server: gestoppt (Betriebsart Server, nie gleichzeitig mit dpcc.LspServer.exe)` | On switching to Server with OK, dpcc stopped the built-in server. |
+| `Eingebauter Server: gestoppt (Betriebsart Server, nie gleichzeitig mit dpcc.LspServer.exe)` | Delphi 13: on switching to Server with OK, dpcc stopped the built-in server. In Delphi 12 the line does not appear after a change; there the session stays in the mode from startup until the restart. |
 | `Eingebauter Server startet nicht: Betriebsart Server, es antwortet dpcc.LspServer.exe (PID n) an Stelle von DelphiLSP` | The plugin's built-in server stays off; the line names the mode in effect and who answers in its place (measured). Variants: `… dort antwortet dpcc.LspServer.exe an Stelle von DelphiLSP (Stand: erstes Projekt)`, `… Betriebsart Aus, dort antwortet DelphiLSP`; if a change is pending in Delphi 12, with the addition `; gewählt ist Plugin, das gilt nach dem Neustart von Delphi 12`. Once per reason. Replaces the earlier line `Eingebauter Server nicht gestartet: dpcc.LspServer.exe läuft noch …`. |
 | `Eingebauter Server wartet: Betriebsart Plugin, es antwortet noch dpcc.LspServer.exe (PID n) an Stelle von DelphiLSP, bis die IDE es beendet (Projektgruppe schließen)` | Delphi 13 after switching from Server to Plugin: Plugin already applies, the IDE's server is still running (see below). |
 | `Betriebsart: Server gewählt; es antwortet dpcc.LspServer.exe (PID n).` | The measured sentence “who answers”, the same as on the **dpcc** tab of the Messages window and on the page (there in the UI language); once after startup and after that on every change (see [Who answers](#who-answers)). |
@@ -151,7 +154,7 @@ the plugin was loaded is measured, and per kind the process started last.
   until then the mode from startup stays, and the line names it (“Eingebauter Server startet nicht: Betriebsart
   Server, es antwortet dpcc.LspServer.exe (PID n) an Stelle von DelphiLSP; gewählt ist Plugin, das gilt nach dem
   Neustart von Delphi 12”). Earlier versions blocked it after a redirection until Delphi was restarted.
-- When switching to Server, dpcc stops the built-in server (log “Eingebauter Server: gestoppt …”).
+- When switching to Server, dpcc stops the built-in server in Delphi 13 (log “Eingebauter Server: gestoppt …”).
 - In the Plugin mode the hook never redirects. In Delphi 13 the IDE does not call DelphiLSP then anyway. In Delphi 12
   DelphiLSP stays the provider: the IDE starts the original `DelphiLSP.exe` (log “… nicht umgeleitet (Betriebsart
   Plugin)”, not redirected), which runs beside dpcc's built-in server and provides Error Insight and Ctrl+click.

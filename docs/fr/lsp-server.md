@@ -75,18 +75,23 @@ par exemple depuis un autre mode :
    OK : si l’IDE relance alors son serveur, c’est directement `dpcc.LspServer.exe` ; un `DelphiLSP.exe` d’origine déjà
    lancé reste jusqu’à la prochaine ouverture d’un groupe de projets (voir
    [Réglages](settings.md#les-deux-emplacements-dans-la-boîte-de-dialogue-des-options)). Sinon, redémarrer Delphi.
-   Dans Delphi 12, le fournisseur est déjà DelphiLSP, même en mode Plugin ; seul un autre fournisseur y change, avec
-   effet après le redémarrage. Depuis Plugin, il faut dans Delphi 12, comme depuis Off, rouvrir le groupe de projets ;
-   comme Plugin y avait désactivé « Auto invoke » et « Code parameters », que Server réactive, l’IDE n’interroge le
-   serveur avec ces options qu’après le redémarrage de Delphi 12. S’il vient du mode Off, fermer puis rouvrir le
+   Si, dans Delphi 13, il vient du mode Off, fermer puis rouvrir le
    groupe de projets : l’IDE lance son
    serveur lorsque la première unité d’un groupe de projets est affichée, un par groupe, et un serveur lancé reste
    jusqu’à la fermeture du groupe. Si dpcc a activé à cette occasion l’une des six options (la fenêtre Messages les
    nomme), elle ne s’applique qu’après le prochain démarrage de Delphi : l’IDE ne lit ces options qu’au démarrage.
+   Dans Delphi 12, le changement ne prend effet qu’après le redémarrage de Delphi 12, quel que soit le mode de
+   départ : OK enregistre seulement le choix, d’ici là la session continue de travailler dans le mode avec lequel
+   elle a commencé, et l’onglet **dpcc** le signale (« Mode Server takes effect after restarting Delphi 12; until
+   then dpcc keeps working in mode Plugin. » (le mode Server s’applique après le redémarrage de Delphi 12 ; d’ici
+   là, dpcc continue de travailler dans le mode Plugin) ; voir [Réglages](settings.md#basculer)). Le fournisseur y
+   est déjà DelphiLSP, même en mode Plugin.
 
-Le mode s’applique par version de Delphi (voir [Réglages](settings.md#mode-de-fonctionnement)). À chaque lancement de
-DelphiLSP, le hook le relit dans le registre ; on revient donc au DelphiLSP d’origine avec « Off » et une nouvelle
-ouverture du groupe de projets. Si l’EXE manque, « Server » est grisé sur la page avec la remarque « Not available:
+Le mode s’applique par version de Delphi (voir [Réglages](settings.md#mode-de-fonctionnement)). Dans Delphi 13, le
+hook le relit dans le registre à chaque lancement de DelphiLSP ; on y revient donc au DelphiLSP d’origine avec
+« Off » et une nouvelle ouverture du groupe de projets. Dans Delphi 12, le hook décide pendant toute la session
+d’après le mode du démarrage ; on y revient à l’original avec « Off » et le redémarrage de Delphi 12.
+Si l’EXE manque, « Server » est grisé sur la page avec la remarque « Not available:
 dpcc.LspServer.exe is not installed … » (non disponible : dpcc.LspServer.exe n’est pas installé). Si Server est déjà
 choisi, il le reste, et le lancement revient au DelphiLSP d’origine. L’infobulle du bouton indique l’emplacement
 trouvé.
@@ -119,7 +124,7 @@ allemand :
 | `LSP-Umleitung: Hook abgebaut: …` | Au déchargement du plugin, y compris dans l’IDE en cours. Ensuite, c’est de nouveau l’original qui démarre. |
 | `Eingebauter Server: startet nicht (Betriebsart Server)` | À l’enregistrement du plugin : dans les modes Off et Server, le serveur intégré ne démarre pas tant qu’ils s’appliquent (en mode Plugin : `… startet bei Bedarf (Betriebsart Plugin); keine Umleitung von DelphiLSP`). |
 | `Eingebauter Server: gestartet` | Le serveur intégré tourne, par exemple juste après le passage à Plugin lorsque l’IDE a basculé le fournisseur immédiatement avec OK (Delphi 13). |
-| `Eingebauter Server: gestoppt (Betriebsart Server, nie gleichzeitig mit dpcc.LspServer.exe)` | Lors du passage à Server avec OK, dpcc a arrêté le serveur intégré. |
+| `Eingebauter Server: gestoppt (Betriebsart Server, nie gleichzeitig mit dpcc.LspServer.exe)` | Delphi 13 : lors du passage à Server avec OK, dpcc a arrêté le serveur intégré. Dans Delphi 12, la ligne n’apparaît pas après un changement ; la session y reste jusqu’au redémarrage dans le mode du démarrage. |
 | `Eingebauter Server startet nicht: Betriebsart Server, es antwortet dpcc.LspServer.exe (PID n) an Stelle von DelphiLSP` | Le serveur intégré du plugin reste arrêté ; la ligne nomme le mode effectif et qui répond à sa place (mesuré). Variantes : `… dort antwortet dpcc.LspServer.exe an Stelle von DelphiLSP (Stand: erstes Projekt)`, `… Betriebsart Aus, dort antwortet DelphiLSP` ; si un changement est en attente dans Delphi 12, avec l’ajout `; gewählt ist Plugin, das gilt nach dem Neustart von Delphi 12`. Une fois par raison. Remplace l’ancienne ligne `Eingebauter Server nicht gestartet: dpcc.LspServer.exe läuft noch …`. |
 | `Eingebauter Server wartet: Betriebsart Plugin, es antwortet noch dpcc.LspServer.exe (PID n) an Stelle von DelphiLSP, bis die IDE es beendet (Projektgruppe schließen)` | Delphi 13 après le passage de Server à Plugin : Plugin s’applique déjà, le serveur de l’IDE tourne encore (voir plus bas). |
 | `Betriebsart: Server gewählt; es antwortet dpcc.LspServer.exe (PID n).` | La phrase mesurée « qui répond », la même que dans l’onglet **dpcc** de la fenêtre Messages et sur la page ; une fois après le démarrage, puis à chaque changement (voir [Qui répond](#qui-répond)). |
@@ -158,7 +163,8 @@ qui a été lancé depuis le chargement du plugin est mesuré, et pour chaque so
   (« Eingebauter Server startet nicht: Betriebsart Server, es antwortet dpcc.LspServer.exe (PID n) an Stelle von
   DelphiLSP; gewählt ist Plugin, das gilt nach dem Neustart von Delphi 12 »). Les versions antérieures le bloquaient
   après une redirection jusqu’au redémarrage de Delphi.
-- Lors du passage à Server, dpcc arrête le serveur intégré (journal « Eingebauter Server: gestoppt … »).
+- Lors du passage à Server, dpcc arrête dans Delphi 13 le serveur intégré (journal « Eingebauter Server: gestoppt
+  … »).
 - Dans le mode Plugin, le hook ne redirige jamais. Dans Delphi 13, l’IDE n’appelle de toute façon pas DelphiLSP. Dans
   Delphi 12, DelphiLSP reste le fournisseur : l’IDE lance le `DelphiLSP.exe` d’origine (journal « … nicht umgeleitet
   (Betriebsart Plugin) »), qui tourne à côté du serveur intégré de dpcc et fournit Error Insight et Ctrl+clic.

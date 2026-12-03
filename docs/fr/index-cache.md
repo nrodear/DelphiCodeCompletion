@@ -203,9 +203,9 @@ nombres (« … aus dem Index genommen, … aus den Caches nicht übernommen �
 
 ## Quand l'index est créé
 
-- Dans le mode Plugin, le serveur démarre à la première requête, par exemple Ctrl+Espace, ou au passage au mode
-  Plugin. Dans le mode Server, `dpcc.LspServer.exe` construit son propre index (voir
-  [Serveur LSP](lsp-server.md#stockage)).
+- Dans le mode Plugin, le serveur démarre à la première requête, par exemple Ctrl+Espace, ou, dans Delphi 13, au passage
+  au mode Plugin (dans Delphi 12, le changement ne prend effet qu'après le redémarrage). Dans le mode Server,
+  `dpcc.LspServer.exe` construit son propre index (voir [Serveur LSP](lsp-server.md#stockage)).
 - Il construit alors l'index. Cela se fait en arrière-plan ; l'IDE ne l'attend pas.
 - Tant que la construction est en cours, la liste affiche « limited (index is being built) » (limitée, index en cours
   de construction) et peut être incomplète.

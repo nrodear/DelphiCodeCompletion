@@ -211,7 +211,7 @@ Nach dem Muster der vorhandenen Optionen:
 | `dpcc.Core.Settings.OperatingMode` | Betriebsart Aus, Plugin, Server: Kennungen, Registry-Name je Version, Überführung aus `Enabled` |
 | `dpcc.Core.Lsp.ServerRedirect` | reine Entscheidung, ob ein Start von `DelphiLSP.exe` umgeleitet wird, und die Orte der EXE; ohne Registry und Dateizugriff, damit testbar |
 | `dpcc.Core.Diagnostics.ImportPatch` | Eintrag in der Importtabelle eines Moduls finden, umbiegen und zurücksetzen |
-| `dpcc.IDE.Foundation.LspRedirect` | der Hook im Plugin: Einbau beim Anmelden, Abbau beim Entladen, Betriebsart bei jedem Aufruf frisch gelesen |
+| `dpcc.IDE.Foundation.LspRedirect` | der Hook im Plugin: Einbau beim Anmelden, Abbau beim Entladen, Betriebsart bei jedem Aufruf frisch gelesen (in Delphi 12 statt dessen die Betriebsart vom Start der Sitzung, weil ein Wechsel dort erst nach dem Neustart gilt) |
 
 Tests: `Tests\IDE\dpcc.Core.Settings.OperatingMode.Tests.pas` und `Tests\IDE\dpcc.Core.Lsp.ServerRedirect.Tests.pas`.
 Den Hook selbst prüft nur die laufende IDE.

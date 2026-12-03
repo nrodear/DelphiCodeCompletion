@@ -49,11 +49,13 @@ drei Betriebsarten, je Delphi-Version gewählt unter **Tools › Optionen › Dr
   Insight-Manager“ der IDE (Editor › Sprache › Code Insight) gleichen sich im offenen Dialog ab. Ist das Feld
   mitgegangen, stellt die IDE den Anbieter mit OK sofort um, ohne Neustart. Sonst (die Code-Insight-Seite wurde im
   selben Dialog nicht mit der Sprache Delphi angezeigt) wirkt der Wechsel nach dem Neustart von Delphi; bis dahin gilt
-  das Folgende für den alten Anbieter. Zwischen Aus und Server wirkt der Wechsel beim nächsten Öffnen einer
-  Projektgruppe. Siehe [Beide Stellen im Optionsdialog](settings.md#beide-stellen-im-optionsdialog).
-- In Delphi 12 bleibt der Anbieter in jeder Betriebsart DelphiLSP. Die Fenster von dpcc folgen der Wahl mit OK; die
-  Optionen der IDE, die dpcc dafür stellt, gelten erst nach dem Neustart von Delphi 12. Bis dahin öffnet DelphiLSP
-  nach einem Wechsel auf Plugin daneben noch seine eigene Liste und Parameterhilfe.
+  das Folgende für den alten Anbieter. Zwischen Aus und Server wirkt der Wechsel in Delphi 13 beim nächsten Öffnen
+  einer Projektgruppe. Siehe [Beide Stellen im Optionsdialog](settings.md#beide-stellen-im-optionsdialog).
+- In Delphi 12 bleibt der Anbieter in jeder Betriebsart DelphiLSP. Jeder Wechsel der Betriebsart gilt dort erst nach
+  dem Neustart von Delphi 12: OK speichert nur die Wahl, und die Sitzung arbeitet bis dahin vollständig in der
+  Betriebsart vom Start weiter. Der Reiter **dpcc** im Meldungsfenster sagt es an („Betriebsart Server gilt nach dem
+  Neustart von Delphi 12; bis dahin arbeitet dpcc weiter in der Betriebsart Plugin.“). Siehe
+  [Umschalten](settings.md#umschalten).
 - Die Liste, die beim Tippen eines Namens von selbst aufgeht (nur wenn eingeschaltet, siehe
   [Öffnen beim Tippen](#öffnen-beim-tippen)), kommt von dpcc: Dafür beobachtet dpcc den Editor selbst.
 

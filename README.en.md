@@ -24,8 +24,9 @@ dpcc runs per Delphi version in one of three modes (**Tools › Options › Thir
 (provider dpcc) the list after “.” and the parameter hint at “(” and “,” also come from dpcc. In the Off mode Delphi
 works with DelphiLSP without dpcc. In the Server mode (default after installation; without `dpcc.LspServer.exe`
 Plugin applies) the IDE shows its own windows, and the answers come
-from `dpcc.LspServer.exe` instead of `DelphiLSP.exe`. A change to or from Plugin switches the provider; this takes
-effect after restarting Delphi. Details: [Usage](docs/en/usage.md#interaction-with-delphilsp),
+from `dpcc.LspServer.exe` instead of `DelphiLSP.exe`. In Delphi 13 a change to or from Plugin switches the provider
+(on OK immediately or after restarting Delphi); in Delphi 12 the provider stays DelphiLSP, and every change of mode
+takes effect only after restarting Delphi 12. Details: [Usage](docs/en/usage.md#interaction-with-delphilsp),
 [Settings](docs/en/settings.md#operating-mode) and [LSP server](docs/en/lsp-server.md#server-mode).
 
 ## Requirements

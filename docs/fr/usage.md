@@ -51,12 +51,15 @@ Delphi sous **Tools › Options › Third Party › dpcc** (détails sous [Régl
   dialogue ouverte. Si le champ a suivi, l'IDE bascule le fournisseur avec OK immédiatement, sans redémarrage. Sinon
   (la page Code Insight n'a pas été affichée avec le langage Delphi dans la même boîte de dialogue), le changement
   prend effet après le redémarrage de Delphi ; d'ici là, ce qui suit vaut pour l'ancien fournisseur. Entre Off et
-  Server, le changement prend effet à la prochaine ouverture d'un groupe de projets. Voir [Les
+  Server, le changement prend effet dans Delphi 13 à la prochaine ouverture d'un groupe de projets. Voir [Les
   deux emplacements dans la boîte de dialogue des
   options](settings.md#les-deux-emplacements-dans-la-boîte-de-dialogue-des-options).
-- Dans Delphi 12, le fournisseur reste DelphiLSP dans chaque mode. Les fenêtres de dpcc suivent le choix avec OK ;
-  les options de l'IDE que dpcc règle pour cela ne s'appliquent qu'après le redémarrage de Delphi 12. D'ici là,
-  après un passage à Plugin, DelphiLSP ouvre encore à côté sa propre liste et sa propre aide aux paramètres.
+- Dans Delphi 12, le fournisseur reste DelphiLSP dans chaque mode. Tout changement de mode n'y prend effet qu'après
+  le redémarrage de Delphi 12 : OK enregistre seulement le choix, et d'ici là la session continue de travailler
+  entièrement dans le mode avec lequel elle a commencé. L'onglet **dpcc** de la fenêtre Messages le signale (« Mode
+  Server takes effect after restarting Delphi 12; until then dpcc keeps working in mode Plugin. » (le mode Server
+  s'applique après le redémarrage de Delphi 12 ; d'ici là, dpcc continue de travailler dans le mode Plugin)). Voir
+  [Basculer](settings.md#basculer).
 - La liste qui s'ouvre d'elle-même pendant la saisie d'un nom (seulement si activée, voir
   [Ouverture pendant la saisie](#ouverture-pendant-la-saisie)) vient de dpcc : pour cela, dpcc observe lui-même
   l'éditeur.

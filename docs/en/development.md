@@ -211,7 +211,7 @@ Following the pattern of the existing options:
 | `dpcc.Core.Settings.OperatingMode` | modes Off, Plugin, Server: identifiers, registry name per version, migration from `Enabled` |
 | `dpcc.Core.Lsp.ServerRedirect` | pure decision whether a start of `DelphiLSP.exe` is redirected, and the locations of the EXE; without registry and file access, so it can be tested |
 | `dpcc.Core.Diagnostics.ImportPatch` | find, redirect and reset an entry in a module's import table |
-| `dpcc.IDE.Foundation.LspRedirect` | the hook in the plugin: installed at registration, removed when unloading, mode read fresh on each call |
+| `dpcc.IDE.Foundation.LspRedirect` | the hook in the plugin: installed at registration, removed when unloading, mode read fresh on each call (in Delphi 12 the mode from the start of the session instead, because a change takes effect there only after the restart) |
 
 Tests: `Tests\IDE\dpcc.Core.Settings.OperatingMode.Tests.pas` and `Tests\IDE\dpcc.Core.Lsp.ServerRedirect.Tests.pas`.
 Only the running IDE checks the hook itself.
