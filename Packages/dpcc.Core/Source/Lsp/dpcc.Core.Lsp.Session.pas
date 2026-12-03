@@ -68,6 +68,9 @@ type
   /// TLspSessionRequests, hier Hierarchien, Auswirkungen, betroffene Tests, Debug-Werte, Diagnosen,
   /// Fortschritt und Befehle.</summary>
   TLspSession = class(TLspSessionRequests)
+  public const
+    /// <summary>Argumente vorbelegen (K2): Platzhaltertext für die Klammer eines Aufrufs.</summary>
+    cCallArgumentsMethod = 'dpcc/callArguments';
   public
     /// <summary>Bezeichner für Werte beim Debuggen (#508, textDocument/inlineValue) in den Zeilen
     /// AFromLine..AToLine (0-basiert), Halt an AStoppedLine; ohne Abgleich: Sync vorher im Hauptthread.
@@ -87,6 +90,12 @@ type
     /// </summary>
     function ExpressionCompletion(const AFileName: string; ALine: Integer; const AExpression: string;
       ACharacter: Integer; ATimeoutMs: Cardinal): TJSONValue;
+    /// <summary>dpcc/callArguments (K2): Platzhaltertext für die Klammer, wenn an ALine/ACharacter (0-basiert) von
+    /// AFileName die Routine des Listeneintrags mit AData (data wie bei completionItem/resolve) aufgerufen wird;
+    /// übernimmt AData (nil wird null). Antwort {"snippet": …} bzw. mit "reason", null ohne geöffnetes Dokument.
+    /// Ohne Abgleich: Sync vorher. Threadsicher wie Completion; gehört dem Aufrufer.</summary>
+    function CallArguments(const AFileName: string; ALine, ACharacter: Integer; AData: TJSONValue;
+      ATimeoutMs: Cardinal): TJSONValue;
     /// <summary>dpcc/accessChains (#865): Zugriffsketten der Anweisungen in ALine (0-basiert) von AFileName für
     /// einen Prozess mit APointerSize. Ohne Abgleich: Sync vorher im Hauptthread. Found = False ohne Antwort.
     /// </summary>
@@ -284,6 +293,20 @@ begin
   mParams.AddPair('expression', AExpression);
   mParams.AddPair('character', TJSONNumber.Create(ACharacter));
   Result := FClient.Request('dpcc/expressionCompletion', mParams, ATimeoutMs);
+end;
+
+function TLspSession.CallArguments(const AFileName: string; ALine, ACharacter: Integer; AData: TJSONValue;
+  ATimeoutMs: Cardinal): TJSONValue;
+var
+  mParams: TJSONObject;
+begin
+  if AData = nil then
+  begin
+    AData := TJSONNull.Create;
+  end;
+  mParams := PositionParams(AFileName, ALine, ACharacter);
+  mParams.AddPair('data', AData);
+  Result := FClient.Request(cCallArgumentsMethod, mParams, ATimeoutMs);
 end;
 
 function TLspSession.PrepareHierarchy(ADirection: TDpccHierarchyDirection; const AFileName: string; ALine,

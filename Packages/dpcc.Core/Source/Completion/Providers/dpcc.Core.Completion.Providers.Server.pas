@@ -25,6 +25,12 @@
 // Fundort des Eintrags (data: file, line, character) – dieselbe Antwort wie der dpcc-Tooltip – und an den Fundorten
 // einiger weiterer Überladungen (nur deren Deklaration). Eine neuere Anfrage lässt die ältere vor der nächsten
 // Überladung aufhören und verwirft ihr Ergebnis; der Hauptthread wartet nie.
+//
+// Argumente vorbelegen (K2, Schritt 3, IDpccCompletionArguments): CallArguments fragt im Hintergrund
+// dpcc/callArguments mit data des gewählten Eintrags und der Stelle des Aufrufs und gibt den Platzhaltertext im
+// Hauptthread an den Rückruf, nur für die jüngste Anfrage und solange die Quelle lebt (wie Resolve). Fehler,
+// Zeitlimit, null und ein leeres snippet ergeben ''. Ohne data, ohne Sitzung oder wenn der Server die Methode nicht
+// anbietet, geht keine Anfrage hinaus; der Rückruf kommt dann sofort mit ''. Noch ohne Aufrufer in der IDE.
 
 interface
 
@@ -56,8 +62,25 @@ type
       const ADone: TDpccCommandDone): Boolean;
   end;
 
+  /// <summary>Platzhaltertext für das Innere der Klammer ("${1:Kunde}, ${2:Index}", ohne $0 und ohne Klammern);
+  /// '' ohne Vorbelegung.</summary>
+  TDpccCallArgumentsCallback = reference to procedure(const ASnippet: string);
+
+  /// <summary>Argumente vorbelegen (K2): Platzhalter je Parameter, wenn eine Routine aus der Liste übernommen wird.
+  /// </summary>
+  IDpccCompletionArguments = interface
+    ['{DFE2D677-D28B-4398-989F-38300C2D26D8}']
+    /// <summary>Fragt im Hintergrund dpcc/callArguments für AItem (dessen ResolveData), aufgerufen an ALine/
+    /// ACharacter (0-basiert) in AFileName; der Text der Datei muss vorher abgeglichen sein (wie bei der Liste).
+    /// True: Anfrage läuft, ACallback kommt im Hauptthread, nur für die jüngste Anfrage und solange die Quelle lebt;
+    /// Fehler und Zeitlimit ergeben ''. False: keine Anfrage (ohne ResolveData, ohne Sitzung, Methode nicht
+    /// angeboten), ACallback kam schon mit ''. Nur im Hauptthread aufrufen; wartet nie.</summary>
+    function CallArguments(const AItem: TDpccCompletionItem; const AFileName: string; ALine, ACharacter: Integer;
+      const ACallback: TDpccCallArgumentsCallback): Boolean;
+  end;
+
   TDpccServerCompletionProvider = class(TDpccAsyncCompletionProvider, IDpccCompletionResolver,
-    IDpccCompletionCommandRunner, IDpccCompletionDescriber)
+    IDpccCompletionCommandRunner, IDpccCompletionDescriber, IDpccCompletionArguments)
   public const
     cDefaultTimeoutMs = 2000;
   public
@@ -69,6 +92,7 @@ type
     FTimeoutMs: Cardinal;
     FResolveGeneration: Integer;
     FDescribeGeneration: Integer;
+    FArgumentsGeneration: Integer;
     FOnLog: TDpccProviderLog;
     procedure Log(const AMessage: string);
   protected
@@ -102,6 +126,11 @@ type
     { IDpccCompletionDescriber }
     function Describe(const AItem: TDpccCompletionItem; AMaxOverloads: Integer;
       const ACallback: TDpccDescribeCallback): Boolean;
+    /// <summary>snippet aus der Antwort auf dpcc/callArguments; '' bei null, ohne snippet oder mit reason.</summary>
+    class function SnippetFromLsp(AResponse: TJSONValue): string; static;
+    { IDpccCompletionArguments }
+    function CallArguments(const AItem: TDpccCompletionItem; const AFileName: string; ALine, ACharacter: Integer;
+      const ACallback: TDpccCallArgumentsCallback): Boolean;
     { IDpccCompletionCommandRunner }
     function RunCommand(const ACommand, AArgumentsJson: string; ATimeoutMs: Cardinal;
       const ADone: TDpccCommandDone): Boolean;
@@ -1026,6 +1055,117 @@ begin
             mCallback(mResult, mResultOverloads);
           end;
         end);
+    end);
+  Result := True;
+end;
+
+/// <summary>Ist AText ein JSON-Objekt?</summary>
+function IsJsonObject(const AText: string): Boolean;
+var
+  mValue: TJSONValue;
+begin
+  mValue := TJSONObject.ParseJSONValue(AText);
+  try
+    Result := mValue is TJSONObject;
+  finally
+    mValue.Free;
+  end;
+end;
+
+class function TDpccServerCompletionProvider.SnippetFromLsp(AResponse: TJSONValue): string;
+var
+  mSnippet: TJSONValue;
+begin
+  Result := '';
+  if not (AResponse is TJSONObject) or (TJSONObject(AResponse).GetValue('reason') <> nil) then
+  begin
+    Exit;
+  end;
+  mSnippet := TJSONObject(AResponse).GetValue('snippet');
+  if mSnippet is TJSONString then
+  begin
+    Result := TJSONString(mSnippet).Value;
+  end;
+end;
+
+function TDpccServerCompletionProvider.CallArguments(const AItem: TDpccCompletionItem; const AFileName: string;
+  ALine, ACharacter: Integer; const ACallback: TDpccCallArgumentsCallback): Boolean;
+var
+  mSession: TLspSession;
+  mFileName, mData: string;
+  mLine, mCharacter, mGeneration: Integer;
+  mTimeoutMs: Cardinal;
+  mAliveToken: TDpccAliveToken;
+  mAliveRef: IInterface;
+  mProvider: TDpccServerCompletionProvider;
+  mCallback: TDpccCallArgumentsCallback;
+begin
+  Result := False;
+  // Auch ohne Anfrage gilt eine ältere, noch laufende nicht mehr.
+  mGeneration := TInterlocked.Increment(FArgumentsGeneration);
+  mSession := nil;
+  if (AItem.ResolveData <> '') and (AFileName <> '') and IsJsonObject(AItem.ResolveData) and Assigned(FSession) then
+  begin
+    mSession := FSession();
+  end;
+  // Nicht in experimental.dpcc.requests oder schon mit -32601 abgelehnt: nichts senden.
+  if (mSession = nil) or not mSession.Offers(TLspSession.cCallArgumentsMethod) then
+  begin
+    if Assigned(ACallback) then
+    begin
+      ACallback('');
+    end;
+    Exit;
+  end;
+  mFileName := AFileName;
+  mLine := ALine;
+  mCharacter := ACharacter;
+  mData := AItem.ResolveData;
+  mTimeoutMs := FTimeoutMs;
+  mAliveToken := Token;
+  mAliveRef := TokenRef;
+  mProvider := Self;
+  mCallback := ACallback;
+  RunInBackground(
+    procedure
+    var
+      mResponse: TJSONValue;
+      mSnippet: string;
+    begin
+      mSnippet := '';
+      try
+        try
+          // CallArguments übernimmt data.
+          mResponse := mSession.CallArguments(mFileName, mLine, mCharacter, TJSONObject.ParseJSONValue(mData),
+            mTimeoutMs);
+          try
+            mSnippet := SnippetFromLsp(mResponse);
+          finally
+            mResponse.Free;
+          end;
+        except
+          // Server weg, Zeitlimit, Methode abgelehnt: nur leer. Andere Fehler zählt danach die Sicherung der Quelle.
+          on E: Exception do
+          begin
+            mSnippet := '';
+            if mProvider.IsFailure(E) then
+            begin
+              raise;
+            end;
+          end;
+        end;
+      finally
+        // Der Rückruf kommt auch nach einem Fehler, dann mit ''.
+        TDpccMainThread.Queue(TDpccFeature.Completion,
+          procedure
+          begin
+            if mAliveToken.Alive and (mAliveRef <> nil) and Assigned(mCallback) and
+              (TInterlocked.CompareExchange(mProvider.FArgumentsGeneration, 0, 0) = mGeneration) then
+            begin
+              mCallback(mSnippet);
+            end;
+          end);
+      end;
     end);
   Result := True;
 end;

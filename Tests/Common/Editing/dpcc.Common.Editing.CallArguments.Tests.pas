@@ -45,6 +45,10 @@ type
     procedure EachCandidateOnlyOnce;
     [Test]
     procedure VarAndOutNeedAssignableCandidates;
+    /// <summary>var und out nur mit exakt gleichem Typ: Ein Kandidat, der nur laut Rückruf passt, gilt dort nicht,
+    /// bei einem Wertparameter schon; der Rückruf wird für var und out nicht gefragt.</summary>
+    [Test]
+    procedure VarAndOutNeedSameType;
     [Test]
     procedure UntypedAndArrayOfConstGetNoCandidate;
     [Test]
@@ -322,6 +326,37 @@ begin
   Assert.AreEqual('V|B|K|W', Texts('procedure Foo(var A: Integer; out B: Integer; const C: Integer; D: Integer)',
     [Candidate('K', 'Integer', TArgumentScope.Local, False), Candidate('V', 'Integer', TArgumentScope.Field),
     Candidate('W', 'Integer', TArgumentScope.Other, False)], TArgumentOptions.Default));
+end;
+
+procedure TCallArgumentsChooseTests.VarAndOutNeedSameType;
+var
+  mSeen: string;
+  mMatch: TArgumentTypeMatch;
+begin
+  mSeen := '';
+  mMatch :=
+    function(const AParamType, ACandidateType: string): Boolean
+    begin
+      mSeen := mSeen + AParamType + '>' + ACandidateType + ' ';
+      Result := True;
+    end;
+  // Liste ist laut Rückruf ein TObject, aber nicht derselbe Typ: bei var und out kein Kandidat.
+  Assert.AreEqual('AItem', Texts('procedure Take(var AItem: TObject)',
+    [Candidate('Liste', 'TStringList', TArgumentScope.Local)], TArgumentOptions.Default, mMatch));
+  Assert.AreEqual('AItem', Texts('procedure Take(out AItem: TObject)',
+    [Candidate('Liste', 'TStringList', TArgumentScope.Local)], TArgumentOptions.Default, mMatch));
+  Assert.AreEqual('', mSeen, 'Rückruf bei var und out gefragt');
+  // Exakt gleicher Typ geht auch bei var, Groß/Klein und Leerraum zählen nicht.
+  Assert.AreEqual('Owner', Texts('procedure Take(var AItem: TObject)',
+    [Candidate('Liste', 'TStringList', TArgumentScope.Local), Candidate('Owner', 'tobject', TArgumentScope.Field)],
+    TArgumentOptions.Default, mMatch));
+  Assert.AreEqual('', mSeen, 'Rückruf bei var gefragt');
+  // Als Wertparameter (auch const) passt derselbe Kandidat über den Rückruf.
+  Assert.AreEqual('Liste', Texts('procedure Take(AItem: TObject)',
+    [Candidate('Liste', 'TStringList', TArgumentScope.Local)], TArgumentOptions.Default, mMatch));
+  Assert.AreEqual('Liste', Texts('procedure Take(const AItem: TObject)',
+    [Candidate('Liste', 'TStringList', TArgumentScope.Local)], TArgumentOptions.Default, mMatch));
+  Assert.AreEqual('TObject>TStringList TObject>TStringList ', mSeen);
 end;
 
 procedure TCallArgumentsChooseTests.UntypedAndArrayOfConstGetNoCandidate;

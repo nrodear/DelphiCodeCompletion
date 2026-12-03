@@ -13,8 +13,9 @@
 //   lokal vor Parameter vor Feld vor sonstigem, darin gleicher Name als
 //   Vorrang, sonst der frühere Kandidat. Die Parameter werden von links nach
 //   rechts besetzt, jeder Kandidat höchstens einmal; var und out nur mit
-//   zuweisbaren Kandidaten; untypisierte Parameter und array of const bekommen
-//   keinen.
+//   zuweisbaren Kandidaten exakt gleichen Typs (Delphi verlangt dort
+//   identische Typen, der Rückruf wird für sie nicht gefragt); untypisierte
+//   Parameter und array of const bekommen keinen.
 // - Snippet baut aus den Texten "${1:a}, ${2:b}" im Platzhalterformat von
 //   TDpccPlaceholderText (dpcc.Core.Completion.Placeholders). Dort gilt eine
 //   Vorgabe wörtlich bis zur ersten "}": "$" und "\" bleiben darin stehen,
@@ -65,7 +66,8 @@ type
       AAssignable: Boolean): TArgumentCandidate; static;
   end;
 
-  /// <summary>Passt ein Wert vom Typ ACandidateType an einen Parameter vom Typ AParamType?</summary>
+  /// <summary>Passt ein Wert vom Typ ACandidateType an einen Parameter vom Typ AParamType? Nur für Parameter ohne
+  /// var und out gefragt.</summary>
   TArgumentTypeMatch = reference to function(const AParamType, ACandidateType: string): Boolean;
 
   TArgumentOptions = record
@@ -91,7 +93,8 @@ type
     /// <summary>Gleicher Typname bis auf Groß/Klein und Leerraum; nie bei leerem AParamType.</summary>
     class function SameType(const AParamType, ACandidateType: string): Boolean; static;
     /// <summary>Index des gewählten Kandidaten je Parameter, cNoCandidate ohne. Mit AOptions.OmitDefaults nur
-    /// bis zum letzten Parameter ohne Vorgabewert. AMatch darf nil sein: Dann passt nur der gleiche Typname.
+    /// bis zum letzten Parameter ohne Vorgabewert. AMatch darf nil sein: Dann passt nur der gleiche Typname. Bei
+    /// var- und out-Parametern passt immer nur der gleiche Typname (SameType), AMatch wird für sie nicht gefragt.
     /// </summary>
     class function ChooseCandidates(const AParameters: TCallParameters;
       const ACandidates: TArray<TArgumentCandidate>; const AOptions: TArgumentOptions;
@@ -621,16 +624,16 @@ begin
 end;
 
 /// <summary>Rang von ACandidate für AParameter, kleiner ist besser (Typstufe, Herkunft, Name); -1, wenn er nicht
-/// passt.</summary>
+/// passt. var und out verlangen in Delphi identische Typen: dort nur Stufe 0 (SameType), ohne AMatch.</summary>
 function RankOf(const AParameter: TCallParameter; const ACandidate: TArgumentCandidate;
   const AOptions: TArgumentOptions; const AMatch: TArgumentTypeMatch): Integer;
 var
   mTier: Integer;
+  mByReference: Boolean;
 begin
   Result := -1;
-  if AParameter.IsUntyped or AParameter.IsArrayOfConst or
-    ((AParameter.Modifier in [TCallParameterModifier.Var_, TCallParameterModifier.Out_]) and
-    not ACandidate.Assignable) then
+  mByReference := AParameter.Modifier in [TCallParameterModifier.Var_, TCallParameterModifier.Out_];
+  if AParameter.IsUntyped or AParameter.IsArrayOfConst or (mByReference and not ACandidate.Assignable) then
   begin
     Exit;
   end;
@@ -638,7 +641,7 @@ begin
   begin
     mTier := 0;
   end
-  else if Assigned(AMatch) and AMatch(AParameter.TypeName, ACandidate.TypeName) then
+  else if not mByReference and Assigned(AMatch) and AMatch(AParameter.TypeName, ACandidate.TypeName) then
   begin
     mTier := 1;
   end
