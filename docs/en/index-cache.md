@@ -5,8 +5,9 @@
 [Overview](index.md) › Index and cache
 
 Completion, hover, parameter hint and the “+” display with the name of a missing unit (for example
-“+ System.SysUtils”) read from a symbol index. The dpcc server builds it inside the IDE process. It is
-independent of the DelphiLSP index.
+“+ System.SysUtils”) read from a symbol index. The dpcc language server builds it: in the Plugin mode inside the IDE
+process, in the Server mode in the separate process `dpcc.LspServer.exe` (with its own storage, see
+[LSP server](lsp-server.md#storage)). It is independent of the DelphiLSP index.
 
 ## What the index contains
 
@@ -186,10 +187,11 @@ Delphi-Installationen bleiben draußen: …") and the counts ("… aus dem Index
 
 ## When the index is built
 
-- In the Plugin mode the server starts as soon as a source file is shown in the editor (at the latest with the first
-  request, for example Ctrl+Space), or in Delphi 13 when switching
-  to Plugin (in Delphi 12 the change takes effect only after the restart). In the Server mode `dpcc.LspServer.exe`
-  builds its own index (see [LSP server](lsp-server.md#storage)).
+- In the Plugin and Server modes the language server starts as soon as a source file is shown in the editor (at the
+  latest with the first request, for example Ctrl+Space), or in Delphi 13 when switching to Plugin or Server (in
+  Delphi 12 the change takes effect only after the restart). In the Server mode it is the separate process
+  `dpcc.LspServer.exe`; it builds its own index in its own storage, `%LOCALAPPDATA%\dpcc.LspServer` (see
+  [LSP server](lsp-server.md#storage)), and “Rebuild index” then hits this index.
 - It then builds the index. This runs in the background; the IDE does not wait for it.
 - While the build is running, the list shows “limited (index is being built)” and may be incomplete.
 - On large installations the first build can take a few minutes because it reads the library. After that, most of it

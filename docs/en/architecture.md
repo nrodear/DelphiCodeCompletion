@@ -6,9 +6,12 @@
 
 ## Overview
 
-dpcc consists of a plugin (design-time package) and a completion server. Both run in the IDE process. They speak the
-Language Server Protocol (LSP) over JSON-RPC. The connection consists of two memory pipes; there is no separate
-server process.
+dpcc consists of a plugin (design-time package) and a completion server. They speak the Language Server Protocol
+(LSP) over JSON-RPC. In the Plugin mode both run in the IDE process; the connection consists of two memory pipes, and
+there is no separate server process then. In the Server mode (default) the same server runs as a separate process,
+`dpcc.LspServer.exe`, which the plugin starts; the connection then is stdin and stdout of that process (see
+[LSP server](lsp-server.md#server-mode)). What this page says about the server in the IDE process applies to the
+Plugin mode.
 
 ```
 IDE (bds.exe)
@@ -114,18 +117,24 @@ dependencies loaded until the IDE exits. This way no thread jumps into unloaded 
 | `Forms` | forms from the designer to the server |
 | `Projects` | project context from the IDE |
 | `Settings` | registration of the options page |
-| `Foundation` | settings in the registry and `settings.json`, IDE switches, keyboard hook, editor access, splash screen, redirection of `DelphiLSP.exe` to `dpcc.LspServer.exe` (Server mode) |
+| `Foundation` | settings in the registry and `settings.json`, IDE switches, keyboard hook, editor access, splash screen, measured display of who answers (`dpcc.IDE.Foundation.ModeReport`) |
 
 ## Registration and shutdown
 
 `dpcc.IDE.Completion.Register` is the composition root. `Register` registers, one after the other: safety fuse and
-log, language, splash screen, mode (IDE context), redirection for the Server mode
-(`dpcc.IDE.Foundation.LspRedirect`, see [LSP server](lsp-server.md#server-mode)), Code Insight manager, key binding,
+log, language, splash screen, mode (IDE context), Code Insight manager, key binding,
 forms, save notifier, switching the mode without restart (Delphi 13; in Delphi 12 a change takes effect only
 after the restart), options page. Each step runs on its own; an error costs only that step and is written to the log.
 
-The reconciliation of the mode with the Code Insight provider (Plugin: in Delphi 13 dpcc is the provider, in Delphi 12
-it stays DelphiLSP, `TDpccIdeCheck.PluginKeepsLsp`; Off and Server: DelphiLSP) is decided by `dpcc.Core.Settings.IdeCheck` without the registry
+Which language server the session starts is decided by `TDpccLspServerChoice.ForMode` (`dpcc.Core.Lsp.ServerExe`):
+in the Server mode the separate process `dpcc.LspServer.exe` (`dpcc.Core.Lsp.Adapters.ServerProcess`, a child process
+of `bds.exe`), in Plugin and without the EXE the server in the IDE process (`dpcc.Core.Lsp.Adapters.InProcess`). Both
+have the same interface; manager, completion and hover only talk to `TLspClient`. See
+[LSP server](lsp-server.md#server-mode).
+
+The reconciliation of the mode with the Code Insight provider (Plugin and Server: in Delphi 13 dpcc is the provider,
+in Delphi 12 it stays DelphiLSP, `TDpccIdeCheck.PluginKeepsLsp`; Off: DelphiLSP) is decided by
+`dpcc.Core.Settings.IdeCheck` without the registry
 (`TDpccIdeContext.Plan`: write actions and markers, `TDpccIdeCheck.Evaluate`: check); reading happens in
 `dpcc.IDE.Foundation.IdeSettingsCheck`, writing in `dpcc.IDE.Foundation.InsightSwitch` (at startup before the
 manager, after OK in the options dialog, on the choice in the IDE's Code Insight dialog via
@@ -157,8 +166,8 @@ the log.
 Hover and parameter hint run the same way through the session (`textDocument/hover`, `textDocument/signatureHelp`).
 The tooltip is not triggered by the IDE but by the mouse movement, via the Code Editor API.
 
-Ctrl+click and “Find Declaration” only reach dpcc if it is the selected Code Insight provider (Plugin mode under
-Delphi 13; in Delphi 12 DelphiLSP jumps): the IDE calls the
+Ctrl+click and “Find Declaration” only reach dpcc if it is the selected Code Insight provider (Plugin and Server
+modes under Delphi 13; in Delphi 12 DelphiLSP jumps): the IDE calls the
 manager's `GotoDefinition`. It syncs the buffer and asks `textDocument/declaration` through
 `TLspSession.GotoTargetAt` in a background thread (on the declaration itself then `textDocument/definition`). The
 main thread waits at most 250 ms. Without a target it answers True with an empty file name, and the IDE then cancels

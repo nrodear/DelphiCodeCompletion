@@ -15,7 +15,8 @@
 ;   * Das Setup baut KEINE Netzverbindung auf - kein Update-Check, keine
 ;     Telemetrie, kein Download.
 ;   * Nur Win32: D12 = BDS 23.0, D13 = BDS 37.0, jeweils die 32-bit-IDE (der
-;     LSP-Server liegt zusaetzlich als Win64-EXE bei; die 32-bit-IDE startet ihn).
+;     LSP-Server liegt zusaetzlich als Win64-EXE bei; das Plugin in der
+;     32-bit-IDE startet ihn).
 ;   * Die Betriebsart (Aus, Plugin, Server) waehlt das Setup nicht; sie steht in
 ;     den Einstellungen von dpcc, je Delphi-Version.
 ;   * Der IDE-PATH-Override ist ein GETEILTER Wert: nur das eigene Segment
@@ -117,8 +118,10 @@
 #define DpccPackageDescription "dpcc - Delphi Pascal Code Completion"
 
 ; --- LSP-Server dpcc.LspServer.exe -------------------------------------------------
-; Fuer die Betriebsart "Server" (Einstellungen von dpcc): die IDE bleibt bei
-; DelphiLSP, das Plugin lenkt den Start von DelphiLSP.exe auf diese EXE um. Eine
+; Fuer die Betriebsart "Server" (Einstellungen von dpcc): Das Plugin startet
+; diese EXE selbst als eigenen Prozess (Kindprozess von bds.exe) und zeigt
+; dieselben Fenster wie in der Betriebsart "Plugin"; DelphiLSP.exe ersetzt sie
+; nicht. Fehlt sie, arbeitet der eingebaute Sprachserver von dpcc. Eine
 ; EXE fuer Delphi 12 und 13, je Bitbreite; abwaehlbare Komponente "lspserver"
 ; (vorgewaehlt). Ziel {app}\server\win32 und {app}\server\win64; dort sucht das
 ; Plugin sie (64 Bit zuerst, wenn Windows 64 Bit ist). Das Setup waehlt keine
@@ -226,8 +229,8 @@ de.ReadyNote=Alternative: das Projekt von GitHub laden und die Packages selbst i
 en.ReadyNote=Alternative: download the project from GitHub and build/install the packages yourself in the IDE - instructions (docs\en\installation.md) in the repository:
 de.ReadyPath=Das Setup trägt seinen Paketordner vorn in die PATH-Einstellung der gewählten IDEs ein (Tools > Optionen > IDE > Umgebungsvariablen), sonst findet die IDE die sieben Laufzeitpakete von dpcc nicht. Bestehende Einträge bleiben erhalten, die Deinstallation nimmt nur diesen Ordner wieder heraus.
 en.ReadyPath=Setup adds its package folder to the front of the PATH setting of the selected IDEs (Tools > Options > IDE > Environment Variables); without it the IDE cannot find the seven runtime packages of dpcc. Existing entries stay in place, uninstalling removes only this folder.
-de.ReadyStart=Nach der Installation gilt die Betriebsart „Server“: Beim ersten Start stellt dpcc den Code-Insight-Anbieter der IDE auf DelphiLSP und leitet DelphiLSP.exe auf dpcc.LspServer.exe um; meist braucht es keinen Neustart. Ohne die Komponente LSP-Server gilt „Plugin“; das wirkt nach einem Neustart von Delphi. Eine schon gespeicherte Betriebsart bleibt. Die Betriebsart (Aus, Plugin, Server) wählen Sie unter Tools > Optionen > Drittanbieter > dpcc, je Delphi-Version getrennt; das Setup wählt sie nicht.
-en.ReadyStart=After installing, the mode “Server” applies: at the first start dpcc sets the IDE's Code Insight provider to DelphiLSP and redirects DelphiLSP.exe to dpcc.LspServer.exe; usually no restart is needed. Without the LSP server component, “Plugin” applies; this takes effect after restarting Delphi. A mode already stored stays. Choose the mode (Off, Plugin, Server) under Tools > Options > Third Party > dpcc, separately for each Delphi version; setup does not choose it.
+de.ReadyStart=Nach der Installation gilt die Betriebsart „Server“: dpcc zeigt seine eigene Liste, den Tooltip und die Parameterhilfe und startet dafür dpcc.LspServer.exe selbst als eigenen Prozess. Ohne die Komponente LSP-Server gilt „Plugin“; dann arbeitet der eingebaute Sprachserver von dpcc. In Delphi 13 stellt dpcc beim ersten Start den Code-Insight-Anbieter der IDE auf dpcc; das wirkt nach einem Neustart von Delphi. In Delphi 12 bleibt der Anbieter DelphiLSP, dpcc arbeitet daneben. Eine schon gespeicherte Betriebsart bleibt. Die Betriebsart (Aus, Plugin, Server) wählen Sie unter Tools > Optionen > Drittanbieter > dpcc, je Delphi-Version getrennt; das Setup wählt sie nicht.
+en.ReadyStart=After installing, the mode “Server” applies: dpcc shows its own list, tooltip and parameter hint and starts dpcc.LspServer.exe itself as a separate process for this. Without the LSP server component, “Plugin” applies; then the built-in language server of dpcc works. In Delphi 13, dpcc sets the IDE's Code Insight provider to dpcc at the first start; this takes effect after restarting Delphi. In Delphi 12 the provider stays DelphiLSP, and dpcc works beside it. A mode already stored stays. Choose the mode (Off, Plugin, Server) under Tools > Options > Third Party > dpcc, separately for each Delphi version; setup does not choose it.
 
 [Messages]
 de.WelcomeLabel2=%n[name/ver] wird auf Ihrem Computer installiert (nur für den aktuellen Benutzer, ohne Administratorrechte).%n%nDieses Setup baut keine Netzwerkverbindungen auf: kein Update-Check, keine Telemetrie, kein Download.
@@ -950,16 +953,16 @@ begin
 
   // LSP-Server abgewaehlt: eine EXE aus einem frueheren Lauf entfernen (Inno
   // entfernt abgewaehlte Komponenten nicht selbst). Ohne EXE zeigt dpcc die
-  // Betriebsart "Server" als nicht waehlbar; eine schon gewaehlte faellt beim
-  // Start von DelphiLSP auf das Original zurueck.
+  // Betriebsart "Server" als nicht waehlbar; ist sie schon gewaehlt, arbeitet
+  // der eingebaute Sprachserver von dpcc.
   if not WizardIsComponentSelected('lspserver') then
     EntferneLspServer;
 end;
 
 // Ist dpcc in dieser Version installiert (unser Known-Packages-Wert) UND noch
 // Code-Insight-Anbieter fuer Delphi? Nur lesen: den Anbieter samt den
-// Schaltern, die dpcc gesetzt hat, stellt dpcc selbst zurueck (Hauptschalter
-// aus); ein halbes Zuruecksetzen durch den Deinstaller waere schlechter.
+// Schaltern, die dpcc gesetzt hat, stellt dpcc selbst zurueck (Betriebsart
+// Aus); ein halbes Zuruecksetzen durch den Deinstaller waere schlechter.
 function IstNochAnbieter(const AOrdner, ASuffix, AKnownKey, AOptionsKey: string): Boolean;
 var
   Wert: string;

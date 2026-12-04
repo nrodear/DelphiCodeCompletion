@@ -13,7 +13,7 @@
 | Alt+Entrée | compléter l'instruction (voir [plus bas](#compléter-linstruction)) |
 
 dpcc attribue ces touches au moyen de sa propre liaison de touches (« dpcc Code Completion »). Il ne prend les deux
-premières que s'il traite le fichier : extension `.pas`, `.dpr`, `.dpk` ou `.inc`, mode Plugin et fonction
+premières que s'il traite le fichier : extension `.pas`, `.dpr`, `.dpk` ou `.inc`, mode Plugin ou Server et fonction
 non désactivée par le fusible de sécurité (voir [Dépannage](troubleshooting.md)). Sinon, les touches vont à l'IDE.
 De même, un second Ctrl+Espace va à l'IDE si la liste de dpcc est restée vide au même endroit, ainsi que tout
 Ctrl+Espace tant que la liste de l'IDE est déjà ouverte (voir [plus bas](#liste-de-lide-quand-dpcc-ne-trouve-rien)).
@@ -33,40 +33,45 @@ Delphi sous **Tools › Options › Third Party › dpcc** (détails sous [Régl
 
 - **Plugin** (par défaut seulement si `dpcc.LspServer.exe` manque) : la liste après « . », l'aide aux paramètres
   sur « ( » et « , », Ctrl+Espace, Ctrl+Maj+Espace et l'infobulle viennent de dpcc. dpcc règle lui-même les options
-  de l'IDE dont il a besoin ; « Open automatically after the dot » désactive la liste après « . ».
+  de l'IDE dont il a besoin ; « Open automatically after the dot » désactive la liste après « . ». Le serveur de
+  langage de dpcc tourne dans l'IDE.
   - Delphi 13 : dpcc est le fournisseur. Ce que dpcc règle figure sur la page dpcc et est masqué dans la boîte de
     dialogue Code Insight de l'IDE (voir [Code Insight de l'IDE](settings.md#code-insight-de-lide)).
   - Delphi 12 : DelphiLSP reste le fournisseur et fournit Error Insight et Ctrl+clic. dpcc travaille à côté et
     reconnaît lui-même « . », « ( » et « , » dans le code (pas dans un commentaire ni dans une chaîne). Les autres
     déclencheurs de l'IDE (« [ », « < » en XMLDoc, « ; » après un constructeur accepté, « ' » dans `FieldByName(`)
     n'y existent pas ; Ctrl+Espace fonctionne toujours. Voir
-    [Mode Plugin dans Delphi 12](settings.md#mode-plugin-dans-delphi-12).
-- **Off** : DelphiLSP est le fournisseur, dpcc n'affiche aucune fenêtre. Si DelphiLSP est choisi au démarrage de
-  Delphi, Off s'applique, à moins que Server ne soit choisi.
-- **Server** (par défaut après l'installation) : DelphiLSP reste le fournisseur et l'IDE affiche ses propres
-  fenêtres ; les réponses viennent de `dpcc.LspServer.exe` au lieu de `DelphiLSP.exe` (voir
-  [Serveur LSP](lsp-server.md#mode-server)). Les fenêtres de dpcc n'apparaissent pas, Error Insight reste vide.
-- Dans Delphi 13, le passage depuis ou vers Plugin bascule le fournisseur. La page dpcc et le champ « Code Insight
-  Manager » (gestionnaire Code Insight) de l'IDE (Editor › Language › Code Insight) se synchronisent dans la boîte de
-  dialogue ouverte. Si le champ a suivi, l'IDE bascule le fournisseur avec OK immédiatement, sans redémarrage. Sinon
-  (la page Code Insight n'a pas été affichée avec le langage Delphi dans la même boîte de dialogue), le changement
-  prend effet après le redémarrage de Delphi ; d'ici là, ce qui suit vaut pour l'ancien fournisseur. Entre Off et
-  Server, le changement prend effet dans Delphi 13 à la prochaine ouverture d'un groupe de projets. Voir [Les
-  deux emplacements dans la boîte de dialogue des
+    [Plugin et Server dans Delphi 12](settings.md#plugin-et-server-dans-delphi-12).
+- **Server** (par défaut après l'installation) : les mêmes fenêtres et les mêmes règles que Plugin, dans Delphi 12
+  et 13. Mais le serveur de langage tourne comme processus séparé, `dpcc.LspServer.exe`, que dpcc lance lui-même :
+  l'index se trouve hors de l'IDE, et un plantage du serveur n'entraîne pas l'IDE (voir
+  [Serveur LSP](lsp-server.md#mode-server)). Si l'EXE manque, c'est le serveur de langage intégré qui travaille. Ce
+  que cette documentation décrit pour le mode Plugin vaut de la même façon en Server, sauf indication contraire.
+- **Off** : DelphiLSP est le fournisseur, dpcc n'affiche aucune fenêtre et ne lance aucun serveur de langage.
+- Dans Delphi 13, un passage entre Off et Plugin ou Server bascule le fournisseur. La page dpcc et le champ « Code
+  Insight Manager » (gestionnaire Code Insight) de l'IDE (Editor › Language › Code Insight) se synchronisent dans la
+  boîte de dialogue ouverte. Si le champ a suivi, l'IDE bascule le fournisseur avec OK immédiatement, sans
+  redémarrage. Sinon (la page Code Insight n'a pas été affichée avec le langage Delphi dans la même boîte de
+  dialogue), le changement prend effet après le redémarrage de Delphi ; d'ici là, ce qui suit vaut pour l'ancien
+  fournisseur. Delphi 13 passe de Plugin à Server et inversement avec OK, immédiatement ; ce passage ne change rien
+  aux options de l'IDE. Voir [Les deux emplacements dans la boîte de dialogue des
   options](settings.md#les-deux-emplacements-dans-la-boîte-de-dialogue-des-options).
-- Dans Delphi 12, le fournisseur reste DelphiLSP dans chaque mode. Tout changement de mode n'y prend effet qu'après
-  le redémarrage de Delphi 12 : OK enregistre seulement le choix, et d'ici là la session continue de travailler
-  entièrement dans le mode avec lequel elle a commencé. L'onglet **dpcc** de la fenêtre Messages le signale (« Mode
-  Server takes effect after restarting Delphi 12; until then dpcc keeps working in mode Plugin. » (le mode Server
-  s'applique après le redémarrage de Delphi 12 ; d'ici là, dpcc continue de travailler dans le mode Plugin)). Voir
-  [Basculer](settings.md#basculer).
+- Dans Delphi 12, le fournisseur reste DelphiLSP dans chaque mode ; le champ « Code Insight Manager » y affiche
+  toujours « Delphi (Language Server Protocol) », même en Plugin et en Server. Tout changement de mode n'y prend
+  effet qu'après le redémarrage de Delphi 12 : OK enregistre seulement le choix, et d'ici là la session continue de
+  travailler entièrement dans le mode avec lequel elle a commencé. L'onglet **dpcc** de la fenêtre Messages le
+  signale (« Mode Server takes effect after restarting Delphi 12; until then dpcc keeps working in mode Plugin. » (le
+  mode Server s'applique après le redémarrage de Delphi 12 ; d'ici là, dpcc continue de travailler dans le mode
+  Plugin)). Voir [Basculer](settings.md#basculer).
+- Qui répond en ce moment (le serveur de langage intégré, `dpcc.LspServer.exe` ou DelphiLSP), une phrase mesurée le
+  dit sur la page dpcc et dans l'onglet **dpcc** (voir [Réglages](settings.md#mode-de-fonctionnement)).
 - La liste qui s'ouvre d'elle-même pendant la saisie d'un nom (seulement si activée, voir
   [Ouverture pendant la saisie](#ouverture-pendant-la-saisie)) vient de dpcc : pour cela, dpcc observe lui-même
   l'éditeur.
 
 Au démarrage, dpcc écrit dans le journal quel fournisseur est choisi (ligne « Code Insight für Delphi-Dateien:
-gewählt … », c'est-à-dire Code Insight pour les fichiers Delphi : choisi … ; dans Delphi 12, mode Plugin, avec
-l'ajout « so vorgesehen, dpcc arbeitet daneben », c'est-à-dire prévu ainsi, dpcc travaille à côté).
+gewählt … », c'est-à-dire Code Insight pour les fichiers Delphi : choisi … ; dans Delphi 12, modes Plugin et
+Server, avec l'ajout « so vorgesehen, dpcc arbeitet daneben », c'est-à-dire prévu ainsi, dpcc travaille à côté).
 
 ### Liste de l'IDE quand dpcc ne trouve rien
 
@@ -84,18 +89,17 @@ du serveur.
   n'ouvre alors pas de seconde liste à côté.
 
 La liste de l'IDE vient du fournisseur Code Insight choisi pour Delphi dans les options de l'IDE (par défaut
-DelphiLSP). Si dpcc lui-même y est choisi (Delphi 13, mode Plugin), il n'y a pas de liste de l'IDE : l'IDE rappelle
-dpcc même pour un
-Ctrl+Espace que dpcc lui transmet, jamais DelphiLSP. Le message du pied n'apparaît alors pas, et un second
-Ctrl+Espace interroge de nouveau dpcc. Dans Delphi 12, DelphiLSP reste choisi même dans le mode Plugin ; le
-second Ctrl+Espace y ouvre la liste de DelphiLSP.
+DelphiLSP). Si dpcc lui-même y est choisi (Delphi 13, modes Plugin et Server), il n'y a pas de liste de l'IDE : l'IDE
+rappelle dpcc même pour un Ctrl+Espace que dpcc lui transmet, jamais DelphiLSP. Le message du pied n'apparaît alors
+pas, et un second Ctrl+Espace interroge de nouveau dpcc. Dans Delphi 12, DelphiLSP reste choisi même dans les modes
+Plugin et Server ; le second Ctrl+Espace y ouvre la liste de DelphiLSP.
 
 ### Quand dpcc est choisi comme fournisseur
 
 Si dpcc est choisi comme fournisseur Code Insight pour Delphi dans les options de l'IDE, l'IDE n'interroge que dpcc
-pour Ctrl+clic et « Find Declaration » (rechercher la déclaration, Alt+↑). C'est le cas dans le mode Plugin sous
-Delphi 13. Avec DelphiLSP (par défaut ; dans Delphi 12 aussi dans le mode Plugin), l'IDE saute comme d'habitude via
-DelphiLSP ; dpcc n'y participe pas.
+pour Ctrl+clic et « Find Declaration » (rechercher la déclaration, Alt+↑). C'est le cas dans les modes Plugin et
+Server sous Delphi 13. Avec DelphiLSP (par défaut ; dans Delphi 12 aussi dans les modes Plugin et Server), l'IDE
+saute comme d'habitude via DelphiLSP ; dpcc n'y participe pas.
 
 - Depuis une utilisation, dpcc saute à la déclaration (pour les méthodes, celle de la classe ou de la section
   interface). Si la position est déjà sur la déclaration elle-même, il va à l'implémentation, et de là en retour.
@@ -133,9 +137,9 @@ La première fois de chaque session, la fenêtre Messages indique que dpcc est c
 Insight (marques d'erreur dans l'éditeur) et les autres services de DelphiLSP. Si vous en avez besoin, choisissez le
 mode Off (ou de nouveau DelphiLSP dans les options de l'IDE) ; dpcc est alors désactivé dans Delphi 13 avec OK
 immédiatement si l'IDE reprend le fournisseur depuis son champ « Code Insight Manager », sinon à partir du prochain
-démarrage. Le mode Server garde les fenêtres de l'IDE, mais Error Insight y reste vide aussi. Dans Delphi 12, le
-message n'apparaît plus que dans la session où dpcc remet sur DelphiLSP un fournisseur dpcc inscrit auparavant ;
-ensuite, Error Insight et Ctrl+clic y viennent de DelphiLSP, même dans le mode Plugin.
+démarrage. Dans Delphi 12, le message n'apparaît plus que dans la session où dpcc remet sur DelphiLSP un fournisseur
+dpcc inscrit auparavant ; ensuite, Error Insight et Ctrl+clic y viennent de DelphiLSP, même dans les modes Plugin et
+Server.
 
 ## La liste
 
@@ -272,14 +276,13 @@ Si l'on accepte au milieu d'un mot, dpcc remplace le mot entier.
 
 Si une entrée n'a rien de tout cela (par exemple un champ sans commentaire, un mot-clé), la zone n'apparaît pas. Elle
 apparaît environ 250 ms après la sélection ; parcourir rapidement la liste avec les flèches ne déclenche rien. Les
-données viennent du serveur intégré en arrière-plan ; l'IDE ne les attend jamais. Pendant le défilement, la zone reste
-en place et ne change que de contenu. Elle se place à droite de la liste, à gauche faute de place, jamais au-delà du
-bord de l'écran ; largeur et lignes sont limitées, une longue documentation se termine par « … » (l'infobulle la
-montre entière). Elle ne prend jamais le focus, les touches de la liste restent les mêmes, et elle se ferme avec la
-liste. Couleurs et niveau comme les autres fenêtres
-([Apparence des fenêtres contextuelles](settings.md#apparence-des-fenêtres-contextuelles)). Se désactive avec « Show
-documentation of the selected entry next to the list » ([Paramètres](settings.md#completion)). Mode Plugin uniquement ;
-en mode Server, la liste de l'IDE n'affiche pas de documentation pour l'entrée.
+données viennent du serveur de langage de dpcc en arrière-plan ; l'IDE ne les attend jamais. Pendant le défilement, la
+zone reste en place et ne change que de contenu. Elle se place à droite de la liste, à gauche faute de place, jamais
+au-delà du bord de l'écran ; largeur et lignes sont limitées, une longue documentation se termine par « … »
+(l'infobulle la montre entière). Elle ne prend jamais le focus, les touches de la liste restent les mêmes, et elle se
+ferme avec la liste. Couleurs et niveau comme les autres fenêtres ([Apparence des fenêtres
+contextuelles](settings.md#apparence-des-fenêtres-contextuelles)). Se désactive avec « Show documentation of the
+selected entry next to the list » ([Paramètres](settings.md#completion)). Vaut dans les modes Plugin et Server.
 
 ### Remarques dans la liste
 
@@ -307,9 +310,9 @@ Ce qui apparaît dépend de l'endroit. Le serveur examine les cas dans un ordre 
 | après `Expression.` | membres du type, y compris hérités ; pour les unités, leurs symboles de la partie interface, suivis des unités de `uses` qui commencent par ce nom (`System.` → `SysUtils`, `Classes` … ; pas si un identificateur du même nom masque l’unité) |
 | après `Expression.` avec un type connu | en plus, modèles postfixes (voir plus bas) |
 | ailleurs | tous les noms visibles : locaux, classe propre, unité propre, unités de `uses` ; en plus les unités elles-mêmes (l’unité propre et celles de `uses`, `System.SysUtils` comme une seule entrée) comme point d’entrée pour `Unit.`, aussi à partir d’une partie ultérieure du nom (`SysU` → `System.SysUtils`), pas aux positions de type |
-| à partir d'un caractère saisi (jamais après « . » ; en mode serveur aussi sans) | en plus les mots-clés selon la position (`begin`, `if`, `procedure` …) : dans les instructions aussi `procedure` et `function` pour les méthodes anonymes, `goto` et `asm` seulement au début d’une instruction ; juste après un en-tête de routine les directives valables à cet endroit (dans un corps de classe `virtual`, `override`, `overload`, `stdcall` …, hors des types `external`, `inline` …, dans la partie implementation aussi `forward`) ; dans une déclaration de propriété seulement `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault` ; dans l’en-tête de classe (`TFoo = class |`) `sealed` et `abstract` ; à ces trois positions seulement ces mots, ni noms ni entrées avec « + Unit » (après `read` ou `write`, les champs et méthodes viennent comme avant) ; désactivables avec « Show reserved words in the list » (`completion.keywords`, utilisable en Plugin et en Server, prend effet après OK sans redémarrage à partir de la liste suivante) ; en mode serveur seulement si « Show reserved words » (`Show Reserved Words`) est aussi activé dans la boîte de dialogue Code Insight de l’IDE |
+| à partir d'un caractère saisi (jamais après « . ») | en plus les mots-clés selon la position (`begin`, `if`, `procedure` …) : dans les instructions aussi `procedure` et `function` pour les méthodes anonymes, `goto` et `asm` seulement au début d’une instruction ; juste après un en-tête de routine les directives valables à cet endroit (dans un corps de classe `virtual`, `override`, `overload`, `stdcall` …, hors des types `external`, `inline` …, dans la partie implementation aussi `forward`) ; dans une déclaration de propriété seulement `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault` ; dans l’en-tête de classe (`TFoo = class |`) `sealed` et `abstract` ; à ces trois positions seulement ces mots, ni noms ni entrées avec « + Unit » (après `read` ou `write`, les champs et méthodes viennent comme avant) ; désactivables avec « Show reserved words in the list » (`completion.keywords`, prend effet après OK sans redémarrage à partir de la liste suivante) |
 | à partir de deux caractères saisis | aussi les symboles d'unités qui ne figurent pas encore dans `uses`, avec « + » et le nom de l'unité ; unités du projet avant les bibliothèques |
-| dans la section `uses` | unités connues par groupes : « Project » (projet), « RTL/VCL », « Third party » (tiers) ; remarque si une unité figure déjà dans l'autre section ; marque « Circular reference » (référence circulaire) ; aussi les unités qui n'existent qu'en `.dcu` dans les chemins de recherche et de bibliothèque (en mode plugin « .dcu » à droite ; groupe selon le dossier ; sans contrôle de référence circulaire) |
+| dans la section `uses` | unités connues par groupes : « Project » (projet), « RTL/VCL », « Third party » (tiers) ; remarque si une unité figure déjà dans l'autre section ; marque « Circular reference » (référence circulaire) ; aussi les unités qui n'existent qu'en `.dcu` dans les chemins de recherche et de bibliothèque (« .dcu » à droite ; groupe selon le dossier ; sans contrôle de référence circulaire) |
 | après `inherited ` | méthodes des ancêtres ; la méthode de même nom d'abord, avec des arguments tirés des paramètres propres |
 | après `class(`, `is`, `as`, après `:` dans les déclarations | uniquement des types |
 | après `<` d'un type générique | arguments de type, filtrés selon les contraintes |
@@ -369,32 +372,9 @@ affichent leurs paramètres de type (`TList<T>`) ; seul le nom est inséré. Si
 avant les types du même nom sans paramètres de type, sinon après. Voir
 [Index et cache](index-cache.md#contenu-par-déclaration).
 
-### Unité dans uses en mode serveur
-
-En mode Server (voir [Interaction avec DelphiLSP](#interaction-avec-delphilsp)), la liste de l'IDE propose elle aussi
-des symboles d'unités qui ne figurent pas encore dans `uses` : à partir de deux caractères saisis, avec « + Unit » à la
-fin des indications après le nom (par exemple « + System.SysUtils »). Avec l'entrée, `dpcc.LspServer.exe` envoie
-l'entrée `uses` comme modification supplémentaire. Elle place l'unité devant le premier nom d'unité de la clause
-`uses` de la section où se trouve le curseur (interface ou implementation).
-
-- L'entrée `uses` est une étape d'annulation à part : pour revenir à l'état d'avant l'acceptation, il faut trois
-  étapes si un début de mot avait été saisi, sinon deux. La première retire l'entrée `uses`, la deuxième le nom
-  inséré, la troisième fait revenir le début de mot saisi.
-- L'IDE insère les modifications supplémentaires une colonne plus à droite qu'indiqué. Le serveur choisit donc un
-  emplacement dans l'espace blanc devant le premier nom d'unité, de sorte que le texte reste valide aux deux
-  positions ; les espaces autour de la nouvelle unité peuvent alors se placer autrement qu'à la main
-  (`uses System.SysUtils, System.Math;` devient `uses  System.Classes,System.SysUtils, System.Math;`). Là où un tel
-  emplacement n'existe pas, ou si une tabulation ou un caractère hors ASCII (par exemple un caractère accentué dans un
-  commentaire) le précède sur sa ligne, l'entrée manque dans la liste (voir
-  [Dépannage](troubleshooting.md#en-mode-serveur-la-proposition-dune-unité-non-incluse-manque)).
-- Vérifié dans Delphi 12 avec une unité par ligne, tout sur une ligne et `uses` avec la première unité sur une ligne,
-  chaque fois dans l'interface et dans l'implémentation ; seule la clause de la section concernée change. Dans
-  Delphi 13, le même comportement mesuré de l'IDE vaut pour les modifications supplémentaires ; l'acceptation
-  elle-même n'y a pas été revérifiée.
-- Si « Add the unit to uses automatically » est désactivé, ces entrées manquent entièrement en mode serveur : sans
-  l'entrée `uses`, l'IDE n'insérerait qu'un nom que le compilateur ne connaît pas (voir
-  [Réglages](settings.md#when-accepting)). Le réglage est aussi utilisable en mode serveur sur la page dpcc et
-  s'applique après OK sans redémarrage à partir de la liste suivante.
+En mode Server, il en va de même : la liste et l'acceptation sont celles de dpcc. La façon dont `dpcc.LspServer.exe`
+envoie l'entrée `uses` à d'autres clients est décrite sous
+[Serveur LSP](lsp-server.md#forme-des-réponses-pour-rad-studio).
 
 ### FieldByName et fiches
 
@@ -434,7 +414,7 @@ convient au type est proposé. Les instructions ne sont proposées que si l'expr
 
 ### Modèles de code de l'IDE
 
-En mode Plugin, la liste affiche aussi les modèles de code de l'IDE (live templates comme `for`, `try..finally`,
+La liste affiche aussi les modèles de code de l'IDE (live templates comme `for`, `try..finally`,
 `case`, y compris vos propres modèles). Ils ne sont proposés qu'à partir d'un caractère saisi et seulement là où leur
 indication de contexte convient :
 
@@ -460,8 +440,7 @@ Jamais après « . », au milieu d'une expression, dans `uses`, dans les comme
   finale, sans scripts).
 - Désactivable avec « Show the IDE's code templates in the list » (afficher les modèles de code de l'IDE dans la
   liste ; prend effet après OK sans redémarrage, voir [Réglages](settings.md#completion)). dpcc ne modifie pas les
-  options de modèles de la boîte de dialogue Code Insight de l'IDE. En mode Server, les modèles restent l'affaire de
-  l'IDE.
+  options de modèles de la boîte de dialogue Code Insight de l'IDE.
 
 ## Espaces réservés
 
@@ -508,7 +487,7 @@ ajoutées un espace réservé par paramètre, par exemple `Enregistrer(Client, I
   liste est ouverte, le premier Échap ne ferme qu'elle.
 - Si le mode se termine par Échap, Entrée ou Tab après le dernier espace réservé, un Ctrl+Z rétablit l'état d'avant
   l'acceptation.
-- Mode Plugin uniquement ; en mode Server, cette fonction n'existe pas.
+- Vaut dans les modes Plugin et Server.
 
 ## Mode ensemble
 

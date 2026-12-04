@@ -117,7 +117,7 @@ Output\Win32\Debug\Bin\dpcc.Completion.Tests.exe --exclude:Benchmark --exitbehav
 | `Tests\Common\Index` | Index: Extractor, Token- und Typtexte, bedingte Kompilierung, Inhalte je Deklaration (Format 35) |
 | `Tests\Common\Semantics` | Namensauflösung (aus dem früheren Stand zurückgeholt): lokale Namen, Mitglieder und Vorfahren, Ketten, Überladungen, Generics, Helfer, `with`, Inline-Variablen, Sichtbarkeit, Ausdrücke als Empfänger, die Teile des Resolvers einzeln |
 | `Tests\Common\Pascal` | Parser und Präprozessor |
-| `Tests\IDE` | Plugin-Seite ohne ToolsAPI: Ablauf der Liste, Rangfolge, Favoriten, Mengenmodus, Platzhalter, Einstellungen, Texte, Betriebsart und Überführung aus `Enabled` (`dpcc.Core.Settings.OperatingMode.Tests`), Entscheidung und Orte der Umleitung auf `dpcc.LspServer.exe` (`dpcc.Core.Lsp.ServerRedirect.Tests`) |
+| `Tests\IDE` | Plugin-Seite ohne ToolsAPI: Ablauf der Liste, Rangfolge, Favoriten, Mengenmodus, Platzhalter, Einstellungen, Texte, Betriebsart und Überführung aus `Enabled` (`dpcc.Core.Settings.OperatingMode.Tests`), Wahl, Orte und Start von `dpcc.LspServer.exe` (`dpcc.Core.Lsp.Adapters.ServerProcess.Tests`), der Satz „wer antwortet“ (`dpcc.Core.Settings.ModeState.Tests`) |
 | `Tests\Application\Shell` | Hülle des Servers |
 | `Tests\Common` | Speicher: Selbstmessung, Namen der `.dcp`, gemeinsamer Cache, Office-Typbibliotheken und WinRT, Freigabe nach dem Ende des Servers, Dokumente, Namens- und Verweistabellen, Signaturen im Cache, Cache-Format 34, Katalog, Nachladen und Verdrängen, Nutzungsstatistik, Suche über nicht geladene Units, geschützte Units, Wiederverwendung der Verweistabellen, gleichzeitiges Nachladen, Anhängen an den Cache, Verdichten des Caches, Freigabe der gemeinsamen Stände nach dem Stopp, Schreiben der Nutzungsstatistik |
 | `Tests\Common` (`dpcc.Common.Sources.Tests`) | Quellen und Aktualität: zusätzliche Quellordner, Office und WinRT bei Bedarf, gleichnamige Units, neue und geänderte Dateien, Fehler je Datei, `uses … in`, Makros und Browsing Path, Typen der Installation ohne Quelltext |
@@ -204,17 +204,20 @@ Nach dem Muster der vorhandenen Optionen:
    Einstellungen der Seite sind und nichts anderes gespeichert oder umgeleitet wird;
    `dpcc.UI.Settings.Page.Tests` prüft die Seite headless in der Test-Exe.
 
-### Betriebsart und Umleitung im Code
+### Betriebsart und Sprachserver im Code
 
 | Unit | Aufgabe |
 |---|---|
 | `dpcc.Core.Settings.OperatingMode` | Betriebsart Aus, Plugin, Server: Kennungen, Registry-Name je Version, Überführung aus `Enabled` |
-| `dpcc.Core.Lsp.ServerRedirect` | reine Entscheidung, ob ein Start von `DelphiLSP.exe` umgeleitet wird, und die Orte der EXE; ohne Registry und Dateizugriff, damit testbar |
-| `dpcc.Core.Diagnostics.ImportPatch` | Eintrag in der Importtabelle eines Moduls finden, umbiegen und zurücksetzen |
-| `dpcc.IDE.Foundation.LspRedirect` | der Hook im Plugin: Einbau beim Anmelden, Abbau beim Entladen, Betriebsart bei jedem Aufruf frisch gelesen (in Delphi 12 statt dessen die Betriebsart vom Start der Sitzung, weil ein Wechsel dort erst nach dem Neustart gilt) |
+| `dpcc.Core.Lsp.ServerExe` | Wahl des Sprachservers je Betriebsart (`TDpccLspServerChoice`), Orte und Version der EXE, Ablage und Zeilen fürs Protokoll; ohne Registry und Dateizugriff, damit testbar |
+| `dpcc.Core.Lsp.Adapters.ServerProcess` | startet `dpcc.LspServer.exe` als Kindprozess des Plugins (stdin/stdout über Pipes) und beendet ihn; dieselbe Schnittstelle wie der Server im IDE-Prozess |
+| `dpcc.Core.Settings.ModeState` | der gemessene Satz „wer antwortet“ und die Protokollzeilen dazu, deutsch und englisch |
+| `dpcc.Core.Settings.IdeCheck` | was dpcc je Betriebsart an der IDE umstellt, auch die einmalige Überführung aus der früheren Betriebsart Server |
+| `dpcc.IDE.Foundation.ModeReport` | misst im Plugin, wer antwortet, und zeigt den Satz im Reiter „dpcc“ |
 
-Tests: `Tests\IDE\dpcc.Core.Settings.OperatingMode.Tests.pas` und `Tests\IDE\dpcc.Core.Lsp.ServerRedirect.Tests.pas`.
-Den Hook selbst prüft nur die laufende IDE.
+Tests: `Tests\IDE\dpcc.Core.Settings.OperatingMode.Tests.pas`,
+`Tests\IDE\dpcc.Core.Lsp.Adapters.ServerProcess.Tests.pas`, `Tests\IDE\dpcc.Core.Settings.ModeState.Tests.pas` und
+`Tests\IDE\dpcc.Core.Settings.IdeCheck.Tests.pas`. Das Zusammenspiel mit der laufenden IDE prüfen sie nicht.
 
 ## Beitragen
 

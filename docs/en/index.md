@@ -4,7 +4,7 @@
 
 dpcc (Delphi Pascal Code Completion) is a plugin for the Delphi IDE. It provides its own code completion, a
 parameter hint and a tooltip over identifiers. For this, it builds its own index of the project, search paths and
-library inside the IDE process.
+library: inside the IDE process or, in the Server mode, in a separate process (`dpcc.LspServer.exe`).
 
 Version 0.1.0, for Delphi 13 (RAD Studio 37.0), Win32. For Delphi 12 (RAD Studio 23.0) there is a separate
 project group without tests, see [Building for Delphi 12](installation.md#building-for-delphi-12).
@@ -34,13 +34,14 @@ project group without tests, see [Building for Delphi 12](installation.md#buildi
 | Completion | Ctrl+Space | dpcc |
 | Parameter hint | Ctrl+Shift+Space | dpcc |
 | Tooltip over identifiers | Mouse rests over an identifier | dpcc |
-| List that opens by itself after “.” | Typing “.” | dpcc in the Plugin mode (Delphi 13 as the Code Insight provider, Delphi 12 with its own trigger beside DelphiLSP); otherwise DelphiLSP (IDE), and dpcc is off |
+| List that opens by itself after “.” | Typing “.” | dpcc in the Plugin and Server modes (Delphi 13 as the Code Insight provider, Delphi 12 with its own trigger beside DelphiLSP); otherwise DelphiLSP (IDE), and dpcc is off |
 | Go to definition, error marks (Error Insight) | Ctrl+click, Alt+↑; while typing | Delphi 13: jump by dpcc, Error Insight missing; Delphi 12: both DelphiLSP |
 
-The table applies to the Plugin mode. dpcc serves files with the extensions `.pas`, `.dpr`, `.dpk` and
+The table applies to the Plugin and Server modes. dpcc serves files with the extensions `.pas`, `.dpr`, `.dpk` and
 `.inc`. In all other files and in the Off mode, the IDE stays in charge. In the Server mode (default after
-installation; without `dpcc.LspServer.exe` Plugin applies) the IDE shows its own windows, and the answers come from
-`dpcc.LspServer.exe` (see [LSP server](lsp-server.md#server-mode)).
+installation; without `dpcc.LspServer.exe` Plugin applies) dpcc shows the same windows as in Plugin; the language
+server then runs as a separate process, `dpcc.LspServer.exe`, which dpcc starts itself (see
+[LSP server](lsp-server.md#server-mode)).
 
 ## License
 

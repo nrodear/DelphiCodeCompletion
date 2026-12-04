@@ -121,7 +121,7 @@ Output\Win32\Debug\Bin\dpcc.Completion.Tests.exe --exclude:Benchmark --exitbehav
 | `Tests\Common\Index` | index : extracteur, textes des tokens et des types, compilation conditionnelle, contenu par déclaration (format 35) |
 | `Tests\Common\Semantics` | résolution des noms (reprise de l'état antérieur) : noms locaux, membres et ancêtres, chaînes, surcharges, génériques, helpers, `with`, variables inline, visibilité, expressions comme récepteurs, les parties du résolveur une à une |
 | `Tests\Common\Pascal` | analyseur et préprocesseur |
-| `Tests\IDE` | côté plugin sans ToolsAPI : déroulement de la liste, classement, favoris, mode ensemble, espaces réservés, réglages, textes, mode de fonctionnement et reprise depuis `Enabled` (`dpcc.Core.Settings.OperatingMode.Tests`), décision et emplacements de la redirection vers `dpcc.LspServer.exe` (`dpcc.Core.Lsp.ServerRedirect.Tests`) |
+| `Tests\IDE` | côté plugin sans ToolsAPI : déroulement de la liste, classement, favoris, mode ensemble, espaces réservés, réglages, textes, mode de fonctionnement et reprise depuis `Enabled` (`dpcc.Core.Settings.OperatingMode.Tests`), choix, emplacements et lancement de `dpcc.LspServer.exe` (`dpcc.Core.Lsp.Adapters.ServerProcess.Tests`), la phrase « qui répond » (`dpcc.Core.Settings.ModeState.Tests`) |
 | `Tests\Application\Shell` | enveloppe du serveur |
 | `Tests\Common` | mémoire : auto-mesure, noms des `.dcp`, cache partagé, bibliothèques de types Office et WinRT, libération après l'arrêt du serveur, documents, tables de noms et de références, signatures dans le cache, format de cache 34, catalogue, chargement à la demande et éviction, statistiques d'utilisation, recherche dans les unités non chargées, unités protégées, réutilisation des tables de références, chargement simultané, ajout au cache, compactage du cache, libération des états partagés après l'arrêt, écriture des statistiques d'utilisation |
 | `Tests\Common` (`dpcc.Common.Sources.Tests`) | sources et actualité : dossiers source supplémentaires, Office et WinRT à la demande, unités de même nom, fichiers nouveaux et modifiés, erreurs par fichier, `uses … in`, macros et chemin de navigation, types de l'installation sans code source |
@@ -212,17 +212,21 @@ Sur le modèle des options existantes :
    exactement aux réglages de la page et que rien d'autre n'est enregistré ni redirigé ;
    `dpcc.UI.Settings.Page.Tests` vérifie la page sans affichage dans l'exécutable de test.
 
-### Mode de fonctionnement et redirection dans le code
+### Mode de fonctionnement et serveur de langage dans le code
 
 | Unité | Rôle |
 |---|---|
 | `dpcc.Core.Settings.OperatingMode` | modes Off, Plugin, Server : identifiants, nom de registre par version, reprise depuis `Enabled` |
-| `dpcc.Core.Lsp.ServerRedirect` | décision pure : un lancement de `DelphiLSP.exe` est-il redirigé, et emplacements de l'EXE ; sans registre ni accès aux fichiers, donc testable |
-| `dpcc.Core.Diagnostics.ImportPatch` | trouver, détourner et rétablir une entrée de la table d'importation d'un module |
-| `dpcc.IDE.Foundation.LspRedirect` | le hook dans le plugin : installation à l'enregistrement, retrait au déchargement, mode relu à chaque appel (dans Delphi 12, à la place, le mode du démarrage de la session, car un changement n'y prend effet qu'après le redémarrage) |
+| `dpcc.Core.Lsp.ServerExe` | choix du serveur de langage selon le mode (`TDpccLspServerChoice`), emplacements et version de l'EXE, stockage et lignes pour le journal ; sans registre ni accès aux fichiers, donc testable |
+| `dpcc.Core.Lsp.Adapters.ServerProcess` | lance `dpcc.LspServer.exe` comme processus enfant du plugin (stdin/stdout par des tubes) et l'arrête ; la même interface que le serveur dans le processus de l'IDE |
+| `dpcc.Core.Settings.ModeState` | la phrase mesurée « qui répond » et les lignes du journal correspondantes, en allemand et en anglais |
+| `dpcc.Core.Settings.IdeCheck` | ce que dpcc modifie dans l'IDE selon le mode, y compris la reprise unique de l'ancien mode Server |
+| `dpcc.IDE.Foundation.ModeReport` | mesure dans le plugin qui répond et affiche la phrase dans l'onglet « dpcc » |
 
-Tests : `Tests\IDE\dpcc.Core.Settings.OperatingMode.Tests.pas` et `Tests\IDE\dpcc.Core.Lsp.ServerRedirect.Tests.pas`.
-Le hook lui-même ne se vérifie que dans l'IDE en cours d'exécution.
+Tests : `Tests\IDE\dpcc.Core.Settings.OperatingMode.Tests.pas`,
+`Tests\IDE\dpcc.Core.Lsp.Adapters.ServerProcess.Tests.pas`, `Tests\IDE\dpcc.Core.Settings.ModeState.Tests.pas` et
+`Tests\IDE\dpcc.Core.Settings.IdeCheck.Tests.pas`. Ils ne vérifient pas l'interaction avec l'IDE en cours
+d'exécution.
 
 ## Contribuer
 

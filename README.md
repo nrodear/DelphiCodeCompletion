@@ -5,7 +5,8 @@ Deutsch | [English](README.en.md) | [Français](README.fr.md)
 Version 0.1.0
 
 dpcc ist ein Plugin (Design-Time-Package) für die Delphi-IDE. Es bringt eine eigene Code-Vervollständigung
-mit, die im IDE-Prozess einen eigenen Index über Projekt, Suchpfade und Bibliothek aufbaut.
+mit, die einen eigenen Index über Projekt, Suchpfade und Bibliothek aufbaut: im IDE-Prozess oder, in der Betriebsart
+Server, in einem eigenen Prozess (`dpcc.LspServer.exe`).
 
 Ausführliche Dokumentation: [docs/de/index.md](docs/de/index.md).
 
@@ -22,12 +23,14 @@ Ausführliche Dokumentation: [docs/de/index.md](docs/de/index.md).
   des Projekts.
 
 dpcc läuft je Delphi-Version in einer von drei Betriebsarten (**Tools › Optionen › Drittanbieter › dpcc**). In der
-Betriebsart Plugin (Anbieter dpcc) kommen auch die Liste nach „.“ und die Parameterhilfe bei „(“ und „,“ von
-dpcc. In der Betriebsart Aus arbeitet Delphi mit DelphiLSP ohne dpcc. In der Betriebsart Server (Vorgabe nach der
-Installation; ohne `dpcc.LspServer.exe` gilt Plugin) zeigt die IDE ihre
-eigenen Fenster, die Antworten liefert `dpcc.LspServer.exe` an Stelle von `DelphiLSP.exe`. In Delphi 13 stellt der
-Wechsel von oder zu Plugin den Anbieter um (mit OK sofort oder nach dem Neustart von Delphi); in Delphi 12 bleibt der
-Anbieter DelphiLSP, und jeder Wechsel der Betriebsart gilt erst nach dem Neustart von Delphi 12. Details:
+Betriebsart Plugin kommen auch die Liste nach „.“ und die Parameterhilfe bei „(“ und „,“ von dpcc; sein
+Sprachserver läuft in der IDE. Die Betriebsart Server (Vorgabe nach der Installation; ohne `dpcc.LspServer.exe` gilt
+Plugin) zeigt dieselben Fenster, der Sprachserver läuft aber als eigener Prozess `dpcc.LspServer.exe`, den dpcc
+selbst startet: Der Index liegt außerhalb der IDE, und ein Absturz des Servers reißt die IDE nicht mit. In der
+Betriebsart Aus arbeitet Delphi mit DelphiLSP ohne dpcc. In Delphi 13 ist dpcc in Plugin und Server der
+Code-Insight-Anbieter; der Wechsel von oder zu Aus stellt ihn um (mit OK sofort oder nach dem Neustart von Delphi),
+zwischen Plugin und Server wechselt Delphi 13 mit OK sofort. In Delphi 12 bleibt der Anbieter DelphiLSP, und jeder
+Wechsel der Betriebsart gilt erst nach dem Neustart von Delphi 12. Details:
 [Bedienung](docs/de/usage.md#zusammenspiel-mit-delphilsp),
 [Einstellungen](docs/de/settings.md#betriebsart) und [LSP-Server](docs/de/lsp-server.md#betriebsart-server).
 
@@ -80,7 +83,8 @@ Der Eintrag wirkt beim nächsten Start der IDE. Alle Schritte, Prüfen und Deins
 Aus den gebauten BPLs beider Gruppen erzeugt `Tools\Build-Setup.ps1` mit Inno Setup 6 das Setup
 `installer\Output\dpccSetup-<Version>.exe`. Es installiert dpcc für den aktuellen Benutzer in Delphi 12 und/oder 13,
 ohne Administratorrechte, und setzt Known Packages und PATH der IDE selbst. Die Komponente „LSP-Server“ legt
-`dpcc.LspServer.exe` für die Betriebsart Server dazu; daneben entsteht ein ZIP mit der EXE. Siehe
+`dpcc.LspServer.exe` für die Betriebsart Server dazu; daneben entsteht ein ZIP mit der EXE (auch als eigenständiger
+LSP-Server für andere Editoren). Siehe
 [Mit dem Setup installieren](docs/de/installation.md#mit-dem-setup-installieren).
 
 Die Optionen stehen unter **Tools › Optionen › Drittanbieter › dpcc**: [Einstellungen](docs/de/settings.md).

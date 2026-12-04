@@ -3,8 +3,9 @@ Deutsch | [English](../en/index.md) | [Français](../fr/index.md)
 # dpcc – Dokumentation
 
 dpcc (Delphi Pascal Code Completion) ist ein Plugin für die Delphi-IDE. Es bringt eine eigene
-Code-Vervollständigung, eine Parameterhilfe und einen Tooltip über Bezeichnern mit. Dafür baut es im
-IDE-Prozess einen eigenen Index über Projekt, Suchpfade und Bibliothek auf.
+Code-Vervollständigung, eine Parameterhilfe und einen Tooltip über Bezeichnern mit. Dafür baut es einen eigenen
+Index über Projekt, Suchpfade und Bibliothek auf: im IDE-Prozess oder, in der Betriebsart Server, in einem eigenen
+Prozess (`dpcc.LspServer.exe`).
 
 Version 0.1.0, für Delphi 13 (RAD Studio 37.0), Win32. Für Delphi 12 (RAD Studio 23.0) gibt es eine eigene
 Projektgruppe ohne Tests, siehe [Bauen für Delphi 12](installation.md#bauen-für-delphi-12).
@@ -34,13 +35,14 @@ Projektgruppe ohne Tests, siehe [Bauen für Delphi 12](installation.md#bauen-fü
 | Vervollständigung | Strg+Leertaste | dpcc |
 | Parameterhilfe | Strg+Umschalt+Leertaste | dpcc |
 | Tooltip über Bezeichnern | Maus verweilt über einem Bezeichner | dpcc |
-| Liste, die nach „.“ von selbst aufgeht | Tippen von „.“ | dpcc in der Betriebsart Plugin (Delphi 13 als Code-Insight-Anbieter, Delphi 12 mit eigenem Auslöser neben DelphiLSP); sonst DelphiLSP (IDE), dann ist dpcc aus |
+| Liste, die nach „.“ von selbst aufgeht | Tippen von „.“ | dpcc in den Betriebsarten Plugin und Server (Delphi 13 als Code-Insight-Anbieter, Delphi 12 mit eigenem Auslöser neben DelphiLSP); sonst DelphiLSP (IDE), dann ist dpcc aus |
 | Gehe zu Definition, Fehlermarkierung (Error Insight) | Strg+Klick, Alt+↑; beim Tippen | Delphi 13: Sprung von dpcc, Error Insight fehlt; Delphi 12: beides DelphiLSP |
 
-Die Tabelle gilt für die Betriebsart Plugin. dpcc bedient Dateien mit den Endungen `.pas`, `.dpr`, `.dpk`
-und `.inc`. In allen anderen Dateien und in der Betriebsart Aus bleibt die IDE zuständig. In der Betriebsart Server
-(Vorgabe nach der Installation; ohne `dpcc.LspServer.exe` gilt Plugin) zeigt die IDE ihre eigenen Fenster, die
-Antworten kommen von `dpcc.LspServer.exe` (siehe [LSP-Server](lsp-server.md#betriebsart-server)).
+Die Tabelle gilt für die Betriebsarten Plugin und Server. dpcc bedient Dateien mit den Endungen `.pas`, `.dpr`,
+`.dpk` und `.inc`. In allen anderen Dateien und in der Betriebsart Aus bleibt die IDE zuständig. In der Betriebsart
+Server (Vorgabe nach der Installation; ohne `dpcc.LspServer.exe` gilt Plugin) zeigt dpcc dieselben Fenster wie in
+Plugin; der Sprachserver läuft dann als eigener Prozess `dpcc.LspServer.exe`, den dpcc selbst startet (siehe
+[LSP-Server](lsp-server.md#betriebsart-server)).
 
 ## Lizenz
 

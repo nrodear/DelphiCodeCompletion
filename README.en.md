@@ -5,7 +5,8 @@
 Version 0.1.0
 
 dpcc is a plugin (design-time package) for the Delphi IDE. It provides its own code completion, which builds its
-own index of the project, search paths and library inside the IDE process.
+own index of the project, search paths and library: inside the IDE process or, in the Server mode, in a separate
+process (`dpcc.LspServer.exe`).
 
 Full documentation: [docs/en/index.md](docs/en/index.md).
 
@@ -21,12 +22,14 @@ Full documentation: [docs/en/index.md](docs/en/index.md).
 - **FieldByName completion**: field names in `FieldByName('…')` and components from the project's forms (DFM).
 
 dpcc runs per Delphi version in one of three modes (**Tools › Options › Third Party › dpcc**). In the Plugin mode
-(provider dpcc) the list after “.” and the parameter hint at “(” and “,” also come from dpcc. In the Off mode Delphi
-works with DelphiLSP without dpcc. In the Server mode (default after installation; without `dpcc.LspServer.exe`
-Plugin applies) the IDE shows its own windows, and the answers come
-from `dpcc.LspServer.exe` instead of `DelphiLSP.exe`. In Delphi 13 a change to or from Plugin switches the provider
-(on OK immediately or after restarting Delphi); in Delphi 12 the provider stays DelphiLSP, and every change of mode
-takes effect only after restarting Delphi 12. Details: [Usage](docs/en/usage.md#interaction-with-delphilsp),
+the list after “.” and the parameter hint at “(” and “,” also come from dpcc; its language server runs inside the
+IDE. The Server mode (default after installation; without `dpcc.LspServer.exe` Plugin applies) shows the same
+windows, but the language server runs as a separate process, `dpcc.LspServer.exe`, which dpcc starts itself: the
+index is kept outside the IDE, and a crash of the server does not take the IDE down. In the Off mode Delphi works
+with DelphiLSP without dpcc. In Delphi 13 dpcc is the Code Insight provider in Plugin and Server; a change to or
+from Off switches it (on OK immediately or after restarting Delphi), and Delphi 13 switches between Plugin and
+Server on OK at once. In Delphi 12 the provider stays DelphiLSP, and every change of mode takes effect only after
+restarting Delphi 12. Details: [Usage](docs/en/usage.md#interaction-with-delphilsp),
 [Settings](docs/en/settings.md#operating-mode) and [LSP server](docs/en/lsp-server.md#server-mode).
 
 ## Requirements
@@ -76,7 +79,7 @@ The entry takes effect at the next start of the IDE. All steps, checking and uni
 From the built BPLs of both groups, `Tools\Build-Setup.ps1` creates the setup `installer\Output\dpccSetup-<version>.exe`
 with Inno Setup 6. It installs dpcc for the current user into Delphi 12 and/or 13, without administrator rights, and
 sets the IDE's Known Packages and PATH itself. The component “LSP server” adds `dpcc.LspServer.exe` for the Server
-mode; a ZIP with the EXE is created next to the setup. See
+mode; a ZIP with the EXE is created next to the setup (also as a standalone LSP server for other editors). See
 [Installing with the setup](docs/en/installation.md#installing-with-the-setup).
 
 The options are under **Tools › Options › Third Party › dpcc**: [Settings](docs/en/settings.md).

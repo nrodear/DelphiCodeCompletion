@@ -5,8 +5,9 @@
 [Vue d'ensemble](index.md) › Index et cache
 
 La complétion, le survol, l'aide aux paramètres et l'affichage « + » avec le nom d'une unité manquante (par exemple
-« + System.SysUtils ») lisent dans un index de symboles. C'est le serveur de dpcc qui le construit, dans le processus
-de l'IDE. Il est indépendant de l'index de DelphiLSP.
+« + System.SysUtils ») lisent dans un index de symboles. C'est le serveur de langage de dpcc qui le construit : dans
+le mode Plugin dans le processus de l'IDE, dans le mode Server dans le processus séparé `dpcc.LspServer.exe` (avec
+son propre stockage, voir [Serveur LSP](lsp-server.md#stockage)). Il est indépendant de l'index de DelphiLSP.
 
 ## Contenu de l'index
 
@@ -203,10 +204,12 @@ nombres (« … aus dem Index genommen, … aus den Caches nicht übernommen �
 
 ## Quand l'index est créé
 
-- Dans le mode Plugin, le serveur démarre dès qu'un fichier source est affiché dans l'éditeur (au plus tard à la
-  première requête, par exemple Ctrl+Espace), ou, dans Delphi 13, au passage
-  au mode Plugin (dans Delphi 12, le changement ne prend effet qu'après le redémarrage). Dans le mode Server,
-  `dpcc.LspServer.exe` construit son propre index (voir [Serveur LSP](lsp-server.md#stockage)).
+- Dans les modes Plugin et Server, le serveur de langage démarre dès qu'un fichier source est affiché dans l'éditeur
+  (au plus tard à la première requête, par exemple Ctrl+Espace), ou, dans Delphi 13, au passage à Plugin ou à Server
+  (dans Delphi 12, le changement ne prend effet qu'après le redémarrage). Dans le mode Server, c'est le processus
+  séparé `dpcc.LspServer.exe` ; il construit son propre index dans son propre stockage,
+  `%LOCALAPPDATA%\dpcc.LspServer` (voir [Serveur LSP](lsp-server.md#stockage)), et « Rebuild index » vise alors cet
+  index.
 - Il construit alors l'index. Cela se fait en arrière-plan ; l'IDE ne l'attend pas.
 - Tant que la construction est en cours, la liste affiche « limited (index is being built) » (limitée, index en cours
   de construction) et peut être incomplète.
@@ -268,7 +271,8 @@ dpcc ne lit plus les caches des formats plus anciens (par exemple `index-34.dpcc
 mise à jour reconstruit l'index une fois. Dès que dpcc a écrit un cache dans le nouveau format, il supprime dans le même
 dossier les fichiers `index-<numéro>.dpccidx` des formats plus anciens avec leur fichier `.lock`, sauf si une autre
 instance les verrouille (par exemple une version plus ancienne de dpcc dans un second IDE). Les autres fichiers
-restent. « Reconstruire l'index » (voir [plus bas](#reconstruire-lindex)) supprime aussitôt tous les caches.
+restent. « Rebuild index » (reconstruire l'index, voir [plus bas](#reconstruire-lindex)) supprime aussitôt tous les
+caches.
 
 Lors de la première construction sans cache, dpcc écrit le cache de la bibliothèque en cours de route, afin que les
 unités nouvellement lues puissent quitter la mémoire. Il ajoute seulement les nouveaux blocs et un nouveau répertoire à

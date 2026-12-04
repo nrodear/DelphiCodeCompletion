@@ -5,8 +5,9 @@ Deutsch | [English](../en/index-cache.md) | [Français](../fr/index-cache.md)
 [Übersicht](index.md) › Index und Cache
 
 Vervollständigung, Hover, Parameterhilfe und die Anzeige „+“ mit dem Namen einer fehlenden Unit (etwa
-„+ System.SysUtils“) lesen aus einem Symbolindex. Den baut der Server von dpcc im IDE-Prozess auf. Er ist
-unabhängig vom Index von DelphiLSP.
+„+ System.SysUtils“) lesen aus einem Symbolindex. Den baut der Sprachserver von dpcc auf: in der Betriebsart Plugin
+im IDE-Prozess, in der Betriebsart Server im eigenen Prozess `dpcc.LspServer.exe` (mit eigener Ablage, siehe
+[LSP-Server](lsp-server.md#ablage)). Er ist unabhängig vom Index von DelphiLSP.
 
 ## Was im Index steht
 
@@ -187,10 +188,11 @@ Delphi-Installationen bleiben draußen: …“) und die Zahlen („… aus dem I
 
 ## Wann der Index entsteht
 
-- Der Server startet in der Betriebsart Plugin, sobald eine Quelltextdatei im Editor angezeigt wird (spätestens mit
-  der ersten Anfrage, etwa Strg+Leertaste), oder in Delphi 13 beim
-  Wechsel auf Plugin (in Delphi 12 gilt der Wechsel erst nach dem Neustart). In der Betriebsart Server
-  baut `dpcc.LspServer.exe` seinen eigenen Index (siehe [LSP-Server](lsp-server.md#ablage)).
+- Der Sprachserver startet in den Betriebsarten Plugin und Server, sobald eine Quelltextdatei im Editor angezeigt
+  wird (spätestens mit der ersten Anfrage, etwa Strg+Leertaste), oder in Delphi 13 beim Wechsel auf Plugin oder
+  Server (in Delphi 12 gilt der Wechsel erst nach dem Neustart). In der Betriebsart Server ist es der eigene Prozess
+  `dpcc.LspServer.exe`; er baut seinen eigenen Index in seiner eigenen Ablage `%LOCALAPPDATA%\dpcc.LspServer` (siehe
+  [LSP-Server](lsp-server.md#ablage)), und „Index neu aufbauen“ trifft dann diesen Index.
 - Dann baut er den Index auf. Das läuft im Hintergrund; die IDE wartet nicht darauf.
 - Solange der Aufbau läuft, zeigt die Liste „eingeschränkt (Index wird aufgebaut)“ und kann unvollständig sein.
 - Der erste Aufbau kann bei großen Installationen einige Minuten dauern, weil er die Bibliothek einliest. Danach

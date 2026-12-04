@@ -184,14 +184,16 @@ désinstallation demande confirmation. Il retire l'inscription, son segment de P
 
 ## Serveur LSP
 
-`dpcc.LspServer.exe` n'est nécessaire que pour le mode Server (voir [Serveur LSP](lsp-server.md)). Il y a trois façons
-d'obtenir l'EXE :
+`dpcc.LspServer.exe` n'est nécessaire que pour le mode Server : le plugin y lance lui-même l'EXE comme processus
+séparé (voir [Serveur LSP](lsp-server.md)). Si elle manque, c'est le serveur de langage intégré qui travaille. Il y a
+trois façons d'obtenir l'EXE :
 
 - **Programme d'installation** : composant « LSP server » (par défaut), voir plus haut.
 - **ZIP** : `dpcc.LspServer-<version>.zip` contient `win32\dpcc.LspServer.exe`, `win64\dpcc.LspServer.exe` et
   `LIESMICH.txt`. Placer l'une des deux EXE à côté du plugin (dans le dossier de `dpcc.Plugin290.bpl` ou
   `dpcc.Plugin370.bpl`) ou extraire les dossiers `win64` et `win32` dans `%LOCALAPPDATA%\Programs\dpcc\server`
-  (organisation du programme d'installation). Sous Windows 64 bits, prendre l'EXE 64 bits ; l'IDE 32 bits la lance.
+  (organisation du programme d'installation). Sous Windows 64 bits, prendre l'EXE 64 bits ; le plugin la lance dans
+  l'IDE 32 bits.
 - **Compilation propre** : l'EXE 32 bits est produite par la compilation du groupe `dpcc_d13.groupproj` (projet
   `Application\dpcc.LspServer.dproj`, Win32, Debug, sortie `Output\Win32\Debug\Bin`). L'EXE 64 bits se compile dans
   une étape à part dans Delphi 13 : ouvrir `Application\dpcc.LspServer.dproj`, plateforme cible **Windows 64-bit**,
@@ -199,7 +201,9 @@ d'obtenir l'EXE :
   lui-même.
 
 Où le plugin cherche l'EXE est décrit sous [Serveur LSP](lsp-server.md#où-dpcc-cherche-lexe). La page dpcc montre
-si elle est trouvée : sans EXE, « Server » est grisé.
+si elle est trouvée : sans EXE, « Server » est grisé. Installer le plugin et l'EXE depuis la même compilation ; si
+la version de l'EXE diffère, une ligne de l'onglet **dpcc** et de `dpcc.log` nomme les deux versions, et le serveur
+travaille quand même.
 
 ## Vérifier que dpcc est chargé
 
@@ -207,32 +211,36 @@ si elle est trouvée : sans EXE, « Server » est grisé.
 - Sous **Tools › Options › Third Party** figure le nœud **dpcc**.
 - Le journal `%LOCALAPPDATA%\dpcc\Logs\dpcc.log` contient la ligne « dpcc angemeldet (Code Completion) » (dpcc
   enregistré).
-- Dans le mode Plugin, Ctrl+Espace ouvre la liste de dpcc dans un fichier `.pas`. Elle affiche sur chaque ligne la nature en toutes
-  lettres, le nom en gras et la signature.
+- Dans les modes Plugin et Server, Ctrl+Espace ouvre la liste de dpcc dans un fichier `.pas`. Elle affiche sur chaque
+  ligne la nature en toutes lettres, le nom en gras et la signature.
+- L'onglet **dpcc** de la fenêtre Messages et la page dpcc nomment qui répond, par exemple « Server selected;
+  dpcc.LspServer.exe (PID 1234, started by dpcc) answers. » (Server choisi ; c'est dpcc.LspServer.exe (PID 1234,
+  démarré par dpcc) qui répond). Dans le mode Server, `dpcc.LspServer.exe` apparaît en outre dans le Gestionnaire des
+  tâches comme processus enfant sous `bds.exe`.
 
 ## Au premier démarrage
 
-- Dans le mode Plugin, dpcc démarre le serveur intégré dès qu'un fichier source est affiché dans l'éditeur, en
-  arrière-plan et sans que l'IDE attende. Le serveur construit ensuite l'index.
-  La première construction peut prendre quelques minutes sur les grosses installations, car elle lit aussi la
-  bibliothèque. Ensuite, l'essentiel vient du cache. Voir [Index et cache](index-cache.md).
-- Après l'installation, le mode Server s'applique. S'il n'existe encore aucune valeur enregistrée pour la version de
-  Delphi (pas même l'ancien interrupteur principal), dpcc règle au premier démarrage le fournisseur Code Insight de
-  l'IDE sur DelphiLSP, même si un autre fournisseur est inscrit, active les six options Code Insight du serveur et
-  redirige le lancement de `DelphiLSP.exe` vers `dpcc.LspServer.exe`. Un redémarrage n'est généralement pas
-  nécessaire : si dpcc a dû activer l'une des six options, celle-ci ne vaut qu'à partir du prochain démarrage de
-  Delphi, et seulement dans ce cas la fenêtre Messages le signale.
-- Sans `dpcc.LspServer.exe` (composant « LSP server » désélectionné), Plugin s'applique : dpcc bascule le fournisseur
-  sur dpcc et règle les options de l'IDE dont il a besoin (Help Insight, infobulles, délai). Cela prend effet après le
+- Dans les modes Plugin et Server, dpcc démarre le serveur de langage dès qu'un fichier source est affiché dans
+  l'éditeur, en arrière-plan et sans que l'IDE attende : en Server le processus séparé `dpcc.LspServer.exe`, en
+  Plugin le serveur intégré. Le serveur construit ensuite l'index. La première construction peut prendre quelques
+  minutes sur les grosses installations, car elle lit aussi la bibliothèque. Ensuite, l'essentiel vient du cache.
+  Voir [Index et cache](index-cache.md).
+- Après l'installation, le mode Server s'applique, et Plugin sans `dpcc.LspServer.exe` (composant « LSP server »
+  désélectionné). Pour l'IDE, les deux sont identiques : s'il n'existe encore aucune valeur enregistrée pour la
+  version de Delphi (pas même l'ancien interrupteur principal), dpcc bascule dans Delphi 13 le fournisseur sur dpcc
+  et règle les options de l'IDE dont il a besoin (Help Insight, infobulles, délai). Cela prend effet après le
   redémarrage de Delphi ; la fenêtre Messages le signale. D'ici là, la liste après « . » vient encore de DelphiLSP.
   Dans Delphi 12, le fournisseur reste DelphiLSP : les fenêtres de dpcc apparaissent aussitôt à côté, les options
   (là aussi « Auto invoke » et « Code parameters » désactivés) s'appliquent après le redémarrage.
+- Si l'ancien mode Server était enregistré (redirection du lancement de `DelphiLSP.exe`), dpcc met une fois, au
+  premier démarrage, les options de l'IDE dans l'état du mode Plugin (voir
+  [Serveur LSP](lsp-server.md#ce-qui-a-changé)).
 - Un mode enregistré (y compris l'ancien interrupteur principal) continue de s'appliquer ; une mise à jour ne le
   change pas.
 - Un autre mode se choisit sous **Tools › Options › Third Party › dpcc** : « Off » (Delphi sans dpcc), « Plugin »
   (propre liste, infobulle et aide aux paramètres de dpcc ; dans Delphi 13, dpcc est pour cela le fournisseur Code
-  Insight, dans Delphi 12 il travaille à côté de DelphiLSP) ou « Server »
-  (l'IDE garde ses fenêtres, les réponses viennent de `dpcc.LspServer.exe`). Voir
+  Insight, dans Delphi 12 il travaille à côté de DelphiLSP) ou « Server » (les mêmes fenêtres que Plugin, le serveur
+  de langage tourne comme processus séparé, `dpcc.LspServer.exe`). Voir
   [Réglages](settings.md#mode-de-fonctionnement) et
   [Ce que dpcc modifie dans l'IDE](settings.md#ce-que-dpcc-modifie-dans-lide).
 
@@ -272,6 +280,6 @@ Ce qui reste ensuite et peut être supprimé à la main :
 
 Si l'on a sauté l'étape 1, dpcc peut rester inscrit comme fournisseur (Delphi 13), et Help Insight, les infobulles
 et l'infobulle de valeur de l'IDE peuvent rester désactivés, dans Delphi 12 aussi « Auto invoke » et « Code
-parameters ». Il faut alors choisir DelphiLSP dans les options Code
-Insight de l'IDE et réactiver ces réglages. Les emplacements dans le registre figurent sous
+parameters ». Il faut alors choisir DelphiLSP dans les options Code Insight de l'IDE et réactiver ces réglages. Les
+emplacements dans le registre figurent sous
 [Réglages](settings.md#ce-que-dpcc-modifie-dans-lide).

@@ -6,9 +6,12 @@
 
 ## Vue d'ensemble
 
-dpcc se compose d'un plugin (paquet de conception) et d'un serveur de complétion. Les deux s'exécutent dans le
-processus de l'IDE. Ils communiquent selon le Language Server Protocol (LSP) via JSON-RPC. La liaison est assurée par
-deux tubes mémoire ; il n'y a pas de processus serveur distinct.
+dpcc se compose d'un plugin (paquet de conception) et d'un serveur de complétion. Ils communiquent selon le Language
+Server Protocol (LSP) via JSON-RPC. Dans le mode Plugin, les deux s'exécutent dans le processus de l'IDE ; la liaison
+est assurée par deux tubes mémoire, et il n'y a alors pas de processus serveur distinct. Dans le mode Server (par
+défaut), le même serveur tourne comme processus séparé, `dpcc.LspServer.exe`, que le plugin lance ; la liaison passe
+alors par stdin et stdout de ce processus (voir [Serveur LSP](lsp-server.md#mode-server)). Ce que cette page dit du
+serveur dans le processus de l'IDE vaut pour le mode Plugin.
 
 ```
 IDE (bds.exe)
@@ -115,20 +118,24 @@ ses dépendances chargé jusqu'à la fin de l'IDE. Ainsi, aucun thread ne saute 
 | `Forms` | fiches du concepteur vers le serveur |
 | `Projects` | contexte de projet issu de l'IDE |
 | `Settings` | enregistrement de la page d'options |
-| `Foundation` | réglages dans le registre et `settings.json`, réglages de l'IDE, hook clavier, accès à l'éditeur, écran de démarrage, redirection de `DelphiLSP.exe` vers `dpcc.LspServer.exe` (mode Server) |
+| `Foundation` | réglages dans le registre et `settings.json`, réglages de l'IDE, hook clavier, accès à l'éditeur, écran de démarrage, affichage mesuré de qui répond (`dpcc.IDE.Foundation.ModeReport`) |
 
 ## Enregistrement et démontage
 
 `dpcc.IDE.Completion.Register` est la racine de composition. `Register` enregistre successivement : fusible de
-sécurité et journal, langue, écran de démarrage, mode de fonctionnement (contexte IDE), redirection pour le mode Server
-(`dpcc.IDE.Foundation.LspRedirect`, voir [Serveur LSP](lsp-server.md#mode-server)), gestionnaire Code Insight,
+sécurité et journal, langue, écran de démarrage, mode de fonctionnement (contexte IDE), gestionnaire Code Insight,
 liaison de touches, fiches, notificateur d'enregistrement, changement de mode sans redémarrage (Delphi 13 ;
 dans Delphi 12, un changement ne prend effet qu'après le redémarrage), page d'options. Chaque étape
 s'exécute séparément ; une erreur ne coûte que cette étape et figure dans le journal.
 
-L'accord du mode de fonctionnement avec le fournisseur Code Insight (Plugin : dans Delphi 13, dpcc est le
-fournisseur, dans Delphi 12 cela reste DelphiLSP, `TDpccIdeCheck.PluginKeepsLsp` ; Off et Server : DelphiLSP) est
-décidé par
+Quel serveur de langage la session démarre, c'est `TDpccLspServerChoice.ForMode` (`dpcc.Core.Lsp.ServerExe`) qui le
+décide : dans le mode Server le processus séparé `dpcc.LspServer.exe` (`dpcc.Core.Lsp.Adapters.ServerProcess`,
+processus enfant de `bds.exe`), en Plugin et sans l'EXE le serveur dans le processus de l'IDE
+(`dpcc.Core.Lsp.Adapters.InProcess`). Les deux ont la même interface ; gestionnaire, complétion et survol ne parlent
+qu'à `TLspClient`. Voir [Serveur LSP](lsp-server.md#mode-server).
+
+L'accord du mode de fonctionnement avec le fournisseur Code Insight (Plugin et Server : dans Delphi 13, dpcc est le
+fournisseur, dans Delphi 12 cela reste DelphiLSP, `TDpccIdeCheck.PluginKeepsLsp` ; Off : DelphiLSP) est décidé par
 `dpcc.Core.Settings.IdeCheck` sans le registre (`TDpccIdeContext.Plan` : actions d'écriture et marqueurs,
 `TDpccIdeCheck.Evaluate` : vérification) ; la lecture se fait dans `dpcc.IDE.Foundation.IdeSettingsCheck`, l'écriture
 dans `dpcc.IDE.Foundation.InsightSwitch` (au démarrage avant le gestionnaire, après OK dans la boîte de dialogue des
@@ -162,8 +169,8 @@ Le survol et l'aide aux paramètres passent de la même façon par la session (`
 `textDocument/signatureHelp`). L'infobulle n'est pas déclenchée par l'IDE, mais par le mouvement de la souris, via
 l'API de l'éditeur de code.
 
-Ctrl+clic et « Find Declaration » n'atteignent dpcc que s'il est le fournisseur Code Insight choisi (mode Plugin
-sous Delphi 13 ; dans Delphi 12, c'est DelphiLSP qui saute) : l'IDE appelle
+Ctrl+clic et « Find Declaration » n'atteignent dpcc que s'il est le fournisseur Code Insight choisi (modes Plugin et
+Server sous Delphi 13 ; dans Delphi 12, c'est DelphiLSP qui saute) : l'IDE appelle
 `GotoDefinition` du gestionnaire. Celui-ci synchronise le tampon et interroge `textDocument/declaration` via
 `TLspSession.GotoTargetAt` dans un thread d'arrière-plan (sur la déclaration elle-même ensuite
 `textDocument/definition`). Le thread principal attend au plus 250 ms. Sans cible, il répond True avec un nom de

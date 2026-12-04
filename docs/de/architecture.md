@@ -6,9 +6,12 @@ Deutsch | [English](../en/architecture.md) | [Français](../fr/architecture.md)
 
 ## Überblick
 
-dpcc besteht aus einem Plugin (Design-Time-Package) und einem Completion-Server. Beide laufen im Prozess der IDE.
-Sie sprechen das Language Server Protocol (LSP) über JSON-RPC. Die Verbindung sind zwei Speicher-Pipes; einen
-eigenen Server-Prozess gibt es nicht.
+dpcc besteht aus einem Plugin (Design-Time-Package) und einem Completion-Server. Sie sprechen das Language Server
+Protocol (LSP) über JSON-RPC. In der Betriebsart Plugin laufen beide im Prozess der IDE; die Verbindung sind zwei
+Speicher-Pipes, einen eigenen Server-Prozess gibt es dann nicht. In der Betriebsart Server (Vorgabe) läuft derselbe
+Server als eigener Prozess `dpcc.LspServer.exe`, den das Plugin startet; die Verbindung sind dann stdin und stdout
+dieses Prozesses (siehe [LSP-Server](lsp-server.md#betriebsart-server)). Was diese Seite über den Server im
+IDE-Prozess sagt, gilt für die Betriebsart Plugin.
 
 ```
 IDE (bds.exe)
@@ -114,19 +117,25 @@ Abhängigkeiten bis zum Ende der IDE geladen. So springt kein Thread in entladen
 | `Forms` | Formulare aus dem Designer an den Server |
 | `Projects` | Projektkontext aus der IDE |
 | `Settings` | Anmeldung der Optionsseite |
-| `Foundation` | Einstellungen in Registry und `settings.json`, IDE-Schalter, Tastatur-Hook, Editorzugriff, Startbildschirm, Umleitung von `DelphiLSP.exe` auf `dpcc.LspServer.exe` (Betriebsart Server) |
+| `Foundation` | Einstellungen in Registry und `settings.json`, IDE-Schalter, Tastatur-Hook, Editorzugriff, Startbildschirm, gemessene Anzeige, wer antwortet (`dpcc.IDE.Foundation.ModeReport`) |
 
 ## Anmelden und Abbauen
 
 `dpcc.IDE.Completion.Register` ist die Wurzel. `Register` meldet nacheinander an: Sicherung und Protokoll, Sprache,
-Startbildschirm, Betriebsart (IDE-Kontext), Umleitung für die Betriebsart Server (`dpcc.IDE.Foundation.LspRedirect`,
-siehe [LSP-Server](lsp-server.md#betriebsart-server)), Code-Insight-Manager, Tastenbindung, Formulare,
+Startbildschirm, Betriebsart (IDE-Kontext), Code-Insight-Manager, Tastenbindung, Formulare,
 Speicher-Notifier, Wechsel der Betriebsart ohne Neustart (Delphi 13; in Delphi 12 gilt ein Wechsel erst nach
 dem Neustart), Optionsseite. Jeder Schritt läuft für sich; ein Fehler kostet nur diesen Schritt und steht im
 Protokoll.
 
-Den Abgleich der Betriebsart mit dem Code-Insight-Anbieter (Plugin: in Delphi 13 ist dpcc Anbieter, in Delphi 12
-bleibt es DelphiLSP, `TDpccIdeCheck.PluginKeepsLsp`; Aus und Server: DelphiLSP) entscheidet `dpcc.Core.Settings.IdeCheck` ohne Registry
+Welchen Sprachserver die Sitzung startet, entscheidet `TDpccLspServerChoice.ForMode` (`dpcc.Core.Lsp.ServerExe`): in
+der Betriebsart Server den eigenen Prozess `dpcc.LspServer.exe` (`dpcc.Core.Lsp.Adapters.ServerProcess`, Kindprozess
+von `bds.exe`), in Plugin und ohne die EXE den Server im IDE-Prozess (`dpcc.Core.Lsp.Adapters.InProcess`). Beide
+haben dieselbe Schnittstelle; Manager, Completion und Hover sprechen nur mit `TLspClient`. Siehe
+[LSP-Server](lsp-server.md#betriebsart-server).
+
+Den Abgleich der Betriebsart mit dem Code-Insight-Anbieter (Plugin und Server: in Delphi 13 ist dpcc Anbieter, in
+Delphi 12 bleibt es DelphiLSP, `TDpccIdeCheck.PluginKeepsLsp`; Aus: DelphiLSP) entscheidet
+`dpcc.Core.Settings.IdeCheck` ohne Registry
 (`TDpccIdeContext.Plan`: Schreibaktionen und Merker, `TDpccIdeCheck.Evaluate`: Prüfung); gelesen wird in
 `dpcc.IDE.Foundation.IdeSettingsCheck`, geschrieben in `dpcc.IDE.Foundation.InsightSwitch` (beim Start vor dem
 Manager, nach OK im Optionsdialog, bei der Wahl im Code-Insight-Dialog der IDE über
@@ -158,8 +167,8 @@ in n ms …“ im Protokoll.
 Hover und Parameterhilfe laufen genauso über die Sitzung (`textDocument/hover`, `textDocument/signatureHelp`). Den
 Tooltip löst nicht die IDE aus, sondern die Mausbewegung über die Code-Editor-API.
 
-Strg+Klick und „Deklaration suchen“ erreichen dpcc nur, wenn es der gewählte Code-Insight-Anbieter ist (Betriebsart
-Plugin unter Delphi 13; in Delphi 12 springt DelphiLSP): Die IDE ruft
+Strg+Klick und „Deklaration suchen“ erreichen dpcc nur, wenn es der gewählte Code-Insight-Anbieter ist
+(Betriebsarten Plugin und Server unter Delphi 13; in Delphi 12 springt DelphiLSP): Die IDE ruft
 `GotoDefinition` des Managers. Er gleicht den Puffer ab und fragt in einem Hintergrund-Thread über
 `TLspSession.GotoTargetAt` `textDocument/declaration` (auf der Deklaration selbst danach `textDocument/definition`).
 Der Hauptthread wartet höchstens 250 ms. Ohne Ziel antwortet er True mit leerem Dateinamen, die IDE bricht dann still

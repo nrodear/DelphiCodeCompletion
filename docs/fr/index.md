@@ -3,8 +3,9 @@
 # dpcc – Documentation
 
 dpcc (Delphi Pascal Code Completion) est un plugin pour l'IDE Delphi. Il apporte sa propre complétion de code, une
-aide aux paramètres et une infobulle sur les identificateurs. Pour cela, il construit dans le processus de l'IDE son
-propre index du projet, des chemins de recherche et de la bibliothèque.
+aide aux paramètres et une infobulle sur les identificateurs. Pour cela, il construit son propre index du projet, des
+chemins de recherche et de la bibliothèque : dans le processus de l'IDE ou, dans le mode Server, dans un processus
+séparé (`dpcc.LspServer.exe`).
 
 Version 0.1.0, pour Delphi 13 (RAD Studio 37.0), Win32. Pour Delphi 12 (RAD Studio 23.0), il existe un groupe de
 projets distinct sans tests, voir [Compiler pour Delphi 12](installation.md#compiler-pour-delphi-12).
@@ -39,13 +40,14 @@ parenthèses.
 | Complétion | Ctrl+Espace | dpcc |
 | Aide aux paramètres | Ctrl+Maj+Espace | dpcc |
 | Infobulle sur les identificateurs | La souris s'attarde sur un identificateur | dpcc |
-| Liste qui s'ouvre d'elle-même après « . » | Saisie de « . » | dpcc dans le mode Plugin (Delphi 13 comme fournisseur Code Insight, Delphi 12 avec un déclencheur propre à côté de DelphiLSP) ; sinon DelphiLSP (IDE), et dpcc est désactivé |
+| Liste qui s'ouvre d'elle-même après « . » | Saisie de « . » | dpcc dans les modes Plugin et Server (Delphi 13 comme fournisseur Code Insight, Delphi 12 avec un déclencheur propre à côté de DelphiLSP) ; sinon DelphiLSP (IDE), et dpcc est désactivé |
 | Aller à la définition, marques d'erreur (Error Insight) | Ctrl+clic, Alt+↑ ; pendant la saisie | Delphi 13 : saut par dpcc, Error Insight absent ; Delphi 12 : les deux par DelphiLSP |
 
-Le tableau vaut pour le mode Plugin. dpcc traite les fichiers portant les extensions `.pas`, `.dpr`,
+Le tableau vaut pour les modes Plugin et Server. dpcc traite les fichiers portant les extensions `.pas`, `.dpr`,
 `.dpk` et `.inc`. Dans tous les autres fichiers, et dans le mode Off, c'est l'IDE qui reste responsable. Dans le mode
-Server (par défaut après l'installation ; sans `dpcc.LspServer.exe`, Plugin s'applique), l'IDE affiche ses propres
-fenêtres, les réponses viennent de `dpcc.LspServer.exe` (voir [Serveur LSP](lsp-server.md#mode-server)).
+Server (par défaut après l'installation ; sans `dpcc.LspServer.exe`, Plugin s'applique), dpcc affiche les mêmes
+fenêtres que dans Plugin ; le serveur de langage tourne alors comme processus séparé, `dpcc.LspServer.exe`, que dpcc
+lance lui-même (voir [Serveur LSP](lsp-server.md#mode-server)).
 
 ## Licence
 

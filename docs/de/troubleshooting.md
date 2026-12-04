@@ -46,7 +46,7 @@ dpcc gibt die Taste an die IDE weiter, wenn es die Datei nicht bedient:
 | Ursache | Abhilfe |
 |---|---|
 | Die Datei endet nicht auf `.pas`, `.dpr`, `.dpk` oder `.inc`. | Erwartet. |
-| Die Betriebsart ist Aus oder Server. | Erwartet: In der Betriebsart Server zeigt die IDE ihre eigene Liste mit Antworten von `dpcc.LspServer.exe`. Für die Liste von dpcc unter **Tools › Optionen › Drittanbieter › dpcc** die Betriebsart „Plugin“ wählen (in Delphi 13 mit OK sofort, wenn das Feld „Code Insight-Manager“ der IDE im selben Dialog mitgegangen ist, sonst nach dem Neustart von Delphi, siehe [Einstellungen](settings.md#beide-stellen-im-optionsdialog); in Delphi 12 nach dem Neustart von Delphi 12, siehe [Einstellungen](settings.md#umschalten)). |
+| Die Betriebsart ist Aus. | Erwartet. Für die Liste von dpcc unter **Tools › Optionen › Drittanbieter › dpcc** die Betriebsart „Plugin“ oder „Server“ wählen (in Delphi 13 mit OK sofort, wenn das Feld „Code Insight-Manager“ der IDE im selben Dialog mitgegangen ist, sonst nach dem Neustart von Delphi, siehe [Einstellungen](settings.md#beide-stellen-im-optionsdialog); in Delphi 12 nach dem Neustart von Delphi 12, siehe [Einstellungen](settings.md#umschalten)). |
 | Die Sicherung hat die Vervollständigung abgeschaltet. | Das Meldungsfenster nennt das (siehe unten). Die IDE neu starten. |
 | Die Liste von dpcc blieb leer, und Strg+Leertaste kam ein zweites Mal an derselben Stelle. | Erwartet, siehe [Bedienung](usage.md#liste-der-ide-wenn-dpcc-nichts-findet). Nach einer Eingabe oder an einer anderen Stelle fragt Strg+Leertaste wieder dpcc. |
 
@@ -56,16 +56,13 @@ Meist steht in den Code-Insight-Optionen der IDE „Programmierhilfe“ aus (Reg
 `False`). Dann öffnet nach „.“ weder die Liste der IDE noch die von dpcc. Zweiter möglicher Grund: „Automatisch
 aufrufen“ steht aus (`Auto Invoke` = `False`); dann ruft die IDE die Vervollständigung nach „.“ nicht von selbst auf.
 
-- Betriebsart Plugin in Delphi 13: dpcc stellt beide Werte beim Start von Delphi selbst auf `True`; wirkt nach dem
-  nächsten Start.
-- Betriebsart Plugin in Delphi 12: Die Liste nach „.“ öffnet dpcc selbst. Sie hängt nur an „Nach dem Punkt
-  automatisch öffnen“ auf der Seite dpcc und kommt nur im Code (nicht in Kommentar oder Zeichenkette, nicht hinter
+- Betriebsarten Plugin und Server in Delphi 13: dpcc stellt beide Werte beim Start von Delphi selbst auf `True`;
+  wirkt nach dem nächsten Start.
+- Betriebsarten Plugin und Server in Delphi 12: Die Liste nach „.“ öffnet dpcc selbst. Sie hängt nur an „Nach dem
+  Punkt automatisch öffnen“ auf der Seite dpcc und kommt nur im Code (nicht in Kommentar oder Zeichenkette, nicht hinter
   einer Zahl, nicht bei „..“). `Auto Invoke` steht dort absichtlich auf `False`, damit DelphiLSP nicht zusätzlich
   seine Liste öffnet; `Auto Code Completions` fasst dpcc nicht an. Der eigene Auslöser greift nicht, solange die Liste
   der IDE offen ist.
-- Betriebsart Server: dpcc stellt beide Werte (dazu `Auto Code Parameters` und `Declaration Information`) selbst auf
-  `True`, mit OK und beim Start von Delphi; wirkt nach dem nächsten Start. In den Code-Insight-Optionen der IDE ist
-  nichts zu tun. Siehe [Einstellungen](settings.md#optionen-in-der-betriebsart-server).
 - Betriebsart Aus (DelphiLSP gewählt): dpcc meldet die Abweichung nur, im Protokoll („IDE-Einstellungen: 1 Abweichung:
   Auto Code Completions“) und auf der Seite dpcc im Abschnitt **IDE**. In den Code-Insight-Optionen der IDE
   „Programmierhilfe“ und „Automatisch aufrufen“ einschalten.
@@ -74,60 +71,96 @@ Orte und Soll-Werte für Delphi 12 und 13: [Einstellungen](settings.md#was-dpcc-
 
 ## Die Liste nach „.“ sieht anders aus als die mit Strg+Leertaste
 
-Erwartet, solange ein Wechsel auf die Betriebsart Plugin auf den Neustart von Delphi wartet (in Delphi 13 wenn das
-Feld „Code Insight-Manager“ der IDE im selben Dialog nicht mitging): Die Liste, die nach „.“ von selbst aufgeht,
-kommt noch vom bisherigen Anbieter (DelphiLSP). Nach dem Neustart ist dpcc der Anbieter. Ging das Feld in Delphi 13
-mit, ist dpcc mit OK sofort der Anbieter. Siehe [Bedienung](usage.md#zusammenspiel-mit-delphilsp).
+Erwartet, solange ein Wechsel von Aus auf die Betriebsart Plugin oder Server auf den Neustart von Delphi wartet (in
+Delphi 13 wenn das Feld „Code Insight-Manager“ der IDE im selben Dialog nicht mitging): Die Liste, die nach „.“ von
+selbst aufgeht, kommt noch vom bisherigen Anbieter (DelphiLSP). Nach dem Neustart ist dpcc der Anbieter. Ging das
+Feld in Delphi 13 mit, ist dpcc mit OK sofort der Anbieter. Siehe [Bedienung](usage.md#zusammenspiel-mit-delphilsp).
 
-In Delphi 12 bleibt DelphiLSP der Anbieter. Ein Wechsel auf Plugin gilt dort erst nach dem Neustart von Delphi 12;
-bis dahin kommt die Liste nach „.“ aus der Betriebsart vom Start. Nur wenn Delphi 12 schon in der Betriebsart Plugin
-startet und dpcc `Auto Invoke` = `False` dabei erst schreiben musste (erster Start ohne `dpcc.LspServer.exe`,
-Altbestand), öffnet DelphiLSP bis zum nächsten Neustart daneben noch seine eigene Liste, weil die IDE den Wert erst
-beim Start liest. Ist die Liste der IDE schon offen, öffnet dpcc keine zweite.
+In Delphi 12 bleibt DelphiLSP der Anbieter. Ein Wechsel der Betriebsart gilt dort erst nach dem Neustart von
+Delphi 12; bis dahin kommt die Liste nach „.“ aus der Betriebsart vom Start. Nur wenn Delphi 12 schon in der
+Betriebsart Plugin oder Server startet und dpcc `Auto Invoke` = `False` dabei erst schreiben musste (erster Start nach
+dem Setup, Altbestand, Überführung aus der früheren Betriebsart Server), öffnet DelphiLSP bis zum nächsten Neustart
+daneben noch seine eigene Liste, weil die IDE den Wert erst beim Start liest. Ist die Liste der IDE schon offen,
+öffnet dpcc keine zweite.
 
-## Server gewählt, aber es startet das originale DelphiLSP
+## Wer antwortet gerade?
 
-In `dpcc.log` steht dann „LSP-Umleitung: #n Start von DelphiLSP nicht umgeleitet (<Grund>)“ oder gar keine Zeile
-„LSP-Umleitung: #n …“. Die Zeilen sind unter [LSP-Server](lsp-server.md#protokoll) beschrieben.
+In den Betriebsarten Plugin und Server zeigt dpcc dieselben Fenster. Welcher Sprachserver dahinter antwortet, sagen
+drei Stellen:
 
-| Ursache | Abhilfe |
-|---|---|
-| Die EXE fehlt („dpcc.LspServer.exe nicht gefunden“ bzw. „… fehlt: <Pfad>“) oder ließ sich nicht starten („Start von dpcc.LspServer.exe fehlgeschlagen (Fehler n), Originalaufruf“). | Die EXE an einen der [Orte](lsp-server.md#wo-dpcc-die-exe-sucht) legen, etwa mit der Setup-Komponente „LSP-Server“ oder aus dem ZIP. Die Zeile „Hook beim Anmelden …; EXE: …“ nennt den Ort, den dpcc gefunden hat. |
-| Server ist für die andere Delphi-Version gewählt („Betriebsart Aus“ bzw. „Betriebsart Plugin“). | Die Betriebsart gilt je Version (`OperatingMode 23.0` bzw. `OperatingMode 37.0`). In der IDE, die umleiten soll, „Server“ wählen. |
-| Der Code-Insight-Anbieter der IDE ist nicht DelphiLSP. Dann startet die IDE gar kein `DelphiLSP.exe`, und es steht keine Zeile „#n …“ im Protokoll. | „Server“ mit OK stellt den Anbieter auf DelphiLSP: in Delphi 13 sofort, wenn das Feld „Code Insight-Manager“ der IDE im selben Dialog mitgegangen ist (ein schon laufendes originales DelphiLSP bleibt dann bis zum nächsten Öffnen einer Projektgruppe), sonst (und in Delphi 12 immer) nach dem Neustart von Delphi. War beim Start ein anderer Anbieter gewählt, ist Server zu Aus geworden (Hinweis im Meldungsfenster). |
-| Delphi 13: Die Projektgruppe war beim Wechsel schon offen. Die IDE startet ihren Server, wenn die erste Unit einer Gruppe angezeigt wird, und behält ihn, bis die Gruppe geschlossen wird. | Die Projektgruppe schließen und wieder öffnen. |
-| Delphi 12: Server wurde erst in dieser Sitzung gewählt. Ein Wechsel der Betriebsart gilt dort erst nach dem Neustart; bis dahin entscheidet die Umleitung nach der Betriebsart vom Start („Betriebsart Aus“ bzw. „Betriebsart Plugin“). Der Reiter **dpcc** sagt es („Betriebsart Server gilt nach dem Neustart von Delphi 12; bis dahin arbeitet dpcc weiter in der Betriebsart Aus.“). | Delphi 12 neu starten. |
-| Ein originales DelphiLSP lief schon, als in Delphi 13 mit OK sofort auf Server gewechselt wurde (etwa nach einem Wechsel auf Plugin oder Aus in derselben Sitzung). Der Hinweis im Reiter **dpcc** sagt es („… ein schon laufendes DelphiLSP bleibt bis dahin.“). | Die Projektgruppe schließen und wieder öffnen. |
-| Kein Hook („CreateProcessW nicht gefunden, kein Hook“ oder „Einbau fehlgeschlagen: …“). | Das Protokoll mit der Zeile schicken. Ohne Hook startet immer das Original. |
-| Die 64-Bit-IDE von Delphi 13 läuft. | Nicht unterstützt; das Plugin lädt dort nicht. Die 32-Bit-IDE verwenden. |
+- **Der Satz auf der Seite dpcc** (Tools › Optionen › Drittanbieter › dpcc, unter der Betriebsart; „Jetzt prüfen“
+  misst neu) **und im Reiter dpcc des Meldungsfensters** (Ansicht › Tool-Fenster › Meldungen). Er ist gemessen und
+  nennt, was gewählt ist, wer antwortet und, wenn das abweicht, ab wann die Wahl gilt:
+  - „Server gewählt; es antwortet dpcc.LspServer.exe (PID 1234, gestartet von dpcc).“
+  - „Plugin gewählt; es antwortet der eingebaute Sprachserver von dpcc.“
+  - „Aus gewählt; es antwortet DelphiLSP von Embarcadero.“
+  - In Delphi 12 mit dem Zusatz „daneben DelphiLSP von Embarcadero“ (siehe
+    [unten](#delphi-12-das-feld-code-insight-manager-zeigt-weiter-delphilsp)).
+- **Der Task-Manager von Windows:** In der Betriebsart Server hängt `dpcc.LspServer.exe` als Kindprozess unter
+  `bds.exe`; seine Prozessnummer ist die aus dem Satz. In der Betriebsart Plugin gibt es diesen Prozess nicht, der
+  Sprachserver läuft dann in `bds.exe`.
+- **`dpcc.log`:** „Sprachserver: dpcc.LspServer.exe gestartet (PID n), …“ bzw. „Sprachserver: eingebaut gestartet“
+  (siehe [LSP-Server](lsp-server.md#protokoll)).
 
-## Plugin gewählt, aber der eingebaute Server startet nicht
+Alle Sätze stehen unter [Einstellungen](settings.md#betriebsart).
+
+### Server gewählt, aber dpcc.LspServer.exe läuft nicht
+
+| Satz bzw. Zeichen | Ursache | Abhilfe |
+|---|---|---|
+| „Server gewählt; dpcc.LspServer.exe wurde nicht gefunden, deshalb antwortet der eingebaute Sprachserver von dpcc.“ In `dpcc.log`: „Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (im Setup die Komponente „LSP-Server“ wählen); es arbeitet der eingebaute Sprachserver von dpcc“. | Die EXE fehlt. dpcc bleibt benutzbar: Es arbeitet der eingebaute Sprachserver, die Fenster sind dieselben. | Das Setup erneut ausführen und die Komponente „LSP-Server“ wählen oder die EXE an einen der [Orte](lsp-server.md#wo-dpcc-die-exe-sucht) legen. Danach Delphi neu starten. |
+| „Server gewählt; es antwortet noch …, dpcc.LspServer.exe startet, sobald eine Quelltextdatei im Editor angezeigt wird.“ | Der Sprachserver ist noch nicht angefordert. | Eine Unit im Editor anzeigen. |
+| „… gewählt; es antwortet noch …, die Wahl gilt nach dem Neustart von Delphi 12.“ | Delphi 12: Die Betriebsart wurde erst in dieser Sitzung gewählt. Jeder Wechsel gilt dort nach dem Neustart. | Delphi 12 neu starten. |
+| „Server gewählt; es antwortet noch der eingebaute Sprachserver von dpcc, bis dpcc diesen Sprachserver beendet.“ | Delphi 13, gleich nach dem Wechsel von Plugin auf Server: dpcc tauscht gerade den Sprachserver. | Nichts; der Satz ändert sich von selbst. |
+| „Server gewählt; dpcc.LspServer.exe (PID 1234) ist beendet, dpcc startet es mit der nächsten Anfrage neu.“ | Der Server hat sich beendet (Absturz, von außen beendet). Die IDE läuft weiter. | Nichts; die nächste Anfrage startet ihn. Wiederholt es sich: [Der Server ist abgestürzt](#der-server-ist-abgestürzt). |
+| „Server gewählt; es antwortet …, weil dpcc.LspServer.exe gesperrt ist.“ | dpcc hält den Start zurück (Sperrzeit nach einem Fehlschlag oder zweimal gleich abgestürzt). | Siehe [Der Server ist abgestürzt](#der-server-ist-abgestürzt). |
+| Im Reiter **dpcc** und in `dpcc.log`: „Sprachserver: dpcc.LspServer.exe hat Version …, das Plugin …; er arbeitet trotzdem. Plugin und Server aus demselben Stand installieren.“ | Die Version der EXE passt nicht zum Plugin. Der Server arbeitet trotzdem. | Plugin und EXE aus demselben Setup bzw. demselben Bau installieren. |
+| In der einen Delphi-Version läuft die EXE, in der anderen nicht. | Die Betriebsart gilt je Version (`OperatingMode 23.0` bzw. `OperatingMode 37.0`). | In der IDE, in der Server gelten soll, „Server“ wählen. |
+| Das Plugin lädt gar nicht. | Die 64-Bit-IDE von Delphi 13 läuft. | Nicht unterstützt; die 32-Bit-IDE verwenden. |
+
+### Delphi 12: Das Feld „Code Insight-Manager“ zeigt weiter DelphiLSP
+
+Erwartet, kein Fehler. In Delphi 12 bleibt das Feld „Code Insight-Manager“ (Tools › Optionen › Editor › Sprache ›
+Code Insight) in den Betriebsarten Plugin und Server auf „Delphi (Sprachserverprotokoll)“. `DelphiLSP.exe` läuft
+daneben weiter und liefert Fehlermarkierung, Strukturansicht und Strg+Klick; Liste, Tooltip und Parameter-Hint zeigt
+dpcc daneben selbst.
+
+- Wer antwortet, sagt der Satz auf der Seite dpcc und im Reiter **dpcc**, etwa „Server gewählt; es antwortet
+  dpcc.LspServer.exe (PID 1234, gestartet von dpcc; daneben DelphiLSP von Embarcadero).“
+- Das Feld dort nicht auf dpcc stellen: dpcc stellt den Anbieter nach dem Dialog wieder auf DelphiLSP (wirksam nach
+  dem Neustart).
+- Jeder Wechsel der Betriebsart gilt in Delphi 12 nach dem Neustart von Delphi 12; der Reiter **dpcc** sagt es
+  („Betriebsart Server gilt nach dem Neustart von Delphi 12; bis dahin arbeitet dpcc weiter in der Betriebsart
+  Plugin.“).
+- Nach dem Umstieg von der früheren Betriebsart Server nennt eine Zeile einmal die Code-Insight-Optionen, die dpcc
+  umgestellt hat („Delphi 12: dpcc hat Code-Insight-Optionen der IDE umgestellt (…). Die IDE liest sie erst beim
+  nächsten Start von Delphi 12; bis dahin gelten die bisherigen.“). Sie wirken nach einem weiteren Neustart; bis
+  dahin kann DelphiLSP neben dpcc noch seine eigene Liste öffnen.
+
+Hintergrund: [Einstellungen](settings.md#plugin-und-server-in-delphi-12).
+
+## Der Sprachserver von dpcc startet nicht
 
 Zuerst den Satz im Reiter **dpcc** des Meldungsfensters lesen (derselbe steht auf der Seite dpcc unter der
 Betriebsart): Er sagt, was gewählt ist, wer gerade antwortet und ab wann die Wahl gilt.
 
-- „Plugin gewählt; es antwortet noch …, der eingebaute Sprachserver von dpcc startet, sobald eine Quelltextdatei im
-  Editor angezeigt wird.“: Der eingebaute Server ist noch nicht angefordert. Er startet von selbst, sobald der Editor
-  eine Quelltextdatei zeigt (`.pas`, `.dpr`, `.dpk`, `.inc`), im Hintergrund und ohne dass die IDE wartet; in
-  `dpcc.log` steht dann „Frühstart: Start des eingebauten Servers angestoßen (Datei .pas im Editor angezeigt,
-  Betriebsart Plugin)“ und danach „Frühstart: angestoßen um hh:mm:ss, eingebauter Server bereit nach n ms“. Bleibt
-  der Satz stehen, obwohl eine Quelltextdatei angezeigt wird, nennt die Zeile „Frühstart: nicht angestoßen
-  (<Grund>)“ den Grund. Eine Anfrage, die in den Start fällt (Liste, Parameterhilfe, Tooltip), holt dpcc nach, wenn
-  Cursor bzw. Maus noch an der Stelle stehen und höchstens 10 s vergangen sind; sonst steht in `dpcc.log` „…:
-  Anfrage fiel in den Start des eingebauten Servers; nicht nachgeholt (<Grund>, n ms nach der Anfrage)“.
-- **Delphi 12**, „Plugin gewählt; es antwortet noch dpcc.LspServer.exe (PID n), die Wahl gilt nach dem Neustart von
-  Delphi 12.“: Erwartet. Ein Wechsel der Betriebsart gilt dort erst nach dem Neustart; in `dpcc.log` steht
-  „Eingebauter Server startet nicht: Betriebsart Server, es antwortet dpcc.LspServer.exe (PID n) an Stelle von
-  DelphiLSP; gewählt ist Plugin, das gilt nach dem Neustart von Delphi 12“. Abhilfe: Delphi 12 neu starten.
-- **Delphi 13**, „Plugin gewählt; es antwortet noch dpcc.LspServer.exe (PID n), bis die Projektgruppe neu geöffnet
-  wird.“: Erwartet. Der eingebaute Server und `dpcc.LspServer.exe` laufen nie gleichzeitig; in `dpcc.log` steht
-  „Eingebauter Server wartet: Betriebsart Plugin, es antwortet noch dpcc.LspServer.exe (PID n) an Stelle von
-  DelphiLSP, bis die IDE es beendet (Projektgruppe schließen)“. Die Sperre gilt nur, solange der Prozess läuft
-  (frühere Fassungen: bis zum Neustart von Delphi). Abhilfe: die Projektgruppe schließen und wieder öffnen.
-
-Frühere Fassungen schrieben statt dessen „Eingebauter Server nicht gestartet: dpcc.LspServer.exe läuft noch an Stelle
-von DelphiLSP …“, auch wenn Server die gewollte Betriebsart war. Siehe
-[LSP-Server](lsp-server.md#gegenseitiger-ausschluss).
+- „… gewählt; es antwortet noch …, … startet, sobald eine Quelltextdatei im Editor angezeigt wird.“: Der Sprachserver
+  ist noch nicht angefordert. Er startet von selbst, sobald der Editor eine Quelltextdatei zeigt (`.pas`, `.dpr`,
+  `.dpk`, `.inc`), im Hintergrund und ohne dass die IDE wartet; in `dpcc.log` steht dann „Frühstart: Start des
+  Sprachservers angestoßen (Datei .pas im Editor angezeigt, Betriebsart Plugin)“ und danach „Frühstart: angestoßen um
+  hh:mm:ss, Sprachserver bereit nach n ms“. Bleibt der Satz stehen, obwohl eine Quelltextdatei angezeigt wird, nennt
+  die Zeile „Frühstart: nicht angestoßen (<Grund>)“ den Grund. Eine Anfrage, die in den Start fällt (Liste,
+  Parameterhilfe, Tooltip), holt dpcc nach, wenn Cursor bzw. Maus noch an der Stelle stehen und höchstens 10 s
+  vergangen sind; sonst steht in `dpcc.log` „…: Anfrage fiel in den Start des eingebauten Servers; nicht nachgeholt
+  (<Grund>, n ms nach der Anfrage)“.
+- **Delphi 12**, „Plugin gewählt; es antwortet noch dpcc.LspServer.exe (PID n, gestartet von dpcc; daneben DelphiLSP
+  von Embarcadero), die Wahl gilt nach dem Neustart von Delphi 12.“: Erwartet. Ein Wechsel der Betriebsart gilt dort
+  erst nach dem Neustart. Abhilfe: Delphi 12 neu starten.
+- **Delphi 13**, „… gewählt; es antwortet noch …, bis dpcc diesen Sprachserver beendet.“: Erwartet, gleich nach einem
+  Wechsel zwischen Plugin und Server. Der eingebaute Sprachserver und `dpcc.LspServer.exe` arbeiten nie gleichzeitig;
+  dpcc beendet den einen und startet den anderen (siehe [LSP-Server](lsp-server.md#gegenseitiger-ausschluss)).
+- Betriebsart Aus: dpcc startet keinen Sprachserver; in `dpcc.log` steht „Sprachserver von dpcc startet nicht:
+  Betriebsart Aus, dort antwortet DelphiLSP“.
 
 ## Delphi 12: Zugriffsverletzung in IDELSP290.bpl beim Wechsel auf DelphiLSP
 
@@ -150,6 +183,8 @@ Auf der Seite dpcc steht unter dem Feld „Nicht wählbar: dpcc.LspServer.exe is
 Komponente „LSP-Server“ wählen).“ Das Plugin hat die EXE an keinem seiner [Orte](lsp-server.md#wo-dpcc-die-exe-sucht)
 gefunden. Abhilfe: das Setup erneut ausführen und die Komponente „LSP-Server“ wählen, die EXE aus dem ZIP neben das
 Plugin legen oder sie selbst bauen (siehe [Installation](installation.md#lsp-server)). Danach die Seite neu öffnen.
+War Server schon gewählt, bleibt es gewählt, und es arbeitet der eingebaute Sprachserver (siehe
+[oben](#server-gewählt-aber-dpcclspserverexe-läuft-nicht)).
 
 ## Die Liste ist leer oder unvollständig
 
@@ -160,37 +195,10 @@ Plugin legen oder sie selbst bauen (siehe [Installation](installation.md#lsp-ser
   Siehe [Index und Cache](index-cache.md#was-im-index-steht).
 - Eine Unit fehlt, obwohl ihre Datei im Suchpfad liegt: In `dpcc.log` nach „Datei nicht lesbar“ suchen. Eine Datei,
   die sich nicht lesen oder parsen lässt, übergeht der Index.
-- Der Index scheint veraltet: **Index neu aufbauen** auf der Seite **dpcc** (Abschnitt **Index**).
+- Der Index scheint veraltet: **Index neu aufbauen** auf der Seite **dpcc** (Abschnitt **Index**). In der
+  Betriebsart Server baut das den Index von `dpcc.LspServer.exe` neu auf.
 - Findet dpcc an einer Stelle nichts, öffnet ein zweites Strg+Leertaste dort die Liste der IDE (siehe
   [Bedienung](usage.md#liste-der-ide-wenn-dpcc-nichts-findet)).
-
-## Im Server-Betrieb fehlt der Vorschlag aus einer nicht eingebundenen Unit
-
-In der Betriebsart Server bietet `dpcc.LspServer.exe` Symbole aus Units, die noch nicht in `uses` stehen („+ Unit“),
-nur an, wenn es den `uses`-Eintrag an einer sicheren Stelle mitschicken kann (siehe
-[Bedienung](usage.md#unit-in-uses-im-server-betrieb)). Erst ab zwei getippten Zeichen. Kein solcher Vorschlag kommt,
-wenn im Abschnitt des Cursors (interface oder implementation):
-
-- es noch keine `uses`-Klausel gibt. Abhilfe: die Klausel mit der ersten Unit von Hand anlegen.
-- der erste Unit-Name ganz links in seiner Zeile steht. Abhilfe: ihn einrücken.
-- direkt vor dem ersten Unit-Namen kein Leerzeichen steht (etwa `uses{Kommentar}A`). Abhilfe: ein Leerzeichen davor
-  setzen.
-- in der Zeile des ersten Unit-Namens vor ihm ein Tabulator oder ein Zeichen außerhalb von ASCII steht, etwa ein
-  Umlaut in einem Kommentar (`uses {Größe} A`). Die IDE zählt die Spalte einer Zusatzänderung in UTF-8-Bytes bzw. in
-  Tab-Spalten; die Einfügung landete sonst mitten im Text. Abhilfe: Umlaut bzw. Tabulator aus dieser Zeile nehmen
-  (etwa den Kommentar in eine eigene Zeile, mit Leerzeichen einrücken) oder die Unit von Hand eintragen. Umlaute in
-  anderen Zeilen stören nicht.
-- jeder Unit-Name der Klausel in einem Zweig von `{$IF …}` bzw. `{$IFDEF …}` steht. Abhilfe: eine Unit außerhalb der
-  Zweige nennen, etwa an den Anfang der Klausel.
-
-Fehlen solche Vorschläge immer, ist „Unit automatisch in uses eintragen“ aus (siehe
-[Einstellungen](settings.md#beim-übernehmen)). Die Option lässt sich auch in der Betriebsart Server auf der Seite
-**dpcc** einschalten; nach OK gilt sie ohne Neustart ab der nächsten Liste. Sie liegt als `completion.autoUses` in
-`%APPDATA%\dpcc\settings.json`.
-
-Der `uses`-Eintrag ist ein eigener Rückgängig-Schritt: Bis zum Stand vor dem Übernehmen sind es drei Schritte, wenn
-ein Wortanfang getippt war, sonst zwei. Der erste nimmt den `uses`-Eintrag zurück, der zweite den eingesetzten Namen,
-der dritte bringt den getippten Wortanfang zurück.
 
 ## Für DUnitX gibt es keine Vorschläge
 
@@ -207,10 +215,9 @@ und Routinen außerhalb von Typen fehlen dann.
 ## Strg+Klick springt nicht
 
 Strg+Klick und „Deklaration suchen“ (Alt+↑) gehen an den Code-Insight-Anbieter, der in den Optionen der IDE gewählt
-ist. Nur wenn dort dpcc gewählt ist (Betriebsart Plugin unter Delphi 13), springt dpcc (siehe
-[Bedienung](usage.md#wenn-dpcc-als-anbieter-gewählt-ist)). In Delphi 12 bleibt auch in der Betriebsart Plugin
-DelphiLSP gewählt; dann springt DelphiLSP, und die Tabelle unten gilt nicht. In der Betriebsart Server springt die
-IDE selbst; das Ziel kommt dann von `dpcc.LspServer.exe`, und die Tabelle unten gilt nur zum Teil.
+ist. Nur wenn dort dpcc gewählt ist (Betriebsarten Plugin und Server unter Delphi 13), springt dpcc (siehe
+[Bedienung](usage.md#wenn-dpcc-als-anbieter-gewählt-ist)). In Delphi 12 bleibt in beiden Betriebsarten DelphiLSP
+gewählt; dann springt DelphiLSP, und die Tabelle unten gilt nicht.
 
 | Ursache | Abhilfe |
 |---|---|
@@ -242,8 +249,8 @@ Zeile `declaration start` bzw. `definition start`.
 ## Zwei Tooltips erscheinen
 
 - Die IDE liest ihre Schalter erst beim nächsten Start. dpcc stellt Help Insight, den Kurzhinweis Symbol-Insight und
-  beim Debuggen die Ausdrucksauswertung in der Betriebsart Plugin ab (in Delphi 12 im Satz von DelphiLSP, der dort
-  Anbieter bleibt). Delphi neu starten.
+  beim Debuggen die Ausdrucksauswertung in den Betriebsarten Plugin und Server ab (in Delphi 12 im Satz von DelphiLSP,
+  der dort Anbieter bleibt). Delphi neu starten.
 - Das Fenster von Help Insight (etwa „TQRCustomBand Typ“) verbirgt dpcc zusätzlich zur Laufzeit, sobald es
   erscheint: bei eingeschaltetem eigenem Tooltip immer, sonst solange die Liste von dpcc offen ist. Dafür ist kein
   Neustart nötig; auch unter Delphi 12, wo der Registry-Wert allein nicht sicher wirkt. Ist dpcc aus, bleibt das
@@ -272,16 +279,14 @@ nicht mehr von selbst neu (siehe [Der Server ist abgestürzt](#der-server-ist-ab
 | „dpcc: Server wiederholt abgestürzt – Der Server endete zweimal mit … innerhalb von 10 Minuten. dpcc startet ihn nicht mehr von selbst neu …“ | Der Server bleibt beendet, bis er von Hand neu gestartet wird. Dazu erscheint die Rückfrage „Server neu starten?“. |
 | „dpcc: … nach 3 Fehlern in 5 Minuten abgeschaltet (zuletzt: …); bis zum Neustart der IDE.“ | Die Sicherung hat eine Funktion abgeschaltet. Sie bleibt bis zum Neustart der IDE aus. Fehler von dpcc erreichen die IDE nie. |
 | „dpcc: Quelle „…“ nach 3 Fehlern in 5 Minuten abgeschaltet …“ | Nur diese Datenquelle ist aus; die übrigen laufen weiter. |
-| „dpcc: dpcc hat den Code-Insight-Anbieter der IDE auf dpcc umgestellt; wirkt nach dem Neustart von Delphi.“ | Nur Delphi 13: nach Betriebsart Plugin und OK, wenn das Feld „Code Insight-Manager“ der IDE nicht mitgehen konnte (die Code-Insight-Seite wurde im selben Dialog nicht mit der Sprache Delphi angezeigt), oder beim ersten Start nach der Installation, wenn `dpcc.LspServer.exe` fehlt und deshalb Plugin gilt; einmal je Sitzung. Bis zum Neustart ruft die IDE den bisherigen Anbieter. Ging das Feld in Delphi 13 mit, erscheint die Meldung nicht: Die IDE stellt mit OK sofort um. Siehe [Einstellungen](settings.md#beide-stellen-im-optionsdialog). |
-| „dpcc: dpcc hat den Code-Insight-Anbieter der IDE wieder auf … gestellt; wirkt nach dem Neustart von Delphi …“ | Nach Betriebsart Aus und OK, während Plugin galt, wenn das Feld nicht mitgehen konnte (Code-Insight-Seite nicht mit der Sprache Delphi angezeigt); einmal je Sitzung. Ging das Feld in Delphi 13 mit, gilt der Wechsel sofort, ohne diese Meldung. In Delphi 12 ist der Anbieter in der Betriebsart Plugin schon DelphiLSP; nach einem Wechsel der Betriebsart mit OK steht dort statt dieser Meldung die Zeile zum Neustart (siehe unten). |
-| „dpcc: Betriebsart Plugin unter Delphi 12: dpcc hat den Code-Insight-Anbieter der IDE wieder auf DelphiLSP gestellt; wirkt nach dem Neustart von Delphi 12. Liste, Tooltip und Parameter-Hint zeigt dpcc weiter selbst.“ | Delphi 12, Betriebsart Plugin: Beim Start stand noch dpcc als Anbieter (frühere Fassung oder im Code-Insight-Dialog der IDE gewählt), oder Plugin mit OK fand einen anderen Anbieter. dpcc stellt DelphiLSP ein; nach dem nächsten Neustart läuft DelphiLSP (siehe [Einstellungen](settings.md#betriebsart-plugin-in-delphi-12)). |
-| „dpcc: Delphi 12: dpcc hat Code-Insight-Optionen der IDE umgestellt (…). Die IDE liest sie erst beim nächsten Start von Delphi 12; bis dahin gelten die bisherigen.“ | Delphi 12, wenn dpcc Optionen im Satz von DelphiLSP gesetzt oder zurückgestellt hat (etwa `Auto Invoke`, `Auto Code Parameters`): beim Start (erster Start nach dem Setup, Altbestand) oder nach OK ohne Wechsel der Betriebsart. Startete Delphi 12 in der Betriebsart Plugin, öffnet DelphiLSP bis zum Neustart neben dpcc noch seine eigene Liste und Parameterhilfe. Nach einem Wechsel der Betriebsart mit OK steht statt dessen die Zeile zum Neustart (nächste Zeile). |
+| „dpcc: dpcc hat den Code-Insight-Anbieter der IDE auf dpcc umgestellt; wirkt nach dem Neustart von Delphi.“ | Nur Delphi 13: nach Betriebsart Plugin oder Server und OK, während Aus galt, wenn das Feld „Code Insight-Manager“ der IDE nicht mitgehen konnte (die Code-Insight-Seite wurde im selben Dialog nicht mit der Sprache Delphi angezeigt), beim ersten Start nach der Installation oder einmal beim Umstieg von der früheren Betriebsart Server; einmal je Sitzung. Bis zum Neustart ruft die IDE den bisherigen Anbieter. Ging das Feld in Delphi 13 mit, erscheint die Meldung nicht: Die IDE stellt mit OK sofort um. Siehe [Einstellungen](settings.md#beide-stellen-im-optionsdialog). |
+| „dpcc: dpcc hat den Code-Insight-Anbieter der IDE wieder auf … gestellt; wirkt nach dem Neustart von Delphi …“ | Nach Betriebsart Aus und OK, während Plugin oder Server galt, wenn das Feld nicht mitgehen konnte (Code-Insight-Seite nicht mit der Sprache Delphi angezeigt); einmal je Sitzung. Ging das Feld in Delphi 13 mit, gilt der Wechsel sofort, ohne diese Meldung. In Delphi 12 ist der Anbieter in den Betriebsarten Plugin und Server schon DelphiLSP; nach einem Wechsel der Betriebsart mit OK steht dort statt dieser Meldung die Zeile zum Neustart (siehe unten). |
+| „dpcc: Betriebsart Plugin unter Delphi 12: dpcc hat den Code-Insight-Anbieter der IDE wieder auf DelphiLSP gestellt; wirkt nach dem Neustart von Delphi 12. Liste, Tooltip und Parameter-Hint zeigt dpcc weiter selbst.“ | Delphi 12, Betriebsart Plugin oder Server (dann „Betriebsart Server unter Delphi 12: …“): Beim Start stand noch dpcc als Anbieter (frühere Fassung oder im Code-Insight-Dialog der IDE gewählt), oder Plugin bzw. Server mit OK fand einen anderen Anbieter. dpcc stellt DelphiLSP ein; nach dem nächsten Neustart läuft DelphiLSP (siehe [Einstellungen](settings.md#plugin-und-server-in-delphi-12)). |
+| „dpcc: Delphi 12: dpcc hat Code-Insight-Optionen der IDE umgestellt (…). Die IDE liest sie erst beim nächsten Start von Delphi 12; bis dahin gelten die bisherigen.“ | Delphi 12, wenn dpcc Optionen im Satz von DelphiLSP gesetzt oder zurückgestellt hat (etwa `Auto Invoke`, `Auto Code Parameters`): beim Start (erster Start nach dem Setup, Altbestand, Umstieg von der früheren Betriebsart Server: dann nennt die Zeile sechs Optionen) oder nach OK ohne Wechsel der Betriebsart. Startete Delphi 12 in der Betriebsart Plugin oder Server, öffnet DelphiLSP bis zum Neustart neben dpcc noch seine eigene Liste und Parameterhilfe. Nach einem Wechsel der Betriebsart mit OK steht statt dessen die Zeile zum Neustart (nächste Zeile). |
 | „dpcc: Betriebsart Server gilt nach dem Neustart von Delphi 12; bis dahin arbeitet dpcc weiter in der Betriebsart Plugin.“ | Delphi 12, nach OK mit geänderter Betriebsart (auch nach einer Wahl im Code-Insight-Dialog der IDE): OK speichert nur die Wahl und stellt die Optionen der IDE für den nächsten Start um; die Sitzung arbeitet bis zum Neustart vollständig in der Betriebsart vom Start weiter. Die Zeile steht bei jeder geänderten Wahl, auch beim Wechsel von und zu Aus, und ersetzt dort die Hinweise, die einen Wechsel in der laufenden Sitzung beschreiben. Wählt man wieder die Betriebsart vom Start, steht dort, dass kein Wechsel mehr aussteht. Siehe [Einstellungen](settings.md#umschalten). |
-| „dpcc: Der Code-Insight-Anbieter ist nicht mehr dpcc …; dpcc ist aus (Betriebsart Aus). Zum Einschalten auf der Seite dpcc die Betriebsart Plugin wählen.“ | Beim Start: dpcc hatte sich als Anbieter eingetragen, die IDE startete aber mit einem anderen (in den Optionen der IDE geändert oder von der IDE zurückgeschrieben). Zum Einschalten wieder „Plugin“ wählen. |
-| „dpcc: Betriebsart Server: dpcc hat den Code-Insight-Anbieter der IDE auf DelphiLSP gestellt; wirkt nach dem Neustart von Delphi …“ | Nach Betriebsart Server und OK aus Plugin oder einem anderen Anbieter, wenn das Feld nicht mitgehen konnte (wie oben). Erst nach dem Neustart startet die IDE `dpcc.LspServer.exe`. Ging das Feld in Delphi 13 mit, gilt der Wechsel sofort, ohne diese Meldung. In Delphi 12 steht nach einem Wechsel der Betriebsart mit OK statt dessen die Zeile zum Neustart (siehe oben). |
-| „dpcc: Betriebsart Server: Beim nächsten Start des Code-Insight-Servers der IDE (nächstes Öffnen einer Projektgruppe) startet dpcc.LspServer.exe an Stelle von DelphiLSP.exe; ein schon laufendes DelphiLSP bleibt bis dahin.“ bzw. „dpcc: Betriebsart Aus: Beim nächsten Öffnen einer Projektgruppe startet die IDE wieder das originale DelphiLSP …“ | Delphi 13: nach einem Wechsel zwischen Aus und Server. Die Meldung zu Server erscheint auch nach einem sofortigen Wechsel auf Server (Delphi 13), wenn schon ein originales DelphiLSP lief (etwa nach einem Wechsel auf Plugin oder Aus in derselben Sitzung). Die Projektgruppe schließen und wieder öffnen. In Delphi 12 erscheinen beide nicht; dort gilt der Wechsel nach dem Neustart (Zeile zum Neustart, siehe oben). |
-| „… Für den Server hat dpcc in den Code-Insight-Optionen der IDE eingeschaltet: …. Diese Optionen liest die IDE erst beim nächsten Start von Delphi; bis dahin gelten die bisherigen.“ | Steht hinter einer der beiden Zeilen davor oder allein beim Start (etwa beim ersten Start nach der Installation mit der Vorgabe Server), wenn dpcc für die Betriebsart Server `Auto Code Completions`, `Auto Invoke`, `Auto Code Parameters` oder `Declaration Information` eingeschaltet hat. Delphi neu starten, dann fragt die IDE den Server auch damit. |
-| „dpcc: Betriebsart Server ist aus: In den Optionen der IDE ist ein anderer Code-Insight-Anbieter gewählt (…).“ | Beim Start: Server war gewählt, der Anbieter ist aber weder DelphiLSP noch leer. dpcc gilt als Aus. Dort DelphiLSP wählen und auf der Seite dpcc „Server“. |
+| „dpcc: Der Code-Insight-Anbieter ist nicht mehr dpcc …; dpcc ist aus (Betriebsart Aus). Zum Einschalten auf der Seite dpcc die Betriebsart Plugin oder Server wählen.“ | Beim Start: dpcc hatte sich als Anbieter eingetragen, die IDE startete aber mit einem anderen (in den Optionen der IDE geändert oder von der IDE zurückgeschrieben). Zum Einschalten wieder „Plugin“ oder „Server“ wählen. |
+| „dpcc: Server gewählt; dpcc.LspServer.exe wurde nicht gefunden, deshalb antwortet der eingebaute Sprachserver von dpcc.“ | Betriebsart Server ohne die EXE: dpcc arbeitet mit dem eingebauten Sprachserver weiter. Im Setup die Komponente „LSP-Server“ wählen (siehe [oben](#server-gewählt-aber-dpcclspserverexe-läuft-nicht)). |
+| „… Sprachserver: dpcc.LspServer.exe hat Version …, das Plugin …; er arbeitet trotzdem. Plugin und Server aus demselben Stand installieren.“ | Die Version der EXE passt nicht zum Plugin. Der Server arbeitet trotzdem; dieselbe Zeile steht in `dpcc.log`. |
 | „dpcc ist in den Optionen der IDE als Code-Insight-Anbieter für Delphi gewählt …“ | Einmal je Sitzung, wenn dpcc der gewählte Anbieter ist: Strg+Klick läuft über dpcc, Error Insight und die übrigen Dienste von DelphiLSP fehlen. Siehe [Bedienung](usage.md#wenn-dpcc-als-anbieter-gewählt-ist). In Delphi 12 nur noch in der Sitzung, bevor der Anbieter nach dem Neustart wieder DelphiLSP ist. |
 
 ## Der Server ist abgestürzt
@@ -292,6 +297,10 @@ nicht mehr von selbst neu (siehe [Der Server ist abgestürzt](#der-server-ist-ab
   dpcc fragt „Server neu starten?“. Mit **Ja** startet er neu, und die Zählung beginnt von vorn. Mit **Nein** bleibt
   er beendet, bis die IDE neu gestartet wird.
 - Die Ursache steht im Protokoll.
+- In der Betriebsart Server ist der Server ein eigener Prozess (`dpcc.LspServer.exe`): Sein Absturz reißt die IDE
+  nicht mit. Der Satz „wer antwortet“ lautet dann „Server gewählt; dpcc.LspServer.exe (PID n) ist beendet, dpcc
+  startet es mit der nächsten Anfrage neu.“ Warnungen und Fehler des Servers stehen in seinem eigenen Protokoll unter
+  `%LOCALAPPDATA%\dpcc.LspServer\Logs\LspServer`.
 
 ## Die IDE stürzt mit Stapelüberlauf in clr.dll ab
 
@@ -313,8 +322,9 @@ Code-Insight-Manager von Delphi 12 nicht DelphiLSP ist, etwa mit dem klassischen
 Mit DelphiLSP als Anbieter tritt der Absturz nicht auf. Delphi 13 ist nicht betroffen. Delphi CE 12.1 Patch 1 behebt
 es nicht.
 
-Seit dieser Fassung bleibt DelphiLSP in Delphi 12 in jeder Betriebsart von dpcc der Manager, auch in Plugin (siehe
-[Einstellungen](settings.md#betriebsart-plugin-in-delphi-12)); der Parser läuft dann nicht. Übrig bleiben:
+Seit dieser Fassung bleibt DelphiLSP in Delphi 12 in jeder Betriebsart von dpcc der Manager, auch in Plugin und
+Server (siehe [Einstellungen](settings.md#plugin-und-server-in-delphi-12)); der Parser läuft dann nicht. Übrig
+bleiben:
 
 - die Sitzung, in der dpcc einen früher eingetragenen Manager dpcc auf DelphiLSP zurückstellt (bis zum Neustart);
 - ein von Hand gewählter anderer Manager;
@@ -486,7 +496,8 @@ Server-Anfragen und Abfragen der Vervollständigung.
 
 Der Server schreibt ein anonymes Protokoll seiner Anfragen und Indexaufbauten nach
 `%LOCALAPPDATA%\dpcc\Logs\Diagnose\diag-<Datum>-<Prozess>.log`, eine Datei je Tag und Prozess, 7 Tage lang
-(`diagnostics.log`, `diagnostics.logDays` in `settings.json`).
+(`diagnostics.log`, `diagnostics.logDays` in `settings.json`). In der Betriebsart Server schreibt
+`dpcc.LspServer.exe` es in seine eigene Ablage, nach `%LOCALAPPDATA%\dpcc.LspServer\Logs\Diagnose`.
 
 Den Speicher des IDE-Prozesses meldet es in Zeilen „mem“: beim Start und am Ende jedes Indexaufbaus und spätestens alle
 10 Minuten, sobald eine Anfrage endet. Beispiel:

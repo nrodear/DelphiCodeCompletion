@@ -5,7 +5,8 @@
 Version 0.1.0
 
 dpcc est un plugin (paquet de conception) pour l'IDE Delphi. Il apporte sa propre complétion de code, qui construit
-dans le processus de l'IDE son propre index du projet, des chemins de recherche et de la bibliothèque.
+son propre index du projet, des chemins de recherche et de la bibliothèque : dans le processus de l'IDE ou, dans le
+mode Server, dans un processus séparé (`dpcc.LspServer.exe`).
 
 Documentation détaillée : [docs/fr/index.md](docs/fr/index.md).
 
@@ -21,12 +22,15 @@ Documentation détaillée : [docs/fr/index.md](docs/fr/index.md).
 - **Complétion FieldByName** : noms de champs dans `FieldByName('…')` et composants des fiches (DFM) du projet.
 
 dpcc fonctionne, pour chaque version de Delphi, dans l'un de trois modes (**Tools › Options › Third Party › dpcc**).
-Dans le mode Plugin (fournisseur dpcc), la liste après « . » et l'aide aux paramètres à « ( » et « , »
-viennent aussi de dpcc. Dans le mode Off, Delphi travaille avec DelphiLSP sans dpcc. Dans le mode Server (par défaut
-après l'installation ; sans `dpcc.LspServer.exe`, Plugin s'applique), l'IDE affiche ses propres fenêtres, les réponses
-viennent de `dpcc.LspServer.exe` au lieu de `DelphiLSP.exe`. Dans Delphi 13, le passage depuis ou vers Plugin change
-de fournisseur (avec OK immédiatement ou après le redémarrage de Delphi) ; dans Delphi 12, le fournisseur reste
-DelphiLSP, et tout changement de mode ne prend effet qu'après le redémarrage de Delphi 12.
+Dans le mode Plugin, la liste après « . » et l'aide aux paramètres à « ( » et « , » viennent aussi de dpcc ; son
+serveur de langage tourne dans l'IDE. Le mode Server (par défaut après l'installation ; sans `dpcc.LspServer.exe`,
+Plugin s'applique) affiche les mêmes fenêtres, mais le serveur de langage tourne comme processus séparé,
+`dpcc.LspServer.exe`, que dpcc lance lui-même : l'index se trouve hors de l'IDE, et un plantage du serveur
+n'entraîne pas l'IDE. Dans le mode Off, Delphi travaille avec DelphiLSP sans dpcc. Dans Delphi 13, dpcc est le
+fournisseur Code Insight en Plugin et en Server ; un passage depuis ou vers Off le bascule (avec OK immédiatement ou
+après le redémarrage de Delphi), et Delphi 13 passe de Plugin à Server et inversement avec OK, immédiatement. Dans
+Delphi 12, le fournisseur reste DelphiLSP, et tout changement de mode ne prend effet qu'après le redémarrage de
+Delphi 12.
 Détails : [Utilisation](docs/fr/usage.md#interaction-avec-delphilsp),
 [Réglages](docs/fr/settings.md#mode-de-fonctionnement) et [Serveur LSP](docs/fr/lsp-server.md#mode-server).
 
@@ -78,7 +82,8 @@ L'entrée prend effet au prochain démarrage de l'IDE. Toutes les étapes, la v�
 À partir des BPL compilées des deux groupes, `Tools\Build-Setup.ps1` crée avec Inno Setup 6 le programme
 d'installation `installer\Output\dpccSetup-<version>.exe`. Il installe dpcc pour l'utilisateur courant dans Delphi 12
 et/ou 13, sans droits d'administrateur, et définit lui-même les Known Packages et le PATH de l'IDE. Le composant « LSP server » ajoute
-`dpcc.LspServer.exe` pour le mode Server ; un ZIP contenant l'EXE est créé à côté. Voir
+`dpcc.LspServer.exe` pour le mode Server ; un ZIP contenant l'EXE est créé à côté (aussi comme serveur LSP autonome
+pour d'autres éditeurs). Voir
 [Installer avec le programme d'installation](docs/fr/installation.md#installer-avec-le-programme-dinstallation).
 
 Les options se trouvent sous **Tools › Options › Third Party › dpcc** : [Réglages](docs/fr/settings.md).
