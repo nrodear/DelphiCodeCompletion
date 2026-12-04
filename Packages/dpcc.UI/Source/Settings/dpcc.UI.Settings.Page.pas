@@ -17,19 +17,18 @@
 // Registry-Wert wie das frühere Diagnose = 1); sein Hint nennt die Protokolldatei (DiagnoseFile, von der IDE-Schicht).
 // Seit CI-OPT im Abschnitt Vervollständigung zuerst „Nach dem Punkt automatisch öffnen“ (OpenAfterDot) und vor dem
 // Lernen „Reservierte Wörter in der Liste zeigen“ (ShowKeywords, completion.keywords); beide mit Hint, ab wann sie
-// wirken. Grau ist alles außerhalb der Betriebsart Plugin, seit S1 außer „Reservierte Wörter in der Liste zeigen“ und
-// „Unit automatisch in uses eintragen“ (AutoUses, completion.autoUses) in der Betriebsart Server: Beide liest auch
-// dpcc.LspServer.exe aus settings.json.
+// wirken. Grau ist alles in der Betriebsart Aus; in Plugin und Server sind alle Optionen bedienbar (seit dem
+// 04.12.2026 zeigt dpcc in beiden dieselben Fenster, nur der Sprachserver läuft in Server als eigener Prozess).
 // Seit den IDE-Vorlagen hinter den reservierten Wörtern „Code-Vorlagen der IDE in der Liste zeigen“
-// (TDpccPluginSettings.IdeTemplates, nur Plugin) mit Hint.
+// (TDpccPluginSettings.IdeTemplates) mit Hint.
 // Seit K1 zuletzt im Abschnitt Vervollständigung der Schalter für den Befehl „Anweisung vervollständigen“
-// (TDpccPluginSettings.CompleteStatement) mit Hint; bedienbar in Plugin und Server (TDpccCompletionView.ServerOption).
+// (TDpccPluginSettings.CompleteStatement) mit Hint.
 // Seit K2 unter „Klammern bei Methoden ergänzen“ eingerückt „Argumente beim Übernehmen vorbelegen“
-// (TDpccPluginSettings.ArgumentPlaceholders, nur Plugin) mit Hint.
+// (TDpccPluginSettings.ArgumentPlaceholders) mit Hint.
 // Seit Stufe 2 von dpcc.LspServer.exe steht oben statt des Hauptschalters die Betriebsart als Dreifachwahl (Aus,
 // Plugin, Server; TDpccPluginSettings.Mode), je mit einem gedämpften Satz darunter. „Server“ ist nur wählbar, wenn die
 // IDE-Schicht den Ort von dpcc.LspServer.exe gesetzt hat (ServerExe); sonst steht darunter ein Hinweis.
-// Sperren: Betriebsart nicht Plugin → alle Optionen und „Verlauf zurücksetzen“ grau; „Werte beim Debuggen“ zusätzlich
+// Sperren: Betriebsart Aus → alle Optionen und „Verlauf zurücksetzen“ grau; „Werte beim Debuggen“ zusätzlich
 // grau, wenn „Eigener Tooltip“ aus ist, „Argumente beim Übernehmen vorbelegen“, wenn „Klammern bei Methoden ergänzen“
 // aus ist. „Index neu aufbauen“, „Jetzt prüfen“ und „Ablauf protokollieren“ hängen nicht
 // an der Betriebsart.
@@ -1067,16 +1066,14 @@ end;
 procedure TDpccSettingsPage.UpdateLocks;
 var
   mEntry: TDpccSettingsPageEntry;
-  mOn, mServer, mEnabled: Boolean;
+  mOn, mEnabled: Boolean;
 begin
   if not FBuilt then
   begin
     Exit;
   end;
-  // Die Optionen gelten nur für die Betriebsart Plugin (eigene Fenster von dpcc); seit S1 bleiben die beiden, die
-  // dpcc.LspServer.exe aus settings.json liest, auch für Server bedienbar (TDpccCompletionView.ServerOption).
-  mOn := Mode = TDpccOperatingMode.Plugin;
-  mServer := Mode = TDpccOperatingMode.Server;
+  // Die Optionen gelten, wo dpcc mit eigenen Fenstern arbeitet: in den Betriebsarten Plugin und Server gleich.
+  mOn := TDpccOperatingModes.Works(Mode);
   // „Server“ nur mit installierter dpcc.LspServer.exe; ist es schon gewählt, bleibt es sichtbar wählbar.
   FServerMissing.Visible := FServerExe = '';
   FModes[TDpccOperatingMode.Server].Enabled := (FServerExe <> '') or FModes[TDpccOperatingMode.Server].Checked;
@@ -1084,14 +1081,14 @@ begin
   ArrangeModes;
   for mEntry in FEntries do
   begin
-    // „Ablauf protokollieren“ (LOG1) auch ohne Plugin-Betrieb: Das Protokoll zeigt dann, warum dpcc nicht zuständig
-    // ist.
+    // „Ablauf protokollieren“ (LOG1) auch in der Betriebsart Aus: Das Protokoll zeigt dann, warum dpcc nicht
+    // zuständig ist.
     if (mEntry.Item.Name = TDpccOperatingModes.cValuePrefix) or (mEntry.Control = FRebuild) or
       (mEntry.Control = FCheckIde) or (mEntry.Control = FDiagnose) then
     begin
       Continue;
     end;
-    mEnabled := mOn or (mServer and TDpccCompletionView.ServerOption(mEntry.Item.Name));
+    mEnabled := mOn;
     mEntry.Control.Enabled := mEnabled;
     if mEntry.Caption <> nil then
     begin

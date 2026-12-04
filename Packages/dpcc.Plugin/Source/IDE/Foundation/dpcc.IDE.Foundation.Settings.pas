@@ -24,13 +24,17 @@
 // behält die bisherigen Namen.
 // Seit CI-OPT speichert SaveAdoption beim Start die einmal aus der IDE übernommenen Startwerte (OpenAfterDot,
 // completion.keywords) und die Merker „IdeAdopted …“; die übrigen Werte schreibt weiter nur Update.
-// Delphi 12 (Entscheidung vom 03.12.2026): PluginBesideLsp sagt den übrigen Teilen, dass dpcc in der Betriebsart Plugin
-// neben DelphiLSP arbeitet (der Code-Insight-Manager der IDE bleibt DelphiLSP, TDpccIdeCheck.PluginKeepsLsp) und seine
-// Auslöser für „.“, „(“ und „,“ selbst erkennen muss.
+// Delphi 12 (Entscheidung vom 03.12.2026): PluginBesideLsp sagt den übrigen Teilen, dass dpcc neben DelphiLSP arbeitet
+// (der Code-Insight-Manager der IDE bleibt DelphiLSP, TDpccIdeCheck.PluginKeepsLsp) und seine Auslöser für „.“, „(“
+// und „,“ selbst erkennen muss.
+// Server nach Art des Plugins (Entscheidung vom 04.12.2026): dpcc arbeitet in den Betriebsarten Plugin UND Server
+// gleich (eigene Fenster, Auslöser, Tasten, Tooltip); in Server startet das Plugin dpcc.LspServer.exe selbst, in
+// Plugin läuft der Sprachserver in der IDE. EffectiveEnabled ist die eine Abfrage „dpcc arbeitet in dieser Sitzung“
+// (TDpccOperatingModes.Works), und PluginBesideLsp gilt für beide.
 // Wirksame Betriebsart (Auftrag MS, Schritt 2, Entscheidung vom 03.12.2026): Unter Delphi 12 gilt ein Wechsel der
 // Betriebsart erst nach dem Neustart. Current.Mode ist die gewählte (gespeicherte) Betriebsart: für das Speichern, die
 // Anzeige der Wahl auf der Seite und den Registry-Plan für den nächsten Start. Alles, was die laufende Sitzung tut
-// (Umleitung, eingebauter Server, eigene Fenster, Auslöser, Verbergen der IDE-Tooltips), fragt EffectiveMode bzw.
+// (Sprachserver von dpcc, eigene Fenster, Auslöser, Verbergen der IDE-Tooltips), fragt EffectiveMode bzw.
 // EffectiveEnabled: unter Delphi 12 die Betriebsart, mit der die Sitzung begann (StartMode), unter Delphi 13 wie
 // bisher die gewählte (Regel in TDpccModeState.EffectiveMode). Die Startbetriebsart steht nach dem Abgleich beim Start
 // fest (FixStartMode, nach TDpccIdeInsightSwitch.ApplyAtStart, also nach Überführung, Vorgabe und Plan) und gilt je
@@ -74,15 +78,15 @@ type
     /// mit eigenem Registry-Profil (bds -r) Profil und Version, z. B. "dpccSwitchTest 23.0".</summary>
     class function IdeScope: string; static;
     /// <summary>Einmal True, wenn beim Laden für diese Version weder ein eigener Wert der Betriebsart noch das frühere
-    /// Enabled stand (erster Start nach der Installation): Dann gilt die Vorgabe Server (Anbieter DelphiLSP auch aus
-    /// einem anderen), ohne installierte dpcc.LspServer.exe die Vorgabe Plugin (Anbieter dpcc, unter Delphi 12
-    /// DelphiLSP).</summary>
+    /// Enabled stand (erster Start nach der Installation): Dann gilt die Vorgabe Server, ohne installierte
+    /// dpcc.LspServer.exe die Vorgabe Plugin (in beiden Anbieter dpcc, unter Delphi 12 DelphiLSP).</summary>
     class function TakeFreshDefault: Boolean; static;
     /// <summary>Nach Update (Optionsseite, gezogene Breite): z. B. Hauptschalter und Tooltips abgleichen (#494).
     /// </summary>
     class property OnChanged: TProc read FOnChanged write FOnChanged;
-    /// <summary>Delphi 12, Betriebsart Plugin: dpcc ist an, der Code-Insight-Manager der IDE bleibt aber DelphiLSP
-    /// (TDpccIdeCheck.PluginKeepsLsp). Die IDE fragt dpcc dann bei „.“, „(“ und „,“ nicht; dpcc erkennt sie selbst.
+    /// <summary>Delphi 12, Betriebsarten Plugin und Server: dpcc arbeitet, der Code-Insight-Manager der IDE bleibt aber
+    /// DelphiLSP (TDpccIdeCheck.PluginKeepsLsp). Die IDE fragt dpcc dann bei „.“, „(“ und „,“ nicht; dpcc erkennt sie
+    /// selbst.
     /// Unter Delphi 13 immer False. Nach der wirksamen Betriebsart (EffectiveEnabled).</summary>
     class function PluginBesideLsp: Boolean; static;
     /// <summary>Gilt in dieser IDE ein Wechsel der Betriebsart erst nach dem Neustart (Delphi 12,
@@ -100,7 +104,8 @@ type
     /// <summary>Wirksame Betriebsart der laufenden Sitzung (TDpccModeState.EffectiveMode): unter Delphi 12 StartMode,
     /// unter Delphi 13 die gewählte (Current.Mode). Danach richtet sich alles Laufzeitverhalten.</summary>
     class function EffectiveMode: TDpccOperatingMode; static;
-    /// <summary>Wirksame Betriebsart ist Plugin (früher „Hauptschalter an“, Current.Enabled).</summary>
+    /// <summary>dpcc arbeitet in dieser Sitzung: Die wirksame Betriebsart ist Plugin oder Server
+    /// (TDpccOperatingModes.Works; früher „Hauptschalter an“).</summary>
     class function EffectiveEnabled: Boolean; static;
     /// <summary>Gewählt ist eine andere Betriebsart als die wirksame (nur Delphi 12): gilt nach dem Neustart.
     /// </summary>
@@ -122,7 +127,7 @@ uses
   dpcc.Core.Settings.IdeCheck,
   dpcc.Core.Editor.CodeInsightKeys,
   dpcc.Core.Diagnostics.Guard,
-  dpcc.IDE.Foundation.LspRedirect,
+  dpcc.IDE.Foundation.ModeReport,
   ToolsAPI;
 
 type
@@ -416,7 +421,7 @@ begin
   GState.Settings.ModeFromDefault := False;
   mServerMissing := False;
   if GFreshDefault and (GState.Settings.Mode = TDpccOperatingMode.Server) and
-    (TDpccLspRedirectHook.ServerExe = '') then
+    (TDpccOwnServer.ExeName = '') then
   begin
     mServerMissing := True;
     GState.Settings.Mode := TDpccOperatingModes.DefaultFor(False);
@@ -497,7 +502,7 @@ end;
 
 class function TDpccIdeSettings.EffectiveEnabled: Boolean;
 begin
-  Result := EffectiveMode = TDpccOperatingMode.Plugin;
+  Result := TDpccOperatingModes.Works(EffectiveMode);
 end;
 
 class function TDpccIdeSettings.SwitchPending: Boolean;
@@ -549,8 +554,8 @@ end;
 
 class function TDpccIdeSettings.PluginBesideLsp: Boolean;
 begin
-  // Wirksame Betriebsart Plugin (unter Delphi 12 die vom Start); die Version nach CompilerVersion (IdeVersion), auch
-  // mit eigenem Registry-Profil.
+  // Wirksame Betriebsart Plugin oder Server (unter Delphi 12 die vom Start); die Version nach CompilerVersion
+  // (IdeVersion), auch mit eigenem Registry-Profil.
   Result := TDpccIdeCheck.PluginKeepsLsp(IdeVersion) and EffectiveEnabled;
 end;
 

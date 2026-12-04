@@ -116,17 +116,17 @@ const
      'dpcc: Ablaufprotokoll aus.',
      'Aus – Delphi arbeitet ohne dpcc',
      'Plugin – Code Insight von dpcc im Editor',
-     'Server – dpcc.LspServer.exe an Stelle von DelphiLSP (Vorgabe)',
-     'Delphi nutzt seinen eigenen Code-Insight-Anbieter (DelphiLSP); dpcc zeigt keine Fenster und leitet nichts um.',
-     'dpcc zeigt im Editor eigene Liste, Tooltip und Parameter-Hint. In Delphi 13 wird dpcc dafür ' +
-     'Code-Insight-Anbieter; der Wechsel wirkt mit OK sofort, wenn das Feld „Code Insight-Manager“ der IDE (Editor › ' +
-     'Sprache, Sprache Delphi) im selben Dialog mitgegangen ist, sonst nach dem Neustart. In Delphi 12 bleibt ' +
-     'DelphiLSP Anbieter (Error Insight, Strg+Klick) und dpcc arbeitet daneben.',
-     'Delphi bleibt im LSP-Betrieb und zeigt seine eigenen Fenster; die Antworten liefert dpcc.LspServer.exe statt ' +
-     'DelphiLSP.exe. Error Insight bleibt leer. dpcc schaltet in den Code-Insight-Optionen der IDE ' +
-     'Programmierhilfe, Automatisch aufrufen, Code-Parameter und die drei Kurzhinweise ein und stellt sie beim ' +
-     'Verlassen von Server zurück; die IDE liest sie erst beim nächsten Start. In Delphi 12 gilt jeder Wechsel nach ' +
-     'dem Neustart, in Delphi 13 der zwischen Aus und Server beim nächsten Öffnen einer Projektgruppe.',
+     'Server – dpcc.LspServer.exe als eigener Prozess (Vorgabe)',
+     'Delphi nutzt seinen eigenen Code-Insight-Anbieter (DelphiLSP); dpcc zeigt keine Fenster und startet keinen ' +
+     'Sprachserver.',
+     'dpcc zeigt im Editor eigene Liste, Tooltip und Parameter-Hint; sein Sprachserver läuft in der IDE. In ' +
+     'Delphi 13 wird dpcc dafür Code-Insight-Anbieter; der Wechsel wirkt mit OK sofort, wenn das Feld „Code ' +
+     'Insight-Manager“ der IDE (Editor › Sprache, Sprache Delphi) im selben Dialog mitgegangen ist, sonst nach dem ' +
+     'Neustart. In Delphi 12 bleibt DelphiLSP Anbieter (Error Insight, Strg+Klick) und dpcc arbeitet daneben.',
+     'Dieselben Fenster wie Plugin; der Sprachserver läuft aber als eigener Prozess dpcc.LspServer.exe, den dpcc ' +
+     'selbst startet. Der Index liegt damit außerhalb der IDE, und ein Absturz des Servers reißt die IDE nicht ' +
+     'mit. Für die IDE gilt dasselbe wie bei Plugin. Zwischen Plugin und Server wechselt Delphi 13 mit OK sofort; ' +
+     'in Delphi 12 gilt jeder Wechsel nach dem Neustart.',
      'Nicht wählbar: dpcc.LspServer.exe ist nicht installiert (im Setup die Komponente „LSP-Server“ wählen).',
      'Programm: %s',
      'Nach dem Punkt automatisch öffnen',
@@ -134,14 +134,10 @@ const
      'Neustart.',
      'Reservierte Wörter in der Liste zeigen',
      'Schlüsselwörter wie begin, if oder procedure, passend zur Stelle und erst ab einem getippten Zeichen, nie ' +
-     'nach „.“. Im Server-Betrieb zeigt die Liste der IDE sie nur, wenn zusätzlich die IDE-Option „Reservierte ' +
-     'Wörter anzeigen“ an ist (dort auch ohne getipptes Zeichen); ist einer der beiden aus, fehlen sie. Liegt als ' +
-     'completion.keywords in settings.json; wirkt nach OK ohne Neustart ab der nächsten Liste.',
-     'Übernimmt man einen Namen aus einer Unit, die noch nicht im uses steht, trägt dpcc die Unit dort ein. Im ' +
-     'Server-Betrieb ist der uses-Eintrag ein eigener Rückgängig-Schritt: Bis zum Stand vor dem Übernehmen sind es ' +
-     'drei Schritte, wenn ein Wortanfang getippt war, sonst zwei. Aus: im ' +
-     'Plugin-Betrieb nur der Name ohne uses-Eintrag, im Server-Betrieb keine Vorschläge aus nicht eingebundenen ' +
-     'Units. Liegt als completion.autoUses in settings.json; wirkt nach OK ohne Neustart ab der nächsten Liste.',
+     'nach „.“. Liegt als completion.keywords in settings.json; wirkt nach OK ohne Neustart ab der nächsten Liste.',
+     'Übernimmt man einen Namen aus einer Unit, die noch nicht im uses steht, trägt dpcc die Unit dort ein. Aus: ' +
+     'nur der Name ohne uses-Eintrag. Liegt als completion.autoUses in settings.json; wirkt nach OK ohne Neustart ' +
+     'ab der nächsten Liste.',
      'Code-Vorlagen der IDE in der Liste zeigen',
      'Vorlagen wie for, try..finally oder case (samt eigenen) erscheinen ab einem getippten Zeichen an passender ' +
      'Stelle, nie nach „.“; Übernehmen setzt sie über die IDE ein, Tab springt zwischen ihren Punkten. Vorlagen ' +
@@ -200,17 +196,17 @@ const
      'dpcc: Flow log off.',
      'Off – Delphi works without dpcc',
      'Plugin – Code Insight by dpcc in the editor',
-     'Server – dpcc.LspServer.exe instead of DelphiLSP (default)',
-     'Delphi uses its own Code Insight provider (DelphiLSP); dpcc shows no windows and redirects nothing.',
-     'dpcc shows its own list, tooltip and parameter hint in the editor. In Delphi 13, dpcc becomes the Code ' +
-     'Insight provider for this; switching takes effect on OK if the IDE''s “Code Insight Manager” field (Editor › ' +
-     'Language, language Delphi) followed in the same dialog, otherwise after a restart. In Delphi 12, DelphiLSP ' +
-     'stays the provider (Error Insight, Ctrl+click) and dpcc works beside it.',
-     'Delphi stays in LSP mode and shows its own windows; the answers come from dpcc.LspServer.exe instead of ' +
-     'DelphiLSP.exe. The IDE''s error marks (Error Insight) stay empty. dpcc turns on code completion, auto ' +
-     'invoke, code parameters and the three tooltips in the IDE''s Code Insight options and restores them when ' +
-     'leaving Server; the IDE reads them only at the next start. In Delphi 12 every change of mode takes effect ' +
-     'after a restart, in Delphi 13 the one between Off and Server when a project group is next opened.',
+     'Server – dpcc.LspServer.exe as a separate process (default)',
+     'Delphi uses its own Code Insight provider (DelphiLSP); dpcc shows no windows and starts no language server.',
+     'dpcc shows its own list, tooltip and parameter hint in the editor; its language server runs inside the IDE. ' +
+     'In Delphi 13, dpcc becomes the Code Insight provider for this; switching takes effect on OK if the IDE''s ' +
+     '“Code Insight Manager” field (Editor › Language, language Delphi) followed in the same dialog, otherwise ' +
+     'after a restart. In Delphi 12, DelphiLSP stays the provider (Error Insight, Ctrl+click) and dpcc works ' +
+     'beside it.',
+     'The same windows as Plugin, but the language server runs as a separate process, dpcc.LspServer.exe, which ' +
+     'dpcc starts itself. The index is kept outside the IDE, and a crash of the server does not take the IDE down. ' +
+     'For the IDE the same applies as for Plugin. Delphi 13 switches between Plugin and Server on OK at once; in ' +
+     'Delphi 12 every change of mode takes effect after a restart.',
      'Not available: dpcc.LspServer.exe is not installed (select the component “LSP server” in the setup).',
      'Program: %s',
      'Open automatically after the dot',
@@ -218,14 +214,11 @@ const
      'restart.',
      'Show reserved words in the list',
      'Keywords such as begin, if or procedure, depending on the position and only after a typed character, never ' +
-     'after “.”. In Server mode the IDE''s list shows them only if the IDE option “Show reserved words” is on as ' +
-     'well (there also without a typed character); if either is off, they are missing. Stored as ' +
-     'completion.keywords in settings.json; takes effect after OK without a restart, from the next list on.',
-     'When you accept a name from a unit that is not in uses yet, dpcc adds the unit there. In Server mode the uses ' +
-     'entry is an undo step of its own: getting back to the state before accepting takes three steps if the start ' +
-     'of the word was typed, otherwise two. Off: in Plugin mode only the name without a uses ' +
-     'entry, in Server mode no suggestions from units that are not in uses. Stored as completion.autoUses in ' +
-     'settings.json; takes effect after OK without a restart, from the next list on.',
+     'after “.”. Stored as completion.keywords in settings.json; takes effect after OK without a restart, from the ' +
+     'next list on.',
+     'When you accept a name from a unit that is not in uses yet, dpcc adds the unit there. Off: only the name ' +
+     'without a uses entry. Stored as completion.autoUses in settings.json; takes effect after OK without a ' +
+     'restart, from the next list on.',
      'Show the IDE''s code templates in the list',
      'Templates such as for, try..finally or case (including your own) appear after a typed character where they ' +
      'fit, never after “.”; accepting inserts them through the IDE, Tab jumps between their points. Templates ' +

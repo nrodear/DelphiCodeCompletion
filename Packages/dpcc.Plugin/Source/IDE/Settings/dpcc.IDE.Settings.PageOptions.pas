@@ -4,7 +4,9 @@
 // „Index“ der einen Seite): laufende Sitzung anhalten, Index-Caches löschen (TIndexCacheDirectory.Clear, wie früher
 // „Index-Cache löschen“ #184) und die Sitzung neu starten. Kennzahlen, „Index löschen“ und andere Befehle an den Server
 // schickt die Seite seit S4 nicht mehr (der schlanke Server kennt kein workspace/executeCommand); sie startet den
-// Server auch nicht. Die Seite hält die Methodenreferenzen.
+// Server auch nicht. Die Seite hält die Methodenreferenzen. Gelöscht wird der Index des Sprachservers der wirksamen
+// Betriebsart: in Server mit dpcc.LspServer.exe deren eigene Ablage (TDpccLspServerExe.RebuildTarget), sonst die des
+// Plugins.
 // Ohne Warten im Hauptthread: Der Klick stößt den Neuaufbau nur an (TDpccIndexRestart kehrt sofort zurück); das
 // Löschen läuft im Hintergrund-Thread der Sitzung, der Abschluss kommt über ADone im Hauptthread. Den Zustand (läuft,
 // Meldung) hält diese Unit über das Schließen der Seite hinaus (nur Hauptthread); die Seite fragt ihn über
@@ -50,6 +52,7 @@ implementation
 
 uses
   dpcc.Common.Index.Adapters.CacheDirectory,
+  dpcc.Core.Lsp.ServerExe,
   dpcc.UI.Settings.Strings,
   dpcc.IDE.Foundation.Settings,
   dpcc.IDE.Foundation.IdeSettingsCheck,
@@ -100,8 +103,11 @@ begin
   mCleared := 0;
   mError := '';
   try
-    // Pfad im Hauptthread bestimmen; der Thread bekommt nur die Zeichenkette.
-    mRoot := TIndexCacheDirectory.DefaultRoot;
+    // Pfad im Hauptthread bestimmen; der Thread bekommt nur die Zeichenkette. In der wirksamen Betriebsart Server mit
+    // gefundener dpcc.LspServer.exe ist es die Ablage der EXE (das Plugin übergibt ihr denselben Ordner mit
+    // --cache-root), sonst die des Plugins: immer der Index des Sprachservers, der in dieser Betriebsart arbeitet.
+    mRoot := TDpccLspServerExe.RebuildTarget(TDpccOwnServer.Choice(TDpccIdeSettings.EffectiveMode),
+      TIndexCacheDirectory.DefaultRoot, TDpccOwnServer.CacheRoot).Root;
   except
     on E: Exception do
     begin

@@ -4,6 +4,16 @@
 
 [Vue d’ensemble](index.md) › Serveur LSP
 
+> **État au 4 décembre 2026 – nouvelle signification du mode Server :** le plugin démarre lui-même
+> `dpcc.LspServer.exe` comme processus enfant, parle avec lui le Language Server Protocol et affiche les fenêtres
+> de dpcc (liste, infobulle, aide aux paramètres) comme dans le mode Plugin. Le serveur ne remplace plus
+> `DelphiLSP.exe` : la redirection n'existe plus ; dans Delphi 12, DelphiLSP continue de tourner à côté, dans
+> Delphi 13, dpcc est le fournisseur Code Insight. Le serveur garde son propre dossier
+> `%LOCALAPPDATA%\dpcc.LspServer` (cache d'index, journaux) ; « Reconstruire l'index » reconstruit cet index dans
+> le mode Server. Si l'EXE manque, c'est le serveur de langage intégré du plugin qui travaille. Le serveur se
+> termine avec le déchargement du plugin et à la fermeture de l'IDE. Les sections suivantes décrivent encore la
+> redirection de `DelphiLSP.exe` ; sur ce point, elles sont dépassées et seront révisées.
+
 `dpcc.LspServer.exe` est dpcc sous forme de serveur de langage autonome. Il parle le Language Server Protocol sur
 stdin/stdout et remplace `DelphiLSP.exe` dans l’IDE Delphi. À l’intérieur tourne le même serveur que dans le plugin
 (index, complétion, survol, aide aux paramètres, cibles de saut) ; s’y ajoutent la vue structure et le format attendu

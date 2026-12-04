@@ -34,7 +34,7 @@ type
     /// <summary>CI-OPT: „Nach dem Punkt automatisch öffnen“ und „Reservierte Wörter in der Liste zeigen“ (englisch
     /// „Open automatically after the dot“, „Show reserved words in the list“) als Häkchen im Abschnitt
     /// Vervollständigung; Vorgabe an; Hint sagt, ab wann sie wirken; geladen und gespeichert über OpenAfterDot und
-    /// ShowKeywords; grau außerhalb der Betriebsart Plugin.</summary>
+    /// ShowKeywords; frei in Plugin und Server, grau in Aus.</summary>
     [Test]
     [TestCase('Deutsch', 'False')]
     [TestCase('Englisch', 'True')]
@@ -42,7 +42,7 @@ type
     /// <summary>IDE-Vorlagen: „Code-Vorlagen der IDE in der Liste zeigen“ (englisch „Show the IDE's code templates in
     /// the list“) als Häkchen im Abschnitt Vervollständigung direkt hinter „Reservierte Wörter“ und vor dem Lernen,
     /// eingerückt wie die übrigen; Vorgabe an; Hint sagt, ab wann er wirkt; geladen und gespeichert über
-    /// IdeTemplates; grau außerhalb der Betriebsart Plugin (auch in Server).</summary>
+    /// IdeTemplates; frei in Plugin und Server, grau in Aus.</summary>
     [Test]
     [TestCase('Deutsch', 'False')]
     [TestCase('Englisch', 'True')]
@@ -50,7 +50,7 @@ type
     /// <summary>K2: „Argumente beim Übernehmen vorbelegen“ (englisch „Prefill arguments on accept“) als Häkchen im
     /// Abschnitt Beim Übernehmen direkt unter „Klammern bei Methoden ergänzen“, tiefer eingerückt; Vorgabe aus; Hint
     /// sagt, was er tut und ab wann er wirkt; geladen und gespeichert über ArgumentPlaceholders; grau, solange die
-    /// Klammern aus sind, und außerhalb der Betriebsart Plugin (auch in Server).</summary>
+    /// Klammern aus sind, und in der Betriebsart Aus; frei in Plugin und Server.</summary>
     [Test]
     [TestCase('Deutsch', 'False')]
     [TestCase('Englisch', 'True')]
@@ -62,11 +62,12 @@ type
     [TestCase('Deutsch', 'False')]
     [TestCase('Englisch', 'True')]
     procedure CompleteStatementCheckBox(AEnglish: Boolean);
-    /// <summary>S1: „Unit automatisch in uses eintragen“ und „Reservierte Wörter in der Liste zeigen“ sind in Plugin
-    /// und Server bedienbar, in Aus grau; alle übrigen Optionen nur in Plugin. Der Hint von AutoUses sagt, was im
-    /// Server-Betrieb gilt. Mit OK im Server-Betrieb landen beide in settings.json, wo der Server sie liest.</summary>
+    /// <summary>Seit dem 04.12.2026 arbeitet dpcc in Plugin und Server mit denselben Fenstern: Alle Optionen sind in
+    /// beiden Betriebsarten bedienbar, in Aus grau. Der Hint von AutoUses nennt keinen eigenen Server-Betrieb mehr.
+    /// Mit OK in der Betriebsart Server landen „Unit automatisch in uses eintragen“ und „Reservierte Wörter“ in
+    /// settings.json, wo auch dpcc.LspServer.exe sie liest.</summary>
     [Test]
-    procedure ServerModeKeepsServerOptionsEditable;
+    procedure ServerModeKeepsAllOptionsEditable;
     /// <summary>LOG1: „Ablauf protokollieren (Log)“ (englisch „Log the flow (log file)“) als Häkchen zuletzt im
     /// Abschnitt IDE; Vorgabe aus, geladen und gespeichert über TDpccPluginSettings.Diagnose; hängt nicht am
     /// Hauptschalter; der Hint nennt die Datei, sobald die IDE-Schicht sie setzt.</summary>
@@ -90,9 +91,9 @@ type
     [Test]
     procedure ModeChangedOnlyForUserChoice;
     /// <summary>Betriebsart (Stufe 2 von dpcc.LspServer.exe): drei Optionsfelder Aus, Plugin, Server in einer Gruppe,
-    /// je mit Satz darunter (deutsch und englisch); Vorgabe Server (Zusatz nur dort); nur Plugin gibt die Optionen frei; ohne
-    /// dpcc.LspServer.exe ist Server grau mit Hinweis, mit ihr wählbar samt Ort im Hint; geladen und gespeichert über
-    /// TDpccPluginSettings.Mode.</summary>
+    /// je mit Satz darunter (deutsch und englisch); Vorgabe Server (Zusatz nur dort); Plugin und Server geben die
+    /// Optionen frei, Aus sperrt sie; ohne dpcc.LspServer.exe ist Server grau mit Hinweis, mit ihr wählbar samt Ort im
+    /// Hint; geladen und gespeichert über TDpccPluginSettings.Mode. Die Sätze nennen keine Umleitung mehr.</summary>
     [Test]
     [TestCase('Deutsch', 'False')]
     [TestCase('Englisch', 'True')]
@@ -349,6 +350,18 @@ begin
     begin
       Assert.IsTrue(mEntry.Control.Enabled, mEntry.Item.Name + ' wieder an');
     end;
+    // Server gibt dasselbe frei wie Plugin (dieselben Fenster von dpcc), auch aus Aus heraus.
+    mPage.Mode := TDpccOperatingMode.Off;
+    mPage.ServerExe := 'X:\dpcc\server\win64\dpcc.LspServer.exe';
+    mPage.Mode := TDpccOperatingMode.Server;
+    for mEntry in mPage.Entries do
+    begin
+      Assert.IsTrue(mEntry.Control.Enabled, mEntry.Item.Name + ' in Server an');
+      if mEntry.Caption <> nil then
+      begin
+        Assert.IsTrue(mEntry.Caption.Enabled, mEntry.Item.Name + ': Beschriftung in Server an');
+      end;
+    end;
     mPage.Mode := TDpccOperatingMode.Off;
     Assert.IsFalse(mPage.ControlOf('IndexExtraSourceFolders').Enabled, 'Quellordner nach Klick grau');
     Assert.IsFalse(mPage.ResetHistory.Enabled, 'Verlauf zurücksetzen nach Klick grau');
@@ -448,7 +461,12 @@ begin
     Assert.IsFalse(mPage.ServerMissing.Visible, 'kein Hinweis');
     Assert.IsTrue(ContainsText(mPage.ModeButton[TDpccOperatingMode.Server].Hint,
       'X:\dpcc\server\win64\dpcc.LspServer.exe'), 'Ort im Hint');
-    // Nur Plugin gibt die Optionen frei; jede Art geladen und gespeichert.
+    // Die Sätze unter den Optionsfeldern: Server als eigener Prozess, keine Umleitung von DelphiLSP mehr.
+    Assert.IsTrue(ContainsText(mPage.ModeButton[TDpccOperatingMode.Server].Caption, 'dpcc.LspServer.exe'),
+      mPage.ModeButton[TDpccOperatingMode.Server].Caption);
+    Assert.IsFalse(ContainsText(mPage.ModeButton[TDpccOperatingMode.Server].Caption, 'DelphiLSP'),
+      mPage.ModeButton[TDpccOperatingMode.Server].Caption);
+    // Plugin und Server geben die Optionen frei, Aus sperrt sie; jede Art geladen und gespeichert.
     for mMode := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
     begin
       mSettings := PluginDefaults;
@@ -459,8 +477,8 @@ begin
       begin
         Assert.IsTrue((mOther = mMode) = mPage.ModeButton[mOther].Checked, 'genau eine gewählt');
       end;
-      Assert.IsTrue((mMode = TDpccOperatingMode.Plugin) = mPage.ControlOf('AutoParentheses').Enabled,
-        'Optionen nur mit Plugin');
+      Assert.IsTrue(TDpccOperatingModes.Works(mMode) = mPage.ControlOf('AutoParentheses').Enabled,
+        'Optionen mit Plugin und Server');
       Assert.IsTrue(mPage.CheckIde.Enabled or not Assigned(mPage.OnIdeStatus), 'Jetzt prüfen unabhängig');
       Assert.IsTrue(mPage.DiagnoseLog.Enabled, 'Ablauf protokollieren unabhängig');
       mSettings := PluginDefaults;
@@ -1005,18 +1023,40 @@ begin
   end;
 end;
 
-/// <summary>Der längste Satz, den die Messung bilden kann (Aus gewählt, dpcc.LspServer.exe beendet), in ALanguage.
-/// </summary>
+/// <summary>Der längste Satz, den die Messung bilden kann, in ALanguage: aus allen Kombinationen der Angaben (beide
+/// Versionen, jede gewählte und jede Betriebsart vom Start, mit und ohne dpcc.LspServer.exe, sechsstellige
+/// Prozessnummer, DelphiLSP daneben, jeder Stand des Sprachservers).</summary>
 function LongestModeSentence(ALanguage: TDpccLanguage): string;
 var
   mFacts: TDpccModeFacts;
+  mVersion, mText: string;
+  mChosen, mStart: TDpccOperatingMode;
+  mExe, mUses, mAlive, mLsp: Boolean;
+  mOwn: TDpccOwnServerState;
 begin
-  mFacts := TDpccModeFacts.ForSession(TDpccOperatingMode.Off, TDpccOperatingMode.Off, '37.0');
-  mFacts.HookInstalled := True;
-  mFacts.ServerExeFound := True;
-  mFacts.RedirectCount := 1;
-  mFacts.RedirectedPid := 123456;
-  Result := TDpccModeState.Sentence(mFacts, ALanguage);
+  Result := '';
+  for mVersion in ['23.0', '37.0'] do
+    for mChosen := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
+      for mStart := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
+        for mExe := False to True do
+          for mUses := False to True do
+            for mAlive := False to True do
+              for mLsp := False to True do
+                for mOwn := Low(TDpccOwnServerState) to High(TDpccOwnServerState) do
+                begin
+                  mFacts := TDpccModeFacts.ForSession(mChosen, mStart, mVersion);
+                  mFacts.ServerExeFound := mExe;
+                  mFacts.UsesProcess := mUses;
+                  mFacts.ProcessPid := 123456;
+                  mFacts.ProcessAlive := mAlive;
+                  mFacts.LspAlive := mLsp;
+                  mFacts.Own := mOwn;
+                  mText := TDpccModeState.Sentence(mFacts, ALanguage);
+                  if Length(mText) > Length(Result) then
+                  begin
+                    Result := mText;
+                  end;
+                end;
 end;
 
 procedure TDpccSettingsPageTests.LabelsDoNotOverlapFields(AEnglish: Boolean);
@@ -1114,7 +1154,7 @@ begin
   end;
 end;
 
-procedure TDpccSettingsPageTests.ServerModeKeepsServerOptionsEditable;
+procedure TDpccSettingsPageTests.ServerModeKeepsAllOptionsEditable;
 var
   mPage: TDpccSettingsPage;
   mSettings: TDpccPluginSettings;
@@ -1126,20 +1166,18 @@ var
   mServer: TServerSettings;
   mIssues: TArray<TConfigurationIssue>;
 begin
-  Assert.IsTrue(TDpccCompletionView.ServerOption('AutoUses') and TDpccCompletionView.ServerOption('CompletionKeywords'),
-    'die beiden');
-  Assert.IsFalse(TDpccCompletionView.ServerOption('OpenAfterDot') or TDpccCompletionView.ServerOption('AutoParentheses'),
-    'sonst keine');
   TDpccStrings.Language := Low(TDpccLanguage);
   mPage := TDpccSettingsPage.Create(nil);
   try
     mPage.ServerExe := 'X:\dpcc\server\win64\dpcc.LspServer.exe';
     mAutoUses := mPage.ControlOf('AutoUses') as TCheckBox;
     Assert.IsTrue(mAutoUses.ShowHint, 'Hint an');
-    Assert.IsTrue(ContainsText(mAutoUses.Hint, 'eigener Rückgängig-Schritt'), mAutoUses.Hint);
-    Assert.IsTrue(ContainsText(mAutoUses.Hint, 'keine Vorschläge aus nicht eingebundenen Units'), mAutoUses.Hint);
+    Assert.IsTrue(ContainsText(mAutoUses.Hint, 'nur der Name ohne uses-Eintrag'), mAutoUses.Hint);
     Assert.IsTrue(ContainsText(mAutoUses.Hint, 'completion.autoUses'), mAutoUses.Hint);
-    // Sperrregeln je Betriebsart.
+    // Der Server-Betrieb über die Fenster der IDE ist entfallen: kein eigener Satz dazu mehr.
+    Assert.IsFalse(ContainsText(mAutoUses.Hint, 'Server-Betrieb'), mAutoUses.Hint);
+    Assert.IsFalse(ContainsText(mPage.Keywords.Hint, 'Server-Betrieb'), mPage.Keywords.Hint);
+    // Sperrregeln je Betriebsart: Plugin und Server gleich, Aus grau.
     for mMode := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
     begin
       mSettings := PluginDefaults;
@@ -1153,8 +1191,7 @@ begin
         begin
           Continue;
         end;
-        Assert.IsTrue(((mMode = TDpccOperatingMode.Plugin) or ((mMode = TDpccOperatingMode.Server) and
-          TDpccCompletionView.ServerOption(mEntry.Item.Name))) = mEntry.Control.Enabled,
+        Assert.IsTrue(TDpccOperatingModes.Works(mMode) = mEntry.Control.Enabled,
           Format('%s in Betriebsart %d', [mEntry.Item.Name, Ord(mMode)]));
         if mEntry.Caption <> nil then
         begin
@@ -1249,20 +1286,15 @@ begin
     mSettings.OpenAfterDotAdopted := True;
     mPage.SaveTo(mSettings);
     Assert.IsTrue(mSettings.OpenAfterDotAdopted, 'Merker bleibt');
-    // Gesperrt in Aus; „Nach dem Punkt“ auch in Server, „Reservierte Wörter“ dort seit S1 bedienbar.
+    // Gesperrt in Aus; in Server wie in Plugin bedienbar (dieselben Fenster von dpcc).
     mPage.Mode := TDpccOperatingMode.Off;
     Assert.IsFalse(mPage.OpenAfterDot.Enabled or mPage.Keywords.Enabled, 'Aus: grau');
     mPage.Mode := TDpccOperatingMode.Server;
-    Assert.IsFalse(mPage.OpenAfterDot.Enabled, 'Server: Nach dem Punkt grau');
+    Assert.IsTrue(mPage.OpenAfterDot.Enabled, 'Server: Nach dem Punkt bedienbar');
     Assert.IsTrue(mPage.Keywords.Enabled, 'Server: Reservierte Wörter bedienbar');
-    if AEnglish then
-    begin
-      Assert.IsTrue(ContainsText(mPage.Keywords.Hint, 'Show reserved words'), mPage.Keywords.Hint);
-    end
-    else
-    begin
-      Assert.IsTrue(ContainsText(mPage.Keywords.Hint, 'Reservierte Wörter anzeigen'), mPage.Keywords.Hint);
-    end;
+    // Die IDE-Option „Reservierte Wörter anzeigen“ spielte nur für die Liste der IDE eine Rolle.
+    Assert.IsFalse(ContainsText(mPage.Keywords.Hint, 'Show reserved words” is on') or
+      ContainsText(mPage.Keywords.Hint, 'Reservierte Wörter anzeigen'), mPage.Keywords.Hint);
     mPage.Mode := TDpccOperatingMode.Plugin;
     Assert.IsTrue(mPage.OpenAfterDot.Enabled and mPage.Keywords.Enabled, 'Plugin: frei');
   finally
@@ -1316,11 +1348,11 @@ begin
     mPage.IdeTemplates.Checked := False;
     mPage.SaveTo(mSettings);
     Assert.IsFalse(mSettings.IdeTemplates, 'gespeichert aus');
-    // Nur Plugin: in Aus und Server grau.
+    // In Aus grau; in Server wie in Plugin frei.
     mPage.Mode := TDpccOperatingMode.Off;
     Assert.IsFalse(mPage.IdeTemplates.Enabled, 'Aus: grau');
     mPage.Mode := TDpccOperatingMode.Server;
-    Assert.IsFalse(mPage.IdeTemplates.Enabled, 'Server: grau');
+    Assert.IsTrue(mPage.IdeTemplates.Enabled, 'Server: frei');
     mPage.Mode := TDpccOperatingMode.Plugin;
     Assert.IsTrue(mPage.IdeTemplates.Enabled, 'Plugin: frei');
   finally
@@ -1397,12 +1429,12 @@ begin
     mSettings.AutoParentheses := False;
     mPage.LoadFrom(mSettings);
     Assert.IsFalse(mPage.ArgumentPlaceholders.Enabled, 'Klammern aus geladen: grau');
-    // Nur Plugin: in Aus und Server grau, auch mit Klammern.
+    // In Aus grau, auch mit Klammern; in Server wie in Plugin frei.
     mParentheses.Checked := True;
     mPage.Mode := TDpccOperatingMode.Off;
     Assert.IsFalse(mPage.ArgumentPlaceholders.Enabled, 'Aus: grau');
     mPage.Mode := TDpccOperatingMode.Server;
-    Assert.IsFalse(mPage.ArgumentPlaceholders.Enabled, 'Server: grau');
+    Assert.IsTrue(mPage.ArgumentPlaceholders.Enabled, 'Server: frei');
     mPage.Mode := TDpccOperatingMode.Plugin;
     Assert.IsTrue(mPage.ArgumentPlaceholders.Enabled, 'Plugin: frei');
   finally
@@ -1548,8 +1580,8 @@ var
   mCalls, mRowHeight, mPageHeight: Integer;
 begin
   mText := LongestModeSentence(TDpccLanguage.German);
-  Assert.IsTrue(StartsText('Aus gewählt; es antwortet niemand mehr, weil dpcc.LspServer.exe (PID 123456) beendet ist',
-    mText), mText);
+  Assert.IsTrue((Length(mText) > 140) and EndsText('.', mText) and ContainsText(mText, ' gewählt; '), mText);
+  Assert.IsFalse(ContainsText(mText, 'Umleitung') or ContainsText(mText, 'Projektgruppe'), mText);
   mCalls := 0;
   mPage := TDpccSettingsPage.Create(nil);
   try
@@ -1583,7 +1615,7 @@ begin
     Assert.IsTrue(mRow.Height > mRowHeight, 'Zeile wächst');
     Assert.AreEqual(mRow.Height - mRowHeight, mPage.Height - mPageHeight, 'Seite wächst um dasselbe');
     // „Jetzt prüfen“ misst neu.
-    mText := 'Server gewählt; es antwortet dpcc.LspServer.exe (PID 4711).';
+    mText := 'Server gewählt; es antwortet dpcc.LspServer.exe (PID 4711, gestartet von dpcc).';
     mPage.CheckIde.Click;
     Assert.AreEqual(2, mCalls, 'Jetzt prüfen liest neu');
     Assert.AreEqual(mText, mPage.ModeSentence.Caption, 'neuer Satz');

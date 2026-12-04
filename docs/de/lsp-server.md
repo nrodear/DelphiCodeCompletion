@@ -4,6 +4,16 @@ Deutsch | [English](../en/lsp-server.md) | [Français](../fr/lsp-server.md)
 
 [Übersicht](index.md) › LSP-Server
 
+> **Stand 04.12.2026 – neue Bedeutung der Betriebsart Server:** Das Plugin startet `dpcc.LspServer.exe` selbst als
+> Kindprozess, spricht mit ihm das Language Server Protocol und zeigt die Fenster von dpcc (Liste, Tooltip,
+> Parameter-Hint) wie in der Betriebsart Plugin. Der Server tritt nicht mehr an die Stelle von `DelphiLSP.exe`: Die
+> Umleitung gibt es nicht mehr; in Delphi 12 läuft DelphiLSP daneben weiter, in Delphi 13 ist dpcc der
+> Code-Insight-Anbieter. Der Server behält seine eigene Ablage `%LOCALAPPDATA%\dpcc.LspServer` (Index-Cache,
+> Protokolle); „Index neu aufbauen“ baut in der Betriebsart Server diesen Index neu auf. Fehlt die EXE, arbeitet
+> der eingebaute Sprachserver des Plugins. Mit dem Entladen des Plugins und dem Beenden der IDE endet auch der
+> Server. Die folgenden Abschnitte beschreiben noch die Umleitung von `DelphiLSP.exe`; sie sind insoweit überholt
+> und werden überarbeitet.
+
 `dpcc.LspServer.exe` ist dpcc als eigenständiger Language Server. Er spricht das Language Server Protocol über
 stdin/stdout und tritt in der Delphi-IDE an die Stelle von `DelphiLSP.exe`. Drinnen arbeitet derselbe Server wie im
 Plugin (Index, Vervollständigung, Hover, Parameterhilfe, Sprungziele); dazu kommen die Strukturansicht und das

@@ -34,7 +34,7 @@
 // mehrfach hintereinander; verworfene späte Antworten (Cursor bewegt, andere Datei, neuer Sprung) nur im Protokoll.
 // Startet der Server noch, merkt sich GotoDefinition den Wunsch (FStartGoto, Meldung „dpcc startet noch“);
 // SessionStartDone fragt ihn nach dem Start im Hintergrund, die Antwort läuft über LateGoto mit derselben Prüfung.
-// Frühstart (Betriebsart Plugin): Der eingebaute Server startet nicht erst mit der ersten Anfrage. Zeigt der Editor
+// Frühstart (Plugin und Server): Der Sprachserver startet nicht erst mit der ersten Anfrage. Zeigt der Editor
 // eine Datei, die dpcc bedient (Haken FileShown der Editor-Anbindungen: Öffnen, Wechsel des Reiters), reiht der
 // Manager eine Prüfung ein (QueueEarlyStart, nie in der Benachrichtigung der IDE selbst); sie stößt den Start über
 // EarlyStart der Sitzung an, im Hintergrund und ohne Warten. Beim Anlegen des Managers und bei SetEnabled(True) läuft
@@ -137,7 +137,7 @@ type
     /// <summary>Frühstart: Prüfung einreihen (läuft nach dem laufenden Ereignis im Hauptthread). AFileName ist die
     /// Datei, die der Editor gerade anzeigt; '' = dann die aktive Ansicht fragen.</summary>
     procedure QueueEarlyStart(const AFileName: string);
-    /// <summary>Frühstart: eingereihte Prüfung (Hauptthread). Stößt den Start des eingebauten Servers an, wenn die
+    /// <summary>Frühstart: eingereihte Prüfung (Hauptthread). Stößt den Start des Sprachservers von dpcc an, wenn die
     /// Regel es erlaubt (EarlyStart der Sitzung); wartet nie.</summary>
     procedure EarlyStartCheck(const AFileName: string);
   protected
@@ -243,6 +243,7 @@ uses
   dpcc.Core.Diagnostics.Flow,
   dpcc.Core.Settings.OperatingMode,
   dpcc.IDE.Foundation.Settings,
+  dpcc.IDE.Foundation.ModeReport,
   dpcc.IDE.Foundation.EditorSnapshot,
   dpcc.IDE.Foundation.EditorBuffer,
   dpcc.IDE.Foundation.LineTracker,
@@ -1670,7 +1671,8 @@ end;
 
 class function TDpccCodeInsightManager.OwnTooltip: Boolean;
 begin
-  // Wirksame Betriebsart Plugin (Delphi 12: die vom Start der Sitzung); der Schalter des Tooltips wirkt sofort.
+  // Wirksame Betriebsart Plugin oder Server (Delphi 12: die vom Start der Sitzung); der Schalter des Tooltips wirkt
+  // sofort.
   Result := TDpccIdeSettings.EffectiveEnabled and TDpccIdeSettings.Current.HoverTooltip;
 end;
 
@@ -2124,26 +2126,27 @@ begin
       begin
         // Stößt den Start nur an; er läuft im Hintergrund.
         EnsureSession;
+        // Steht aus der Zeit vor „Aus“ noch der eingebaute Server bereit, die Betriebsart verlangt aber
+        // dpcc.LspServer.exe (oder umgekehrt): tauschen, nie beide zugleich. Sonst tut SwapServer nichts.
+        SwapServer;
       end;
     end
     else
     begin
       // Ein Start, der noch läuft, wird verworfen (sein Ergebnis im Hintergrund gestoppt).
       CancelStart('Hauptschalter aus');
-      // Betriebsart Server: nie beide gleichzeitig. Stellt die IDE mit OK sofort auf DelphiLSP um (Abgleich der beiden
-      // Optionsstellen), startet sie gleich dpcc.LspServer.exe; der eingebaute Server muss dann gehen.
-      // (Delphi 12 kommt hier nach dem Start nicht vorbei: Die wirksame Betriebsart ändert sich bis zum Neustart
-      // nicht.)
-      if TDpccIdeSettings.EffectiveMode = TDpccOperatingMode.Server then
+      // Betriebsart Aus: Ein dpcc.LspServer.exe, das dpcc gestartet hat, wird beendet; in Aus soll kein Prozess von
+      // dpcc weiterlaufen. (Delphi 12 kommt hier nach dem Start nicht vorbei: Die wirksame Betriebsart ändert sich
+      // bis zum Neustart nicht.)
+      if TDpccOwnServer.StartedProcess and ((FSession <> nil) or (FServer <> nil)) then
       begin
-        StopSessionAsync('Betriebsart Server');
-        TDpccGuard.Log('Eingebauter Server: gestoppt (Betriebsart Server, nie gleichzeitig mit dpcc.LspServer.exe)');
+        StopSessionAsync('Betriebsart Aus');
+        TDpccGuard.Log('Sprachserver: dpcc.LspServer.exe wird beendet (Betriebsart Aus)');
       end;
       if FEditors <> nil then
       begin
         // HandlesFile liest den Schalter bei jedem Aufruf: Die IDE nimmt ab jetzt wieder ihre Code Insight. Der
-        // Server bleibt (#407): Die Optionsseite startet ihn für Kennzahlen ohnehin, und schnelles Umschalten zählte
-        // jeden Start als Neustart mit Meldung.
+        // eingebaute Server bleibt (#407): Schnelles Umschalten zählte sonst jeden Start als Neustart mit Meldung.
         FEditors.CloseViews;
       end;
     end;

@@ -2,11 +2,14 @@
 
 // Betriebsart von dpcc je Delphi-Version (Stufe 2 von dpcc.LspServer.exe), ohne VCL und ohne Registry:
 //   - Aus: Die IDE arbeitet mit ihrem eigenen Code-Insight-Anbieter (Vorgabe DelphiLSP); dpcc greift nicht ein.
-//   - Plugin: dpcc ist der Code-Insight-Anbieter (dpcc.CodeInsight) mit dem eingebauten Server und eigenen Fenstern
-//     (früher „Hauptschalter an“).
-//   - Server: Die IDE bleibt im LSP-Betrieb (Anbieter Borland.CodeInsight.LSP.Pascal); das Plugin lenkt den Start von
-//     DelphiLSP.exe auf dpcc.LspServer.exe um. Eingebauter Server und dpcc-Fenster sind aus.
-// Zur Laufzeit gilt genau eine der drei; eingebauter Server und dpcc.LspServer.exe arbeiten nie gleichzeitig.
+//   - Plugin: dpcc arbeitet mit dem eingebauten Sprachserver und eigenen Fenstern (früher „Hauptschalter an“). In
+//     Delphi 13 ist dpcc dafür der Code-Insight-Anbieter (dpcc.CodeInsight), in Delphi 12 bleibt DelphiLSP Anbieter und
+//     dpcc arbeitet daneben.
+//   - Server: wie Plugin, mit denselben Fenstern und denselben Schaltern der IDE; nur der Sprachserver ist ein eigener
+//     Prozess: Das Plugin startet dpcc.LspServer.exe selbst und spricht LSP mit ihm (Entscheidung vom 04.12.2026). Der
+//     Index liegt damit außerhalb der IDE. Fehlt dpcc.LspServer.exe, arbeitet der eingebaute Sprachserver.
+// „dpcc arbeitet“ (Works) gilt deshalb für Plugin und Server gleichermaßen. Zur Laufzeit gilt genau eine der drei;
+// eingebauter Sprachserver und dpcc.LspServer.exe arbeiten für dieselbe IDE nie gleichzeitig.
 // Ablage: unter HKCU\Software\dpcc\IdePlugin je Version ein Text "OperatingMode <Version>" (z. B. "OperatingMode 37.0"
 // = 'server'). Gibt es ihn für eine Version noch nicht, gilt der frühere, für alle Versionen gemeinsame DWORD Enabled:
 // 0 → Aus, sonst Plugin; fehlt auch er, die Vorgabe Server (seit 30.11.2026, für Delphi 12 und 13 einheitlich; vorher
@@ -48,6 +51,9 @@ type
     /// (AFromLegacy = True).</summary>
     class function Resolve(AStoredExists: Boolean; const AStored: string; ALegacyExists: Boolean;
       ALegacyValue: Integer; out AFromLegacy: Boolean): TDpccOperatingMode; static;
+    /// <summary>Arbeitet dpcc in der Betriebsart AMode (eigene Fenster, Auslöser, Tasten, Tooltip)? Plugin und Server;
+    /// der Unterschied der beiden ist nur, wo der Sprachserver läuft.</summary>
+    class function Works(AMode: TDpccOperatingMode): Boolean; static;
     /// <summary>Name fürs Protokoll (nie übersetzt): Aus, Plugin, Server.</summary>
     class function LogName(AMode: TDpccOperatingMode): string; static;
     /// <summary>Protokollzeile (nie übersetzt), wenn die IDE-Schicht die Betriebsart ohne eigenen Wert für AScope
@@ -136,6 +142,11 @@ begin
   // Kein eigener (oder ein unlesbarer) Wert dieser Version: der frühere gemeinsame Hauptschalter.
   AFromLegacy := True;
   Result := FromLegacy(ALegacyExists, ALegacyValue);
+end;
+
+class function TDpccOperatingModes.Works(AMode: TDpccOperatingMode): Boolean;
+begin
+  Result := AMode in [TDpccOperatingMode.Plugin, TDpccOperatingMode.Server];
 end;
 
 class function TDpccOperatingModes.LogName(AMode: TDpccOperatingMode): string;

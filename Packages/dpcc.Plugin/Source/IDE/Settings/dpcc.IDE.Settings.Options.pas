@@ -54,7 +54,7 @@ uses
   dpcc.UI.Settings.Page,
   dpcc.IDE.Settings.ProviderSync,
   dpcc.IDE.Foundation.InsightSwitch,
-  dpcc.IDE.Foundation.LspRedirect,
+  dpcc.IDE.Foundation.ModeReport,
   dpcc.IDE.Foundation.Settings,
   dpcc.IDE.CodeInsight.Manager.Paths;
 
@@ -109,7 +109,7 @@ begin
   // erscheint angehakt.
   FPage.DiagnoseFile := TDpccCodeInsightPaths.DiagnoseLog;
   // Betriebsart Server nur mit installierter dpcc.LspServer.exe (Ort relativ zum Plugin).
-  FPage.ServerExe := TDpccLspRedirectHook.ServerExe;
+  FPage.ServerExe := TDpccOwnServer.LocateExe;
   // Betriebsart: der gemessene Satz „wer antwortet“ (Auftrag MS, Schritt 3a), beim Öffnen frisch gemessen; nach
   // ServerExe, das den Stand der Suche nach dpcc.LspServer.exe gerade erneuert hat.
   TDpccPageOptions.ConnectModeSentence(FPage);
@@ -142,11 +142,11 @@ begin
       mPageMode := mSettings.Mode;
     end;
     // Abgleich mit dem Feld „Code Insight-Manager“: Mit OK hat die IDE ein geändertes Feld schon übernommen und den
-    // Anbieter sofort umgestellt; danach gilt für die Umleitung wieder die gespeicherte Betriebsart.
+    // Anbieter sofort umgestellt.
     mSwitched := TDpccProviderFieldSync.TakeCommitted(Accepted);
     // Betriebsart (IDECHECK) erst nach dem Dialog: Mit OK schreibt die IDE danach ihre Editoroptionen aus dem
-    // Speicher zurück, auch die Schalter, die dpcc gesetzt hat. Plugin stellt den Anbieter der IDE auf dpcc, Aus
-    // wieder zurück, Server auf DelphiLSP; ein Anbieterwechsel wirkt nach dem Neustart von Delphi. Die
+    // Speicher zurück, auch die Schalter, die dpcc gesetzt hat. Plugin und Server stellen den Anbieter der IDE auf
+    // dpcc, Aus wieder zurück; ein Anbieterwechsel wirkt nach dem Neustart von Delphi. Die
     // Strukturhervorhebung der IDE fasst dpcc seit S9 nicht mehr an. Welche Betriebsart gilt, liest AfterOptions erst
     // beim Ausführen: Eine Wahl im Code-Insight-Dialog der IDE im selben OK steht vorher in der Warteschlange.
     if Accepted then

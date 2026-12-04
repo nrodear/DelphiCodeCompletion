@@ -14,13 +14,46 @@
 // 64-Bit-EXE gegen eine neuere 32-Bit-EXE. Bei gleicher Änderungszeit bleibt es beim früheren Ort (64 Bit zuerst).
 // Version (CheckVersion): serverInfo.version aus der Antwort auf initialize gegen die Version des Plugins
 // (dpcc.Text.Product.Version). Weicht sie ab, nennt der Befund beide; angezeigt wird er hier nicht.
+// Wahl des Sprachservers einer Sitzung (TDpccLspServerChoice): In der wirksamen Betriebsart Server startet das Plugin
+// dpcc.LspServer.exe als eigenen Prozess; fehlt die EXE, arbeitet der eingebaute Sprachserver (ExeMissing), ebenso in
+// Plugin. Ablage der EXE (CacheRoot, Arguments): Sie bleibt in ihrem eigenen Ordner %LOCALAPPDATA%\dpcc.LspServer;
+// das Plugin übergibt ihn ausdrücklich mit --cache-root, damit „Index neu aufbauen“ denselben Ordner leert, den die
+// EXE benutzt. Die Zeilen fürs dpcc.log (StartLine, MissingLine, VersionLine) nennen keinen Pfad des Rechners.
 
 interface
 
 uses
-  System.SysUtils;
+  System.SysUtils,
+  dpcc.Core.Settings.OperatingMode;
+
+{$SCOPEDENUMS ON}
 
 type
+  /// <summary>Welchen Sprachserver eine Sitzung von dpcc startet: den eingebauten (Threads in der IDE) oder den
+  /// eigenen Prozess dpcc.LspServer.exe.</summary>
+  TDpccLspServerKind = (BuiltIn, Process);
+
+  /// <summary>Wahl des Sprachservers für eine wirksame Betriebsart.</summary>
+  TDpccLspServerChoice = record
+    Kind: TDpccLspServerKind;
+    /// <summary>Voller Pfad von dpcc.LspServer.exe; nur bei Kind = Process.</summary>
+    ExeName: string;
+    /// <summary>Server ist gewählt, aber dpcc.LspServer.exe wurde nicht gefunden: Es arbeitet der eingebaute
+    /// Sprachserver.</summary>
+    ExeMissing: Boolean;
+    /// <summary>Wahl für die wirksame Betriebsart AEffective; AExeName = gefundene dpcc.LspServer.exe, '' ohne.
+    /// Plugin (und Aus) nehmen immer den eingebauten, Server die EXE, wenn es sie gibt.</summary>
+    class function ForMode(AEffective: TDpccOperatingMode; const AExeName: string): TDpccLspServerChoice; static;
+  end;
+
+  /// <summary>Wohin „Index neu aufbauen“ greift (TDpccLspServerExe.RebuildTarget).</summary>
+  TDpccRebuildTarget = record
+    /// <summary>Ordner, dessen Index-Caches gelöscht werden.</summary>
+    Root: string;
+    /// <summary>Es ist die Ablage von dpcc.LspServer.exe (sonst die des Plugins).</summary>
+    OfServerExe: Boolean;
+  end;
+
   /// <summary>Änderungszeit der Datei AFileName; False, wenn es sie nicht gibt.</summary>
   TDpccFileTimeFunc = reference to function(const AFileName: string; out ATime: TDateTime): Boolean;
 
@@ -37,7 +70,36 @@ type
   TDpccLspServerExe = class
   public const
     cServerExe = 'dpcc.LspServer.exe';
+    /// <summary>Name des Ordners der EXE unter LOCALAPPDATA (wie Shell.LspServer.Options).</summary>
+    cCacheFolder = 'dpcc.LspServer';
+    /// <summary>Umgebungsvariable, mit der die EXE einen eigenen Ordner bekommt (wie Shell.LspServer.Options).
+    /// </summary>
+    cCacheRootVariable = 'DPCC_LSPSERVER_CACHE_ROOT';
+    /// <summary>Ablage und Protokollordner der EXE als Text fürs Protokoll, ohne Pfad des Rechners.</summary>
+    cCacheRootText = '%LOCALAPPDATA%\dpcc.LspServer';
+    cLogFolderText = '%LOCALAPPDATA%\dpcc.LspServer\Logs\LspServer';
   public
+    /// <summary>Ablage der EXE nach derselben Regel wie in der EXE: ACacheVariable (Wert von
+    /// DPCC_LSPSERVER_CACHE_ROOT), sonst ALocalAppData\dpcc.LspServer; ohne Pfadtrenner am Ende. '' ohne beides.
+    /// </summary>
+    class function CacheRoot(const ACacheVariable, ALocalAppData: string): string; static;
+    /// <summary>Befehlszeile für den Start als Kindprozess: --cache-root "ACacheRoot"; '' ohne Ordner (die EXE
+    /// nimmt dann ihre Vorgabe).</summary>
+    class function Arguments(const ACacheRoot: string): string; static;
+    /// <summary>Ordner, den „Index neu aufbauen“ leert: in der wirksamen Betriebsart Server mit gefundener EXE
+    /// (AChoice.Kind = Process) die Ablage der EXE (AServerRoot), sonst die des Plugins (APluginRoot). Ohne
+    /// AServerRoot bleibt es bei der des Plugins.</summary>
+    class function RebuildTarget(const AChoice: TDpccLspServerChoice; const APluginRoot,
+      AServerRoot: string): TDpccRebuildTarget; static;
+    /// <summary>Zeile fürs dpcc.log (nie übersetzt, ohne Pfad) zum gestarteten Sprachserver: bei einem Prozess mit
+    /// APid und dem Hinweis, wo seine Warnungen stehen.</summary>
+    class function StartLine(const AChoice: TDpccLspServerChoice; APid: Cardinal): string; static;
+    /// <summary>Zeile fürs dpcc.log und Fehlertext (nie übersetzt, ohne Pfad): dpcc.LspServer.exe nicht gefunden,
+    /// es arbeitet der eingebaute Sprachserver.</summary>
+    class function MissingLine: string; static;
+    /// <summary>Zeile fürs dpcc.log und den Reiter „dpcc“ (nie übersetzt), wenn die Version der EXE nicht zum Plugin
+    /// passt; '' bei gleicher Version. Der Server arbeitet trotzdem.</summary>
+    class function VersionLine(const ACheck: TDpccServerVersionCheck): string; static;
     /// <summary>Mögliche Orte der EXE zu APluginFile (voller Pfad des geladenen Plugins), 64 Bit zuerst, wenn
     /// Windows 64 Bit ist; ohne Doppel.</summary>
     class function Candidates(const APluginFile: string; AIs64BitWindows: Boolean): TArray<string>; static;
@@ -79,7 +141,106 @@ begin
   AList := AList + [APath];
 end;
 
+{ TDpccLspServerChoice }
+
+class function TDpccLspServerChoice.ForMode(AEffective: TDpccOperatingMode;
+  const AExeName: string): TDpccLspServerChoice;
+begin
+  Result := Default(TDpccLspServerChoice);
+  Result.Kind := TDpccLspServerKind.BuiltIn;
+  if AEffective <> TDpccOperatingMode.Server then
+  begin
+    Exit;
+  end;
+  if Trim(AExeName) = '' then
+  begin
+    // dpcc bleibt benutzbar: Ohne EXE arbeitet der eingebaute Sprachserver.
+    Result.ExeMissing := True;
+  end
+  else
+  begin
+    Result.Kind := TDpccLspServerKind.Process;
+    Result.ExeName := Trim(AExeName);
+  end;
+end;
+
 { TDpccLspServerExe }
+
+class function TDpccLspServerExe.CacheRoot(const ACacheVariable, ALocalAppData: string): string;
+begin
+  Result := Trim(ACacheVariable);
+  if (Result = '') and (Trim(ALocalAppData) <> '') then
+  begin
+    Result := IncludeTrailingPathDelimiter(Trim(ALocalAppData)) + cCacheFolder;
+  end;
+  Result := ExcludeTrailingPathDelimiter(Result);
+end;
+
+class function TDpccLspServerExe.Arguments(const ACacheRoot: string): string;
+var
+  mRoot: string;
+begin
+  // Ohne Pfadtrenner am Ende: „\"“ nähme das schließende Anführungszeichen mit.
+  mRoot := ExcludeTrailingPathDelimiter(Trim(ACacheRoot));
+  if mRoot = '' then
+  begin
+    Result := '';
+  end
+  else
+  begin
+    Result := '--cache-root "' + mRoot + '"';
+  end;
+end;
+
+class function TDpccLspServerExe.RebuildTarget(const AChoice: TDpccLspServerChoice; const APluginRoot,
+  AServerRoot: string): TDpccRebuildTarget;
+begin
+  Result.OfServerExe := (AChoice.Kind = TDpccLspServerKind.Process) and (Trim(AServerRoot) <> '');
+  if Result.OfServerExe then
+  begin
+    Result.Root := Trim(AServerRoot);
+  end
+  else
+  begin
+    Result.Root := APluginRoot;
+  end;
+end;
+
+class function TDpccLspServerExe.StartLine(const AChoice: TDpccLspServerChoice; APid: Cardinal): string;
+begin
+  if AChoice.Kind = TDpccLspServerKind.Process then
+  begin
+    Result := Format('Sprachserver: %s gestartet (PID %d), Ablage %s; Warnungen und Fehler des Servers stehen in ' +
+      'seinem eigenen Protokoll unter %s', [cServerExe, APid, cCacheRootText, cLogFolderText]);
+  end
+  else if AChoice.ExeMissing then
+  begin
+    Result := 'Sprachserver: eingebaut gestartet, weil ' + cServerExe + ' nicht gefunden wurde';
+  end
+  else
+  begin
+    Result := 'Sprachserver: eingebaut gestartet';
+  end;
+end;
+
+class function TDpccLspServerExe.MissingLine: string;
+begin
+  Result := 'Betriebsart Server: ' + cServerExe + ' wurde nicht gefunden (im Setup die Komponente „LSP-Server“ ' +
+    'wählen); es arbeitet der eingebaute Sprachserver von dpcc';
+end;
+
+class function TDpccLspServerExe.VersionLine(const ACheck: TDpccServerVersionCheck): string;
+begin
+  if ACheck.Matches then
+  begin
+    Result := '';
+  end
+  else
+  begin
+    Result := 'Sprachserver: ' + ACheck.Finding + '; er arbeitet trotzdem. Plugin und Server aus demselben Stand ' +
+      'installieren.';
+  end;
+end;
 
 class function TDpccLspServerExe.Candidates(const APluginFile: string; AIs64BitWindows: Boolean): TArray<string>;
 var

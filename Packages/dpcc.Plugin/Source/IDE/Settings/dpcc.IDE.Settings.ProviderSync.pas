@@ -21,17 +21,21 @@
 // Falle Delphi 12 ohne geöffnetes Projekt: Wechselt das Feld auf DelphiLSP und wird OK gedrückt, wirft die IDE eine
 // Zugriffsverletzung in IDELSP290.bpl (TLSPKibitzManager.ManagerEnabled, Fehler der IDE). Dort setzt dpcc das Feld auf
 // keinen anderen Anbieter als dpcc; die Wahl auf der Seite gilt dann wie bisher über die Registry (nach dem Neustart).
-// Delphi 12 seit 03.12.2026 (TDpccIdeCheck.PluginKeepsLsp): Die Betriebsart Plugin gehört dort zu DelphiLSP. Der
-// Abgleich setzt das Feld nie auf dpcc; Plugin und Server verlangen DelphiLSP (zeigt das Feld es schon, geschieht
-// nichts, also auch kein OK-Wechsel, der die Zugriffsverletzung auslöst). dpcc im Feld gewählt zeigt auf der Seite
-// Plugin, DelphiLSP lässt Plugin stehen. Den Anbieter dpcc nach einer Wahl im Feld stellt der Plan nach dem Dialog in
-// der Registry zurück (TDpccIdeInsightSwitch.ProviderChosen).
+// Delphi 12 seit 03.12.2026 (TDpccIdeCheck.PluginKeepsLsp): Die Betriebsarten Plugin und Server gehören dort zu
+// DelphiLSP. Der Abgleich setzt das Feld nie auf dpcc; Plugin und Server verlangen DelphiLSP (zeigt das Feld es
+// schon, geschieht nichts, also auch kein OK-Wechsel, der die Zugriffsverletzung auslöst). dpcc im Feld gewählt zeigt
+// auf der Seite Plugin (eine gewählte Betriebsart Server bleibt), DelphiLSP lässt Plugin und Server stehen. Den
+// Anbieter dpcc nach einer Wahl im Feld stellt der Plan nach dem Dialog in der Registry zurück
+// (TDpccIdeInsightSwitch.ProviderChosen).
+// Seit dem 04.12.2026 verlangen Plugin und Server unter Delphi 13 beide den Anbieter dpcc (Server startet
+// dpcc.LspServer.exe selbst, die Umleitung von DelphiLSP gibt es nicht mehr); ein Wechsel zwischen beiden ändert das
+// Feld nicht.
 // Delphi 12 seit Auftrag MS, Schritt 2 (Entscheidung vom 03.12.2026): Ein Wechsel der Betriebsart gilt dort erst nach
 // dem Neustart; die laufende Sitzung bleibt, wie sie begann. Der Abgleich setzt das Feld der IDE dort deshalb gar nicht
 // mehr (PushAllowed): Mit OK übernähme die IDE ein gesetztes Feld, riefe ManagerEnabled/ManagerDisabled und stellte den
-// Anbieter in der laufenden Sitzung halb um. Auch die Betriebsart der offenen Seite geht nicht mehr an die Umleitung
-// (ReportMode). Es bleibt die Richtung Feld → Seite: Wählt der Nutzer im Feld selbst einen Anbieter, zeigt die Seite
-// die passende Betriebsart (nur die Wahl; sie gilt nach dem Neustart). Delphi 13 gleicht ab wie bisher.
+// Anbieter in der laufenden Sitzung halb um. Es bleibt die Richtung Feld → Seite: Wählt der Nutzer im Feld selbst
+// einen Anbieter, zeigt die Seite die passende Betriebsart (nur die Wahl; sie gilt nach dem Neustart). Delphi 13
+// gleicht ab wie bisher.
 
 interface
 
@@ -45,8 +49,7 @@ type
     class procedure Attach(APage: TDpccSettingsPage); static;
     /// <summary>Beim Schließen des Dialogs (DialogClosed, nach dem Speichern der Seite): Hat der Abgleich das Feld
     /// der IDE gesetzt und wurde mit OK (AAccepted) geschlossen, hat die IDE den Anbieter schon selbst umgestellt –
-    /// dann dessen Kennung, sonst '' (unter Delphi 12 immer ''). Gibt die Betriebsart für die Umleitung wieder frei
-    /// (ClearPendingMode).</summary>
+    /// dann dessen Kennung, sonst '' (unter Delphi 12 immer '').</summary>
     class function TakeCommitted(AAccepted: Boolean): string; static;
   end;
 
@@ -67,8 +70,7 @@ uses
   dpcc.Core.Settings.ProviderSync,
   dpcc.Core.Settings.IdeCheck,
   dpcc.IDE.Foundation.Settings,
-  dpcc.IDE.Foundation.IdeSettingsCheck,
-  dpcc.IDE.Foundation.LspRedirect;
+  dpcc.IDE.Foundation.IdeSettingsCheck;
 
 const
   cComboName = 'CodeInsightManagerCombo';
@@ -97,9 +99,6 @@ type
     FPushed: string;
     /// <summary>Was das Feld beim letzten Blick zeigte (Sprache Delphi).</summary>
     FFieldNow: string;
-    /// <summary>Betriebsart an die Umleitung melden (gilt bis zum Speichern bzw. Abbrechen); unter Delphi 12 nicht.
-    /// </summary>
-    procedure ReportMode;
     procedure Tick(Sender: TObject);
     procedure ModeChanged;
     procedure Search;
@@ -263,17 +262,6 @@ begin
   FTimer.OnTimer := Tick;
   FTimer.Enabled := True;
   GCurrent := Self;
-  ReportMode;
-end;
-
-procedure TFieldSync.ReportMode;
-begin
-  // Delphi 12: Die Umleitung bleibt bis zum Neustart bei der Betriebsart vom Start; die offene Seite ändert nichts.
-  if TDpccIdeSettings.SwitchNeedsRestart then
-  begin
-    Exit;
-  end;
-  TDpccLspRedirectHook.SetPendingMode(FSync.Mode);
 end;
 
 destructor TFieldSync.Destroy;
@@ -540,7 +528,6 @@ begin
       if FSync.Observe(mField, mCommitted, FCombo.Showing) then
       begin
         FPage.ShowMode(FSync.Mode);
-        ReportMode;
         TDpccGuard.Log(Format('Abgleich Code-Insight-Manager: Feld „%s“ → Betriebsart %s auf der Seite dpcc',
           [mField, TDpccOperatingModes.LogName(FSync.Mode)]));
       end
@@ -570,7 +557,6 @@ end;
 procedure TFieldSync.ModeChanged;
 begin
   FSync.PageChanged(FPage.Mode);
-  ReportMode;
   Tick(nil);
 end;
 
@@ -587,24 +573,20 @@ end;
 class function TDpccProviderFieldSync.TakeCommitted(AAccepted: Boolean): string;
 begin
   Result := '';
-  try
-    // Mit OK übernimmt die IDE ihr Feld (gemessen in Delphi 13 am 30.11.2026: auch ein Feld, das dpcc gesetzt hat,
-    // während ihre Seite verborgen war) und stellt den Anbieter sofort um.
-    if AAccepted and (GCurrent <> nil) and GCurrent.FSync.Seen and (GCurrent.FFieldNow <> '') and
-      not SameText(GCurrent.FFieldNow, GCurrent.FCommitted) then
-    begin
-      Result := GCurrent.FFieldNow;
+  // Mit OK übernimmt die IDE ihr Feld (gemessen in Delphi 13 am 30.11.2026: auch ein Feld, das dpcc gesetzt hat,
+  // während ihre Seite verborgen war) und stellt den Anbieter sofort um.
+  if AAccepted and (GCurrent <> nil) and GCurrent.FSync.Seen and (GCurrent.FFieldNow <> '') and
+    not SameText(GCurrent.FFieldNow, GCurrent.FCommitted) then
+  begin
+    Result := GCurrent.FFieldNow;
 {$IF CompilerVersion < 37.0}
-      // Delphi 12 übernimmt das Feld zwar, stellt aber nicht vollständig um (gemessen am 30.11.2026: nach Aus → Plugin
-      // mit OK zeigte die IDE weiter ihre eigene Liste über DelphiLSP, nach dem Neustart die von dpcc). Dort gilt der
-      // Wechsel deshalb wie bisher nach dem Neustart, mit dem Hinweis dazu.
-      TDpccGuard.Log('Abgleich Code-Insight-Manager: Delphi 12 übernimmt das Feld „' + Result + '“ mit OK, stellt ' +
-        'aber erst nach dem Neustart vollständig um');
-      Result := '';
+    // Delphi 12 übernimmt das Feld zwar, stellt aber nicht vollständig um (gemessen am 30.11.2026: nach Aus → Plugin
+    // mit OK zeigte die IDE weiter ihre eigene Liste über DelphiLSP, nach dem Neustart die von dpcc). Dort gilt der
+    // Wechsel deshalb wie bisher nach dem Neustart, mit dem Hinweis dazu.
+    TDpccGuard.Log('Abgleich Code-Insight-Manager: Delphi 12 übernimmt das Feld „' + Result + '“ mit OK, stellt ' +
+      'aber erst nach dem Neustart vollständig um');
+    Result := '';
 {$ENDIF}
-    end;
-  finally
-    TDpccLspRedirectHook.ClearPendingMode;
   end;
 end;
 

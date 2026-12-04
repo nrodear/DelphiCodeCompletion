@@ -6,15 +6,16 @@
 //     Anbieter: dpcc (dpcc.CodeInsight), Delphi (Sprachserverprotokoll) = DelphiLSP (Borland.CodeInsight.LSP.Pascal)
 //     oder einen anderen.
 //   - Stelle 2: die Betriebsart auf der Seite „dpcc“ (Aus, Plugin, Server).
-// Beide liegen im selben Optionsdialog. Es gilt die zuletzt gemachte Änderung:
-//   - Stelle 2 → Stelle 1 (ProviderFor): Plugin → dpcc; Server → DelphiLSP; Aus → war dpcc gewählt, der gemerkte frühere
+// Beide liegen im selben Optionsdialog. Es gilt die zuletzt gemachte Änderung. Seit dem 04.12.2026 arbeitet dpcc in
+// Plugin und Server gleich (in Server startet das Plugin dpcc.LspServer.exe selbst), beide brauchen denselben Anbieter:
+//   - Stelle 2 → Stelle 1 (ProviderFor): Plugin und Server → dpcc; Aus → war dpcc gewählt, der gemerkte frühere
 //     Anbieter (sonst DelphiLSP), sonst bleibt der Anbieter, wie er ist.
-//   - Stelle 1 → Stelle 2 (ModeFor): dpcc → Plugin; DelphiLSP, während Server gewählt ist → Server bleibt; jeder andere
-//     Anbieter (auch DelphiLSP aus Plugin oder Aus) → Aus. Das sind die Regeln von ProviderChosen bzw. vom Start
+//   - Stelle 1 → Stelle 2 (ModeFor): dpcc → die gewählte Betriebsart bleibt, wenn es Plugin oder Server ist, sonst
+//     Plugin; jeder andere Anbieter (auch DelphiLSP) → Aus. Das sind die Regeln von ProviderChosen bzw. vom Start
 //     (dpcc.Core.Settings.IdeCheck).
-// Delphi 12 (APluginKeepsLsp, TDpccIdeCheck.PluginKeepsLsp): In der Betriebsart Plugin bleibt DelphiLSP der Anbieter.
-//   - ProviderFor: Plugin → DelphiLSP; Server → DelphiLSP; Aus wie oben. dpcc ist nie ein Ziel.
-//   - ModeFor: dpcc → Plugin (die Wahl gilt als Wunsch nach Plugin, der Anbieter geht nach dem Dialog zurück auf
+// Delphi 12 (APluginKeepsLsp, TDpccIdeCheck.PluginKeepsLsp): In Plugin und Server bleibt DelphiLSP der Anbieter.
+//   - ProviderFor: Plugin und Server → DelphiLSP; Aus wie oben. dpcc ist nie ein Ziel.
+//   - ModeFor: dpcc → wie oben (die Wahl gilt als Wunsch nach dpcc, der Anbieter geht nach dem Dialog zurück auf
 //     DelphiLSP); DelphiLSP lässt Plugin und Server stehen; jeder andere Anbieter (auch DelphiLSP aus Aus) → Aus.
 // TDpccProviderSync hält den Stand eines offenen Dialogs: die Betriebsart, die die Seite zeigt, den zuletzt gesehenen
 // bzw. gesetzten Anbieter im Feld und ob die Seite noch etwas an das Feld weitergeben muss (Pending). Die IDE-Schicht
@@ -105,7 +106,7 @@ class function TDpccProviderSync.ProviderFor(AMode: TDpccOperatingMode; const AC
   APluginKeepsLsp: Boolean): string;
 begin
   case AMode of
-    TDpccOperatingMode.Plugin:
+    TDpccOperatingMode.Plugin, TDpccOperatingMode.Server:
       if APluginKeepsLsp then
       begin
         // Delphi 12: Der Anbieter bleibt DelphiLSP, dpcc zeigt seine Fenster daneben.
@@ -115,8 +116,6 @@ begin
       begin
         Result := cDpccId;
       end;
-    TDpccOperatingMode.Server:
-      Result := cDelphiLspId;
   else
     // Aus: nur dpcc selbst muss weichen, zurück auf den Anbieter von vorher (wie Aus mit OK).
     if IsDpcc(ACurrent) then
@@ -139,16 +138,20 @@ class function TDpccProviderSync.ModeFor(const AProvider: string; AMode: TDpccOp
 begin
   if IsDpcc(AProvider) then
   begin
-    Result := TDpccOperatingMode.Plugin;
+    // dpcc bedient Plugin und Server: Eine gewählte Betriebsart Server bleibt.
+    if AMode = TDpccOperatingMode.Server then
+    begin
+      Result := TDpccOperatingMode.Server;
+    end
+    else
+    begin
+      Result := TDpccOperatingMode.Plugin;
+    end;
   end
-  else if (AMode = TDpccOperatingMode.Server) and SameText(Trim(AProvider), cDelphiLspId) then
+  else if APluginKeepsLsp and TDpccOperatingModes.Works(AMode) and SameText(Trim(AProvider), cDelphiLspId) then
   begin
-    Result := TDpccOperatingMode.Server;
-  end
-  else if APluginKeepsLsp and (AMode = TDpccOperatingMode.Plugin) and SameText(Trim(AProvider), cDelphiLspId) then
-  begin
-    // Delphi 12: DelphiLSP ist in der Betriebsart Plugin der Anbieter, kein Grund für Aus.
-    Result := TDpccOperatingMode.Plugin;
+    // Delphi 12: DelphiLSP ist in den Betriebsarten Plugin und Server der Anbieter, kein Grund für Aus.
+    Result := AMode;
   end
   else
   begin

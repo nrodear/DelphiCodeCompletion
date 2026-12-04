@@ -30,6 +30,9 @@ type
     Settings: string;
     /// <summary>Sprache der Oberfläche (#1458), "de" oder "en"; '' überlässt die Wahl dem Server.</summary>
     Locale: string;
+    /// <summary>Prozessnummer des Clients für initialize (processId); 0 = keine (null). Die IDE-Schicht setzt die
+    /// der IDE: dpcc.LspServer.exe als eigener Prozess endet dann von selbst, wenn die IDE endet.</summary>
+    ProcessId: Cardinal;
     /// <summary>Angaben nur mit der Sprache ALocale.</summary>
     class function ForLocale(const ALocale: string): TLspInitializeOptions; static;
   end;
@@ -357,7 +360,7 @@ var
   mResponse, mCapabilities: TJSONValue;
 begin
   mParams := InitializeParams(FProjects, FInitializeOptions.Settings, FContexts, Assigned(FEvents.OnApplyEdit),
-    FInitializeOptions.Locale);
+    FInitializeOptions.Locale, FInitializeOptions.ProcessId);
   // Gesendete Kontexte merken: SetProjectContexts schickt danach nur neue oder geänderte (#396).
   for mContext in FContexts do
   begin

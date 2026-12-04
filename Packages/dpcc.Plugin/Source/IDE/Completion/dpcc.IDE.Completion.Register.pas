@@ -6,16 +6,18 @@
 //     der Schreib-Thread der Protokolle (TDpccLogWriter, perf1) startet zuerst und endet nach der Zeile
 //     „dpcc entladen“;
 //   - Eintrag im Startbildschirm und im Info-Dialog (nur Text, ohne Bild);
-//   - den Code Insight-Manager (IOTACodeInsightManager: Strg+Leertaste, Strg+Umschalt+Leertaste, Hover) mit
-//     Server im IDE-Prozess (dpcc.IDE.Completion.Adapters);
+//   - den Code Insight-Manager (IOTACodeInsightManager: Strg+Leertaste, Strg+Umschalt+Leertaste, Hover) mit dem
+//     Sprachserver von dpcc: in der Betriebsart Plugin im IDE-Prozess, in Server als eigener Prozess
+//     dpcc.LspServer.exe, den das Plugin selbst startet (dpcc.IDE.Completion.Adapters);
 //   - Formulare an den Server für FieldByName- und Komponenten-Completion (Designer-Notifier, #402/#461);
 //   - den Speicher-Notifier für textDocument/didSave (ersetzt den Reloader);
 //   - die Betriebsart (IDECHECK, TDpccIdeInsightSwitch): beim Start vor dem Manager nach dem gewählten
 //     Code-Insight-Anbieter (DelphiLSP → dpcc aus und eigene Änderungen zurück; dpcc → an und die nötigen Schalter
 //     der IDE gesetzt), die Wahl im Code-Insight-Dialog der IDE über den Manager (ManagerEnabled/Disabled) und beim
 //     Beenden der zuletzt gewollte Stand noch einmal;
-//   - die Betriebsart Server (Stufe 2 von dpcc.LspServer.exe, TDpccLspRedirectHook): IAT-Hook auf CreateProcessW in
-//     IDELSP290/370.bpl nach der Betriebsart, beim Abbau vor dem Entladen zurückgesetzt;
+//   - keine Umleitung von DelphiLSP mehr (Entscheidung vom 04.12.2026): Der Hook auf CreateProcessW in
+//     IDELSP290/370.bpl (dpcc.IDE.Foundation.LspRedirect) wird in keiner Betriebsart eingebaut; eine Zeile im
+//     Protokoll sagt, welchen Sprachserver dpcc bei Bedarf startet (LogServerPlan);
 //   - das Verbergen des Fensters von Help Insight der IDE zur Laufzeit (HI1, TDpccHelpInsightHide): Ereignis-Hook
 //     (SetWinEventHook, Hauptthread) beim Anmelden, beim Abbau gleich nach dem Anhalten der Hauptthread-Queue
 //     gelöst (UnhookWinEvent), bevor Code der BPL entladen wird;
@@ -24,7 +26,8 @@
 //     (TDpccMasterSwitch). Maßgeblich ist die wirksame Betriebsart (TDpccIdeSettings.EffectiveEnabled, Auftrag MS,
 //     Schritt 2): Unter Delphi 12 ist das bis zum Neustart die Betriebsart vom Start, der Schalter springt dort in
 //     der laufenden Sitzung also nie um; OK speichert nur die Wahl. Die Startbetriebsart steht nach ApplyIdeContext
-//     fest (FixStartMode), vor der Umleitung und dem Manager;
+//     fest (FixStartMode), vor dem Manager. Ein Wechsel zwischen Plugin und Server (nur Delphi 13 wirksam) ist für
+//     die IDE keiner: Der Manager tauscht nur den Sprachserver (SwapServer), ohne Warten im Hauptthread;
 //   - die Optionsseite „dpcc“ (seit S2 ohne die Unterseiten „Snippets“ und „Server“).
 //   - das Ablaufprotokoll (LOG1, TDpccFlow): Ziel ist das Diagnoseprotokoll des Managers; „Ablauf protokollieren
 //     (Log)“ bzw. Diagnose = 1 schaltet es beim Anmelden und nach OK ohne Neustart (ApplyFlow), mit einer Zeile im
@@ -91,12 +94,12 @@ uses
   dpcc.Core.Notifications.Center,
   dpcc.Core.Notifications.Sources,
   dpcc.Core.Lsp.Session,
+  dpcc.Core.Lsp.ServerExe,
   dpcc.Core.Settings.MasterSwitch,
   dpcc.Core.Settings.IdeCheck,
   dpcc.IDE.Foundation.Settings,
   dpcc.IDE.Foundation.About,
   dpcc.IDE.Foundation.InsightSwitch,
-  dpcc.IDE.Foundation.LspRedirect,
   dpcc.IDE.Foundation.ModeReport,
   dpcc.IDE.Foundation.FpuGuard,
   dpcc.Core.Settings.OperatingMode,
@@ -372,18 +375,18 @@ begin
     ManagerRef := ManagerInstance;
     ManagerIndex := mServices.AddCodeInsightManager(ManagerInstance);
   end;
-  // Stand des eingebauten Servers für den gemessenen Satz „wer antwortet“ (Auftrag MS, Schritt 3a); nur im
+  // Stand des Sprachservers von dpcc für den gemessenen Satz „wer antwortet“ (Auftrag MS, Schritt 3a); nur im
   // Hauptthread gefragt. Ohne Manager startet er nie.
-  TDpccModeReport.BuiltInProbe :=
-    function: TDpccBuiltInReading
+  TDpccModeReport.OwnServerProbe :=
+    function: TDpccOwnServerReading
     begin
       if ManagerInstance <> nil then
       begin
-        Result := ManagerInstance.BuiltInReading;
+        Result := ManagerInstance.OwnServerReading;
       end
       else
       begin
-        Result := TDpccBuiltInReading.From(nil, False, False, 0);
+        Result := TDpccOwnServerReading.From(nil, False, False, 0);
       end;
     end;
 end;
@@ -440,12 +443,14 @@ begin
       mSelected := mServices.CodeInsightManager[mIndex].GetIDString;
     end;
   end;
-  // Delphi 12, Betriebsart Plugin: DelphiLSP bleibt dort gewählt (TDpccIdeCheck.PluginKeepsLsp); das ist so gewollt.
+  // Delphi 12, Betriebsarten Plugin und Server: DelphiLSP bleibt dort gewählt (TDpccIdeCheck.PluginKeepsLsp); das ist
+  // so gewollt.
   mNote := '';
   // PluginBesideLsp gilt nach der wirksamen Betriebsart der Sitzung.
   if TDpccIdeSettings.PluginBesideLsp and SameText(mSelected, TDpccIdeCheck.cDelphiLspId) then
   begin
-    mNote := ' (Delphi 12, Betriebsart Plugin: so vorgesehen, dpcc arbeitet daneben)';
+    mNote := Format(' (Delphi 12, Betriebsart %s: so vorgesehen, dpcc arbeitet daneben)',
+      [TDpccOperatingModes.LogName(TDpccIdeSettings.EffectiveMode)]);
   end;
   // Kein Manager meldet HandlesFile (z. B. Übergangssitzung): ehrlich „nicht ermittelt“ statt leerer Anführungszeichen.
   mShown := '„' + mSelected + '“';
@@ -736,25 +741,38 @@ begin
   end;
 end;
 
-/// <summary>Hook für die Betriebsart Server einbauen (dpcc.IDE.Foundation.LspRedirect).</summary>
-procedure InstallLspRedirect;
+/// <summary>Eine Zeile ins Protokoll: welchen Sprachserver dpcc in der wirksamen Betriebsart der Sitzung bei Bedarf
+/// startet (Plugin: den eingebauten; Server: dpcc.LspServer.exe als eigenen Prozess, ohne EXE den eingebauten; Aus:
+/// keinen). Einen Hook baut dpcc nicht mehr ein: Die Umleitung von DelphiLSP gibt es nicht mehr, die IDE startet ihr
+/// DelphiLSP.exe in jeder Betriebsart selbst.</summary>
+procedure LogServerPlan;
+var
+  mMode: TDpccOperatingMode;
+  mChoice: TDpccLspServerChoice;
+  mWhich: string;
 begin
-  // Betriebsart unter dem Namen dieses Profils und dieser Version (IdeScope; Standardprofil: "OperatingMode 23.0").
-  // Delphi 12: Der Hook entscheidet bis zum Neustart nach der Betriebsart vom Start (StartMode), nicht nach der
-  // Registry.
-  TDpccLspRedirectHook.Install(TDpccIdeSettings.IdeScope, TDpccIdeSettings.StartMode);
-  // Gegenseitiger Ausschluss, im Protokoll belegt: Nur Plugin startet den eingebauten Server (bei Bedarf); Aus und
-  // Server nie (ein späterer Wechsel meldet RequestStart, dpcc.IDE.CodeInsight.Manager.Session). Nach der wirksamen
-  // Betriebsart der Sitzung.
-  if TDpccIdeSettings.EffectiveEnabled then
+  mMode := TDpccIdeSettings.EffectiveMode;
+  if not TDpccIdeSettings.EffectiveEnabled then
   begin
-    TDpccGuard.Log('Eingebauter Server: startet bei Bedarf (Betriebsart Plugin); keine Umleitung von DelphiLSP');
+    TDpccGuard.Log('Sprachserver von dpcc: startet nicht (Betriebsart ' + TDpccOperatingModes.LogName(mMode) +
+      '); die Umleitung von DelphiLSP gibt es nicht mehr');
+    Exit;
+  end;
+  mChoice := TDpccOwnServer.Choice(mMode);
+  if mChoice.Kind = TDpccLspServerKind.Process then
+  begin
+    mWhich := TDpccLspServerExe.cServerExe + ' als eigener Prozess';
+  end
+  else if mChoice.ExeMissing then
+  begin
+    mWhich := 'eingebaut, weil ' + TDpccLspServerExe.cServerExe + ' nicht gefunden wurde';
   end
   else
   begin
-    TDpccGuard.Log('Eingebauter Server: startet nicht (Betriebsart ' +
-      TDpccOperatingModes.LogName(TDpccIdeSettings.EffectiveMode) + ')');
+    mWhich := 'eingebaut';
   end;
+  TDpccGuard.Log(Format('Sprachserver von dpcc: startet bei Bedarf (Betriebsart %s, %s); die Umleitung von DelphiLSP ' +
+    'gibt es nicht mehr', [TDpccOperatingModes.LogName(mMode), mWhich]));
 end;
 
 /// <summary>Beim Beenden von Delphi den zuletzt gewollten Stand erneut schreiben (die IDE kann ihn beim Speichern
@@ -838,6 +856,22 @@ begin
   FlowOn := False;
 end;
 
+/// <summary>Wirksame Betriebsart zwischen Plugin und Server gewechselt (Delphi 13; unter Delphi 12 ändert sie sich in
+/// der Sitzung nie): Der Manager tauscht nach dem laufenden Ereignis den Sprachserver, wenn der laufende nicht mehr
+/// der verlangte ist (SwapServer prüft das selbst und wartet nie). Beim Entladen verwirft TDpccMainThread.Stop den
+/// Eintrag.</summary>
+procedure QueueServerSwap;
+begin
+  TDpccMainThread.ForceQueue(TDpccFeature.Settings,
+    procedure
+    begin
+      if (ManagerInstance <> nil) and TDpccIdeSettings.EffectiveEnabled then
+      begin
+        ManagerInstance.SwapServer;
+      end;
+    end);
+end;
+
 procedure SettingsChanged;
 begin
   // Klarnamen in dpcc.log nur ausdrücklich (#1478, diagnostics.log.names).
@@ -852,6 +886,12 @@ begin
       QueueMasterSwitch(True);
     TDpccMasterSwitchChange.TurnedOff:
       QueueMasterSwitch(False);
+  else
+    // dpcc arbeitet vorher wie nachher: Zwischen Plugin und Server wechselt nur der Sprachserver.
+    if TDpccIdeSettings.EffectiveEnabled then
+    begin
+      QueueServerSwap;
+    end;
   end;
   // Gewählte Betriebsart kann sich geändert haben (OK im Optionsdialog, Wahl im Code-Insight-Dialog der IDE): Der Satz
   // „wer antwortet“ wird nach dem laufenden Ereignis neu gemessen und nur bei einer Änderung angesagt.
@@ -948,9 +988,8 @@ begin
   // Wächter des Hauptthreads: misst Hänger, Dauer von Aktivitäten und Warten auf den Server (dpcc.log).
   Start('Watchdog', TDpccWatchdog.Start);
   Start('IdeContext', ApplyIdeContext);
-  // Betriebsart Server: Start von DelphiLSP.exe auf dpcc.LspServer.exe umlenken (IAT-Hook in IDELSP); entscheidet
-  // bei jedem Start neu nach der Betriebsart dieser Version.
-  Start('LspRedirect', InstallLspRedirect);
+  // Kein Hook mehr auf den Start von DelphiLSP.exe; nur die Zeile, welchen Sprachserver dpcc bei Bedarf startet.
+  Start('ServerPlan', LogServerPlan);
   Start('Notices', StartNotices);
   Start('Manager', StartManager);
   Start('Keys', StartKeys);
@@ -964,7 +1003,7 @@ begin
   Start('Options', RegisterOptions);
   TDpccGuard.Log('dpcc angemeldet (Code Completion)');
   // Der gemessene Satz „wer antwortet“ (Auftrag MS, Schritt 3a): Jetzt steht alles (Betriebsart der Sitzung,
-  // Umleitung, Manager); die erste Zeile im Reiter „dpcc“ kommt nach dem Laden, danach nur bei einer Änderung.
+  // Manager); die erste Zeile im Reiter „dpcc“ kommt nach dem Laden, danach nur bei einer Änderung.
   Start('ModeReport', TDpccModeReport.Start);
 end;
 
@@ -1002,8 +1041,6 @@ begin
     TDpccGuard.RotatingLog.OnError := nil;
     TDpccIdeSettings.OnChanged := nil;
     mTeardown.Step('IdeContext', IdeContextAtExit);
-    // Hook auf CreateProcessW zurück, bevor Code dieser BPL entladen wird; danach startet wieder das Original.
-    mTeardown.Step('LspRedirect', TDpccLspRedirectHook.Uninstall);
     // Wartende Gegenprüfung nach der Wahl im Code-Insight-Dialog samt Timer.
     mTeardown.Step('InsightSwitch', TDpccIdeInsightSwitch.Release);
     mTeardown.Step('Options', TDpccOptionsRegistration.Unregister);

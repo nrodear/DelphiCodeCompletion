@@ -38,6 +38,9 @@
 // Seit Auftrag MS, Schritt 3b ein weiterer Merker je Version, den nur SaveAdoption schreibt: „IdeAdopted <Version>
 // TooltipMarkers“ (TooltipMarkersAdopted). Er hält fest, dass der Altbestand für Help Insight und ToolTip Watches
 // überführt ist (TDpccIdeDpccState.LegacyTooltipPending in dpcc.Core.Settings.IdeCheck); keine Option der Seite.
+// Seit dem 04.12.2026 (Betriebsart Server = eigener Prozess statt Umleitung) ebenso „IdeAdopted <Version>
+// ServerProcess“ (ServerProcessAdopted): Eine vor diesem Stand gespeicherte Betriebsart Server ist überführt
+// (TDpccIdeDpccState.LegacyServerPending).
 
 interface
 
@@ -92,6 +95,10 @@ type
     /// <summary>"IdeAdopted &lt;Version&gt; TooltipMarkers" (je Version, Schritt 3b): Der Altbestand für Help Insight
     /// und ToolTip Watches (Wert False ohne Merker) ist überführt bzw. es gab keinen (frische Installation).</summary>
     cAdoptedTooltipMarkers = 'TooltipMarkers';
+    /// <summary>"IdeAdopted &lt;Version&gt; ServerProcess" (je Version): Eine Betriebsart Server aus der Zeit der
+    /// Umleitung von DelphiLSP ist auf die neue Bedeutung überführt bzw. es gab keine (frische Installation).
+    /// </summary>
+    cAdoptedServerProcess = 'ServerProcess';
   public
     /// <summary>Betriebsart dieser Delphi-Version (Aus, Plugin, Server; dpcc.Core.Settings.OperatingMode), in der
     /// Registry als Text unter "OperatingMode &lt;IdeVersion&gt;". Fehlt er, gilt beim Laden der frühere gemeinsame
@@ -135,6 +142,9 @@ type
     /// Help Insight und ToolTip Watches gilt ein Wert False ohne Merker ab jetzt als der des Nutzers
     /// (cAdoptedTooltipMarkers).</summary>
     TooltipMarkersAdopted: Boolean;
+    /// <summary>Merker „Betriebsart Server überführt“ je Version IdeVersion (nur gelesen; geschrieben von
+    /// SaveAdoption; cAdoptedServerProcess).</summary>
+    ServerProcessAdopted: Boolean;
     /// <summary>Beim Tippen eines Bezeichners ohne Punkt davor öffnet die Liste erst ab so vielen Zeichen
     /// (L5, completion.autoMinChars); 0 = Tippen öffnet nie. Strg+Leertaste gilt immer.</summary>
     AutoMinChars: Integer;
@@ -261,6 +271,7 @@ begin
   Result.KeywordsAdopted := False;
   Result.IdeFeaturesAdopted := False;
   Result.TooltipMarkersAdopted := False;
+  Result.ServerProcessAdopted := False;
   Result.AutoMinChars := cDefaultAutoMinChars;
   Result.CompletionListMode := cCompletionListModeNames[0];
   Result.VisibleRows := 9;
@@ -420,6 +431,7 @@ begin
   begin
     mReader.Flag(AdoptedName(cAdoptedFeatures, IdeVersion), IdeFeaturesAdopted);
     mReader.Flag(AdoptedName(cAdoptedTooltipMarkers, IdeVersion), TooltipMarkersAdopted);
+    mReader.Flag(AdoptedName(cAdoptedServerProcess, IdeVersion), ServerProcessAdopted);
   end;
   Normalize;
 end;
@@ -463,6 +475,10 @@ begin
   if TooltipMarkersAdopted and (IdeVersion <> '') then
   begin
     mWriter.Flag(AdoptedName(cAdoptedTooltipMarkers, IdeVersion), TooltipMarkersAdopted);
+  end;
+  if ServerProcessAdopted and (IdeVersion <> '') then
+  begin
+    mWriter.Flag(AdoptedName(cAdoptedServerProcess, IdeVersion), ServerProcessAdopted);
   end;
 end;
 

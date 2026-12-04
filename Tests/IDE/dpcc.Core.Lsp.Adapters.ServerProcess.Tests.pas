@@ -2,7 +2,9 @@
 
 // dpcc.LspServer.exe als Kindprozess (Betriebsart Server, Schritt A1), ohne IDE:
 // - TDpccLspServerExeTests: die reinen Funktionen aus dpcc.Core.Lsp.ServerExe (Orte der EXE, die neueste gewinnt,
-//   Versionsabgleich) und die Angaben zu stderr in dpcc.Core.Lsp.Crashes. Ohne EXE.
+//   Versionsabgleich) und die Angaben zu stderr in dpcc.Core.Lsp.Crashes. Ohne EXE. Seit Schritt A2 dazu: Wahl des
+//   Sprachservers je wirksamer Betriebsart (auch ohne EXE), Ablage der EXE und --cache-root, Ziel von „Index neu
+//   aufbauen“, die Zeilen fürs dpcc.log und processId in initialize.
 // - TLspServerProcessTests: der Adapter dpcc.Core.Lsp.Adapters.ServerProcess gegen die ECHTE gebaute EXE, die neben
 //   dem Testprogramm liegt (Output\Win32\Debug\Bin). Der Test spricht mit ihr wie das Plugin über TLspSession
 //   (clientInfo "dpcc"): Start, initialize, didOpen, completion, sauberes Ende; Typen und Mitglieder der IDE
@@ -44,6 +46,27 @@ type
     /// Server bleibt, wie sie war.</summary>
     [Test]
     procedure StderrNamesAndExitLine;
+    /// <summary>Wahl des Sprachservers je wirksamer Betriebsart (Schritt A2): Aus und Plugin nehmen den eingebauten,
+    /// Server die EXE; ohne EXE arbeitet auch in Server der eingebaute, und die Wahl sagt es (ExeMissing).</summary>
+    [Test]
+    procedure ServerChoicePerMode;
+    /// <summary>Ablage der EXE nach derselben Regel wie in der EXE (Shell.LspServer.Options): Umgebungsvariable,
+    /// sonst LOCALAPPDATA\dpcc.LspServer. Die Befehlszeile --cache-root "…" liest die EXE wieder zum selben Ordner,
+    /// auch mit Leerzeichen und mit Pfadtrenner am Ende; ohne Ordner keine Parameter.</summary>
+    [Test]
+    procedure CacheRootAndArguments;
+    /// <summary>„Index neu aufbauen“ leert in der Betriebsart Server mit gefundener EXE die Ablage der EXE, sonst
+    /// (Plugin, Aus, Server ohne EXE, ohne bekannten Ordner) die des Plugins.</summary>
+    [Test]
+    procedure RebuildTargetPerChoice;
+    /// <summary>Zeilen fürs dpcc.log: Start mit PID und dem Ort der Warnungen des Servers, „nicht gefunden“ ohne
+    /// Pfad, Versionsabweichung mit beiden Versionen und „arbeitet trotzdem“; keine nennt einen Pfad des Rechners.
+    /// </summary>
+    [Test]
+    procedure LogLinesWithoutMachinePaths;
+    /// <summary>initialize nennt die Prozessnummer des Clients als processId; ohne Angabe null wie bisher.</summary>
+    [Test]
+    procedure InitializeCarriesProcessId;
   end;
 
   [TestFixture]
@@ -126,6 +149,7 @@ uses
   System.Diagnostics,
   System.Generics.Collections,
   dpcc.Text.Product.Version,
+  dpcc.Core.Settings.OperatingMode,
   dpcc.Core.Lsp.ServerExe,
   dpcc.Core.Lsp.ServerRedirect,
   dpcc.Core.Lsp.Crashes,
@@ -535,6 +559,178 @@ begin
   Assert.Contains(mWithLines, '3 Zeilen auf stderr (server-stderr.log)');
   mWithout := TDpccServerExits.Line($C0000005, 5000, 'textDocument/hover', nil, 0);
   Assert.Contains(mWithout, 'nichts auf stderr');
+end;
+
+procedure TDpccLspServerExeTests.ServerChoicePerMode;
+const
+  cExe = 'D:\Baum\Output\Win64\Debug\Bin\dpcc.LspServer.exe';
+var
+  mChoice: TDpccLspServerChoice;
+  mMode: TDpccOperatingMode;
+begin
+  // Aus und Plugin: immer der eingebaute, mit und ohne EXE; nichts fehlt.
+  for mMode in [TDpccOperatingMode.Off, TDpccOperatingMode.Plugin] do
+  begin
+    mChoice := TDpccLspServerChoice.ForMode(mMode, cExe);
+    Assert.AreEqual(Ord(TDpccLspServerKind.BuiltIn), Ord(mChoice.Kind), 'eingebaut trotz EXE');
+    Assert.AreEqual('', mChoice.ExeName, 'kein Pfad');
+    Assert.IsFalse(mChoice.ExeMissing, 'nichts fehlt');
+    mChoice := TDpccLspServerChoice.ForMode(mMode, '');
+    Assert.AreEqual(Ord(TDpccLspServerKind.BuiltIn), Ord(mChoice.Kind), 'eingebaut ohne EXE');
+    Assert.IsFalse(mChoice.ExeMissing, 'ohne EXE fehlt in Aus und Plugin nichts');
+  end;
+  // Server mit EXE: der eigene Prozess.
+  mChoice := TDpccLspServerChoice.ForMode(TDpccOperatingMode.Server, '  ' + cExe + ' ');
+  Assert.AreEqual(Ord(TDpccLspServerKind.Process), Ord(mChoice.Kind), 'Server: Prozess');
+  Assert.AreEqual(cExe, mChoice.ExeName, 'Pfad ohne Rand');
+  Assert.IsFalse(mChoice.ExeMissing, 'EXE gefunden');
+  // Server ohne EXE: dpcc bleibt benutzbar, es arbeitet der eingebaute.
+  mChoice := TDpccLspServerChoice.ForMode(TDpccOperatingMode.Server, '');
+  Assert.AreEqual(Ord(TDpccLspServerKind.BuiltIn), Ord(mChoice.Kind), 'Server ohne EXE: eingebaut');
+  Assert.IsTrue(mChoice.ExeMissing, 'die Wahl sagt, dass die EXE fehlt');
+  mChoice := TDpccLspServerChoice.ForMode(TDpccOperatingMode.Server, '   ');
+  Assert.IsTrue(mChoice.ExeMissing and (mChoice.Kind = TDpccLspServerKind.BuiltIn), 'nur Leerraum zählt nicht');
+end;
+
+procedure TDpccLspServerExeTests.CacheRootAndArguments;
+const
+  cLocal = 'C:\Profil\AppData\Local';
+  cOwn = 'E:\Eigene Ablage\Server';
+var
+  mRoot, mArguments: string;
+  mOptions: TLspServerOptions;
+begin
+  // Dieselbe Regel wie in der EXE: Umgebungsvariable vor LOCALAPPDATA\dpcc.LspServer.
+  mRoot := TDpccLspServerExe.CacheRoot('', cLocal);
+  Assert.AreEqual(cLocal + '\dpcc.LspServer', mRoot, 'Vorgabe');
+  Assert.IsTrue(SameText(ExcludeTrailingPathDelimiter(TLspServerOptions.Parse(nil, '', cLocal).CacheRoot), mRoot),
+    'wie die EXE ohne Parameter');
+  Assert.AreEqual(cOwn, TDpccLspServerExe.CacheRoot(' ' + cOwn + '\ ', cLocal), 'Umgebungsvariable gilt');
+  Assert.IsTrue(SameText(ExcludeTrailingPathDelimiter(TLspServerOptions.Parse(nil, cOwn, cLocal).CacheRoot), cOwn),
+    'wie die EXE mit Umgebungsvariable');
+  Assert.AreEqual(cLocal + '\dpcc.LspServer', TDpccLspServerExe.CacheRoot('', cLocal + '\'), 'ein Trenner genügt');
+  Assert.AreEqual('', TDpccLspServerExe.CacheRoot('', ''), 'ohne beides kein Ordner');
+  Assert.AreEqual(TLspServerOptions.cCacheRootVariable, TDpccLspServerExe.cCacheRootVariable, 'Name der Variablen');
+  Assert.AreEqual(TLspServerOptions.cFolderName, TDpccLspServerExe.cCacheFolder, 'Name des Ordners');
+  // Nie die Ablage des Plugins.
+  Assert.IsFalse(SameText(mRoot, cLocal + '\dpcc'), 'nicht der Ordner des Plugins');
+  // Befehlszeile: ausdrücklich --cache-root, in Anführungszeichen, ohne Trenner am Ende.
+  Assert.AreEqual('', TDpccLspServerExe.Arguments(''), 'ohne Ordner keine Parameter');
+  Assert.AreEqual('', TDpccLspServerExe.Arguments('  '), 'Leerraum ist kein Ordner');
+  mArguments := TDpccLspServerExe.Arguments(cOwn + '\');
+  Assert.AreEqual('--cache-root "' + cOwn + '"', mArguments, 'Befehlszeile');
+  // Die EXE liest den Ordner so, auch gegen eine andere Umgebungsvariable.
+  mOptions := TLspServerOptions.Parse(['--cache-root', cOwn], 'F:\Anders', cLocal);
+  Assert.IsTrue(SameText(ExcludeTrailingPathDelimiter(mOptions.CacheRoot), cOwn), 'Parameter vor Umgebung');
+  // Protokoll der EXE unter ihrer Ablage, wie es die Zeile im dpcc.log nennt.
+  Assert.IsTrue(SameText(ExcludeTrailingPathDelimiter(mOptions.LogFolder), cOwn + '\Logs\LspServer'),
+    'Protokollordner der EXE');
+  Assert.AreEqual(TDpccLspServerExe.cCacheRootText + '\Logs\LspServer', TDpccLspServerExe.cLogFolderText,
+    'Text des Protokollordners');
+  Assert.AreEqual('%LOCALAPPDATA%\' + TDpccLspServerExe.cCacheFolder, TDpccLspServerExe.cCacheRootText,
+    'Text der Ablage');
+end;
+
+procedure TDpccLspServerExeTests.RebuildTargetPerChoice;
+const
+  cPluginRoot = 'C:\Profil\AppData\Local\dpcc';
+  cServerRoot = 'C:\Profil\AppData\Local\dpcc.LspServer';
+  cExe = 'D:\Baum\Output\Win64\Debug\Bin\dpcc.LspServer.exe';
+var
+  mTarget: TDpccRebuildTarget;
+  mMode: TDpccOperatingMode;
+begin
+  // Server mit EXE: die Ablage der EXE.
+  mTarget := TDpccLspServerExe.RebuildTarget(TDpccLspServerChoice.ForMode(TDpccOperatingMode.Server, cExe),
+    cPluginRoot, cServerRoot);
+  Assert.IsTrue(mTarget.OfServerExe, 'Server: Ablage der EXE');
+  Assert.AreEqual(cServerRoot, mTarget.Root, 'Ordner der EXE');
+  // Server ohne EXE: Es arbeitet der eingebaute, also dessen Index.
+  mTarget := TDpccLspServerExe.RebuildTarget(TDpccLspServerChoice.ForMode(TDpccOperatingMode.Server, ''),
+    cPluginRoot, cServerRoot);
+  Assert.IsFalse(mTarget.OfServerExe, 'ohne EXE: Ablage des Plugins');
+  Assert.AreEqual(cPluginRoot, mTarget.Root, 'Ordner des Plugins');
+  // Aus und Plugin: immer die Ablage des Plugins, auch wenn es die EXE gibt.
+  for mMode in [TDpccOperatingMode.Off, TDpccOperatingMode.Plugin] do
+  begin
+    mTarget := TDpccLspServerExe.RebuildTarget(TDpccLspServerChoice.ForMode(mMode, cExe), cPluginRoot, cServerRoot);
+    Assert.IsFalse(mTarget.OfServerExe, 'Aus und Plugin: Ablage des Plugins');
+    Assert.AreEqual(cPluginRoot, mTarget.Root, 'Ordner des Plugins');
+  end;
+  // Ohne bekannten Ordner der EXE wird nichts Fremdes geleert.
+  mTarget := TDpccLspServerExe.RebuildTarget(TDpccLspServerChoice.ForMode(TDpccOperatingMode.Server, cExe),
+    cPluginRoot, '  ');
+  Assert.IsFalse(mTarget.OfServerExe, 'ohne Ordner der EXE: Ablage des Plugins');
+  Assert.AreEqual(cPluginRoot, mTarget.Root, 'Ordner des Plugins');
+end;
+
+procedure TDpccLspServerExeTests.LogLinesWithoutMachinePaths;
+const
+  cExe = 'D:\Baum\Output\Win64\Debug\Bin\dpcc.LspServer.exe';
+var
+  mLine: string;
+  mCheck: TDpccServerVersionCheck;
+begin
+  mLine := TDpccLspServerExe.StartLine(TDpccLspServerChoice.ForMode(TDpccOperatingMode.Server, cExe), 4711);
+  Assert.AreEqual('Sprachserver: dpcc.LspServer.exe gestartet (PID 4711), Ablage %LOCALAPPDATA%\dpcc.LspServer; ' +
+    'Warnungen und Fehler des Servers stehen in seinem eigenen Protokoll unter ' +
+    '%LOCALAPPDATA%\dpcc.LspServer\Logs\LspServer', mLine, 'Start des Prozesses');
+  Assert.IsFalse(mLine.Contains('D:\'), 'kein Pfad des Rechners: ' + mLine);
+  Assert.AreEqual('Sprachserver: eingebaut gestartet',
+    TDpccLspServerExe.StartLine(TDpccLspServerChoice.ForMode(TDpccOperatingMode.Plugin, cExe), 0), 'Plugin');
+  Assert.AreEqual('Sprachserver: eingebaut gestartet, weil dpcc.LspServer.exe nicht gefunden wurde',
+    TDpccLspServerExe.StartLine(TDpccLspServerChoice.ForMode(TDpccOperatingMode.Server, ''), 0), 'Server ohne EXE');
+  // „Nicht gefunden“: eigener Text ohne Pfad, sagt, wer stattdessen arbeitet.
+  mLine := TDpccLspServerExe.MissingLine;
+  Assert.Contains(mLine, 'dpcc.LspServer.exe wurde nicht gefunden');
+  Assert.Contains(mLine, 'es arbeitet der eingebaute Sprachserver von dpcc');
+  Assert.IsFalse(mLine.Contains(':\') or mLine.Contains('\\'), 'kein Pfad: ' + mLine);
+  // Version: nur bei Abweichung eine Zeile, mit beiden Versionen; der Server arbeitet trotzdem.
+  Assert.AreEqual('', TDpccLspServerExe.VersionLine(TDpccLspServerExe.CheckVersion('0.1.0', '0.1.0')),
+    'gleiche Version: keine Zeile');
+  mCheck := TDpccLspServerExe.CheckVersion('0.0.9', '0.1.0');
+  mLine := TDpccLspServerExe.VersionLine(mCheck);
+  Assert.StartsWith('Sprachserver: ', mLine);
+  Assert.Contains(mLine, mCheck.Finding);
+  Assert.Contains(mLine, '0.0.9');
+  Assert.Contains(mLine, '0.1.0');
+  Assert.Contains(mLine, 'er arbeitet trotzdem');
+end;
+
+procedure TDpccLspServerExeTests.InitializeCarriesProcessId;
+var
+  mParams: TJSONObject;
+  mValue: TJSONValue;
+begin
+  mParams := TLspSessionJson.InitializeParams(nil, '', nil, False, 'de', 4711);
+  try
+    mValue := mParams.GetValue('processId');
+    Assert.IsTrue(mValue is TJSONNumber, 'processId als Zahl');
+    Assert.AreEqual(Int64(4711), (mValue as TJSONNumber).AsInt64, 'Prozessnummer des Clients');
+    Assert.AreEqual('processId', mParams.Pairs[0].JsonString.Value, 'steht vorn wie bisher');
+  finally
+    mParams.Free;
+  end;
+  // Über 2^31 (Windows vergibt DWORD): nicht negativ.
+  mParams := TLspSessionJson.InitializeParams(nil, '', nil, False, '', Cardinal($F0000000));
+  try
+    Assert.AreEqual(Int64($F0000000), (mParams.GetValue('processId') as TJSONNumber).AsInt64, 'große Nummer');
+  finally
+    mParams.Free;
+  end;
+  // Ohne Angabe null, wie vor A2.
+  mParams := TLspSessionJson.InitializeParams(nil, '', nil, False, 'de');
+  try
+    Assert.IsTrue(mParams.GetValue('processId') is TJSONNull, 'ohne Angabe null');
+  finally
+    mParams.Free;
+  end;
+  mParams := TLspSessionJson.InitializeParams(nil, '', nil, False, 'de', 0);
+  try
+    Assert.IsTrue(mParams.GetValue('processId') is TJSONNull, '0 = null');
+  finally
+    mParams.Free;
+  end;
 end;
 
 { TLspServerProcessTests }

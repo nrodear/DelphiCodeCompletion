@@ -70,7 +70,8 @@ begin
   begin
     mCode := AInfo.ExitCode;
   end;
-  mLine := TDpccServerExits.Line(mCode, AInfo.RuntimeMs, AInfo.LastMethod, AInfo.OpenMethods);
+  // Mit den Zeilen auf stderr: Ein eigener Prozess (dpcc.LspServer.exe) schreibt dort, der eingebaute Server nie (0).
+  mLine := TDpccServerExits.Line(mCode, AInfo.RuntimeMs, AInfo.LastMethod, AInfo.OpenMethods, AInfo.ErrorLines);
   // dpcc.log für den Fehlerbericht, das Diagnoseprotokoll für den zeitlichen Zusammenhang mit den Aufrufen.
   TDpccGuard.Log(mLine);
   Report(mLine);

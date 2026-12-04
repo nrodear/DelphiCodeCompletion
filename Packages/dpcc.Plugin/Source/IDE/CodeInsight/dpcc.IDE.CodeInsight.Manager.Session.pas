@@ -11,9 +11,17 @@
 // folgen nur einem neuen vollen Lesen. workspace/applyEdit (#397) und window/showMessage (#121) übernimmt der Hauptthread. Typen der IDE: Beim
 // Start jeder Sitzung gehen die Typen der geladenen Packages als dpcc/ideTypes an den Server (auch ohne .pas).
 // Start und Stopp ohne Warten im Hauptthread (Hänger beim Öffnen einer Formular-Unit):
+//   - Welcher Sprachserver (Entscheidung vom 04.12.2026): In der wirksamen Betriebsart Plugin der eingebaute (Threads
+//     in der IDE), in Server dpcc.LspServer.exe als Kindprozess des Plugins; ohne EXE auch dort der eingebaute. Die
+//     Wahl trifft die Fabrik FAdapters.NewServer im Start-Thread (dpcc.IDE.Completion.Adapters) nach der Betriebsart,
+//     die RequestStart für diesen Start merkt (TDpccOwnServer.BeginStart). Alles andere in dieser Unit ist für beide
+//     gleich. Nie beide zugleich: Ein Start wartet auf frühere Stopps (FStopGate) und auf jeden früheren Start, der
+//     noch einen Server besitzt (FServerGate; auch ein abgebrochener, der sein Ergebnis selbst stoppt). Ein Wechsel
+//     zwischen Plugin und Server in der laufenden Sitzung (nur Delphi 13) geht über SwapServer: alte Sitzung im
+//     Hintergrund stoppen, mit dem anderen Server neu starten, ohne Warten im Hauptthread.
 //   - Frühstart (EarlyStart): Der Start wird nicht erst mit der ersten Anfrage angestoßen, sondern sobald in der
-//     wirksamen Betriebsart Plugin eine Datei, die dpcc bedient, im Editor angezeigt wird (der Manager meldet das
-//     nach der Benachrichtigung der IDE). Die Regel steht in TDpccModeState.EarlyStart; angestoßen wird über
+//     wirksamen Betriebsart Plugin oder Server eine Datei, die dpcc bedient, im Editor angezeigt wird (der Manager
+//     meldet das nach der Benachrichtigung der IDE). Die Regel steht in TDpccModeState.EarlyStart; angestoßen wird über
 //     EnsureSession wie bei einer Anfrage, also ohne Warten und mit allen Sperren (StartAllowed, Sperre nach einem
 //     Fehlschlag, Anhalten nach Abstürzen). Ins dpcc.log kommt eine Zeile beim Anstoßen und eine, nach wie vielen
 //     ms der Server bereit war bzw. dass der Start fehlschlug oder abgebrochen wurde.
@@ -119,6 +127,10 @@ type
     /// <summary>Laufende Start-Threads (auch abgebrochene, die ihr Ergebnis selbst stoppen); „Index neu aufbauen“
     /// wartet auch auf sie.</summary>
     FStartGate: IDpccStopGate;
+    /// <summary>Start-Threads, die gerade einen Server besitzen (vom Anlegen bis zur Übergabe an das Ticket bzw. bis
+    /// sie ihn selbst gestoppt haben): Der nächste Start wartet darauf, damit nie zwei Sprachserver zugleich laufen.
+    /// </summary>
+    FServerGate: IDpccStopGate;
     /// <summary>Laufender „Index neu aufbauen“; nil ohne.</summary>
     FRebuildRun: IDpccRebuildRun;
     /// <summary>Start-, Stopp- und Neuaufbau-Threads; ShutdownSession wartet auf sie.</summary>
@@ -136,7 +148,7 @@ type
     /// Grund nicht bei jedem Wechsel des Reiters wieder im Protokoll steht.</summary>
     FEarlyVerdict: Integer;
     /// <summary>Frühstart (Hauptthread): AFileName wird im Editor angezeigt ('' = keine Quelltextdatei). Stößt den
-    /// Start des eingebauten Servers an, wenn TDpccModeState.EarlyStart es erlaubt; wartet nie.</summary>
+    /// Start des Sprachservers von dpcc an, wenn TDpccModeState.EarlyStart es erlaubt; wartet nie.</summary>
     procedure EarlyStart(const AFileName: string);
     /// <summary>Frühstart: Ausgang des angestoßenen Starts ins dpcc.log (bereit nach n ms, fehlgeschlagen oder
     /// abgebrochen); ohne Frühstart nichts.</summary>
@@ -149,6 +161,10 @@ type
     procedure RequestStart;
     /// <summary>Hauptthread: Ein Start ist fertig; übernehmen, verwerfen oder Fehlschlag melden.</summary>
     procedure StartFinished(const ATicket: IDpccStartTicket);
+    /// <summary>Hauptthread, bei der Übernahme eines Starts: merken, welcher Sprachserver läuft (eingebaut oder
+    /// dpcc.LspServer.exe mit Prozessnummer), eine Zeile dazu ins dpcc.log; je geladenem Plugin einmal die Zeile
+    /// „EXE nicht gefunden“ bzw. „Version passt nicht“ (diese auch in den Reiter „dpcc“).</summary>
+    procedure NoteServerStarted(const AServer: IDpccLspServer; ASession: TLspSession);
     /// <summary>Hauptthread: Der Server der übernommenen Sitzung endete (beim Stopp von dpcc oder von selbst).
     /// </summary>
     procedure ClientClosed(const AInfo: TLspCloseInfo);
@@ -207,8 +223,8 @@ type
     /// in den Start fielen; hier die Zeile zum Ausgang eines Frühstarts.</summary>
     procedure SessionStartDone(AAdopted: Boolean); virtual;
     function SessionOrNil: TLspSession;
-    /// <summary>Gibt es den Server? Seit S1 läuft er im IDE-Prozess (Package dpcc.Server) und ist immer da; keine
-    /// Exe mehr zu suchen.</summary>
+    /// <summary>Gibt es den Server? Der eingebaute (Package dpcc.Server) ist immer da; fehlt in der Betriebsart
+    /// Server dpcc.LspServer.exe, arbeitet er an ihrer Stelle.</summary>
     function ServerAvailable: Boolean;
     /// <summary>Bedient dpcc diese Datei? Wie HandlesFile, aber ohne Diagnosezeile.</summary>
     function Handles(const AFileName: string): Boolean;
@@ -235,9 +251,16 @@ type
     /// <summary>Neustarts des Servers in dieser Sitzung (Starts nach dem ersten; Fenster „dpcc-Server“, #1356).
     /// </summary>
     function ServerRestarts: Integer;
-    /// <summary>Stand des eingebauten Servers für den gemessenen Satz „wer antwortet“ (Auftrag MS, Schritt 3a): nur
-    /// Zustand der Sitzung und ein Lebenszeichen, startet nichts und wartet auf nichts (Hauptthread).</summary>
-    function BuiltInReading: TDpccBuiltInReading;
+    /// <summary>Stand des Sprachservers von dpcc (eingebaut oder dpcc.LspServer.exe) für den gemessenen Satz „wer
+    /// antwortet“ (Auftrag MS, Schritt 3a): nur Zustand der Sitzung und ein Lebenszeichen, startet nichts und wartet
+    /// auf nichts (Hauptthread).</summary>
+    function OwnServerReading: TDpccOwnServerReading;
+    /// <summary>Wechsel zwischen den Betriebsarten Plugin und Server in der laufenden Sitzung (Delphi 13,
+    /// Hauptthread): Läuft oder startet ein Sprachserver, den die wirksame Betriebsart nicht verlangt
+    /// (TDpccModeState.SwapNeeded), wird er im Hintergrund gestoppt und der andere gestartet (der Start wartet im
+    /// Hintergrund, bis der alte beendet ist). Läuft keiner, nimmt der nächste Start ohnehin die neue Betriebsart.
+    /// Wartet nie.</summary>
+    procedure SwapServer;
   end;
 
 implementation
@@ -254,9 +277,10 @@ uses
   dpcc.Core.Diagnostics.Shutdown,
   dpcc.Core.Projects.Contract,
   dpcc.IDE.Foundation.Settings,
-  dpcc.IDE.Foundation.LspRedirect,
   dpcc.IDE.Foundation.ModeReport,
   dpcc.Core.Settings.OperatingMode,
+  dpcc.Core.Lsp.ServerExe,
+  dpcc.Core.Lsp.Adapters.ServerProcess,
   dpcc.IDE.Projects.Context,
   dpcc.IDE.CodeInsight.Manager.Paths,
   dpcc.IDE.CodeInsight.Manager.Handlers,
@@ -509,7 +533,8 @@ begin
 end;
 
 /// <summary>Arbeit des Start-Threads (StartWork): Server und Sitzung anlegen, initialize, Ergebnis an das Ticket.
-/// Hält nur Ticket, Fabrik des Servers und Stopp-Zähler, nie den Manager.</summary>
+/// Hält nur Ticket, Fabrik des Servers und Stopp-Zähler, nie den Manager. Den Zähler der Start-Threads mit eigenem
+/// Server betritt und verlässt der Aufrufer (StartWork) um diesen Aufruf herum.</summary>
 procedure StartWorkRun(const ATicket: IDpccStartTicket; const ANewServer: TFunc<IDpccLspServer>;
   const AGate: IDpccStopGate);
 var
@@ -521,6 +546,7 @@ var
   mServer: IDpccLspServer;
   mSession: TLspSession;
   mError: string;
+  mOptions: TLspInitializeOptions;
 begin
   mTicket := ATicket;
   mNewServer := ANewServer;
@@ -544,7 +570,11 @@ begin
     mServer := mNewServer();
     mSession := TLspSession.Create(mServer.Client);
     // Sprache der Oberfläche (#1458); ohne "language" in settings.json entscheidet allein diese Angabe.
-    mSession.InitializeOptions := TLspInitializeOptions.ForLocale(mJob.Locale);
+    mOptions := TLspInitializeOptions.ForLocale(mJob.Locale);
+    // Prozessnummer der IDE: dpcc.LspServer.exe beendet sich, wenn dieser Prozess endet (der eingebaute Server
+    // braucht sie nicht).
+    mOptions.ProcessId := GetCurrentProcessId;
+    mSession.InitializeOptions := mOptions;
     // Vor initialize nur gemerkt; gehen mit initialize an den Server (#396, #648).
     mSession.SetProjectContexts(mJob.Contexts);
     mSession.SetProjects(mJob.Projects);
@@ -623,24 +653,39 @@ end;
 /// <summary>Start im Hintergrund (StartWorkRun). Die anonyme Methode fängt nur Ticket, Fabrik des Servers und die
 /// Zähler der Stopps bzw. Starts ein; die Rückmeldung geht über TDpccMainThread.Queue an den Manager, den erst der
 /// Hauptthread sucht (StarterOf). AStarts hat der Hauptthread vor dem Start betreten; der Thread verlässt ihn ganz am
-/// Ende, auch nach dem Stopp eines verworfenen Ergebnisses („Index neu aufbauen“ wartet darauf).</summary>
+/// Ende, auch nach dem Stopp eines verworfenen Ergebnisses („Index neu aufbauen“ wartet darauf). AOwning:
+/// Start-Threads, die gerade einen Server besitzen. Der Thread wartet zuerst, bis kein früherer mehr darin ist (auch
+/// ein abgebrochener stoppt sein Ergebnis erst), und ist selbst darin, solange er einen Server anlegt, initialisiert
+/// oder wieder abbaut: So laufen der eingebaute Server und dpcc.LspServer.exe nie zugleich. Erst nach dem Betreten
+/// prüft StartWorkRun, ob der Start abgebrochen ist; ein abgebrochener legt also keinen Server mehr an.</summary>
 function StartWork(const ATicket: IDpccStartTicket; const ANewServer: TFunc<IDpccLspServer>;
-  const AGate, AStarts: IDpccStopGate): TProc;
+  const AGate, AStarts, AOwning: IDpccStopGate): TProc;
 var
   mTicket: IDpccStartTicket;
   mNewServer: TFunc<IDpccLspServer>;
   mGate: IDpccStopGate;
   mStarts: IDpccStopGate;
+  mOwning: IDpccStopGate;
 begin
   mTicket := ATicket;
   mNewServer := ANewServer;
   mGate := AGate;
   mStarts := AStarts;
+  mOwning := AOwning;
   Result :=
     procedure
     begin
       try
-        StartWorkRun(mTicket, mNewServer, mGate);
+        if not mOwning.WaitIdle(TDpccCodeInsightSession.cStartWaitStopsMs) and not TDpccShutdown.Signalled then
+        begin
+          DiagnoseFrom(mTicket.Job.Diagnose, 'Serverstart: früherer Start besitzt noch einen Server, Start trotzdem');
+        end;
+        mOwning.Enter;
+        try
+          StartWorkRun(mTicket, mNewServer, mGate);
+        finally
+          mOwning.Leave;
+        end;
       finally
         mStarts.Leave;
       end;
@@ -840,6 +885,7 @@ begin
   FLifecycle := TDpccSessionLifecycle.Create;
   FStopGate := TDpccStopGate.Create;
   FStartGate := TDpccStopGate.Create;
+  FServerGate := TDpccStopGate.Create;
   FLifeThreads := TDpccThreadList.Create;
   FEarlyVerdict := -1;
   Diagnose('Plugin geladen: ' + GetModuleName(HInstance));
@@ -867,6 +913,7 @@ begin
   FRebuildRun := nil;
   FStopGate := nil;
   FStartGate := nil;
+  FServerGate := nil;
   FreeAndNil(FLifecycle);
   inherited;
 end;
@@ -920,6 +967,9 @@ begin
   FServer := nil;
   // Ab hier gehören späte Meldungen des alten Servers keiner Sitzung mehr.
   FSessionTicket := nil;
+  // dpcc beendet den Server selbst: Seine Prozessnummer gilt nicht mehr (der Satz „wer antwortet“ nennt „beendet“
+  // nur für ein dpcc.LspServer.exe, das von selbst endete).
+  TDpccOwnServer.NoteStopped;
   Diagnose('Sitzung gelöst (' + AReason + '), Stopp im Hintergrund');
   StopDetachedAsync(mServer, mSession, AReason);
 end;
@@ -1041,6 +1091,34 @@ begin
   // Während „Index neu aufbauen“ startet erst dessen Abschluss den Server (RequestStart tut dann nichts).
   RequestStart;
   Result := StartPending;
+end;
+
+procedure TDpccCodeInsightSession.SwapServer;
+var
+  mActivity: IInterface;
+begin
+  if not TDpccMainThread.IsMain or FShutDown or (FLifecycle = nil) then
+  begin
+    Exit;
+  end;
+  // Nichts läuft und nichts startet: Der nächste Start nimmt ohnehin die neue Betriebsart. Ebenso nichts zu tun,
+  // wenn schon der Server läuft bzw. startet, den die Betriebsart verlangt (ohne dpcc.LspServer.exe verlangen Plugin
+  // und Server beide den eingebauten).
+  if ((FSession = nil) and (FServer = nil) and not StartPending) or
+    not TDpccModeState.SwapNeeded(TDpccIdeSettings.EffectiveMode, TDpccOwnServer.ExeFound,
+    TDpccOwnServer.StartedProcess) then
+  begin
+    TDpccModeReport.Check;
+    Exit;
+  end;
+  mActivity := TDpccActivity.Scope('Sprachserver wechseln');
+  Report('Betriebsart gewechselt (' + TDpccOperatingModes.LogName(TDpccIdeSettings.EffectiveMode) +
+    '): Sprachserver wird gewechselt');
+  // Kehrt sofort zurück; der neue Start wartet im Hintergrund, bis der alte Server beendet ist (FStopGate,
+  // FServerGate). Während „Index neu aufbauen“ startet erst dessen Abschluss (RequestStart tut dann nichts).
+  StopSessionAsync('Betriebsart gewechselt');
+  SetPhase(TDpccServerPhase.Stopped, '', True);
+  RequestStart;
 end;
 
 function TDpccCodeInsightSession.RebuildIndex(const AClear: TProc; const ADone: TProc<Boolean>): Boolean;
@@ -1170,30 +1248,22 @@ begin
 end;
 
 var
-  /// <summary>Zuletzt protokollierter Grund, warum der eingebaute Server nicht startet ('' = keiner); jede Zeile nur
-  /// einmal je Grund (nur Hauptthread).</summary>
+  /// <summary>Zuletzt protokollierter Grund, warum der Sprachserver von dpcc nicht startet ('' = keiner); jede Zeile
+  /// nur einmal je Grund (nur Hauptthread).</summary>
   BlockedStartReason: string;
 
-/// <summary>Darf der eingebaute Server starten? Nur in der Betriebsart Plugin und nur, solange kein an Stelle von
-/// DelphiLSP gestartetes dpcc.LspServer.exe mehr läuft (nie beide gleichzeitig; TDpccModeState.BuiltInMayStart). Früher
-/// galt jede Umleitung in der Sitzung bis zum Neustart; seit die IDE beim Abgleich der beiden Optionsstellen mit OK
-/// sofort auf dpcc umstellt und dabei ihren Server beendet, zählt der laufende Prozess. Sonst eine Zeile ins Protokoll
-/// (je Grund einmal). Maßgeblich ist die wirksame Betriebsart der Sitzung (TDpccIdeSettings.EffectiveMode): Unter
-/// Delphi 12 ist das bis zum Neustart die vom Start, eine nur gewählte Betriebsart sperrt oder erlaubt den Start dort
-/// nicht. Seit Schritt 3a sagt die Zeile, was gemessen ist (TDpccModeState.BuiltInBlockLine: wirksame Betriebsart und
-/// wer an Stelle des eingebauten Servers antwortet), statt „dpcc.LspServer.exe läuft noch“; ändert sich der Grund,
-/// prüft die Ansage des Satzes „wer antwortet“ neu.</summary>
+/// <summary>Darf der Sprachserver von dpcc starten? In den Betriebsarten Plugin und Server
+/// (TDpccModeState.ServerMayStart), in Aus nicht; dann eine Zeile ins Protokoll (je Grund einmal). Maßgeblich ist die
+/// wirksame Betriebsart der Sitzung (TDpccIdeSettings.EffectiveMode): Unter Delphi 12 ist das bis zum Neustart die vom
+/// Start, eine nur gewählte Betriebsart sperrt oder erlaubt den Start dort nicht. Die Zeile sagt, was gemessen ist
+/// (TDpccModeState.StartBlockLine: wirksame Betriebsart und wer antwortet); ändert sich der Grund, prüft die Ansage
+/// des Satzes „wer antwortet“ neu. Eine Umleitung von DelphiLSP, die den Start früher sperrte, gibt es nicht mehr.
+/// </summary>
 function StartAllowed: Boolean;
 var
   mReason: string;
-  mPid: Integer;
 begin
-  mPid := 0;
-  if TDpccLspRedirectHook.ServerRunning then
-  begin
-    mPid := TDpccLspRedirectHook.ServerPid;
-  end;
-  Result := TDpccModeState.BuiltInMayStart(TDpccIdeSettings.EffectiveMode, mPid <> 0);
+  Result := TDpccModeState.ServerMayStart(TDpccIdeSettings.EffectiveMode);
   if Result then
   begin
     if BlockedStartReason <> '' then
@@ -1204,23 +1274,23 @@ begin
     Exit;
   end;
   // Kurzer Schlüssel je Grund; die Zeile selbst (mit Messung) nur, wenn er sich ändert.
-  mReason := Format('%d/%d', [Ord(TDpccIdeSettings.EffectiveMode), mPid]);
+  mReason := Format('%d', [Ord(TDpccIdeSettings.EffectiveMode)]);
   if mReason <> BlockedStartReason then
   begin
     BlockedStartReason := mReason;
-    TDpccGuard.Log(TDpccModeState.BuiltInBlockLine(TDpccModeReport.Measure));
+    TDpccGuard.Log(TDpccModeState.StartBlockLine(TDpccModeReport.Measure));
     TDpccModeReport.Check;
   end;
 end;
 
-function TDpccCodeInsightSession.BuiltInReading: TDpccBuiltInReading;
+function TDpccCodeInsightSession.OwnServerReading: TDpccOwnServerReading;
 begin
   if FShutDown then
   begin
     // Abgebaut: Es startet nichts mehr.
-    Exit(TDpccBuiltInReading.From(nil, False, False, 0));
+    Exit(TDpccOwnServerReading.From(nil, False, False, 0));
   end;
-  Result := TDpccBuiltInReading.From(FLifecycle, ReadySession <> nil, (FCrashes <> nil) and FCrashes.Held,
+  Result := TDpccOwnServerReading.From(FLifecycle, ReadySession <> nil, (FCrashes <> nil) and FCrashes.Held,
     TDpccTicks.Now);
 end;
 
@@ -1241,13 +1311,12 @@ begin
     EarlyStartDone(False);
   end;
   mFacts := Default(TDpccEarlyStartFacts);
-  // Wirksame Betriebsart der Sitzung (Delphi 12: die vom Start) und derselbe gegenseitige Ausschluss wie StartAllowed.
+  // Wirksame Betriebsart der Sitzung (Delphi 12: die vom Start), dieselbe Regel wie StartAllowed.
   mFacts.Effective := TDpccIdeSettings.EffectiveMode;
-  mFacts.RedirectedAlive := TDpccLspRedirectHook.ServerRunning and (TDpccLspRedirectHook.ServerPid <> 0);
   // Abgeschaltet (SetEnabled(False)), abgebaut oder mitten in einem Stopp: EnsureSession startete auch nicht.
   mFacts.ManagerEnabled := FEnabled and not FShutDown and not FStopping and (FLifecycle <> nil);
   mFacts.FileHandled := (AFileName <> '') and Handles(AFileName);
-  mFacts.BuiltIn := BuiltInReading;
+  mFacts.Own := OwnServerReading;
   mVerdict := TDpccModeState.EarlyStart(mFacts);
   if mVerdict <> TDpccEarlyStartVerdict.Start then
   begin
@@ -1280,7 +1349,7 @@ begin
   FEarlyStartMs := mStartedMs;
   FEarlyStartAt := FormatDateTime('hh:nn:ss', System.SysUtils.Now);
   FEarlyVerdict := Ord(TDpccEarlyStartVerdict.Start);
-  TDpccGuard.Log(TDpccModeState.EarlyStartLine(AFileName));
+  TDpccGuard.Log(TDpccModeState.EarlyStartLine(AFileName, TDpccIdeSettings.EffectiveMode));
 end;
 
 procedure TDpccCodeInsightSession.EarlyStartDone(AAdopted: Boolean);
@@ -1315,8 +1384,7 @@ begin
   begin
     Exit;
   end;
-  // Gegenseitiger Ausschluss (Betriebsart Server): Der eingebaute Server startet nur in der Betriebsart Plugin und
-  // nie, nachdem in dieser Sitzung dpcc.LspServer.exe an Stelle von DelphiLSP gestartet wurde (bis zum Neustart).
+  // Der Sprachserver von dpcc startet nur in den Betriebsarten Plugin und Server.
   if not StartAllowed then
   begin
     Exit;
@@ -1368,6 +1436,9 @@ begin
   // Sprache der Oberfläche (#1458): Befunde, Code-Aktionen und Hover wie die Oberfläche.
   mJob.Locale := TDpccTextLanguage.Code;
   mJob.MasterOn := TDpccIdeSettings.EffectiveEnabled;
+  // Betriebsart dieses Starts: Die Fabrik im Start-Thread wählt danach den eingebauten Server oder
+  // dpcc.LspServer.exe.
+  TDpccOwnServer.BeginStart(TDpccIdeSettings.EffectiveMode);
   // Open Tools API nur hier im Hauptthread; der Hintergrund-Thread bekommt die fertigen Werte.
   try
     mJob.Projects := GroupProjects;
@@ -1394,7 +1465,7 @@ begin
   // Verlassen am Ende des Start-Threads (StartWork); „Index neu aufbauen“ wartet darauf.
   FStartGate.Enter;
   try
-    FLifeThreads.Start(StartWork(mTicket, FAdapters.NewServer, FStopGate, FStartGate));
+    FLifeThreads.Start(StartWork(mTicket, FAdapters.NewServer, FStopGate, FStartGate, FServerGate));
   except
     on E: Exception do
     begin
@@ -1450,6 +1521,8 @@ begin
         end;
         FLastError := '';
         FStartedAt := Now;
+        // Vor SetPhase: Die Ansage des Satzes „wer antwortet“ misst danach schon den richtigen Server.
+        NoteServerStarted(mServer, mSession);
         SetPhase(TDpccServerPhase.Running, '');
         // Jeder weitere Start ist ein Neustart (#393).
         Inc(FStarts);
@@ -1487,11 +1560,55 @@ begin
   end;
 end;
 
+procedure TDpccCodeInsightSession.NoteServerStarted(const AServer: IDpccLspServer; ASession: TLspSession);
+var
+  mObject: TObject;
+  mChoice: TDpccLspServerChoice;
+  mPid: Cardinal;
+  mLine: string;
+begin
+  mChoice := Default(TDpccLspServerChoice);
+  mChoice.Kind := TDpccLspServerKind.BuiltIn;
+  mPid := 0;
+  mObject := AServer as TObject;
+  if mObject is TLspServerProcess then
+  begin
+    mChoice.Kind := TDpccLspServerKind.Process;
+    mPid := TLspServerProcess(mObject).ProcessId;
+  end
+  else
+  begin
+    // Server war gewählt, gestartet ist der eingebaute: Die EXE wurde nicht gefunden.
+    mChoice.ExeMissing := TDpccOwnServer.WantedMode = TDpccOperatingMode.Server;
+  end;
+  TDpccOwnServer.NoteStarted(mChoice.Kind = TDpccLspServerKind.Process, mPid);
+  // Welcher Server läuft, steht bei jedem Start im dpcc.log (bei der EXE mit dem Ort ihres eigenen Protokolls).
+  TDpccGuard.Log(TDpccLspServerExe.StartLine(mChoice, mPid));
+  if mChoice.ExeMissing then
+  begin
+    if TDpccOwnServer.FirstTime(0) then
+    begin
+      TDpccGuard.Log(TDpccLspServerExe.MissingLine);
+    end;
+    Exit;
+  end;
+  if mChoice.Kind <> TDpccLspServerKind.Process then
+  begin
+    Exit;
+  end;
+  // Version der EXE gegen die des Plugins: einmal je geladenem Plugin melden, der Server arbeitet trotzdem.
+  mLine := TDpccLspServerExe.VersionLine(TDpccLspServerExe.CheckVersion(ASession.ServerVersion));
+  if (mLine <> '') and TDpccOwnServer.FirstTime(1) then
+  begin
+    TDpccGuard.Log(mLine);
+    TDpccModeReport.ShowInTab(mLine);
+  end;
+end;
+
 procedure TDpccCodeInsightSession.SessionStartDone(AAdopted: Boolean);
 begin
-  // Haken für den Manager (gemerkter Sprungwunsch, dpcc.IDE.CodeInsight.Manager). Eine Zeile ins Protokoll, damit der
-  // gegenseitige Ausschluss mit dpcc.LspServer.exe auch ohne Neustart nachzuvollziehen ist.
-  TDpccGuard.Log('Eingebauter Server: gestartet');
+  // Haken für den Manager (gemerkter Sprungwunsch, dpcc.IDE.CodeInsight.Manager). Welcher Sprachserver gestartet
+  // ist, hat NoteServerStarted schon protokolliert.
   // Frühstart: nach wie vielen ms der Server bereit war (bzw. dass der Start fehlschlug).
   EarlyStartDone(AAdopted);
 end;

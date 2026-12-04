@@ -175,6 +175,11 @@ type
     class function InitializeParams(const AProjects: TArray<string>; const AServerSettings: string;
       const AContexts: TArray<TDpccProjectContext>; AApplyEdit: Boolean;
       const ALocale: string): TJSONObject; overload; static;
+    /// <summary>Wie oben, dazu die Prozessnummer des Clients AProcessId als processId (0 = null): Ein Server in
+    /// einem eigenen Prozess endet damit von selbst, wenn der Client-Prozess endet.</summary>
+    class function InitializeParams(const AProjects: TArray<string>; const AServerSettings: string;
+      const AContexts: TArray<TDpccProjectContext>; AApplyEdit: Boolean; const ALocale: string;
+      AProcessId: Cardinal): TJSONObject; overload; static;
     /// <summary>Antwort auf workspace/applyEdit ({applied, failureReason}). Gehört dem Aufrufer.</summary>
     class function ApplyEditAnswer(AApplied: Boolean; const AFailureReason: string): TJSONObject; static;
     /// <summary>type und message aus den Parametern von window/showMessage; False ohne Text.</summary>
@@ -315,13 +320,27 @@ end;
 
 class function TLspSessionJson.InitializeParams(const AProjects: TArray<string>; const AServerSettings: string;
   const AContexts: TArray<TDpccProjectContext>; AApplyEdit: Boolean; const ALocale: string): TJSONObject;
+begin
+  Result := InitializeParams(AProjects, AServerSettings, AContexts, AApplyEdit, ALocale, 0);
+end;
+
+class function TLspSessionJson.InitializeParams(const AProjects: TArray<string>; const AServerSettings: string;
+  const AContexts: TArray<TDpccProjectContext>; AApplyEdit: Boolean; const ALocale: string;
+  AProcessId: Cardinal): TJSONObject;
 var
   mOptions: TJSONObject;
   mContexts: TJSONArray;
   mContext: TDpccProjectContext;
 begin
   Result := TJSONObject.Create;
-  Result.AddPair('processId', TJSONNull.Create);
+  if AProcessId = 0 then
+  begin
+    Result.AddPair('processId', TJSONNull.Create);
+  end
+  else
+  begin
+    Result.AddPair('processId', TJSONNumber.Create(Int64(AProcessId)));
+  end;
   Result.AddPair('rootUri', TJSONNull.Create);
   Result.AddPair('clientInfo', TJSONObject.Create(TJSONPair.Create('name', 'dpcc')));
   Result.AddPair('capabilities', ClientCapabilities(AApplyEdit));

@@ -100,7 +100,9 @@ type
     /// aus settings.json liest? Seit S1 „Unit automatisch in uses eintragen“ (AutoUses, completion.autoUses) und
     /// „Reservierte Wörter in der Liste zeigen“ (CompletionKeywords, completion.keywords); seit K1 auch der Schalter
     /// für den Befehl „Anweisung vervollständigen“ (StatementCommand), den das Plugin in beiden Betriebsarten
-    /// ausführt. Diese bleiben dort bedienbar, alle übrigen Optionen gelten nur für Plugin.</summary>
+    /// ausführt. Seit dem 04.12.2026 sperrt die Seite danach nichts mehr: dpcc zeigt in Plugin und Server dieselben
+    /// Fenster, alle Optionen sind in beiden bedienbar. Die Frage bleibt nur als Auskunft, was der Server aus
+    /// settings.json liest.</summary>
     class function ServerOption(const AName: string): Boolean; static;
   end;
 
