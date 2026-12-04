@@ -6,8 +6,12 @@
 //   endete oder an einem Stapelüberlauf oder einer Zugriffsverletzung starb;
 //   genau das hielt die Suche nach #1094 lange auf.
 // - TDpccServerExits.Line ist die Zeile für dpcc.log: Ursache, Laufzeit,
-//   letzte Anfrage und beim Ende noch offene Anfragen. Die Datei
-//   server-stderr.log eines eigenen Server-Prozesses gibt es seit S1 nicht mehr.
+//   letzte Anfrage und beim Ende noch offene Anfragen; für einen eigenen
+//   Server-Prozess (dpcc.Core.Lsp.Adapters.ServerProcess) dazu die Zeilen auf
+//   stderr.
+// - stderr eines eigenen Server-Prozesses geht nach server-stderr.log im
+//   Protokollordner statt nach NUL (StderrFileName); ab cStderrMaxBytes wird
+//   die Datei beim nächsten Start nach server-stderr.1.log verschoben.
 // - TDpccServerCrashes: Endet der Server zweimal mit demselben Code innerhalb
 //   von WindowMinutes, startet dpcc ihn nicht mehr still neu, sondern hält an
 //   und bietet Neustart und Fehlerbericht an. Ein Neustart von Hand (Reset)
@@ -24,6 +28,10 @@ type
   public const
     /// <summary>STILL_ACTIVE: Der Prozess lief beim Ende der Verbindung noch; der Code ist unbekannt.</summary>
     cUnknown = 259;
+    cStderrName = 'server-stderr.log';
+    cStderrOldName = 'server-stderr.1.log';
+    /// <summary>Ab dieser Größe wird die Datei beim Start beiseitegelegt.</summary>
+    cStderrMaxBytes = 1024 * 1024;
   public
     /// <summary>Ursache zum Exit-Code, z. B. „Stapelüberlauf (0xC00000FD)“ oder „Code 3“.</summary>
     class function Describe(ACode: Cardinal): string; static;
@@ -31,7 +39,15 @@ type
     class function Runtime(AMs: Int64): string; static;
     /// <summary>Protokollzeile zum Ende des Servers; ohne Pfade und ohne Quelltext.</summary>
     class function Line(ACode: Cardinal; ARuntimeMs: Int64; const ALastMethod: string;
-      const AOpenMethods: TArray<string>): string; static;
+      const AOpenMethods: TArray<string>): string; overload; static;
+    /// <summary>Wie oben für einen eigenen Server-Prozess: dazu, wie viele Zeilen er seit seinem Start auf stderr
+    /// schrieb (AErrorLines, 0 = nichts).</summary>
+    class function Line(ACode: Cardinal; ARuntimeMs: Int64; const ALastMethod: string;
+      const AOpenMethods: TArray<string>; AErrorLines: Integer): string; overload; static;
+    /// <summary>stderr eines eigenen Server-Prozesses im Protokollordner AFolder.</summary>
+    class function StderrFileName(const AFolder: string): string; static;
+    /// <summary>Wohin eine zu große Datei beim Start verschoben wird.</summary>
+    class function StderrOldFileName(const AFolder: string): string; static;
   end;
 
   TDpccServerCrashes = class
@@ -193,6 +209,30 @@ begin
   begin
     Result := Result + '; offen: ' + string.Join(', ', AOpenMethods);
   end;
+end;
+
+class function TDpccServerExits.Line(ACode: Cardinal; ARuntimeMs: Int64; const ALastMethod: string;
+  const AOpenMethods: TArray<string>; AErrorLines: Integer): string;
+begin
+  Result := Line(ACode, ARuntimeMs, ALastMethod, AOpenMethods);
+  if AErrorLines > 0 then
+  begin
+    Result := Result + Format('; %d Zeilen auf stderr (%s)', [AErrorLines, cStderrName]);
+  end
+  else
+  begin
+    Result := Result + '; nichts auf stderr';
+  end;
+end;
+
+class function TDpccServerExits.StderrFileName(const AFolder: string): string;
+begin
+  Result := TPath.Combine(AFolder, cStderrName);
+end;
+
+class function TDpccServerExits.StderrOldFileName(const AFolder: string): string;
+begin
+  Result := TPath.Combine(AFolder, cStderrOldName);
 end;
 
 { TDpccServerCrashes }

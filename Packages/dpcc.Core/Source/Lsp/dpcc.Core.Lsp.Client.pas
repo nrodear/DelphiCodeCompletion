@@ -104,6 +104,9 @@ type
     ExitCode: Cardinal;
     /// <summary>Laufzeit des Servers in ms; 0 = unbekannt.</summary>
     RuntimeMs: Int64;
+    /// <summary>Zeilen, die ein eigener Server-Prozess seit seinem Start auf stderr schrieb (server-stderr.log);
+    /// 0 beim Server im IDE-Prozess.</summary>
+    ErrorLines: Integer;
     /// <summary>Zuletzt gesendete Anfrage ohne Long-Polling; setzt der Client.</summary>
     LastMethod: string;
     /// <summary>Beim Ende noch offene Anfragen ohne Long-Polling; setzt der Client.</summary>
@@ -257,7 +260,8 @@ type
   end;
 
   /// <summary>Laufender Sprachserver mit seinem Client; die Freigabe beendet ihn. Den Server im IDE-Prozess
-  /// startet die Kompositionswurzel (TLspInProcessServer).</summary>
+  /// startet die Kompositionswurzel (TLspInProcessServer); als eigenen Prozess startet ihn TLspServerProcess.
+  /// </summary>
   IDpccLspServer = interface
     ['{EAC5AE10-77D6-42EA-8AD8-CF869F7B79EC}']
     function Running: Boolean;

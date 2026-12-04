@@ -182,6 +182,9 @@
         <DCCReference Include="..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.ServerRedirect.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Diagnostics\dpcc.Core.Diagnostics.ImportPatch.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Lsp.ServerRedirect.Tests.pas"/>
+        <DCCReference Include="..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.ServerExe.pas"/>
+        <DCCReference Include="..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.Adapters.ServerProcess.pas"/>
+        <DCCReference Include="IDE\dpcc.Core.Lsp.Adapters.ServerProcess.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Editor\dpcc.Core.Editor.HelpInsightRule.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Editor.HelpInsightRule.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.SessionLifecycle.pas"/>
@@ -310,6 +313,7 @@
         <DCCReference Include="Common\dpcc.Common.Memory.Phase4.Tests.pas"/>
         <DCCReference Include="Common\dpcc.Common.Memory.Phase5.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.IdeTypes.pas"/>
+        <DCCReference Include="..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.IdeMembers.pas"/>
         <DCCReference Include="Common\dpcc.Common.Sources.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Forms\dpcc.Core.Forms.Text.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Forms.Text.Tests.pas"/>

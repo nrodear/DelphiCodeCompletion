@@ -16,6 +16,10 @@
 //   Namen (Bits für Klassen-, Record-, Interface- und Prozedurtypen). textDocument/implementation beantwortet der
 //   Übersetzer selbst über definition (nur im Dialekt; definition läuft nebenläufig, eine Weitergabe aus einem
 //   Handler käme über den Responder mit der falschen id zurück).
+// - Client "dpcc" (das Plugin startet die EXE als Kindprozess und spricht Standard-LSP mit ihr): Installationen
+//   anderer Delphi-Versionen bleiben wie beim eingebauten Server des Plugins getrennt
+//   (TShellInProcessServer.PrepareForIde); Nachrichten des Servers (dpcc/ideMembersWanted, $/progress …) gehen
+//   unverändert an ihn, verworfen werden sie nur im Dialekt der RAD-Studio-IDE.
 // Der Server antwortet auf initialize sofort; Projekte und Index laden im Hintergrund (wie im Plugin). Was er nicht
 // kann, beantwortet der Verteiler mit -32601 (Methode nicht gefunden); unbekannte Benachrichtigungen verwirft er.
 // ReleaseProcessState gibt nach dem Ende die prozessweiten Merker frei (wie TShellInProcessServer.Release); im
@@ -40,6 +44,8 @@ type
   public const
     cExitMethod = 'exit';
     cProjectContextMethod = 'dpcc/projectContext';
+    /// <summary>clientInfo.name des Plugins in initialize.</summary>
+    cPluginClientName = 'dpcc';
   private
     FLogger: ILogger;
     FDialect: TRadStudioDialect;
@@ -143,6 +149,12 @@ begin
         CompletionMaxItems := cRadStudioMaxItems;
         // Wie DelphiLSP die Schlüsselwörter auch ohne Eingabe; der Übersetzer stellt sie hinter die Namen.
         CompletionKeywordsWithoutPrefix := True;
+      end
+      else if SameText(Trim(AClientName), cPluginClientName) and (FRoot <> nil) then
+      begin
+        // Das Plugin als Elternprozess: wie sein eingebauter Server keine Units aus der Installation einer anderen
+        // Delphi-Version. Die Version selbst nennt das Plugin mit dpcc/projectContext.
+        FRoot.Parts.Ide.Project.SeparateInstallations := True;
       end;
       if Assigned(FOnClientProcess) and (AProcessId <> 0) then
       begin

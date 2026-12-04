@@ -7,7 +7,8 @@
 // (Eintrag der Liste zurück), signatureHelp mit Klasse in der Kopfzeile und doppelt maskierter documentation, hover als
 // HTML-Gerüst, definition, declaration und implementation als ein Location-Objekt,
 // unbekannte Methoden (-32601), Anfrage-IDs negativ und groß, shutdown und exit als Anfrage mit id. Dazu ein Client
-// ohne Dialekt (Standard-LSP), das harte Ende (Eingabe zu ohne shutdown) und exit als Benachrichtigung.
+// ohne Dialekt (Standard-LSP), der Client "dpcc" (das Plugin als Elternprozess der EXE: Installationen getrennt,
+// Nachrichten des Servers kommen an), das harte Ende (Eingabe zu ohne shutdown) und exit als Benachrichtigung.
 // Projekt, Caches, Diagnoselog und globale Einstellungen liegen für die Dauer eines Tests in einem eigenen
 // Temp-Ordner (DPCC_CACHE_ROOT und APPDATA nur im Testprozess), nie im Profil des Benutzers. dpcc.json schließt
 // Such- und Bibliothekspfade aus: Der Test braucht nur die eigene Unit und liest so die RTL nicht ein.
@@ -87,6 +88,11 @@ type
     /// </summary>
     [Test]
     procedure StandardClientKeepsLsp;
+    /// <summary>Client "dpcc" (das Plugin startet die EXE als Kindprozess): kein Dialekt, Installationen anderer
+    /// Delphi-Versionen getrennt wie beim eingebauten Server, und Nachrichten des Servers mit "method" kommen an
+    /// (im Dialekt der IDE würden sie verworfen).</summary>
+    [Test]
+    procedure PluginClientGetsServerMessages;
     /// <summary>S9: Nach "inherited Ma" kommt die gleichnamige Methode des Vorfahren mit den eigenen Argumenten (und
     /// dem fehlenden ";") als reiner Text (insertText, ohne textEdit), wie ihn die Liste der IDE einsetzen kann.
     /// </summary>
@@ -948,6 +954,7 @@ begin
     Assert.IsTrue(mResponse.GetValue<Boolean>('result.capabilities.documentSymbolProvider'), 'documentSymbol dazu');
     Assert.IsNotNull(mResponse.FindValue('result.capabilities.experimental.dpcc'), 'Capabilities des Servers');
     Assert.IsFalse(FHost.Dialect.Active, 'kein Dialekt');
+    Assert.IsFalse(FHost.Root.Parts.Ide.Project.SeparateInstallations, 'fremder Client: Vorgabe der Wurzel');
   finally
     mResponse.Free;
   end;
@@ -962,6 +969,47 @@ begin
     mResponse.Free;
   end;
   mResponse := Call('3', 'shutdown', nil);
+  mResponse.Free;
+  Notify('exit', TJSONObject.Create);
+  Assert.IsTrue(StopServer(10000), 'Run endet nach exit');
+  Assert.AreEqual(0, FExitCode);
+end;
+
+procedure TLspServerHostTests.PluginClientGetsServerMessages;
+var
+  mResponse: TJSONObject;
+  mStarted: UInt64;
+  mItem: string;
+  mSeen: Boolean;
+begin
+  WriteProject;
+  StartServer;
+  mResponse := Call('1', 'initialize', InitializeParams(TLspServerHost.cPluginClientName));
+  try
+    Assert.IsFalse(FHost.Dialect.Active, 'kein Dialekt');
+    Assert.IsTrue(FHost.Root.Parts.Ide.Project.SeparateInstallations, 'Installationen getrennt wie im Plugin');
+    Assert.IsNotNull(mResponse.FindValue('result.capabilities.experimental.dpcc'), 'Capabilities des Servers');
+  finally
+    mResponse.Free;
+  end;
+  Notify('initialized', TJSONObject.Create);
+  OpenUnit(Format(cUnit, ['']));
+  // Der Arbeitsbereich entsteht aus der geöffneten Datei; der Index meldet seinen Fortschritt an den Client.
+  mSeen := False;
+  mStarted := TThread.GetTickCount64;
+  repeat
+    for mItem in FLog.Snapshot do
+    begin
+      mSeen := mSeen or ContainsText(mItem, '"method"');
+    end;
+    if not mSeen then
+    begin
+      TThread.Sleep(20);
+    end;
+  until mSeen or (TThread.GetTickCount64 - mStarted > 20000);
+  Assert.IsTrue(mSeen, 'Nachricht des Servers beim Client');
+  Assert.AreEqual(0, FHost.Dialect.Dropped, 'nichts verworfen');
+  mResponse := Call('2', 'shutdown', nil);
   mResponse.Free;
   Notify('exit', TJSONObject.Create);
   Assert.IsTrue(StopServer(10000), 'Run endet nach exit');
