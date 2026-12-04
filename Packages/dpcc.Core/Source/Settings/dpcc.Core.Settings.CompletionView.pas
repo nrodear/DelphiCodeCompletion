@@ -96,14 +96,6 @@ type
     /// <summary>Namen der Einstellungen auf der Seite in der Reihenfolge von cPageItems (mit Hauptschalter).
     /// </summary>
     class function SettingNames: TArray<string>; static;
-    /// <summary>Wirkt die Einstellung AName der Seite auch in der Betriebsart Server, weil dpcc.LspServer.exe sie
-    /// aus settings.json liest? Seit S1 „Unit automatisch in uses eintragen“ (AutoUses, completion.autoUses) und
-    /// „Reservierte Wörter in der Liste zeigen“ (CompletionKeywords, completion.keywords); seit K1 auch der Schalter
-    /// für den Befehl „Anweisung vervollständigen“ (StatementCommand), den das Plugin in beiden Betriebsarten
-    /// ausführt. Seit dem 04.12.2026 sperrt die Seite danach nichts mehr: dpcc zeigt in Plugin und Server dieselben
-    /// Fenster, alle Optionen sind in beiden bedienbar. Die Frage bleibt nur als Auskunft, was der Server aus
-    /// settings.json liest.</summary>
-    class function ServerOption(const AName: string): Boolean; static;
   end;
 
   /// <summary>Optionen, die seit OPT1 nicht mehr auf der Seite stehen: Sie gelten fest mit ihrer bisherigen
@@ -145,11 +137,6 @@ begin
       Result := Result + [mItem.Name];
     end;
   end;
-end;
-
-class function TDpccCompletionView.ServerOption(const AName: string): Boolean;
-begin
-  Result := (AName = 'AutoUses') or (AName = 'CompletionKeywords') or (AName = 'StatementCommand');
 end;
 
 end.

@@ -16,8 +16,6 @@
 //   - Zeile nach einer geänderten Wahl (ChoiceHint, Schritt 2): nach OK im Optionsdialog bzw. nach der Wahl im
 //     Code-Insight-Dialog der IDE, nur unter Delphi 12 und nur, wenn sich die Wahl geändert hat. Steht der Wechsel
 //     aus, ist es SwitchHint; ist wieder die Betriebsart vom Start gewählt, sagt sie, dass kein Wechsel mehr aussteht.
-//   - RedirectMode: nur noch für den stillgelegten Hook auf den Start von DelphiLSP.exe (die Umleitung gibt es seit
-//     dem 04.12.2026 nicht mehr; der Hook wird in keiner Betriebsart eingebaut).
 // Seit dem 04.12.2026 arbeitet dpcc in den Betriebsarten Plugin UND Server (TDpccOperatingModes.Works) mit eigenen
 // Fenstern; der Unterschied ist nur der Sprachserver: in Plugin der eingebaute, in Server der eigene Prozess
 // dpcc.LspServer.exe, den das Plugin selbst startet (fehlt er, der eingebaute). „Sprachserver von dpcc“ meint hier
@@ -276,11 +274,6 @@ type
       overload; static;
     class function ChoiceHint(APrevious, AChosen, AStartMode: TDpccOperatingMode; const AVersion: string;
       ALanguage: TDpccLanguage): string; overload; static;
-    /// <summary>Nur noch für den stillgelegten Hook auf den Start von DelphiLSP.exe (er wird in keiner Betriebsart
-    /// mehr eingebaut): unter Delphi 12 AStartMode, sonst die Betriebsart der offenen Seite „dpcc“ (APageOpen,
-    /// APageMode), ohne sie die gespeicherte (AStored).</summary>
-    class function RedirectMode(AStored, AStartMode: TDpccOperatingMode; APageOpen: Boolean;
-      APageMode: TDpccOperatingMode; const AVersion: string): TDpccOperatingMode; static;
     /// <summary>Zeile fürs Protokoll (nie übersetzt) mit allen Angaben und dem Fall.</summary>
     class function LogLine(const AFacts: TDpccModeFacts): string; static;
     /// <summary>Darf der Sprachserver von dpcc starten? In jeder wirksamen Betriebsart, in der dpcc arbeitet (Plugin,
@@ -790,24 +783,6 @@ begin
     // Zurück auf die Betriebsart vom Start: Der zuvor angesagte Wechsel entfällt.
     Result := Format(Txt(ALanguage, TModeStateText.HintNoSwitch), [ModeName(AChosen, ALanguage),
       DelphiName(AVersion)]);
-  end;
-end;
-
-class function TDpccModeState.RedirectMode(AStored, AStartMode: TDpccOperatingMode; APageOpen: Boolean;
-  APageMode: TDpccOperatingMode; const AVersion: string): TDpccOperatingMode;
-begin
-  if SwitchNeedsRestart(AVersion) then
-  begin
-    // Delphi 12: Die Sitzung bleibt bis zum Neustart ganz in der Betriebsart vom Start.
-    Result := AStartMode;
-  end
-  else if APageOpen then
-  begin
-    Result := APageMode;
-  end
-  else
-  begin
-    Result := AStored;
   end;
 end;
 

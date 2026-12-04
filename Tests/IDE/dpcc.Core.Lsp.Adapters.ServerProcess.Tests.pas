@@ -32,8 +32,8 @@ type
     /// 32-Bit-EXE); bei gleicher Zeit der frühere Ort; ohne Datei ''.</summary>
     [Test]
     procedure NewestCandidateWins;
-    /// <summary>Dieselben Orte in derselben Reihenfolge wie die Umleitung (Setup, Entwicklungsbaum, neben dem
-    /// Plugin; 32-Bit-Windows nur 32 Bit).</summary>
+    /// <summary>Die Orte der EXE je Lage des Plugins, ausgeschrieben und in der Reihenfolge der Suche (Setup,
+    /// Entwicklungsbaum, neben dem Plugin; 32-Bit-Windows nur 32 Bit; ohne Plugin keine).</summary>
     [Test]
     procedure CandidatesAsRedirect;
     /// <summary>Mit echten Dateien: Locate liest die Änderungszeit und nimmt die neuere EXE.</summary>
@@ -151,7 +151,6 @@ uses
   dpcc.Text.Product.Version,
   dpcc.Core.Settings.OperatingMode,
   dpcc.Core.Lsp.ServerExe,
-  dpcc.Core.Lsp.ServerRedirect,
   dpcc.Core.Lsp.Crashes,
   dpcc.Core.Lsp.IdeTypes,
   dpcc.Core.Lsp.IdeMembers,
@@ -430,11 +429,8 @@ begin
     mTimes.Add(UpperCase(cWin64), mBase + EncodeTime(0, 45, 46, 0));
     mTimes.Add(UpperCase(cWin32), mBase + EncodeTime(1, 30, 41, 0));
     Assert.AreEqual(cWin32, TDpccLspServerExe.Locate(cPlugin, True, mFileTime), 'die neuere 32-Bit-EXE');
-    Assert.AreEqual(cWin64, TDpccLspRedirect.Locate(cPlugin, True,
-      function(APath: string): Boolean
-      begin
-        Result := mTimes.ContainsKey(UpperCase(APath));
-      end), 'die alte Reihenfolge nahm die ältere 64-Bit-EXE');
+    // Der erste Ort der Suche ist die ältere 64-Bit-EXE: Es entscheidet die Änderungszeit, nicht die Reihenfolge.
+    Assert.AreEqual(cWin64, TDpccLspServerExe.Candidates(cPlugin, True)[0], 'erster Ort ist die ältere 64-Bit-EXE');
     // Neben dem Plugin am neuesten.
     mTimes.Add(UpperCase(cBeside), mBase + EncodeTime(2, 0, 0, 0));
     Assert.AreEqual(cBeside, TDpccLspServerExe.Locate(cPlugin, True, mFileTime), 'neben dem Plugin am neuesten');
@@ -455,6 +451,8 @@ end;
 
 procedure TDpccLspServerExeTests.CandidatesAsRedirect;
 const
+  cExe = 'dpcc.LspServer.exe';
+  // Lage des Plugins; die erwarteten Orte dazu mit „|“ getrennt, erst für 32-Bit-Windows, dann für 64-Bit-Windows.
   cPlugins: array[0..5] of string = (
     'D:\Baum\Output\Win32\Debug\Bpl\dpcc.Plugin370.bpl',
     'D:\Baum\Output\Win32\D12\Bpl\dpcc.Plugin290.bpl',
@@ -462,18 +460,56 @@ const
     'C:\Programme\dpcc\bpl\d12\dpcc.Plugin290.bpl',
     'E:\Irgendwo\dpcc.Plugin370.bpl',
     '');
+  cExpected: array[0..5, Boolean] of string = (
+    // Entwicklungsbaum, Konfiguration Debug: Debug und Release je Bitbreite, zuletzt neben dem Plugin.
+    ('D:\Baum\Output\Win32\Debug\Bin\' + cExe + '|' +
+     'D:\Baum\Output\Win32\Release\Bin\' + cExe + '|' +
+     'D:\Baum\Output\Win32\Debug\Bpl\' + cExe,
+     'D:\Baum\Output\Win64\Debug\Bin\' + cExe + '|' +
+     'D:\Baum\Output\Win64\Release\Bin\' + cExe + '|' +
+     'D:\Baum\Output\Win32\Debug\Bin\' + cExe + '|' +
+     'D:\Baum\Output\Win32\Release\Bin\' + cExe + '|' +
+     'D:\Baum\Output\Win32\Debug\Bpl\' + cExe),
+    // Entwicklungsbaum, Konfiguration D12: zuerst die eigene Konfiguration, dann Debug und Release.
+    ('D:\Baum\Output\Win32\D12\Bin\' + cExe + '|' +
+     'D:\Baum\Output\Win32\Debug\Bin\' + cExe + '|' +
+     'D:\Baum\Output\Win32\Release\Bin\' + cExe + '|' +
+     'D:\Baum\Output\Win32\D12\Bpl\' + cExe,
+     'D:\Baum\Output\Win64\D12\Bin\' + cExe + '|' +
+     'D:\Baum\Output\Win64\Debug\Bin\' + cExe + '|' +
+     'D:\Baum\Output\Win64\Release\Bin\' + cExe + '|' +
+     'D:\Baum\Output\Win32\D12\Bin\' + cExe + '|' +
+     'D:\Baum\Output\Win32\Debug\Bin\' + cExe + '|' +
+     'D:\Baum\Output\Win32\Release\Bin\' + cExe + '|' +
+     'D:\Baum\Output\Win32\D12\Bpl\' + cExe),
+    // Setup, Delphi 13: server\win64 bzw. server\win32 unter dem Programmordner, zuletzt neben dem Plugin.
+    ('C:\Programme\dpcc\server\win32\' + cExe + '|' +
+     'C:\Programme\dpcc\bpl\d13\' + cExe,
+     'C:\Programme\dpcc\server\win64\' + cExe + '|' +
+     'C:\Programme\dpcc\server\win32\' + cExe + '|' +
+     'C:\Programme\dpcc\bpl\d13\' + cExe),
+    // Setup, Delphi 12.
+    ('C:\Programme\dpcc\server\win32\' + cExe + '|' +
+     'C:\Programme\dpcc\bpl\d12\' + cExe,
+     'C:\Programme\dpcc\server\win64\' + cExe + '|' +
+     'C:\Programme\dpcc\server\win32\' + cExe + '|' +
+     'C:\Programme\dpcc\bpl\d12\' + cExe),
+    // Irgendein Ordner (aus dem ZIP entpackt): nur neben dem Plugin.
+    ('E:\Irgendwo\' + cExe,
+     'E:\Irgendwo\' + cExe),
+    // Ohne Plugin keine Orte.
+    ('', ''));
 var
-  mPlugin: string;
+  mIndex: Integer;
   mIs64: Boolean;
-  mOwn, mRedirect: TArray<string>;
+  mOwn: TArray<string>;
 begin
-  for mPlugin in cPlugins do
+  for mIndex := Low(cPlugins) to High(cPlugins) do
   begin
     for mIs64 := False to True do
     begin
-      mOwn := TDpccLspServerExe.Candidates(mPlugin, mIs64);
-      mRedirect := TDpccLspRedirect.Candidates(mPlugin, mIs64);
-      Assert.AreEqual(string.Join('|', mRedirect), string.Join('|', mOwn), Format('%s, 64 Bit: %s', [mPlugin,
+      mOwn := TDpccLspServerExe.Candidates(cPlugins[mIndex], mIs64);
+      Assert.AreEqual(cExpected[mIndex, mIs64], string.Join('|', mOwn), Format('%s, 64 Bit: %s', [cPlugins[mIndex],
         BoolToStr(mIs64, True)]));
     end;
   end;
@@ -481,7 +517,7 @@ begin
   Assert.AreEqual(5, Integer(Length(mOwn)), 'Entwicklungsbaum: Win64 Debug und Release, Win32 ebenso, Nachbar');
   Assert.AreEqual('D:\Baum\Output\Win64\Debug\Bin\dpcc.LspServer.exe', mOwn[0], '64 Bit zuerst');
   Assert.AreEqual('D:\Baum\Output\Win32\Debug\Bpl\dpcc.LspServer.exe', mOwn[4], 'zuletzt neben dem Plugin');
-  Assert.AreEqual(TDpccLspRedirect.cServerExe, TDpccLspServerExe.cServerExe, 'Name der EXE');
+  Assert.AreEqual(cExe, TDpccLspServerExe.cServerExe, 'Name der EXE');
 end;
 
 procedure TDpccLspServerExeTests.LocateByFileTimeOnDisk;

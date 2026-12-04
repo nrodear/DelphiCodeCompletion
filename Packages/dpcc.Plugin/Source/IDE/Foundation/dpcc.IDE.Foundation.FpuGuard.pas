@@ -2,8 +2,8 @@
 
 // Gleitkomma-Schutz (FPU2), Windows-Anbindung: ein Vectored Exception Handler, der in Delphi 12 den Stapelüberlauf
 // der IDE in clr.dll verhindert (Hintergrund und reine Entscheidung in dpcc.Core.Diagnostics.FpuGuard). Kein VCL, keine
-// Open Tools API; nichts im Delphi-Programmordner, keine Administratorrechte. Aufgebaut wie die LSP-Umleitung
-// (dpcc.IDE.Foundation.LspRedirect): Install beim Anmelden, Uninstall beim Abmelden und im finalization.
+// Open Tools API; nichts im Delphi-Programmordner, keine Administratorrechte. Aufbau: Install beim Anmelden,
+// Uninstall beim Abmelden und im finalization.
 // - Einbau (Install) beim Anmelden, im Hauptthread, gleich nach dem Aufbau der Grundlagen (Schreib-Thread des
 //   Protokolls, dpcc.IDE.Completion.Register): In Delphi 13 und unter Win64 nur eine Zeile „nicht aktiv“, kein
 //   Handler. In Delphi 12 den Schalter lesen (TDpccFpuGuard.ResolveSwitch: Umgebungsvariable DPCC_FPUGUARD vor dem

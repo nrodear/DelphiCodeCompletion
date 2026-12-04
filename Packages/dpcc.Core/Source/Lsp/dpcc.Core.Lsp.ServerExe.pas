@@ -3,8 +3,7 @@
 // dpcc.LspServer.exe als Kindprozess des Plugins: wo die EXE liegt und ob ihre Version zum Plugin passt. Reine
 // Funktionen ohne VCL, ohne Registry und ohne Dateizugriff (die Änderungszeit einer Datei kommt als Funktion herein),
 // damit alles ohne IDE testbar ist. Den Prozess startet dpcc.Core.Lsp.Adapters.ServerProcess.
-// Ort der EXE, relativ zum geladenen Plugin (Candidates); dieselben Orte, die auch die Umleitung von DelphiLSP.exe
-// kennt (dpcc.Core.Lsp.ServerRedirect), hier aber unabhängig von ihr:
+// Ort der EXE, relativ zum geladenen Plugin (Candidates), die 64-Bit-Orte zuerst, wenn Windows 64 Bit ist:
 //   - Setup: Plugin unter {app}\bpl\d12|d13, EXE unter {app}\server\win64 bzw. {app}\server\win32;
 //   - Entwicklungsbaum: Plugin unter Output\Win32\<Konfiguration>\Bpl, EXE unter Output\Win64\<Konfiguration>\Bin,
 //     ersatzweise Output\Win64\Debug\Bin bzw. Release\Bin, dann dieselben Orte unter Win32;

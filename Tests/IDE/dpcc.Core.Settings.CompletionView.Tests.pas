@@ -55,17 +55,16 @@ type
     procedure CompletionSwitchesStoredAndRouted;
     /// <summary>IDE-Vorlagen: „Code-Vorlagen der IDE in der Liste zeigen“ (DWORD IdeTemplates, nur Plugin): Vorgabe
     /// an, gespeichert und geladen, ein von Hand gesetzter Registry-Wert gilt, fehlt er, gilt die Vorgabe; nicht nach
-    /// settings.json umgeleitet und keine Option des Servers.</summary>
+    /// settings.json umgeleitet.</summary>
     [Test]
     procedure IdeTemplatesStoredInRegistry;
     /// <summary>K2: „Argumente beim Übernehmen vorbelegen“ (DWORD ArgumentPlaceholders, nur Plugin): Vorgabe aus,
     /// gespeichert und geladen direkt nach AutoParentheses, ein von Hand gesetzter Registry-Wert gilt, fehlt er, gilt
-    /// die Vorgabe; nicht nach settings.json umgeleitet und keine Option des Servers.</summary>
+    /// die Vorgabe; nicht nach settings.json umgeleitet.</summary>
     [Test]
     procedure ArgumentPlaceholdersStoredInRegistry;
     /// <summary>K1: Schalter für „Anweisung vervollständigen“ (DWORD StatementCommand): Vorgabe an, gespeichert und
-    /// geladen nach dem Lernen, fehlt der Wert, gilt die Vorgabe; nicht nach settings.json umgeleitet; auch in der
-    /// Betriebsart Server bedienbar (ServerOption).</summary>
+    /// geladen nach dem Lernen, fehlt der Wert, gilt die Vorgabe; nicht nach settings.json umgeleitet.</summary>
     [Test]
     procedure CompleteStatementStoredInRegistry;
     /// <summary>K1: Der alte Wert CompleteStatement (früherer Befehl gleichen Namens in alten Profilen) wird nicht
@@ -824,9 +823,8 @@ begin
   mLoaded.IdeTemplates := False;
   mLoaded.Load(mRegistry);
   Assert.IsTrue(mLoaded.IdeTemplates, 'fehlender Wert: Vorgabe');
-  // Nur Plugin: in der Registry, nicht in settings.json, keine Option des Servers.
+  // Nur Plugin: in der Registry, nicht in settings.json.
   Assert.IsFalse(TDpccSettingsScopes.TryRouted(TDpccPluginSettings.cIdeTemplatesName, mSetting), 'umgeleitet');
-  Assert.IsFalse(TDpccCompletionView.ServerOption(TDpccPluginSettings.cIdeTemplatesName), 'Option des Servers');
   // Speichern: als DWORD in der Registry; settings.json bekommt keinen Schlüssel dafür.
   mSettings := TDpccPluginSettings.Defaults;
   mSettings.IdeTemplates := False;
@@ -873,11 +871,9 @@ begin
   mLoaded.ArgumentPlaceholders := True;
   mLoaded.Load(mRegistry);
   Assert.IsFalse(mLoaded.ArgumentPlaceholders, 'fehlender Wert: Vorgabe');
-  // Nur Plugin: in der Registry, nicht in settings.json, keine Option des Servers.
+  // Nur Plugin: in der Registry, nicht in settings.json.
   Assert.IsFalse(TDpccSettingsScopes.TryRouted(TDpccPluginSettings.cArgumentPlaceholdersName, mSetting),
     'umgeleitet');
-  Assert.IsFalse(TDpccCompletionView.ServerOption(TDpccPluginSettings.cArgumentPlaceholdersName),
-    'Option des Servers');
   // Speichern: als DWORD in der Registry; settings.json bekommt keinen Schlüssel dafür.
   mSettings := TDpccPluginSettings.Defaults;
   mSettings.ArgumentPlaceholders := True;
@@ -929,9 +925,8 @@ begin
   mRegistry := TDpccMemorySettingsStore.Create;
   mLoaded.Load(mRegistry);
   Assert.IsTrue(mLoaded.CompleteStatement, 'fehlender Wert: Vorgabe');
-  // In der Registry, nicht in settings.json; bedienbar auch in der Betriebsart Server.
+  // In der Registry, nicht in settings.json.
   Assert.IsFalse(TDpccSettingsScopes.TryRouted(TDpccPluginSettings.cCompleteStatementName, mSetting), 'umgeleitet');
-  Assert.IsTrue(TDpccCompletionView.ServerOption(TDpccPluginSettings.cCompleteStatementName), 'auch Server');
   mSettings := TDpccPluginSettings.Defaults;
   mSettings.CompleteStatement := False;
   mRegistry := TDpccMemorySettingsStore.Create;

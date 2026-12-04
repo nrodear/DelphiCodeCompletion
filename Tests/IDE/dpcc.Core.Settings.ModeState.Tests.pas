@@ -10,8 +10,7 @@
 // Seit dem 04.12.2026 arbeitet dpcc in Plugin UND Server; in Server startet das Plugin dpcc.LspServer.exe selbst. Die
 // Tests belegen deshalb für beide Betriebsarten dasselbe (Frühstart, Start, Satz) und dazu den Tausch des
 // Sprachservers (ServerSwap, SwapNeeded: Delphi 13 sofort, Delphi 12 nie in einer Sitzung), die Regel „in Aus
-// antwortet dpcc nie“ und den Rückfall auf den eingebauten Sprachserver ohne dpcc.LspServer.exe. RedirectMode gehört
-// zum stillgelegten Hook und bleibt bis zu dessen Ausbau geprüft.
+// antwortet dpcc nie“ und den Rückfall auf den eingebauten Sprachserver ohne dpcc.LspServer.exe.
 
 interface
 
@@ -52,10 +51,6 @@ type
     /// und unter Delphi 13 leer. Alle sechs Wechsel und ihre Rückwege.</summary>
     [Test]
     procedure ChoiceHintAfterChangedChoice;
-    /// <summary>Betriebsart des stillgelegten Hooks: unter Delphi 12 immer die vom Start (weder die gespeicherte noch
-    /// die der offenen Seite), unter Delphi 13 die der offenen Seite, ohne sie die gespeicherte.</summary>
-    [Test]
-    procedure RedirectModePerVersion;
     /// <summary>Texttabelle angemeldet: gleich lang, kein leerer Text, gleiche Platzhalter in beiden Sprachen.
     /// </summary>
     [Test]
@@ -657,47 +652,6 @@ begin
   Assert.AreEqual(TDpccModeState.ChoiceHint(TDpccOperatingMode.Plugin, TDpccOperatingMode.Server,
     TDpccOperatingMode.Plugin, '23.0', TDpccTextLanguage.Current), TDpccModeState.ChoiceHint(
     TDpccOperatingMode.Plugin, TDpccOperatingMode.Server, TDpccOperatingMode.Plugin, '23.0'), 'aktuelle Sprache');
-end;
-
-procedure TDpccModeStateTests.RedirectModePerVersion;
-var
-  mVersion: string;
-  mStored, mStart, mPage: TDpccOperatingMode;
-  mOpen: Boolean;
-begin
-  // Der belegte Mischzustand (03.12., Plugin → Server mit OK): Delphi 12 leitet weiter nicht um.
-  Assert.AreEqual(TDpccOperatingMode.Plugin, TDpccModeState.RedirectMode(TDpccOperatingMode.Server,
-    TDpccOperatingMode.Plugin, True, TDpccOperatingMode.Server, '23.0'), 'Delphi 12: Plugin vom Start bleibt');
-  // Server → Plugin bzw. Aus: Delphi 12 leitet bis zum Neustart weiter um.
-  Assert.AreEqual(TDpccOperatingMode.Server, TDpccModeState.RedirectMode(TDpccOperatingMode.Off,
-    TDpccOperatingMode.Server, False, TDpccOperatingMode.Off, 'dpccSwitchTest 23.0'), 'Delphi 12: Server vom Start');
-  // Delphi 13 wie bisher: offene Seite vor gespeichert.
-  Assert.AreEqual(TDpccOperatingMode.Server, TDpccModeState.RedirectMode(TDpccOperatingMode.Plugin,
-    TDpccOperatingMode.Plugin, True, TDpccOperatingMode.Server, '37.0'), 'Delphi 13: offene Seite');
-  Assert.AreEqual(TDpccOperatingMode.Off, TDpccModeState.RedirectMode(TDpccOperatingMode.Off,
-    TDpccOperatingMode.Server, False, TDpccOperatingMode.Server, '37.0'), 'Delphi 13: gespeichert');
-  for mVersion in ['23.0', 'Software\Embarcadero\BDS\23.0', '37.0', ''] do
-    for mStored := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
-      for mStart := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
-        for mPage := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
-          for mOpen := False to True do
-          begin
-            if TDpccModeState.SwitchNeedsRestart(mVersion) then
-            begin
-              Assert.AreEqual(mStart, TDpccModeState.RedirectMode(mStored, mStart, mOpen, mPage, mVersion),
-                'Delphi 12: immer die Betriebsart vom Start');
-            end
-            else if mOpen then
-            begin
-              Assert.AreEqual(mPage, TDpccModeState.RedirectMode(mStored, mStart, mOpen, mPage, mVersion),
-                'sonst: offene Seite');
-            end
-            else
-            begin
-              Assert.AreEqual(mStored, TDpccModeState.RedirectMode(mStored, mStart, mOpen, mPage, mVersion),
-                'sonst: gespeichert');
-            end;
-          end;
 end;
 
 procedure TDpccModeStateTests.TextTableComplete;

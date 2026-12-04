@@ -179,9 +179,6 @@
         <DCCReference Include="IDE\dpcc.Core.Settings.ModeState.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Settings\dpcc.Core.Settings.ProviderSync.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Settings.ProviderSync.Tests.pas"/>
-        <DCCReference Include="..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.ServerRedirect.pas"/>
-        <DCCReference Include="..\Packages\dpcc.Core\Source\Diagnostics\dpcc.Core.Diagnostics.ImportPatch.pas"/>
-        <DCCReference Include="IDE\dpcc.Core.Lsp.ServerRedirect.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.ServerExe.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.Adapters.ServerProcess.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Lsp.Adapters.ServerProcess.Tests.pas"/>

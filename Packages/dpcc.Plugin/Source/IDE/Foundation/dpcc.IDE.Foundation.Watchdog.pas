@@ -40,9 +40,10 @@
 //   Steuerwort des Hauptthreads; danach prüft jede Antwort des Fensters (Hauptthread, etwa alle 50 ms) beide Werte
 //   und schreibt nur bei einer Änderung eine Zeile. Stop setzt den Zustand zurück. Bei derselben Antwort schreibt
 //   der Gleitkomma-Schutz (FPU2, TDpccIdeFpuGuard.Poll) neue Eingriffe ins dpcc.log.
-// - Betriebsart (Auftrag MS, Schritt 3a): In jedem 20. Takt (etwa einmal je Sekunde) vergleicht der Thread Zähler,
-//   Prozessnummern und Lebenszeichen der Umleitung mit dem Stand davor (TDpccModeReport.Poll, ohne VCL und Open
-//   Tools API); nur bei einer Änderung reiht er die Ansage des Satzes „wer antwortet“ in den Hauptthread ein.
+// - Betriebsart (Auftrag MS, Schritt 3a): In jedem 20. Takt (etwa einmal je Sekunde) vergleicht der Thread
+//   Prozessnummern und Lebenszeichen von dpcc.LspServer.exe und vom DelphiLSP der IDE mit dem Stand davor
+//   (TDpccModeReport.Poll, ohne VCL und Open Tools API); nur bei einer Änderung reiht er die Ansage des Satzes
+//   „wer antwortet“ in den Hauptthread ein.
 
 interface
 

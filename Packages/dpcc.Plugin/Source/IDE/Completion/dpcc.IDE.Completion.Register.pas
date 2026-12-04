@@ -15,9 +15,9 @@
 //     Code-Insight-Anbieter (DelphiLSP → dpcc aus und eigene Änderungen zurück; dpcc → an und die nötigen Schalter
 //     der IDE gesetzt), die Wahl im Code-Insight-Dialog der IDE über den Manager (ManagerEnabled/Disabled) und beim
 //     Beenden der zuletzt gewollte Stand noch einmal;
-//   - keine Umleitung von DelphiLSP mehr (Entscheidung vom 04.12.2026): Der Hook auf CreateProcessW in
-//     IDELSP290/370.bpl (dpcc.IDE.Foundation.LspRedirect) wird in keiner Betriebsart eingebaut; eine Zeile im
-//     Protokoll sagt, welchen Sprachserver dpcc bei Bedarf startet (LogServerPlan);
+//   - keine Umleitung von DelphiLSP mehr (Entscheidung vom 04.12.2026): Den Hook auf CreateProcessW in
+//     IDELSP290/370.bpl gibt es nicht mehr, sein Quelltext ist entfernt; eine Zeile im Protokoll sagt, welchen
+//     Sprachserver dpcc bei Bedarf startet (LogServerPlan);
 //   - das Verbergen des Fensters von Help Insight der IDE zur Laufzeit (HI1, TDpccHelpInsightHide): Ereignis-Hook
 //     (SetWinEventHook, Hauptthread) beim Anmelden, beim Abbau gleich nach dem Anhalten der Hauptthread-Queue
 //     gelöst (UnhookWinEvent), bevor Code der BPL entladen wird;
