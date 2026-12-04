@@ -20,6 +20,13 @@
 //   - TDpccHintCache: Symbolhinweise für wenige Sekunden (nachgereicht oder rechtzeitig), damit der nächste Aufruf der
 //     IDE für dasselbe Wort im selben Textstand sofort antwortet. Ein geänderter Text (anderer Hash) macht die
 //     Einträge der Datei ungültig. Nur im Hauptthread.
+//   - TDpccLateStart: Eine Anfrage (Liste, Parameterhilfe, Tooltip), die kam, während der Server noch startete, wird
+//     nach dem Start nachgeholt, wenn sie noch passt: Start gelungen, höchstens cMaxAgeMs seit der Anfrage, dieselbe
+//     Datei und Zeile, der Text der Zeile bis zur Stelle der Anfrage unverändert und der Cursor noch im selben Wort
+//     (Liste), an oder hinter der Stelle (Parameterhilfe) bzw. die Maus auf demselben Wort (Tooltip). Was die
+//     IDE-Schicht sonst am Nachholen hindert (mit Esc geschlossen, anderes Popup offen, dpcc nicht mehr zuständig),
+//     kommt als Hindernis herein. Jeder Ausgang ergibt eine Zeile fürs Protokoll (LogLine, nie übersetzt, ohne Datei
+//     und Quelltext).
 
 interface
 
@@ -77,6 +84,50 @@ type
     OtherFile,
     /// <summary>Der Cursor steht weder im Bezeichner der Klickstelle noch in dem der Ausgangsstelle.</summary>
     CursorMoved);
+
+  /// <summary>Art einer Anfrage, die in den Start des Servers fiel.</summary>
+  TDpccStartRequestKind = (
+    /// <summary>Liste der Vervollständigung.</summary>
+    List,
+    /// <summary>Parameterhilfe.</summary>
+    ParameterHelp,
+    /// <summary>Eigener Tooltip (Verweilen der Maus).</summary>
+    Tooltip);
+
+  /// <summary>Was die IDE-Schicht außer Zeit und Stelle am Nachholen hindert.</summary>
+  TDpccStartObstacle = (
+    /// <summary>Nichts.</summary>
+    None,
+    /// <summary>dpcc bedient die Datei nicht mehr (Betriebsart, Sicherung, Schalter der Funktion).</summary>
+    NotHandled,
+    /// <summary>Der Nutzer hat an der Stelle inzwischen mit Esc geschlossen.</summary>
+    Dismissed,
+    /// <summary>Ein anderes Popup ist offen (Liste der IDE, Menü) bzw. die Stelle erlaubt gerade kein Öffnen.
+    /// </summary>
+    OtherPopup);
+
+  /// <summary>Urteil über eine Anfrage, die in den Start des Servers fiel.</summary>
+  TDpccStartVerdict = (
+    /// <summary>Passt noch: nachholen.</summary>
+    Replay,
+    /// <summary>Der Start ist fehlgeschlagen oder wurde verworfen.</summary>
+    StartFailed,
+    /// <summary>dpcc bedient die Datei nicht mehr.</summary>
+    NotHandled,
+    /// <summary>Älter als die Obergrenze.</summary>
+    TooOld,
+    /// <summary>Eine andere Datei ist aktiv (oder keine Editoransicht).</summary>
+    OtherFile,
+    /// <summary>Cursor bzw. Maus in einer anderen Zeile.</summary>
+    OtherLine,
+    /// <summary>Der Text der Zeile bis zur Stelle der Anfrage hat sich geändert.</summary>
+    TextChanged,
+    /// <summary>Cursor bzw. Maus nicht mehr im selben Wort bzw. vor der Stelle der Anfrage.</summary>
+    CursorMoved,
+    /// <summary>Inzwischen mit Esc geschlossen.</summary>
+    Dismissed,
+    /// <summary>Ein anderes Popup ist offen.</summary>
+    OtherPopup);
 
   /// <summary>Grund des Servers für ein fehlendes Sprungziel (dpcc/noTarget, Feld reason).</summary>
   TDpccNoTargetReason = (
@@ -223,6 +274,66 @@ type
       static;
     /// <summary>Kurzer Text fürs Protokoll.</summary>
     class function VerdictText(AVerdict: TDpccGotoVerdict): string; static;
+  end;
+
+  /// <summary>Anfrage, die kam, während der Server noch startete: Zeile 1-basiert wie im Editor, Zeichen 0-basiert.
+  /// </summary>
+  TDpccStartRequest = record
+    Kind: TDpccStartRequestKind;
+    FileName: string;
+    Line: Integer;
+    /// <summary>Cursor bei der Anfrage (Tooltip: Anfang des Worts unter der Maus).</summary>
+    Character: Integer;
+    /// <summary>Stelle, an der die Anfrage hängt: Liste = Anfang des Worts vor dem Cursor, Parameterhilfe = Cursor,
+    /// Tooltip = Anfang des Worts unter der Maus.</summary>
+    Anchor: Integer;
+    /// <summary>Text der Zeile bis Anchor: Er muss beim Nachholen noch so dastehen.</summary>
+    Head: string;
+    /// <summary>Nur genau an Character nachholen (Liste nach einem Auslösezeichen wie „(“ oder „[“: Die Anfrage gilt
+    /// für diese Stelle, nicht für ein danach getipptes Wort).</summary>
+    Exact: Boolean;
+    /// <summary>Beginn der Anfrage (TThread.GetTickCount64); 0 = nichts gemerkt.</summary>
+    StartedMs: UInt64;
+    /// <summary>Anfrage der Art AKind in Zeile ALine von AFileName mit dem Cursor (Tooltip: einer Stelle im Wort
+    /// unter der Maus) an Zeichen ACharacter von ALineText. ANowMs = 0 zählt als 1, damit die Anfrage als gemerkt
+    /// gilt.</summary>
+    class function At(AKind: TDpccStartRequestKind; const AFileName, ALineText: string; ALine, ACharacter: Integer;
+      ANowMs: UInt64): TDpccStartRequest; static;
+    /// <summary>Ist eine Anfrage gemerkt?</summary>
+    function Pending: Boolean;
+  end;
+
+  /// <summary>Zustand nach dem Start: aktive Datei, Zeile (1-basiert) und Zeichen (0-basiert) des Cursors bzw. der
+  /// Maus (Tooltip: eine Stelle im Wort unter der Maus, -1 ohne Wort), Text dieser Zeile.</summary>
+  TDpccStartNow = record
+    /// <summary>'' ohne Editoransicht.</summary>
+    FileName: string;
+    Line: Integer;
+    Character: Integer;
+    LineText: string;
+    NowMs: UInt64;
+    /// <summary>Was die IDE-Schicht sonst am Nachholen hindert.</summary>
+    Obstacle: TDpccStartObstacle;
+  end;
+
+  /// <summary>Regeln für Anfragen, die in den Start des Servers fielen.</summary>
+  TDpccLateStart = record
+  public
+    /// <summary>Wird ARequest nach dem Start nachgeholt (AAdopted = der Start ist gelungen, die Sitzung übernommen)?
+    /// Reihenfolge der Prüfung: Start, zuständig, Alter (höchstens AMaxAgeMs), Datei (TTextUris.SamePath), Zeile,
+    /// Text bis zur Stelle, Cursor bzw. Maus, mit Esc geschlossen, anderes Popup. Ohne gemerkte Anfrage CursorMoved.
+    /// </summary>
+    class function Verdict(const ARequest: TDpccStartRequest; const ANow: TDpccStartNow; AAdopted: Boolean;
+      AMaxAgeMs: Cardinal): TDpccStartVerdict; static;
+    /// <summary>Alter der Anfrage zur Zeit ANowMs; nie negativ.</summary>
+    class function AgeMs(const ARequest: TDpccStartRequest; ANowMs: UInt64): UInt64; static;
+    /// <summary>Kurzer Text fürs Protokoll.</summary>
+    class function VerdictText(AVerdict: TDpccStartVerdict): string; static;
+    /// <summary>„Liste“, „Parameterhilfe“, „Tooltip“ (Protokoll, nie übersetzt).</summary>
+    class function KindText(AKind: TDpccStartRequestKind): string; static;
+    /// <summary>Zeile fürs dpcc.log (nie übersetzt, ohne Datei und Quelltext): Die Anfrage fiel in den Start des
+    /// eingebauten Servers und wurde AAgeMs nach der Anfrage nachgeholt bzw. aus welchem Grund nicht.</summary>
+    class function LogLine(AKind: TDpccStartRequestKind; AVerdict: TDpccStartVerdict; AAgeMs: UInt64): string; static;
   end;
 
   /// <summary>Ein abgelegter Grund aus dpcc/noTarget mit seiner Stelle (Zeile und Zeichen 0-basiert).</summary>
@@ -529,6 +640,195 @@ begin
       Result := 'Cursor bewegt';
   else
     Result := '';
+  end;
+end;
+
+{ TDpccStartRequest }
+
+/// <summary>Anfang des Bezeichners vor Zeichen ACharacter (0-basiert) in ALineText; ACharacter ohne Bezeichner davor
+/// (wie die Liste ihr Wort bestimmt).</summary>
+function WordStartBefore(const ALineText: string; ACharacter: Integer): Integer;
+begin
+  Result := ACharacter;
+  if Result > Length(ALineText) then
+  begin
+    Result := Length(ALineText);
+  end;
+  if Result < 0 then
+  begin
+    Result := 0;
+  end;
+  while (Result > 0) and IsNameChar(ALineText[Result]) do
+  begin
+    Dec(Result);
+  end;
+end;
+
+class function TDpccStartRequest.At(AKind: TDpccStartRequestKind; const AFileName, ALineText: string; ALine,
+  ACharacter: Integer; ANowMs: UInt64): TDpccStartRequest;
+var
+  mEnd: Integer;
+begin
+  Result := Default(TDpccStartRequest);
+  Result.Kind := AKind;
+  Result.FileName := AFileName;
+  Result.Line := ALine;
+  Result.Character := ACharacter;
+  case AKind of
+    TDpccStartRequestKind.List:
+      Result.Anchor := WordStartBefore(ALineText, ACharacter);
+    TDpccStartRequestKind.Tooltip:
+      begin
+        // Jede Stelle im Wort unter der Maus ergibt denselben Anfang.
+        TDpccLateGoto.WordRange(ALineText, ACharacter, Result.Anchor, mEnd);
+        Result.Character := Result.Anchor;
+      end;
+  else
+    Result.Anchor := ACharacter;
+  end;
+  if Result.Anchor < 0 then
+  begin
+    Result.Anchor := 0;
+  end;
+  Result.Head := Copy(ALineText, 1, Result.Anchor);
+  Result.StartedMs := ANowMs;
+  if Result.StartedMs = 0 then
+  begin
+    Result.StartedMs := 1;
+  end;
+end;
+
+function TDpccStartRequest.Pending: Boolean;
+begin
+  Result := StartedMs <> 0;
+end;
+
+{ TDpccLateStart }
+
+class function TDpccLateStart.AgeMs(const ARequest: TDpccStartRequest; ANowMs: UInt64): UInt64;
+begin
+  Result := 0;
+  if ANowMs > ARequest.StartedMs then
+  begin
+    Result := ANowMs - ARequest.StartedMs;
+  end;
+end;
+
+class function TDpccLateStart.Verdict(const ARequest: TDpccStartRequest; const ANow: TDpccStartNow;
+  AAdopted: Boolean; AMaxAgeMs: Cardinal): TDpccStartVerdict;
+var
+  mStart, mEnd: Integer;
+  mAtPlace: Boolean;
+begin
+  if not ARequest.Pending then
+  begin
+    Exit(TDpccStartVerdict.CursorMoved);
+  end;
+  if not AAdopted then
+  begin
+    Exit(TDpccStartVerdict.StartFailed);
+  end;
+  if ANow.Obstacle = TDpccStartObstacle.NotHandled then
+  begin
+    Exit(TDpccStartVerdict.NotHandled);
+  end;
+  if AgeMs(ARequest, ANow.NowMs) > AMaxAgeMs then
+  begin
+    Exit(TDpccStartVerdict.TooOld);
+  end;
+  if (ANow.FileName = '') or not TTextUris.SamePath(ANow.FileName, ARequest.FileName) then
+  begin
+    Exit(TDpccStartVerdict.OtherFile);
+  end;
+  if ANow.Line <> ARequest.Line then
+  begin
+    Exit(TDpccStartVerdict.OtherLine);
+  end;
+  // Die Stelle bezieht sich auf diesen Text: Davor darf nichts eingefügt oder entfernt sein.
+  if Copy(ANow.LineText, 1, ARequest.Anchor) <> ARequest.Head then
+  begin
+    Exit(TDpccStartVerdict.TextChanged);
+  end;
+  case ARequest.Kind of
+    TDpccStartRequestKind.List:
+      // Im Wort, das an der Stelle beginnt (auch weitergetippt); nach einem Auslösezeichen nur genau dort.
+      mAtPlace := (ANow.Character >= ARequest.Anchor) and
+        (WordStartBefore(ANow.LineText, ANow.Character) = ARequest.Anchor) and
+        (not ARequest.Exact or (ANow.Character = ARequest.Character));
+    TDpccStartRequestKind.Tooltip:
+      // Die Maus steht auf einem Wort, das an derselben Stelle beginnt.
+      mAtPlace := (ANow.Character >= 0) and TDpccLateGoto.WordRange(ANow.LineText, ANow.Character, mStart, mEnd) and
+        (mStart = ARequest.Anchor);
+  else
+    // Parameterhilfe: an oder hinter der Stelle; ob der Cursor noch im Aufruf steht, prüft das Öffnen selbst.
+    mAtPlace := ANow.Character >= ARequest.Anchor;
+  end;
+  if not mAtPlace then
+  begin
+    Exit(TDpccStartVerdict.CursorMoved);
+  end;
+  case ANow.Obstacle of
+    TDpccStartObstacle.Dismissed:
+      Result := TDpccStartVerdict.Dismissed;
+    TDpccStartObstacle.OtherPopup:
+      Result := TDpccStartVerdict.OtherPopup;
+  else
+    Result := TDpccStartVerdict.Replay;
+  end;
+end;
+
+class function TDpccLateStart.VerdictText(AVerdict: TDpccStartVerdict): string;
+begin
+  case AVerdict of
+    TDpccStartVerdict.Replay:
+      Result := 'nachgeholt';
+    TDpccStartVerdict.StartFailed:
+      Result := 'Start fehlgeschlagen oder verworfen';
+    TDpccStartVerdict.NotHandled:
+      Result := 'dpcc nicht mehr zuständig';
+    TDpccStartVerdict.TooOld:
+      Result := 'zu spät';
+    TDpccStartVerdict.OtherFile:
+      Result := 'andere Datei aktiv';
+    TDpccStartVerdict.OtherLine:
+      Result := 'andere Zeile';
+    TDpccStartVerdict.TextChanged:
+      Result := 'Text der Zeile geändert';
+    TDpccStartVerdict.CursorMoved:
+      Result := 'Cursor bewegt';
+    TDpccStartVerdict.Dismissed:
+      Result := 'mit Esc geschlossen';
+    TDpccStartVerdict.OtherPopup:
+      Result := 'anderes Popup offen';
+  else
+    Result := '';
+  end;
+end;
+
+class function TDpccLateStart.KindText(AKind: TDpccStartRequestKind): string;
+begin
+  case AKind of
+    TDpccStartRequestKind.List:
+      Result := 'Liste';
+    TDpccStartRequestKind.ParameterHelp:
+      Result := 'Parameterhilfe';
+  else
+    Result := 'Tooltip';
+  end;
+end;
+
+class function TDpccLateStart.LogLine(AKind: TDpccStartRequestKind; AVerdict: TDpccStartVerdict;
+  AAgeMs: UInt64): string;
+begin
+  if AVerdict = TDpccStartVerdict.Replay then
+  begin
+    Result := Format('%s: Anfrage fiel in den Start des eingebauten Servers; nachgeholt %d ms nach der Anfrage',
+      [KindText(AKind), Int64(AAgeMs)]);
+  end
+  else
+  begin
+    Result := Format('%s: Anfrage fiel in den Start des eingebauten Servers; nicht nachgeholt (%s, %d ms nach der ' +
+      'Anfrage)', [KindText(AKind), VerdictText(AVerdict), Int64(AAgeMs)]);
   end;
 end;
 

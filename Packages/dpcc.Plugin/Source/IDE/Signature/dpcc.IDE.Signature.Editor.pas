@@ -30,6 +30,10 @@
 //     noch aussteht: Close bricht die Anfrage ab, ihr Ergebnis kommt dann nie an.
 //   - Esc (K2, Schritt 4b): Nach dem Schließen ruft HandleKey den Haken OnEscape; der Manager beendet damit eine
 //     Sitzung mit vorbelegten Argumenten, sodass ein Esc Hint und Platzhalter-Modus zusammen beendet.
+//   - Frühstart: Kann Invoke nicht fragen, weil der eingebaute Server noch startet (Haken OnStartPending), merkt es
+//     die Stelle des Cursors. SessionStartDone öffnet den Hint nach dem Start, wenn der Cursor noch in der Zeile an
+//     oder hinter der Stelle steht und höchstens TDpccLateAnswers.cMaxAgeMs vergangen sind (TDpccLateStart.Verdict;
+//     ob er noch in einem Aufruf steht, prüft Invoke wie immer); jeder Ausgang als eine Zeile im dpcc.log.
 
 interface
 
@@ -42,6 +46,7 @@ uses
   ToolsAPI,
   dpcc.Core.Signature.Contract,
   dpcc.Core.Signature.Controller,
+  dpcc.Core.Lsp.LateAnswers,
   dpcc.UI.Signature.Hint,
   dpcc.Core.Editor.CloseRules,
   dpcc.Core.Editor.Navigation,
@@ -102,6 +107,9 @@ type
     FFormat: TDpccSignatureFormatState;
     // Esc hat den Hint geschlossen (K2, Schritt 4b); nil ohne Haken.
     FOnEscape: TProc;
+    // Frühstart: läuft gerade ein Start der Sitzung (nil = nicht gesetzt), und die Anfrage, die in ihn fiel.
+    FOnStartPending: TFunc<Boolean>;
+    FStartRequest: TDpccStartRequest;
     /// <summary>Schließen aus dem Abgleich bzw. nach einem Wechsel der Ansicht; steht die Antwort noch aus, mit
     /// AReason im Ablaufprotokoll.</summary>
     procedure CloseFor(const AReason: string);
@@ -132,6 +140,12 @@ type
     function Active: Boolean;
     /// <summary>Esc hat den Hint geschlossen; gerufen im Hauptthread nach Close (K2, Schritt 4b).</summary>
     property OnEscape: TProc read FOnEscape write FOnEscape;
+    /// <summary>Frühstart: Ein Start der Sitzung ist fertig (AAdopted = übernommen). Eine Anfrage, die in den Start
+    /// fiel, noch einmal stellen, wenn sie noch passt (TDpccLateStart.Verdict); sonst nur die Zeile im dpcc.log.
+    /// AView und ANow: aktive Ansicht (nil ohne) und Stand ihres Cursors. Nur im Hauptthread.</summary>
+    procedure SessionStartDone(AAdopted: Boolean; const AView: IOTAEditView; const ANow: TDpccStartNow);
+    /// <summary>Frühstart: Läuft gerade ein Start der Sitzung? Dann merkt sich der Hint die Anfrage.</summary>
+    property OnStartPending: TFunc<Boolean> read FOnStartPending write FOnStartPending;
   end;
 
 implementation
@@ -140,6 +154,7 @@ uses
   dpcc.Core.Diagnostics.Guard,
   dpcc.Core.Diagnostics.MainThread,
   dpcc.Core.Diagnostics.Flow,
+  dpcc.Core.Diagnostics.Deadline,
   dpcc.Core.Lsp.Client,
   Vcl.Forms,
   DockForm,
@@ -486,6 +501,14 @@ begin
     begin
       HelpArrived(AHelp, mSpot.Text);
     end);
+  // Frühstart: Ohne Sitzung, weil der eingebaute Server noch startet: die Stelle merken (SessionStartDone holt die
+  // Anfrage nach). Jede neue Anfrage ersetzt eine gemerkte.
+  FStartRequest := Default(TDpccStartRequest);
+  if not FPending and Assigned(FOnStartPending) and FOnStartPending() then
+  begin
+    FStartRequest := TDpccStartRequest.At(TDpccStartRequestKind.ParameterHelp, AView.Buffer.FileName,
+      TDpccEditorBuffer.LineText(AView, mSpot.Line), mSpot.Line, mSpot.Character, TDpccTicks.Now);
+  end;
   if TDpccFlow.Enabled then
   begin
     if FPending then
@@ -501,6 +524,48 @@ begin
   end;
   ActiveChanged;
   Result := FPending;
+end;
+
+procedure TDpccEditorSignature.SessionStartDone(AAdopted: Boolean; const AView: IOTAEditView;
+  const ANow: TDpccStartNow);
+var
+  mRequest: TDpccStartRequest;
+  mNow: TDpccStartNow;
+  mVerdict: TDpccStartVerdict;
+  mFlow: Integer;
+begin
+  if not FStartRequest.Pending then
+  begin
+    Exit;
+  end;
+  mRequest := FStartRequest;
+  FStartRequest := Default(TDpccStartRequest);
+  mNow := ANow;
+  if mNow.Obstacle = TDpccStartObstacle.None then
+  begin
+    // Inzwischen von der Sicherung abgeschaltet (#493) oder schon offen bzw. gefragt (eine spätere Anfrage kam durch).
+    if TDpccGuard.Disabled(TDpccFeature.Signature) then
+    begin
+      mNow.Obstacle := TDpccStartObstacle.NotHandled;
+    end
+    else if FController.Active or FPending then
+    begin
+      mNow.Obstacle := TDpccStartObstacle.OtherPopup;
+    end;
+  end;
+  mVerdict := TDpccLateStart.Verdict(mRequest, mNow, AAdopted, TDpccLateAnswers.cMaxAgeMs);
+  // Immer eine Zeile (ohne Datei und Quelltext): nachgeholt oder aus welchem Grund nicht.
+  TDpccGuard.Log(TDpccLateStart.LogLine(TDpccStartRequestKind.ParameterHelp, mVerdict,
+    TDpccLateStart.AgeMs(mRequest, mNow.NowMs)));
+  if (mVerdict <> TDpccStartVerdict.Replay) or (AView = nil) then
+  begin
+    Exit;
+  end;
+  // Ablaufprotokoll (LOG1): eigene Kennung; Invoke und HelpArrived schreiben darunter weiter.
+  mFlow := TDpccFlow.Start(TDpccFlowArea.Signature);
+  TDpccFlow.Step(mFlow, TDpccFlowArea.Signature, 'Eintritt nach dem Start des eingebauten Servers: Die Anfrage ' +
+    'aus dem Start wird nachgeholt');
+  Invoke(AView);
 end;
 
 procedure TDpccEditorSignature.HelpArrived(const AHelp: TDpccSignatureHelp; const AText: string);

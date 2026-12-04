@@ -20,6 +20,12 @@
 // bzw. didOpen samt JSON, dann dpcc/prewarm); den Rest lädt der Server im Hintergrund. Der Arbeiter hält nur Kopien
 // und die Sitzung als rohen Zeiger wie der Abgleich der Formulare; der Stopp wartet auf ihn (TDpccTimeLimit.WaitIdle).
 // Hauptschalter aus, Stopp und Entladen verwerfen eine wartende Aktivierung; danach geht nichts mehr hinaus.
+// Frühstart (Betriebsart Plugin): ViewActivated meldet dem Manager jede angezeigte Datei von dpcc (Haken FileShown);
+// er stößt damit den Start des eingebauten Servers an, bevor die erste Anfrage kommt. Fällt eine Anfrage trotzdem in
+// den Start, merken sich Vervollständigung, Parameter-Hint und Tooltip ihre Stelle (Haken StartPending);
+// SessionStartDone holt sie nach, wenn Cursor bzw. Maus noch dort stehen und höchstens TDpccLateAnswers.cMaxAgeMs
+// vergangen sind (Regel TDpccLateStart), sonst steht eine Zeile im dpcc.log. Danach beginnt für die aktive Datei die
+// Ruhe des Vorladens neu, damit der neue Server sie gleich kennt.
 // Esc im Parameter-Hint (K2, Schritt 4b): Der Haken OnEscape des Hints beendet eine Sitzung mit vorbelegten Argumenten
 // der Vervollständigung mit (EndArgumentPlaceholders); ein Esc beendet so Hint und Platzhalter-Modus zusammen.
 
@@ -53,6 +59,13 @@ type
     EditView: TFunc<IOTAEditView>;
     /// <summary>Ist die Liste der IDE gerade offen (L4)? Dann öffnet Tippen keine Liste von dpcc (L5).</summary>
     IdeListOpen: TFunc<Boolean>;
+    /// <summary>Läuft gerade ein Start der Sitzung im Hintergrund (Frühstart)? Dann merken sich die Anbindungen
+    /// eine Anfrage, die jetzt leer bliebe.</summary>
+    StartPending: TFunc<Boolean>;
+    /// <summary>Der Editor zeigt eine Datei, die dpcc bedient (Frühstart): Der Manager stößt den Start des
+    /// eingebauten Servers an, ohne zu warten. Gerufen in der Benachrichtigung der IDE; der Manager reiht nur ein.
+    /// </summary>
+    FileShown: TProc<string>;
     NewCompletionSources: TDpccCompletionSourcesFactory;
     NewSignatureSource: TFunc<TDpccSessionFunc, IDpccSignatureSource>;
   end;
@@ -121,6 +134,10 @@ type
     /// sonst eine wartende Aktivierung verwerfen. Delphi 12, Betriebsart Plugin: dazu die Vervollständigung anlegen
     /// bzw. den Stand der Zeile merken (eigene Auslöser). Nur im Hauptthread.</summary>
     procedure ViewActivated(const AView: IOTAEditView);
+    /// <summary>Ein Start der Sitzung ist fertig (AAdopted = übernommen): Anfragen von Vervollständigung,
+    /// Parameter-Hint und Tooltip nachholen, die in den Start fielen, bzw. eine Zeile ins dpcc.log; nach einem
+    /// gelungenen Start die aktive Datei vorladen. Nur im Hauptthread.</summary>
+    procedure SessionStartDone(AAdopted: Boolean);
   end;
 
 implementation
@@ -134,6 +151,8 @@ uses
   dpcc.Core.Diagnostics.MainThread,
   dpcc.Core.Diagnostics.Shutdown,
   dpcc.Core.Diagnostics.TimeLimit,
+  dpcc.Core.Diagnostics.Deadline,
+  dpcc.Core.Lsp.LateAnswers,
   dpcc.IDE.Foundation.EditorBuffer,
   dpcc.IDE.Foundation.EditorSnapshot,
   dpcc.IDE.Foundation.Settings;
@@ -357,6 +376,12 @@ begin
     FPrewarmGate.Cancel;
     Exit;
   end;
+  // Frühstart: Eine Datei von dpcc wird angezeigt. Der Manager stößt den Start des eingebauten Servers an (nur in der
+  // Betriebsart Plugin, nur eingereiht, nie ein Warten), damit er vor der ersten Anfrage bereit ist.
+  if Assigned(FHooks.FileShown) then
+  begin
+    FHooks.FileShown(mFileName);
+  end;
   // Delphi 12, Betriebsart Plugin: Vervollständigung samt Beobachter schon beim Aktivieren anlegen bzw. den Stand der
   // Zeile merken, damit schon der erste „.“, „(“ oder „,“ in der Datei die eigenen Auslöser erreicht.
   if TDpccIdeSettings.PluginBesideLsp then
@@ -375,6 +400,89 @@ begin
   FPrewarmTimer.Enabled := False;
   FPrewarmTimer.Interval := FPrewarmGate.QuietMs;
   FPrewarmTimer.Enabled := True;
+end;
+
+procedure TDpccCodeInsightEditors.SessionStartDone(AAdopted: Boolean);
+var
+  mActivity: IInterface;
+  mView: IOTAEditView;
+  mNow: TDpccStartNow;
+begin
+  if FReleased then
+  begin
+    Exit;
+  end;
+  mActivity := TDpccActivity.Scope('Nach dem Start: Anfragen nachholen');
+  // Stand des Cursors jetzt, einmal für Vervollständigung und Parameter-Hint (der Tooltip fragt die Maus selbst).
+  mView := nil;
+  mNow := Default(TDpccStartNow);
+  mNow.Character := -1;
+  mNow.NowMs := TDpccTicks.Now;
+  try
+    mView := TDpccEditorBuffer.ActiveView;
+    if (mView <> nil) and (mView.Buffer <> nil) then
+    begin
+      mNow.FileName := mView.Buffer.FileName;
+      mNow.Line := mView.CursorPos.Line;
+      mNow.LineText := TDpccEditorBuffer.LineText(mView, mNow.Line);
+      mNow.Character := TLspSession.ColumnToIndex(mNow.LineText, mView.CursorPos.Col,
+        TDpccEditorBuffer.TabStops(mView.Buffer));
+      // Hauptschalter inzwischen aus, Sicherung ausgelöst oder Datei, die dpcc nicht bedient.
+      if not Assigned(FHooks.Handles) or not FHooks.Handles(mNow.FileName) then
+      begin
+        mNow.Obstacle := TDpccStartObstacle.NotHandled;
+      end;
+    end
+    else
+    begin
+      mView := nil;
+    end;
+  except
+    on E: Exception do
+    begin
+      mView := nil;
+      mNow.FileName := '';
+      TDpccGuard.Report(TDpccFeature.Server, E);
+    end;
+  end;
+  // Jede Anbindung für sich: Ein Fehler der einen hält die anderen nicht auf.
+  try
+    if FCompletion <> nil then
+    begin
+      FCompletion.SessionStartDone(AAdopted, mView, mNow);
+    end;
+  except
+    on E: Exception do
+      TDpccGuard.Report(TDpccFeature.Completion, E);
+  end;
+  try
+    if FSignature <> nil then
+    begin
+      FSignature.SessionStartDone(AAdopted, mView, mNow);
+    end;
+  except
+    on E: Exception do
+      TDpccGuard.Report(TDpccFeature.Signature, E);
+  end;
+  try
+    if FHover <> nil then
+    begin
+      FHover.SessionStartDone(AAdopted);
+    end;
+  except
+    on E: Exception do
+      TDpccGuard.Report(TDpccFeature.Hover, E);
+  end;
+  // Vorladen: Die Aktivierung der Datei kam vor dem Server und lief ins Leere. Die Ruhe beginnt neu; danach gleicht
+  // PrewarmActive die aktive Datei ab wie nach einem Wechsel des Reiters.
+  if AAdopted and (mView <> nil) and (mNow.Obstacle = TDpccStartObstacle.None) and (FPrewarmGate <> nil) and
+    (FPrewarmTimer <> nil) then
+  begin
+    FPrewarmGate.Activated(mNow.FileName);
+    FPrewarmTimer.Enabled := False;
+    FPrewarmTimer.Interval := FPrewarmGate.QuietMs;
+    FPrewarmTimer.Enabled := True;
+  end;
 end;
 
 procedure TDpccCodeInsightEditors.PrewarmTick(Sender: TObject);
@@ -504,6 +612,8 @@ begin
     begin
       Result := mHandles(AFileName);
     end);
+  // Frühstart: Verweilen der Maus während des Starts merken (SessionStartDone holt es nach).
+  FHover.OnStartPending := FHooks.StartPending;
 end;
 
 function TDpccCodeInsightEditors.Signature: TDpccEditorSignature;
@@ -530,6 +640,8 @@ begin
       begin
         mDiagnose(AMessage);
       end);
+    // Frühstart: Anfrage während des Starts merken (SessionStartDone holt sie nach).
+    FSignature.OnStartPending := FHooks.StartPending;
     // K2, Schritt 4b: Ein Esc, das den Hint schließt, beendet auch eine Sitzung mit vorbelegten Argumenten (regulär,
     // ein Strg+Z danach stellt den Stand vor dem Übernehmen her). Vorlagen und andere Sitzungen bleiben.
     FSignature.OnEscape :=
@@ -582,6 +694,8 @@ begin
     FCompletion.OnHandles := FHooks.Handles;
     FCompletion.OnEnsureSession := FHooks.EnsureSession;
     FCompletion.OnIdeListOpen := FHooks.IdeListOpen;
+    // Frühstart: Anfrage während des Starts merken (SessionStartDone holt sie nach).
+    FCompletion.OnStartPending := FHooks.StartPending;
     // Delphi 12, Betriebsart Plugin: „(“ oder „,“ im Code öffnet den Parameter-Hint wie InvokeParameterCodeInsight
     // des Managers (Sitzung anstoßen, nie warten; nicht, wenn die Sicherung den Parameter-Hint abgeschaltet hat).
     mEnsure := FHooks.EnsureSession;

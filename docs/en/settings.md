@@ -55,7 +55,7 @@ the selected mode, who answers and, if that differs, from when the choice applie
 | Server, `dpcc.LspServer.exe` has ended | “Server selected; nobody answers any more because dpcc.LspServer.exe (PID 1234) has ended; it starts again when the project group is reopened.” |
 | Server, `dpcc.LspServer.exe` is missing | “Server selected; dpcc.LspServer.exe was not found, so DelphiLSP from Embarcadero answers.” |
 | Plugin in Delphi 12 | “Plugin selected; the built-in language server of dpcc (alongside DelphiLSP from Embarcadero) answers.” |
-| Plugin, before the first request in the editor | “Plugin selected; for now nobody answers, the built-in language server of dpcc starts with the first request in the editor.” |
+| Plugin, no source file shown in the editor yet | “Plugin selected; for now nobody answers, the built-in language server of dpcc starts as soon as a source file is shown in the editor.” |
 | Delphi 12, a change is pending | “Plugin selected; for now dpcc.LspServer.exe (PID 1234) answers, the choice takes effect after restarting Delphi 12.” |
 | Delphi 13, the IDE's previous server is still running | “Server selected; for now DelphiLSP from Embarcadero answers, until the project group is reopened.” |
 | Off | “Off selected; DelphiLSP from Embarcadero answers.” |

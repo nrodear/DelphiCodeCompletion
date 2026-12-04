@@ -35,6 +35,10 @@
 // Ablaufprotokoll (LOG1, TDpccFlow): Nach dem Verweilen beginnt ShowTimerTick eine Kette (Eintritt mit Datei,
 // Zeile:Spalte und Wort); Anfrage, Antwort des Servers, Verwerfen und ShowData (gezeigt oder Grund) schreiben unter
 // derselben Kennung. Mausbewegungen selbst schreiben nichts.
+// Frühstart: Verweilt die Maus auf einem Wort, während der eingebaute Server noch startet (Haken OnStartPending),
+// bliebe der Tooltip aus, bis die Maus sich wieder bewegt. ShowTimerTick merkt sich das Wort; SessionStartDone beginnt
+// das Verweilen neu, wenn die Maus nach dem Start noch auf demselben Wort im selben Editor steht und höchstens
+// TDpccLateAnswers.cMaxAgeMs vergangen sind (TDpccLateStart.Verdict). Jeder Ausgang als eine Zeile im dpcc.log.
 
 interface
 
@@ -48,6 +52,7 @@ uses
   ToolsAPI,
   ToolsAPI.Editor,
   dpcc.Core.Lsp.Session,
+  dpcc.Core.Lsp.LateAnswers,
   dpcc.Core.Hover.Contract,
   dpcc.Core.Hover.DebugValue,
   dpcc.Core.Editor.CloseRules,
@@ -135,6 +140,14 @@ type
     FDebug: TDpccIdeDebugValues;
     FDebugExpression: string;
     FDebugValue: TDpccDebugValue;
+    // Frühstart: läuft gerade ein Start der Sitzung (nil = nicht gesetzt); das Wort, auf dem die Maus verweilte, als
+    // die Sitzung noch startete, und sein Editor (nur zum Vergleichen, nie dereferenziert).
+    FOnStartPending: TFunc<Boolean>;
+    FStartRequest: TDpccStartRequest;
+    FStartEditor: TWinControl;
+    /// <summary>Frühstart: Steht die Maus gerade über AEditor (oder einem Fenster darin)? AEditor wird nur
+    /// verglichen: Lebt er nicht mehr, liegt er auch nicht unter der Maus.</summary>
+    function MouseOver(AEditor: TWinControl): Boolean;
     /// <summary>Wert des Ausdrucks unter der Maus anfordern (#891); verzögerte Werte ergänzt DebugValueDone.</summary>
     procedure EvaluateDebugValue;
     procedure DebugValueDone(const AKey: string; const AValue: TDpccDebugValue);
@@ -185,6 +198,13 @@ type
     /// nicht mehr; beendete Arbeiter werden freigegeben, laufende erst später (spätestens Destroy). Wartet nicht.
     /// Vor dem Freigeben der Sitzung WaitWorkersIdle abwarten. Nur im Hauptthread.</summary>
     procedure Shutdown;
+    /// <summary>Frühstart: Ein Start der Sitzung ist fertig (AAdopted = übernommen). Verweilte die Maus währenddessen
+    /// auf einem Wort und steht sie noch darauf, beginnt das Verweilen neu (der Tooltip erscheint wie sonst); sonst
+    /// nur die Zeile im dpcc.log. Nur im Hauptthread.</summary>
+    procedure SessionStartDone(AAdopted: Boolean);
+    /// <summary>Frühstart: Läuft gerade ein Start der Sitzung? Dann merkt sich der Tooltip das Wort unter der Maus.
+    /// </summary>
+    property OnStartPending: TFunc<Boolean> read FOnStartPending write FOnStartPending;
     /// <summary>Laufende Hover-Anfragen aller Tooltips (sie halten die Sitzung als rohen Zeiger).</summary>
     class function RunningWorkers: Integer; static;
     /// <summary>Bis zu AMs warten, bis keine Hover-Anfrage mehr läuft; vorzeitig beim Abbruchsignal (TDpccShutdown).
@@ -199,7 +219,7 @@ uses
   dpcc.Core.Diagnostics.MainThread,
   dpcc.Core.Diagnostics.Shutdown,
   dpcc.Core.Diagnostics.Flow,
-  dpcc.Core.Lsp.LateAnswers,
+  dpcc.Core.Diagnostics.Deadline,
   Winapi.Windows,
   System.Diagnostics,
   Vcl.Forms,
@@ -612,6 +632,16 @@ begin
     mSession := CurrentSession;
     if mSession = nil then
     begin
+      // Frühstart: Die Sitzung startet noch. Das Wort merken (ShowData schließt gleich und vergisst es);
+      // SessionStartDone beginnt das Verweilen neu, wenn die Maus dann noch darauf steht.
+      FStartRequest := Default(TDpccStartRequest);
+      FStartEditor := nil;
+      if Assigned(FOnStartPending) and FOnStartPending() and (FView.Buffer <> nil) then
+      begin
+        FStartRequest := TDpccStartRequest.At(TDpccStartRequestKind.Tooltip, FView.Buffer.FileName,
+          TDpccEditorBuffer.LineText(FView, FLine), FLine, FStart, TDpccTicks.Now);
+        FStartEditor := FEditor;
+      end;
       // Ohne Server nur der Wert im Debugger (ShowData schließt, wenn es keinen gibt).
       TDpccFlow.Step(mFlow, TDpccFlowArea.Hover, 'keine Sitzung: nur der Wert im Debugger, falls angehalten');
       ShowData(Default(TDpccHoverData));
@@ -627,6 +657,87 @@ begin
       TDpccGuard.Report(TDpccFeature.Hover, E);
     end;
   end;
+end;
+
+function TDpccEditorHover.MouseOver(AEditor: TWinControl): Boolean;
+var
+  mControl: TWinControl;
+begin
+  Result := False;
+  if AEditor = nil then
+  begin
+    Exit;
+  end;
+  // Vom Fenster unter der Maus aus suchen: So wird AEditor nur verglichen, nie benutzt (er könnte seit der Anfrage
+  // freigegeben sein).
+  mControl := FindControl(WindowFromPoint(Mouse.CursorPos));
+  while (mControl <> nil) and (mControl <> AEditor) do
+  begin
+    mControl := mControl.Parent;
+  end;
+  Result := mControl <> nil;
+end;
+
+procedure TDpccEditorHover.SessionStartDone(AAdopted: Boolean);
+var
+  mRequest: TDpccStartRequest;
+  mEditor: TWinControl;
+  mNow: TDpccStartNow;
+  mPos: TDpccHoverMousePos;
+  mPoint: TPoint;
+  mHasPos: Boolean;
+  mVerdict: TDpccStartVerdict;
+begin
+  if not FStartRequest.Pending then
+  begin
+    Exit;
+  end;
+  mRequest := FStartRequest;
+  mEditor := FStartEditor;
+  FStartRequest := Default(TDpccStartRequest);
+  FStartEditor := nil;
+  mNow := Default(TDpccStartNow);
+  mNow.NowMs := TDpccTicks.Now;
+  mHasPos := False;
+  // Maus nicht mehr über dem Editor, IDE inaktiv oder kein Wort darunter: zählt als bewegt (dieselbe Zeile, kein
+  // Zeichen).
+  mNow.FileName := mRequest.FileName;
+  mNow.Line := mRequest.Line;
+  mNow.LineText := mRequest.Head;
+  mNow.Character := -1;
+  if TDpccGuard.Disabled(TDpccFeature.Hover) or not TDpccIdeSettings.EffectiveEnabled or
+    not TDpccIdeSettings.Current.HoverTooltip then
+  begin
+    mNow.Obstacle := TDpccStartObstacle.NotHandled;
+  end
+  else if AAdopted and Application.Active and MouseOver(mEditor) then
+  begin
+    // Ab hier lebt mEditor: Er liegt unter der Maus.
+    mPoint := mEditor.ScreenToClient(Mouse.CursorPos);
+    mHasPos := MousePos(mEditor, mPoint.X, mPoint.Y, mPos);
+    if mHasPos then
+    begin
+      mNow.FileName := mPos.View.Buffer.FileName;
+      mNow.Line := mPos.Line;
+      mNow.LineText := mPos.Text;
+      mNow.Character := mPos.Index;
+      // Liste der Vervollständigung, Parameter-Hint oder Menü offen: kein Tooltip darüber (S3c).
+      if OtherPopupOpen then
+      begin
+        mNow.Obstacle := TDpccStartObstacle.OtherPopup;
+      end;
+    end;
+  end;
+  mVerdict := TDpccLateStart.Verdict(mRequest, mNow, AAdopted, TDpccLateAnswers.cMaxAgeMs);
+  // Immer eine Zeile (ohne Datei und Quelltext): nachgeholt oder aus welchem Grund nicht.
+  TDpccGuard.Log(TDpccLateStart.LogLine(TDpccStartRequestKind.Tooltip, mVerdict,
+    TDpccLateStart.AgeMs(mRequest, mNow.NowMs)));
+  if (mVerdict <> TDpccStartVerdict.Replay) or not mHasPos then
+  begin
+    Exit;
+  end;
+  // Wie eine Mausbewegung auf das Wort: Das Verweilen beginnt neu, ShowTimerTick fragt dann die bereite Sitzung.
+  TrackKey(WordKey(mPos));
 end;
 
 function TDpccEditorHover.FlowPlaceText: string;

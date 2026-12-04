@@ -7,7 +7,9 @@
 // Protokollzeile. Seit Schritt 2: die Zeile nach einer geänderten Wahl (ChoiceHint, auch zurück auf die Betriebsart vom
 // Start) und die Betriebsart, nach der die Umleitung entscheidet (RedirectMode). Seit Schritt 3a: die Messung
 // (Rohwerte der Umleitung von Hand, Stand des eingebauten Servers aus einer durchgespielten Sitzung), die Ansage „Satz
-// nur bei Änderung“ und die Protokollzeile, warum der eingebaute Server nicht startet.
+// nur bei Änderung“ und die Protokollzeile, warum der eingebaute Server nicht startet. Frühstart: die Regel, wann der
+// Start des eingebauten Servers beim Anzeigen einer Datei angestoßen wird, ihre Protokollzeilen und der Satz „startet,
+// sobald eine Quelltextdatei im Editor angezeigt wird“ in beiden Sprachen.
 
 interface
 
@@ -83,6 +85,25 @@ type
     /// wirksame Betriebsart und wer antwortet (nicht mehr „läuft noch“); leer, wenn er starten darf.</summary>
     [Test]
     procedure BuiltInBlockLineSaysWhatIs;
+    /// <summary>Frühstart, Regel „jetzt anstoßen ja/nein“: nur in der wirksamen Betriebsart Plugin, nur mit einer
+    /// angezeigten Datei von dpcc, nie neben einem lebenden dpcc.LspServer.exe, nicht bei laufendem oder startendem
+    /// Server und nicht, solange der Start zurückgehalten ist; Rangfolge der Gründe.</summary>
+    [Test]
+    procedure EarlyStartRule;
+    /// <summary>Frühstart mit einer durchgespielten Sitzung (TDpccSessionLifecycle): anstoßen, während des Starts
+    /// nicht noch einmal, nach dem Start nicht mehr, nach einem Fehlschlag erst nach der Sperrzeit, nach dem Ende des
+    /// Servers wieder.</summary>
+    [Test]
+    procedure EarlyStartFollowsLifecycle;
+    /// <summary>Frühstart, Protokollzeilen: angestoßen (nur die Endung der Datei, kein Pfad), bereit nach n ms,
+    /// fehlgeschlagen, abgebrochen, nicht angestoßen mit Grund; nie übersetzt.</summary>
+    [Test]
+    procedure EarlyStartLogLines;
+    /// <summary>Der Satz für „Plugin, Server noch nicht angefordert“ passt zum Frühstart: „startet, sobald eine
+    /// Quelltextdatei im Editor angezeigt wird“, deutsch und englisch; die Protokollzeile nennt den Fall „wartet auf
+    /// Datei“.</summary>
+    [Test]
+    procedure FirstRequestSentenceMatchesEarlyStart;
   end;
 
 implementation
@@ -177,8 +198,8 @@ const
      Start: TDpccOperatingMode.Plugin; Hook: True; ExeFound: True; Redirects: 0; RedirectedAlive: False;
      RedirectedPid: 0; OriginalStarted: False; OriginalAlive: False; BuiltIn: TDpccBuiltInServerState.NotRequested;
      Expected: TDpccModeSituation.FirstRequest;
-     Text: 'Plugin gewählt; es antwortet noch niemand, der eingebaute Sprachserver von dpcc startet mit der ersten ' +
-       'Anfrage im Editor.'),
+     Text: 'Plugin gewählt; es antwortet noch niemand, der eingebaute Sprachserver von dpcc startet, sobald eine ' +
+       'Quelltextdatei im Editor angezeigt wird.'),
     (Name: 'D13 Plugin startet'; Version: '37.0'; Chosen: TDpccOperatingMode.Plugin;
      Start: TDpccOperatingMode.Plugin; Hook: True; ExeFound: True; Redirects: 0; RedirectedAlive: False;
      RedirectedPid: 0; OriginalStarted: False; OriginalAlive: False; BuiltIn: TDpccBuiltInServerState.Starting;
@@ -242,7 +263,7 @@ const
      RedirectedPid: 0; OriginalStarted: True; OriginalAlive: True; BuiltIn: TDpccBuiltInServerState.NotRequested;
      Expected: TDpccModeSituation.FirstRequest;
      Text: 'Plugin gewählt; es antwortet noch DelphiLSP von Embarcadero, der eingebaute Sprachserver von dpcc ' +
-       'startet mit der ersten Anfrage im Editor.'),
+       'startet, sobald eine Quelltextdatei im Editor angezeigt wird.'),
     (Name: 'D12 Server → Plugin'; Version: '23.0'; Chosen: TDpccOperatingMode.Plugin;
      Start: TDpccOperatingMode.Server; Hook: True; ExeFound: True; Redirects: 1; RedirectedAlive: True;
      RedirectedPid: 1234; OriginalStarted: False; OriginalAlive: False; BuiltIn: TDpccBuiltInServerState.Blocked;
@@ -813,10 +834,10 @@ var
 begin
   mLife := TDpccSessionLifecycle.Create;
   try
-    // Noch keine Anfrage im Editor.
+    // Noch keine Datei im Editor angezeigt, noch keine Anfrage.
     Assert.AreEqual(Ord(TDpccBuiltInServerState.NotRequested), Ord(StateNow(False, False, 1000)), 'Idle');
     Assert.AreEqual('Plugin gewählt; es antwortet noch DelphiLSP von Embarcadero, der eingebaute Sprachserver von ' +
-      'dpcc startet mit der ersten Anfrage im Editor.', GermanOf(ReadNow(False, False, 1000)));
+      'dpcc startet, sobald eine Quelltextdatei im Editor angezeigt wird.', GermanOf(ReadNow(False, False, 1000)));
     // Start läuft.
     Assert.IsTrue(mLife.TryBeginStart(1000, mGeneration), 'Start beginnt');
     Assert.AreEqual(Ord(TDpccBuiltInServerState.Starting), Ord(StateNow(False, False, 1100)), 'Starting');
@@ -898,8 +919,8 @@ end;
 
 procedure TDpccModeStateTests.AnnouncerOnlyOnChange;
 const
-  cPluginWaits = 'Plugin gewählt; es antwortet noch niemand, der eingebaute Sprachserver von dpcc startet mit der ' +
-    'ersten Anfrage im Editor.';
+  cPluginWaits = 'Plugin gewählt; es antwortet noch niemand, der eingebaute Sprachserver von dpcc startet, sobald ' +
+    'eine Quelltextdatei im Editor angezeigt wird.';
 var
   mAnnouncer: TDpccModeAnnouncer;
   mOut: TDpccModeAnnouncement;
@@ -1016,6 +1037,198 @@ begin
   // Plugin ohne umgeleiteten Prozess: Er darf starten, keine Zeile.
   Assert.AreEqual('', TDpccModeState.BuiltInBlockLine(ReadingOf('23.0', TDpccOperatingMode.Plugin,
     TDpccOperatingMode.Plugin, 0, 0, False, 99, True, mNone).Facts), 'darf starten');
+end;
+
+/// <summary>Angaben für den Frühstart: Manager an, Datei von dpcc angezeigt, nichts läuft; die Tests ändern je
+/// einen Wert.</summary>
+function EarlyFacts(AEffective: TDpccOperatingMode): TDpccEarlyStartFacts;
+begin
+  Result := Default(TDpccEarlyStartFacts);
+  Result.Effective := AEffective;
+  Result.ManagerEnabled := True;
+  Result.FileHandled := True;
+end;
+
+procedure TDpccModeStateTests.EarlyStartRule;
+var
+  mFacts: TDpccEarlyStartFacts;
+  mMode: TDpccOperatingMode;
+begin
+  // Plugin, Datei von dpcc angezeigt, nichts läuft: jetzt anstoßen.
+  Assert.AreEqual(Ord(TDpccEarlyStartVerdict.Start), Ord(TDpccModeState.EarlyStart(EarlyFacts(
+    TDpccOperatingMode.Plugin))), 'Plugin mit Datei');
+  // Aus und Server: nie, was auch sonst gilt.
+  for mMode := Low(TDpccOperatingMode) to High(TDpccOperatingMode) do
+  begin
+    if mMode <> TDpccOperatingMode.Plugin then
+    begin
+      Assert.AreEqual(Ord(TDpccEarlyStartVerdict.NotPlugin), Ord(TDpccModeState.EarlyStart(EarlyFacts(mMode))),
+        TDpccOperatingModes.LogName(mMode));
+      mFacts := EarlyFacts(mMode);
+      mFacts.BuiltIn.Running := True;
+      Assert.AreEqual(Ord(TDpccEarlyStartVerdict.NotPlugin), Ord(TDpccModeState.EarlyStart(mFacts)),
+        TDpccOperatingModes.LogName(mMode) + ', läuft noch');
+    end;
+  end;
+  // Nicht beim Laden des Packages allein: ohne angezeigte Datei von dpcc startet nichts.
+  mFacts := EarlyFacts(TDpccOperatingMode.Plugin);
+  mFacts.FileHandled := False;
+  Assert.AreEqual(Ord(TDpccEarlyStartVerdict.NoFile), Ord(TDpccModeState.EarlyStart(mFacts)), 'keine Datei');
+  // Manager von der IDE abgeschaltet oder abgebaut.
+  mFacts := EarlyFacts(TDpccOperatingMode.Plugin);
+  mFacts.ManagerEnabled := False;
+  Assert.AreEqual(Ord(TDpccEarlyStartVerdict.ManagerOff), Ord(TDpccModeState.EarlyStart(mFacts)), 'Manager aus');
+  // Nie neben einem lebenden dpcc.LspServer.exe (Delphi 13 gleich nach dem Wechsel auf Plugin).
+  mFacts := EarlyFacts(TDpccOperatingMode.Plugin);
+  mFacts.RedirectedAlive := True;
+  Assert.AreEqual(Ord(TDpccEarlyStartVerdict.RedirectAlive), Ord(TDpccModeState.EarlyStart(mFacts)),
+    'umgeleiteter Prozess lebt');
+  // Läuft schon, startet schon, zurückgehalten: kein zweiter Anstoß.
+  mFacts := EarlyFacts(TDpccOperatingMode.Plugin);
+  mFacts.BuiltIn.Running := True;
+  Assert.AreEqual(Ord(TDpccEarlyStartVerdict.Running), Ord(TDpccModeState.EarlyStart(mFacts)), 'läuft');
+  mFacts := EarlyFacts(TDpccOperatingMode.Plugin);
+  mFacts.BuiltIn.Starting := True;
+  Assert.AreEqual(Ord(TDpccEarlyStartVerdict.Starting), Ord(TDpccModeState.EarlyStart(mFacts)), 'startet');
+  mFacts := EarlyFacts(TDpccOperatingMode.Plugin);
+  mFacts.BuiltIn.Held := True;
+  Assert.AreEqual(Ord(TDpccEarlyStartVerdict.Held), Ord(TDpccModeState.EarlyStart(mFacts)), 'zurückgehalten');
+  // Rangfolge: Manager vor Betriebsart vor Datei vor umgeleitetem Prozess vor läuft vor startet vor zurückgehalten.
+  mFacts := EarlyFacts(TDpccOperatingMode.Server);
+  mFacts.ManagerEnabled := False;
+  mFacts.FileHandled := False;
+  mFacts.RedirectedAlive := True;
+  mFacts.BuiltIn.Running := True;
+  mFacts.BuiltIn.Starting := True;
+  mFacts.BuiltIn.Held := True;
+  Assert.AreEqual(Ord(TDpccEarlyStartVerdict.ManagerOff), Ord(TDpccModeState.EarlyStart(mFacts)), 'Rang 1');
+  mFacts.ManagerEnabled := True;
+  Assert.AreEqual(Ord(TDpccEarlyStartVerdict.NotPlugin), Ord(TDpccModeState.EarlyStart(mFacts)), 'Rang 2');
+  mFacts.Effective := TDpccOperatingMode.Plugin;
+  Assert.AreEqual(Ord(TDpccEarlyStartVerdict.NoFile), Ord(TDpccModeState.EarlyStart(mFacts)), 'Rang 3');
+  mFacts.FileHandled := True;
+  Assert.AreEqual(Ord(TDpccEarlyStartVerdict.RedirectAlive), Ord(TDpccModeState.EarlyStart(mFacts)), 'Rang 4');
+  mFacts.RedirectedAlive := False;
+  Assert.AreEqual(Ord(TDpccEarlyStartVerdict.Running), Ord(TDpccModeState.EarlyStart(mFacts)), 'Rang 5');
+  mFacts.BuiltIn.Running := False;
+  Assert.AreEqual(Ord(TDpccEarlyStartVerdict.Starting), Ord(TDpccModeState.EarlyStart(mFacts)), 'Rang 6');
+  mFacts.BuiltIn.Starting := False;
+  Assert.AreEqual(Ord(TDpccEarlyStartVerdict.Held), Ord(TDpccModeState.EarlyStart(mFacts)), 'Rang 7');
+  mFacts.BuiltIn.Held := False;
+  Assert.AreEqual(Ord(TDpccEarlyStartVerdict.Start), Ord(TDpccModeState.EarlyStart(mFacts)), 'nichts hindert mehr');
+end;
+
+procedure TDpccModeStateTests.EarlyStartFollowsLifecycle;
+var
+  mLife: TDpccSessionLifecycle;
+  mGeneration: Cardinal;
+
+  /// <summary>Urteil für Plugin mit angezeigter Datei beim Stand von mLife.</summary>
+  function VerdictNow(ASessionAlive, ACrashHeld: Boolean; ANow: UInt64): TDpccEarlyStartVerdict;
+  var
+    mFacts: TDpccEarlyStartFacts;
+  begin
+    mFacts := EarlyFacts(TDpccOperatingMode.Plugin);
+    mFacts.BuiltIn := TDpccBuiltInReading.From(mLife, ASessionAlive, ACrashHeld, ANow);
+    Result := TDpccModeState.EarlyStart(mFacts);
+  end;
+
+begin
+  mLife := TDpccSessionLifecycle.Create;
+  try
+    // Erste Datei angezeigt, noch nichts gestartet.
+    Assert.AreEqual(Ord(TDpccEarlyStartVerdict.Start), Ord(VerdictNow(False, False, 1000)), 'Idle');
+    // Der Start läuft: Ein Wechsel des Reiters stößt nicht noch einmal an.
+    Assert.IsTrue(mLife.TryBeginStart(1000, mGeneration), 'Start beginnt');
+    Assert.AreEqual(Ord(TDpccEarlyStartVerdict.Starting), Ord(VerdictNow(False, False, 1100)), 'Starting');
+    // Fehlgeschlagen: zurückgehalten bis zum Ende der Sperrzeit, danach wieder.
+    Assert.AreEqual(Ord(TDpccStartOutcome.Failed), Ord(mLife.FinishStart(mGeneration, False, True, 2000, 'Fehler')),
+      'fehlgeschlagen');
+    Assert.AreEqual(Ord(TDpccEarlyStartVerdict.Held), Ord(VerdictNow(False, False, 2100)), 'Sperrzeit');
+    Assert.AreEqual(Ord(TDpccEarlyStartVerdict.Start), Ord(VerdictNow(False, False,
+      2000 + TDpccSessionLifecycle.cRetryBlockMs + 1)), 'Sperrzeit vorbei');
+    // Zweiter Versuch gelingt: läuft, kein weiterer Anstoß.
+    Assert.IsTrue(mLife.TryBeginStart(2000 + TDpccSessionLifecycle.cRetryBlockMs + 1, mGeneration), 'zweiter Start');
+    Assert.AreEqual(Ord(TDpccStartOutcome.Adopt), Ord(mLife.FinishStart(mGeneration, True, True, 40000)),
+      'übernommen');
+    Assert.AreEqual(Ord(TDpccEarlyStartVerdict.Running), Ord(VerdictNow(True, False, 40100)), 'läuft');
+    // Der Server endete von selbst: Die nächste angezeigte Datei startet ihn wieder, nach zwei gleichen Abstürzen
+    // nicht mehr von selbst.
+    Assert.AreEqual(Ord(TDpccEarlyStartVerdict.Start), Ord(VerdictNow(False, False, 41000)), 'von selbst beendet');
+    Assert.AreEqual(Ord(TDpccEarlyStartVerdict.Held), Ord(VerdictNow(False, True, 41000)), 'nach Abstürzen angehalten');
+  finally
+    mLife.Free;
+  end;
+  // Ohne Manager (abgebaut) startet nichts.
+  mLife := nil;
+  Assert.AreEqual(Ord(TDpccEarlyStartVerdict.Held), Ord(VerdictNow(False, False, 1000)), 'abgebaut');
+end;
+
+procedure TDpccModeStateTests.EarlyStartLogLines;
+var
+  mLine: string;
+  mVerdict: TDpccEarlyStartVerdict;
+begin
+  // Angestoßen: nur die Endung der Datei, weder Pfad noch Name.
+  mLine := TDpccModeState.EarlyStartLine('C:\Projekte\Geheim\Kunde.PAS');
+  Assert.AreEqual('Frühstart: Start des eingebauten Servers angestoßen (Datei .pas im Editor angezeigt, ' +
+    'Betriebsart Plugin)', mLine);
+  Assert.IsFalse(ContainsText(mLine, 'Geheim') or ContainsText(mLine, 'Kunde') or ContainsText(mLine, '\'), mLine);
+  Assert.AreEqual('Frühstart: Start des eingebauten Servers angestoßen (Datei .dpr im Editor angezeigt, ' +
+    'Betriebsart Plugin)', TDpccModeState.EarlyStartLine('Werkzeug.dpr'));
+  // Ausgang: wann angestoßen und nach wie vielen ms bereit.
+  Assert.AreEqual('Frühstart: angestoßen um 21:15:07, eingebauter Server bereit nach 1840 ms',
+    TDpccModeState.EarlyStartDoneLine(True, '21:15:07', 1840));
+  Assert.AreEqual('Frühstart: angestoßen um 21:15:07, Start fehlgeschlagen oder verworfen nach 15020 ms',
+    TDpccModeState.EarlyStartDoneLine(False, '21:15:07', 15020));
+  Assert.AreEqual('Frühstart: angestoßen um 21:15:07, Start abgebrochen, bevor der eingebaute Server bereit war',
+    TDpccModeState.EarlyStartCancelledLine('21:15:07'));
+  // Nicht angestoßen: der Grund; wo es nichts zu melden gibt, keine Zeile.
+  Assert.AreEqual('Frühstart: nicht angestoßen (Betriebsart nicht Plugin)',
+    TDpccModeState.EarlyStartSkipLine(TDpccEarlyStartVerdict.NotPlugin));
+  Assert.AreEqual('Frühstart: nicht angestoßen (dpcc.LspServer.exe läuft)',
+    TDpccModeState.EarlyStartSkipLine(TDpccEarlyStartVerdict.RedirectAlive));
+  Assert.AreEqual('Frühstart: nicht angestoßen (keine Datei von dpcc angezeigt)',
+    TDpccModeState.EarlyStartSkipLine(TDpccEarlyStartVerdict.NoFile));
+  Assert.AreEqual('Frühstart: nicht angestoßen (Manager abgeschaltet)',
+    TDpccModeState.EarlyStartSkipLine(TDpccEarlyStartVerdict.ManagerOff));
+  Assert.AreEqual('Frühstart: nicht angestoßen (zurückgehalten)',
+    TDpccModeState.EarlyStartSkipLine(TDpccEarlyStartVerdict.Held));
+  Assert.AreEqual('', TDpccModeState.EarlyStartSkipLine(TDpccEarlyStartVerdict.Start), 'angestoßen');
+  Assert.AreEqual('', TDpccModeState.EarlyStartSkipLine(TDpccEarlyStartVerdict.Running), 'läuft');
+  Assert.AreEqual('', TDpccModeState.EarlyStartSkipLine(TDpccEarlyStartVerdict.Starting), 'startet');
+  // Jedes Urteil hat einen eigenen Text.
+  for mVerdict := Low(TDpccEarlyStartVerdict) to High(TDpccEarlyStartVerdict) do
+  begin
+    Assert.AreNotEqual('', TDpccModeState.EarlyStartText(mVerdict), IntToStr(Ord(mVerdict)));
+  end;
+end;
+
+procedure TDpccModeStateTests.FirstRequestSentenceMatchesEarlyStart;
+var
+  mNone: TDpccBuiltInReading;
+  mFacts: TDpccModeFacts;
+  mLanguage: TDpccLanguage;
+  mSentence: string;
+begin
+  mNone := Default(TDpccBuiltInReading);
+  // Delphi 12, Plugin, DelphiLSP (PID 99) lebt daneben, der eingebaute Server ist noch nicht angefordert.
+  mFacts := ReadingOf('23.0', TDpccOperatingMode.Plugin, TDpccOperatingMode.Plugin, 0, 0, False, 99, True,
+    mNone).Facts;
+  Assert.AreEqual(Ord(TDpccModeSituation.FirstRequest), Ord(TDpccModeState.Situation(mFacts)));
+  Assert.AreEqual('Plugin gewählt; es antwortet noch DelphiLSP von Embarcadero, der eingebaute Sprachserver von ' +
+    'dpcc startet, sobald eine Quelltextdatei im Editor angezeigt wird.',
+    TDpccModeState.Sentence(mFacts, TDpccLanguage.German));
+  Assert.AreEqual('Plugin selected; for now DelphiLSP from Embarcadero answers, the built-in language server of dpcc ' +
+    'starts as soon as a source file is shown in the editor.', TDpccModeState.Sentence(mFacts, TDpccLanguage.English));
+  // Der frühere Wortlaut kommt in keiner Sprache mehr vor.
+  for mLanguage := Low(TDpccLanguage) to High(TDpccLanguage) do
+  begin
+    mSentence := TDpccModeState.Sentence(mFacts, mLanguage);
+    Assert.IsFalse(ContainsText(mSentence, 'ersten Anfrage') or ContainsText(mSentence, 'first request'), mSentence);
+  end;
+  // Protokollzeile (nie übersetzt): der Fall heißt nach dem, worauf der Server jetzt wartet.
+  Assert.IsTrue(EndsText('Fall wartet auf Datei', TDpccModeState.LogLine(mFacts)), TDpccModeState.LogLine(mFacts));
 end;
 
 initialization

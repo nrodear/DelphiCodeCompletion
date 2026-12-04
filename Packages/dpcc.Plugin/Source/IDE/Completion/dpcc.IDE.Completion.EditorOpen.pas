@@ -349,6 +349,9 @@ begin
   end;
   // Code-Vorlagen der IDE (T3): Einstellung vor der Anfrage, nie ein Lesen in der Anfrage.
   PrepareTemplates;
+  // Frühstart: Startet der eingebaute Server noch, liefert er zu dieser Anfrage nichts. Die Stelle merken; ist er
+  // bereit, holt SessionStartDone die Anfrage nach, wenn der Cursor noch im Wort steht.
+  NoteStartRequest(mContext.FileName, mLineText, mCursor.Line, mCharacter, ASource, mContext.Trigger);
   FController.Start(mContext);
   ActiveChanged;
   Result := True;

@@ -6,6 +6,8 @@
 //   Verzögerung) → TDpccEditorCompletionCommit (Übernehmen, Einträge mit Platzhaltern einsetzen) →
 //   TDpccEditorCompletion (dpcc.IDE.Completion.Editor: Tasten,
 //   Weitertippen). Aufrufer verwenden nur TDpccEditorCompletion; Beschreibung des Ablaufs dort.
+// Frühstart: Fällt eine Anfrage in den Start des eingebauten Servers (Haken OnStartPending), merkt NoteStartRequest
+// ihre Stelle samt Auslöser; TDpccEditorCompletion.SessionStartDone holt sie nach dem Start nach.
 
 interface
 
@@ -23,6 +25,7 @@ uses
   dpcc.Core.Completion.Parentheses,
   dpcc.Core.Editor.CloseRules,
   dpcc.Core.Lsp.Session,
+  dpcc.Core.Lsp.LateAnswers,
   dpcc.IDE.Completion.Placeholders,
   dpcc.Core.Completion.Docs,
   dpcc.UI.Completion.Popup,
@@ -130,6 +133,17 @@ type
     FOnHandles: TFunc<string, Boolean>;
     FOnEnsureSession: TFunc<Boolean>;
     FOnIdeListOpen: TFunc<Boolean>;
+    // Frühstart: läuft gerade ein Start der Sitzung? nil = nicht gesetzt.
+    FOnStartPending: TFunc<Boolean>;
+    // Frühstart: Anfrage, die in den Start fiel (Pending), mit Auslöser und Auslösezeichen; nur Hauptthread.
+    FStartRequest: TDpccStartRequest;
+    FStartSource: TDpccCompletionSource;
+    FStartTrigger: string;
+    /// <summary>Frühstart: Die Anfrage an ACharacter (0-basiert) der Zeile ALine (ab 1) geht jetzt hinaus bzw. bliebe
+    /// ohne Sitzung aus. Läuft gerade ein Start, die Stelle merken (nach einem Auslösezeichen ATrigger nur genau
+    /// dort); sonst eine früher gemerkte vergessen.</summary>
+    procedure NoteStartRequest(const AFileName, ALineText: string; ALine, ACharacter: Integer;
+      ASource: TDpccCompletionSource; const ATrigger: string);
     /// <summary>Ereignisse des Popups, die nur Ablauf, Einstellungen und Navigation brauchen.</summary>
     procedure WirePopup;
     /// <summary>Abgeschlossene Abfrage an den Merker für das zweite Strg+Leertaste; bleibt die Liste nach einem
@@ -184,6 +198,7 @@ uses
   Vcl.Forms,
   dpcc.Core.Completion.Placeholders,
   dpcc.Core.Completion.Templates,
+  dpcc.Core.Diagnostics.Deadline,
   dpcc.Core.Settings.Plugin,
   dpcc.IDE.Foundation.Settings,
   dpcc.IDE.Foundation.Navigation,
@@ -380,6 +395,23 @@ begin
     // Wirksame Betriebsart Plugin (Delphi 12: die vom Start der Sitzung).
     FTemplates.Prepare(TDpccIdeSettings.EffectiveEnabled and TDpccIdeSettings.Current.IdeTemplates);
   end;
+end;
+
+procedure TDpccEditorCompletionState.NoteStartRequest(const AFileName, ALineText: string; ALine,
+  ACharacter: Integer; ASource: TDpccCompletionSource; const ATrigger: string);
+begin
+  // Eine neuere Anfrage ersetzt die gemerkte; außerhalb eines Starts gibt es nichts nachzuholen.
+  FStartRequest := Default(TDpccStartRequest);
+  FStartTrigger := '';
+  if not Assigned(FOnStartPending) or not FOnStartPending() then
+  begin
+    Exit;
+  end;
+  FStartRequest := TDpccStartRequest.At(TDpccStartRequestKind.List, AFileName, ALineText, ALine, ACharacter,
+    TDpccTicks.Now);
+  FStartRequest.Exact := ATrigger <> '';
+  FStartSource := ASource;
+  FStartTrigger := ATrigger;
 end;
 
 procedure TDpccEditorCompletionState.Log(const AMessage: string);

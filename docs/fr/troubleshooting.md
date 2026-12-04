@@ -114,6 +114,17 @@ pas de seconde.
 Lire d'abord la phrase dans l'onglet **dpcc** de la fenêtre Messages (la même figure sur la page dpcc sous le mode de
 fonctionnement) : elle dit ce qui est choisi, qui répond en ce moment et à partir de quand le choix s'applique.
 
+- « Plugin selected; for now … answers, the built-in language server of dpcc starts as soon as a source file is shown
+  in the editor. » (Plugin choisi ; pour l'instant c'est … qui répond, le serveur de langage intégré de dpcc démarre
+  dès qu'un fichier source est affiché dans l'éditeur) : le serveur intégré n'a pas encore été demandé. Il démarre de
+  lui-même dès que l'éditeur affiche un fichier source (`.pas`, `.dpr`, `.dpk`, `.inc`), en arrière-plan et sans que
+  l'IDE attende ; `dpcc.log` contient alors « Frühstart: Start des eingebauten Servers angestoßen (Datei .pas im
+  Editor angezeigt, Betriebsart Plugin) » puis « Frühstart: angestoßen um hh:mm:ss, eingebauter Server bereit nach
+  n ms ». Si la phrase reste alors qu'un fichier source est affiché, la ligne « Frühstart: nicht angestoßen
+  (<raison>) » en donne la raison. Une requête qui tombe pendant le démarrage (liste, aide aux paramètres,
+  infobulle) est rejouée par dpcc si le curseur ou la souris est encore à l'endroit et que 10 s au plus se sont
+  écoulées ; sinon `dpcc.log` contient « …: Anfrage fiel in den Start des eingebauten Servers; nicht nachgeholt
+  (<raison>, n ms nach der Anfrage) ».
 - **Delphi 12**, « Plugin selected; for now dpcc.LspServer.exe (PID n) answers, the choice takes effect after
   restarting Delphi 12. » (Plugin choisi ; pour l'instant c'est dpcc.LspServer.exe qui répond, le choix s'applique
   après le redémarrage de Delphi 12) : attendu. Un changement de mode n'y prend effet qu'après le redémarrage ;

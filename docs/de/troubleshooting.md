@@ -106,6 +106,15 @@ In `dpcc.log` steht dann „LSP-Umleitung: #n Start von DelphiLSP nicht umgeleit
 Zuerst den Satz im Reiter **dpcc** des Meldungsfensters lesen (derselbe steht auf der Seite dpcc unter der
 Betriebsart): Er sagt, was gewählt ist, wer gerade antwortet und ab wann die Wahl gilt.
 
+- „Plugin gewählt; es antwortet noch …, der eingebaute Sprachserver von dpcc startet, sobald eine Quelltextdatei im
+  Editor angezeigt wird.“: Der eingebaute Server ist noch nicht angefordert. Er startet von selbst, sobald der Editor
+  eine Quelltextdatei zeigt (`.pas`, `.dpr`, `.dpk`, `.inc`), im Hintergrund und ohne dass die IDE wartet; in
+  `dpcc.log` steht dann „Frühstart: Start des eingebauten Servers angestoßen (Datei .pas im Editor angezeigt,
+  Betriebsart Plugin)“ und danach „Frühstart: angestoßen um hh:mm:ss, eingebauter Server bereit nach n ms“. Bleibt
+  der Satz stehen, obwohl eine Quelltextdatei angezeigt wird, nennt die Zeile „Frühstart: nicht angestoßen
+  (<Grund>)“ den Grund. Eine Anfrage, die in den Start fällt (Liste, Parameterhilfe, Tooltip), holt dpcc nach, wenn
+  Cursor bzw. Maus noch an der Stelle stehen und höchstens 10 s vergangen sind; sonst steht in `dpcc.log` „…:
+  Anfrage fiel in den Start des eingebauten Servers; nicht nachgeholt (<Grund>, n ms nach der Anfrage)“.
 - **Delphi 12**, „Plugin gewählt; es antwortet noch dpcc.LspServer.exe (PID n), die Wahl gilt nach dem Neustart von
   Delphi 12.“: Erwartet. Ein Wechsel der Betriebsart gilt dort erst nach dem Neustart; in `dpcc.log` steht
   „Eingebauter Server startet nicht: Betriebsart Server, es antwortet dpcc.LspServer.exe (PID n) an Stelle von

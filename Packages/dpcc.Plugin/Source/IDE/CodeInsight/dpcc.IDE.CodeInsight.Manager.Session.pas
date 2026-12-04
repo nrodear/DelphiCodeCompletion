@@ -11,6 +11,12 @@
 // folgen nur einem neuen vollen Lesen. workspace/applyEdit (#397) und window/showMessage (#121) übernimmt der Hauptthread. Typen der IDE: Beim
 // Start jeder Sitzung gehen die Typen der geladenen Packages als dpcc/ideTypes an den Server (auch ohne .pas).
 // Start und Stopp ohne Warten im Hauptthread (Hänger beim Öffnen einer Formular-Unit):
+//   - Frühstart (EarlyStart): Der Start wird nicht erst mit der ersten Anfrage angestoßen, sondern sobald in der
+//     wirksamen Betriebsart Plugin eine Datei, die dpcc bedient, im Editor angezeigt wird (der Manager meldet das
+//     nach der Benachrichtigung der IDE). Die Regel steht in TDpccModeState.EarlyStart; angestoßen wird über
+//     EnsureSession wie bei einer Anfrage, also ohne Warten und mit allen Sperren (StartAllowed, Sperre nach einem
+//     Fehlschlag, Anhalten nach Abstürzen). Ins dpcc.log kommt eine Zeile beim Anstoßen und eine, nach wie vielen
+//     ms der Server bereit war bzw. dass der Start fehlschlug oder abgebrochen wurde.
 //   - EnsureSession gibt eine laufende Sitzung zurück; sonst stößt es einen Start an und liefert sofort False. Der
 //     Hauptthread sammelt nur, was die Open Tools API braucht (Projekte, Projektkontexte, offene Dokumente einer
 //     abgestürzten Sitzung); Server, Sitzung, initialize (bis 15 s) und die Liste der .pas unter $(BDS)\source
@@ -120,6 +126,21 @@ type
     /// <summary>Anforderungen dpcc/ideMembersWanted: höchstens ein Lauf; was währenddessen kommt, läuft danach
     /// genau einmal zusammengeführt (nur Hauptthread).</summary>
     FIdeMembers: TDpccIdeMemberQueue;
+    /// <summary>Frühstart: Ticket des Starts, den EarlyStart angestoßen hat, bis sein Ausgang im Protokoll steht; nil
+    /// ohne (nur Hauptthread).</summary>
+    FEarlyTicket: IDpccStartTicket;
+    /// <summary>Frühstart: Stand von TDpccTicks.Now und Uhrzeit (hh:nn:ss) beim Anstoßen.</summary>
+    FEarlyStartMs: UInt64;
+    FEarlyStartAt: string;
+    /// <summary>Frühstart: zuletzt gemeldetes Urteil (Ord von TDpccEarlyStartVerdict, -1 = keins), damit derselbe
+    /// Grund nicht bei jedem Wechsel des Reiters wieder im Protokoll steht.</summary>
+    FEarlyVerdict: Integer;
+    /// <summary>Frühstart (Hauptthread): AFileName wird im Editor angezeigt ('' = keine Quelltextdatei). Stößt den
+    /// Start des eingebauten Servers an, wenn TDpccModeState.EarlyStart es erlaubt; wartet nie.</summary>
+    procedure EarlyStart(const AFileName: string);
+    /// <summary>Frühstart: Ausgang des angestoßenen Starts ins dpcc.log (bereit nach n ms, fehlgeschlagen oder
+    /// abgebrochen); ohne Frühstart nichts.</summary>
+    procedure EarlyStartDone(AAdopted: Boolean);
     /// <summary>Laufende Sitzung oder Start anstoßen (nur im Hauptthread); False, solange keine Sitzung läuft.
     /// Außerhalb des Hauptthreads nur, was schon läuft.</summary>
     function EnsureSession: Boolean;
@@ -182,7 +203,8 @@ type
     /// <summary>Der Server endete von selbst (Hauptthread, aus ClientClosed).</summary>
     procedure ServerEnded(const AInfo: TLspCloseInfo); virtual;
     /// <summary>Hauptthread, am Ende von StartFinished: Ein Start ist fertig, AAdopted = Sitzung übernommen (sonst
-    /// fehlgeschlagen oder verworfen). Der Manager fragt dann einen gemerkten Sprungwunsch; hier nichts.</summary>
+    /// fehlgeschlagen oder verworfen). Der Manager fragt dann einen gemerkten Sprungwunsch und holt Anfragen nach, die
+    /// in den Start fielen; hier die Zeile zum Ausgang eines Frühstarts.</summary>
     procedure SessionStartDone(AAdopted: Boolean); virtual;
     function SessionOrNil: TLspSession;
     /// <summary>Gibt es den Server? Seit S1 läuft er im IDE-Prozess (Package dpcc.Server) und ist immer da; keine
@@ -819,6 +841,7 @@ begin
   FStopGate := TDpccStopGate.Create;
   FStartGate := TDpccStopGate.Create;
   FLifeThreads := TDpccThreadList.Create;
+  FEarlyVerdict := -1;
   Diagnose('Plugin geladen: ' + GetModuleName(HInstance));
   FFileChanges := TDpccWatchedChanges.Create;
   FFolderWatcher := FAdapters.NewFolderWatcher(FFileChanges);
@@ -1201,6 +1224,87 @@ begin
     TDpccTicks.Now);
 end;
 
+procedure TDpccCodeInsightSession.EarlyStart(const AFileName: string);
+var
+  mFacts: TDpccEarlyStartFacts;
+  mVerdict: TDpccEarlyStartVerdict;
+  mStartedMs: UInt64;
+  mLine: string;
+begin
+  if not TDpccMainThread.IsMain or TDpccShutdown.Signalled then
+  begin
+    Exit;
+  end;
+  // Ein früher angestoßener Frühstart wurde abgebrochen (StartFinished meldet ihn dann nie): einmal sagen.
+  if (FEarlyTicket <> nil) and FEarlyTicket.Cancelled then
+  begin
+    EarlyStartDone(False);
+  end;
+  mFacts := Default(TDpccEarlyStartFacts);
+  // Wirksame Betriebsart der Sitzung (Delphi 12: die vom Start) und derselbe gegenseitige Ausschluss wie StartAllowed.
+  mFacts.Effective := TDpccIdeSettings.EffectiveMode;
+  mFacts.RedirectedAlive := TDpccLspRedirectHook.ServerRunning and (TDpccLspRedirectHook.ServerPid <> 0);
+  // Abgeschaltet (SetEnabled(False)), abgebaut oder mitten in einem Stopp: EnsureSession startete auch nicht.
+  mFacts.ManagerEnabled := FEnabled and not FShutDown and not FStopping and (FLifecycle <> nil);
+  mFacts.FileHandled := (AFileName <> '') and Handles(AFileName);
+  mFacts.BuiltIn := BuiltInReading;
+  mVerdict := TDpccModeState.EarlyStart(mFacts);
+  if mVerdict <> TDpccEarlyStartVerdict.Start then
+  begin
+    // Jeden Grund nur einmal, bis er sich ändert: Die Prüfung läuft bei jedem Wechsel des Reiters.
+    if Ord(mVerdict) <> FEarlyVerdict then
+    begin
+      FEarlyVerdict := Ord(mVerdict);
+      mLine := TDpccModeState.EarlyStartSkipLine(mVerdict);
+      if mVerdict = TDpccEarlyStartVerdict.NoFile then
+      begin
+        // Der gewöhnliche Stand nach dem Laden: nur im Diagnoseprotokoll.
+        Diagnose(mLine);
+      end
+      else if mLine <> '' then
+      begin
+        TDpccGuard.Log(mLine);
+      end;
+    end;
+    Exit;
+  end;
+  mStartedMs := TDpccTicks.Now;
+  // Wie eine Anfrage: stößt den Start nur an (RequestStart) und kehrt sofort zurück.
+  EnsureSession;
+  if not StartPending or (FStartTicket = nil) then
+  begin
+    // Nicht gestartet (etwa kein Start-Thread): Der Grund steht schon im Protokoll.
+    Exit;
+  end;
+  FEarlyTicket := FStartTicket;
+  FEarlyStartMs := mStartedMs;
+  FEarlyStartAt := FormatDateTime('hh:nn:ss', System.SysUtils.Now);
+  FEarlyVerdict := Ord(TDpccEarlyStartVerdict.Start);
+  TDpccGuard.Log(TDpccModeState.EarlyStartLine(AFileName));
+end;
+
+procedure TDpccCodeInsightSession.EarlyStartDone(AAdopted: Boolean);
+begin
+  if FEarlyTicket = nil then
+  begin
+    Exit;
+  end;
+  if FEarlyTicket.Cancelled then
+  begin
+    // Abgebrochen (Hauptschalter, Abschalten, Neustart von Hand): Der fertige Start ist ein anderer.
+    FEarlyTicket := nil;
+    TDpccGuard.Log(TDpccModeState.EarlyStartCancelledLine(FEarlyStartAt));
+    Exit;
+  end;
+  if FStartTicket = FEarlyTicket then
+  begin
+    // Der Frühstart läuft noch (StartFinished löst das Ticket, bevor es den Ausgang meldet).
+    Exit;
+  end;
+  FEarlyTicket := nil;
+  TDpccGuard.Log(TDpccModeState.EarlyStartDoneLine(AAdopted, FEarlyStartAt, TDpccTicks.Since(FEarlyStartMs)));
+end;
+
 procedure TDpccCodeInsightSession.RequestStart;
 var
   mJob: TDpccStartJob;
@@ -1388,6 +1492,8 @@ begin
   // Haken für den Manager (gemerkter Sprungwunsch, dpcc.IDE.CodeInsight.Manager). Eine Zeile ins Protokoll, damit der
   // gegenseitige Ausschluss mit dpcc.LspServer.exe auch ohne Neustart nachzuvollziehen ist.
   TDpccGuard.Log('Eingebauter Server: gestartet');
+  // Frühstart: nach wie vielen ms der Server bereit war (bzw. dass der Start fehlschlug).
+  EarlyStartDone(AAdopted);
 end;
 
 procedure TDpccCodeInsightSession.NotifyRestart(ACrashed: Boolean; APreviousStart: TDateTime; AReopened: Integer);

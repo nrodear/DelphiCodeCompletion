@@ -4,7 +4,9 @@
 // Hauptthread (rechtzeitig, nachgereicht, mit echtem Thread), die Regeln für ein nachgereichtes Sprungziel (gleiches
 // Wort statt gleicher Spalte, Alter bis zur Ankunft der Antwort, 10 s), die Ablage der Gründe aus dpcc/noTarget
 // (Zuordnung zur Stelle, Verfall, Kette declaration → definition) und der Zwischenspeicher der Symbolhinweise (Wort,
-// Textstand, Verfall, Größe).
+// Textstand, Verfall, Größe). Frühstart: Anfragen von Liste, Parameterhilfe und Tooltip, die in den Start des
+// eingebauten Servers fielen (TDpccStartRequest, TDpccLateStart): Stelle der Anfrage, „nachholen ja/nein“ mit allen
+// Gründen und ihrer Rangfolge, Protokollzeilen.
 
 interface
 
@@ -72,6 +74,35 @@ type
     /// <summary>Höchstens AMaxEntries Einträge; der älteste fällt weg.</summary>
     [Test]
     procedure HintCacheEvictsOldest;
+    /// <summary>Frühstart: Stelle einer gemerkten Anfrage je Art (Liste: Anfang des Worts vor dem Cursor,
+    /// Parameterhilfe: Cursor, Tooltip: Anfang des Worts unter der Maus) samt Text davor; gemerkt ab der ersten.
+    /// </summary>
+    [Test]
+    procedure StartRequestRemembersPlace;
+    /// <summary>Frühstart, Liste: nachholen an derselben Stelle und nach Weitertippen im selben Wort; nach einem
+    /// Auslösezeichen nur genau dort; nicht hinter dem Wort, davor oder in einem anderen Wort.</summary>
+    [Test]
+    procedure LateStartReplaysListInSameWord;
+    /// <summary>Frühstart: jeder Grund gegen das Nachholen (Start fehlgeschlagen, nicht mehr zuständig, zu spät,
+    /// andere Datei, andere Zeile, Text davor geändert, mit Esc geschlossen, anderes Popup, nichts gemerkt) und die
+    /// Grenze des Alters (genau cMaxAgeMs zählt noch).</summary>
+    [Test]
+    procedure LateStartRejects;
+    /// <summary>Frühstart: Rangfolge der Gründe (Start vor zuständig vor Alter vor Datei vor Zeile vor Text vor
+    /// Cursor vor Esc bzw. Popup).</summary>
+    [Test]
+    procedure LateStartOrderOfReasons;
+    /// <summary>Frühstart, Parameterhilfe: an oder hinter der Stelle nachholen, davor nicht.</summary>
+    [Test]
+    procedure LateStartParameterHelp;
+    /// <summary>Frühstart, Tooltip: Die Maus steht noch auf demselben Wort (egal an welchem Zeichen), sonst nicht.
+    /// </summary>
+    [Test]
+    procedure LateStartTooltip;
+    /// <summary>Frühstart: Protokollzeile je Art und Ausgang, ohne Datei und Quelltext; jedes Urteil hat einen Text.
+    /// </summary>
+    [Test]
+    procedure LateStartLogLines;
   end;
 
 implementation
@@ -518,6 +549,281 @@ begin
   Assert.AreEqual(3, mCache.Count);
   Assert.IsTrue(mCache.Lookup(TDpccHintKey.Make(cFile, 'Werkzeug', 3, 0, 1), cT0 + 30, mText));
   Assert.AreEqual('neu', mText);
+end;
+
+const
+  /// <summary>Zeile der Frühstart-Tests: „Liste“ ab 2, „.“ an 7, „Add“ ab 8, „(“ an 11, „Wert“ ab 12 (0-basiert).
+  /// </summary>
+  cStartLine = '  Liste.Add(Wert);';
+  /// <summary>Zeile (1-basiert) der Anfrage in den Frühstart-Tests.</summary>
+  cStartLineNo = 40;
+
+/// <summary>Stand nach dem Start: cFile, Zeile cStartLineNo mit ALineText, Cursor bzw. Maus an ACharacter, AAgeMs
+/// nach cT0.</summary>
+function StartNow(const ALineText: string; ACharacter: Integer; AAgeMs: UInt64): TDpccStartNow;
+begin
+  Result := Default(TDpccStartNow);
+  Result.FileName := cFile;
+  Result.Line := cStartLineNo;
+  Result.Character := ACharacter;
+  Result.LineText := ALineText;
+  Result.NowMs := cT0 + AAgeMs;
+end;
+
+/// <summary>Anfrage der Art AKind in cFile, Zeile cStartLineNo von cStartLine, an ACharacter, zur Zeit cT0.</summary>
+function StartRequest(AKind: TDpccStartRequestKind; ACharacter: Integer): TDpccStartRequest;
+begin
+  Result := TDpccStartRequest.At(AKind, cFile, cStartLine, cStartLineNo, ACharacter, cT0);
+end;
+
+/// <summary>Urteil nach einem gelungenen Start mit der Frist cMaxAgeMs.</summary>
+function StartVerdict(const ARequest: TDpccStartRequest; const ANow: TDpccStartNow): TDpccStartVerdict;
+begin
+  Result := TDpccLateStart.Verdict(ARequest, ANow, True, TDpccLateAnswers.cMaxAgeMs);
+end;
+
+procedure TDpccLateAnswersTests.StartRequestRemembersPlace;
+var
+  mRequest: TDpccStartRequest;
+begin
+  mRequest := Default(TDpccStartRequest);
+  Assert.IsFalse(mRequest.Pending, 'nichts gemerkt');
+  // Liste gleich hinter dem Punkt: Das Wort beginnt am Cursor.
+  mRequest := StartRequest(TDpccStartRequestKind.List, 8);
+  Assert.IsTrue(mRequest.Pending);
+  Assert.AreEqual(Ord(TDpccStartRequestKind.List), Ord(mRequest.Kind));
+  Assert.AreEqual(cFile, mRequest.FileName);
+  Assert.AreEqual(cStartLineNo, mRequest.Line);
+  Assert.AreEqual(8, mRequest.Character);
+  Assert.AreEqual(8, mRequest.Anchor);
+  Assert.AreEqual('  Liste.', mRequest.Head);
+  Assert.IsFalse(mRequest.Exact);
+  Assert.IsTrue(mRequest.StartedMs = cT0, 'Beginn der Anfrage');
+  // Liste mitten im Wort (Strg+Leertaste nach „Ad“): Die Stelle ist der Anfang des Worts.
+  mRequest := StartRequest(TDpccStartRequestKind.List, 10);
+  Assert.AreEqual(10, mRequest.Character);
+  Assert.AreEqual(8, mRequest.Anchor);
+  Assert.AreEqual('  Liste.', mRequest.Head);
+  // Liste am Zeilenanfang und hinter dem Zeilenende.
+  Assert.AreEqual(0, StartRequest(TDpccStartRequestKind.List, 0).Anchor);
+  Assert.AreEqual(Length(cStartLine), StartRequest(TDpccStartRequestKind.List, 99).Anchor, 'begrenzt');
+  // Parameterhilfe hinter der Klammer: Die Stelle ist der Cursor.
+  mRequest := StartRequest(TDpccStartRequestKind.ParameterHelp, 12);
+  Assert.AreEqual(12, mRequest.Anchor);
+  Assert.AreEqual('  Liste.Add(', mRequest.Head);
+  // Tooltip: Jede Stelle im Wort unter der Maus ergibt denselben Anfang.
+  mRequest := StartRequest(TDpccStartRequestKind.Tooltip, 10);
+  Assert.AreEqual(8, mRequest.Anchor);
+  Assert.AreEqual(8, mRequest.Character);
+  Assert.AreEqual(8, StartRequest(TDpccStartRequestKind.Tooltip, 8).Anchor);
+  Assert.AreEqual(2, StartRequest(TDpccStartRequestKind.Tooltip, 4).Anchor, 'Liste');
+  // Zeit 0 zählt als 1: Die Anfrage gilt als gemerkt.
+  mRequest := TDpccStartRequest.At(TDpccStartRequestKind.List, cFile, cStartLine, cStartLineNo, 8, 0);
+  Assert.IsTrue(mRequest.Pending, 'Zeit 0');
+end;
+
+procedure TDpccLateAnswersTests.LateStartReplaysListInSameWord;
+var
+  mRequest: TDpccStartRequest;
+begin
+  // „.“ getippt, der Server startete noch: Die Zeile endet am Punkt.
+  mRequest := TDpccStartRequest.At(TDpccStartRequestKind.List, cFile, '  Liste.', cStartLineNo, 8, cT0);
+  Assert.AreEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(mRequest, StartNow('  Liste.', 8, 1500))),
+    'Cursor unverändert');
+  // Weitergetippt im selben Wort: nachholen (die Liste filtert dann nach dem neuen Präfix).
+  Assert.AreEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(mRequest, StartNow('  Liste.Ad', 10, 1500))),
+    'weitergetippt');
+  Assert.AreEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(mRequest, StartNow(cStartLine, 11, 1500))),
+    'am Ende des Worts');
+  // Zurück im Wort bis zu seinem Anfang zählt auch.
+  Assert.AreEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(mRequest, StartNow(cStartLine, 8, 1500))),
+    'am Anfang des Worts');
+  // Hinter dem Wort („(“ getippt), vor der Stelle oder in einem anderen Wort der Zeile: nicht mehr.
+  Assert.AreEqual(Ord(TDpccStartVerdict.CursorMoved), Ord(StartVerdict(mRequest, StartNow(cStartLine, 12, 1500))),
+    'hinter der Klammer');
+  Assert.AreEqual(Ord(TDpccStartVerdict.CursorMoved), Ord(StartVerdict(mRequest, StartNow(cStartLine, 14, 1500))),
+    'im nächsten Wort');
+  Assert.AreEqual(Ord(TDpccStartVerdict.CursorMoved), Ord(StartVerdict(mRequest, StartNow(cStartLine, 5, 1500))),
+    'vor der Stelle');
+  // Groß-/Kleinschreibung des Pfads ist egal.
+  mRequest.FileName := 'c:\p\WERKZEUG.PAS';
+  Assert.AreEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(mRequest, StartNow('  Liste.', 8, 1500))),
+    'gleiche Datei, anders geschrieben');
+  // Nach einem Auslösezeichen („(“, „[“): nur genau an der Stelle, nicht für ein danach getipptes Wort.
+  mRequest := StartRequest(TDpccStartRequestKind.List, 12);
+  mRequest.Exact := True;
+  Assert.AreEqual(12, mRequest.Anchor);
+  Assert.AreEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(mRequest, StartNow(cStartLine, 12, 1500))),
+    'genau dort');
+  Assert.AreEqual(Ord(TDpccStartVerdict.CursorMoved), Ord(StartVerdict(mRequest, StartNow(cStartLine, 14, 1500))),
+    'danach getippt');
+  mRequest.Exact := False;
+  Assert.AreEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(mRequest, StartNow(cStartLine, 14, 1500))),
+    'ohne Auslösezeichen zählt das Wort');
+end;
+
+procedure TDpccLateAnswersTests.LateStartRejects;
+var
+  mRequest: TDpccStartRequest;
+  mNow: TDpccStartNow;
+begin
+  mRequest := StartRequest(TDpccStartRequestKind.List, 8);
+  mNow := StartNow(cStartLine, 8, 1500);
+  Assert.AreEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(mRequest, mNow)), 'Ausgangslage');
+  // Start fehlgeschlagen oder verworfen.
+  Assert.AreEqual(Ord(TDpccStartVerdict.StartFailed), Ord(TDpccLateStart.Verdict(mRequest, mNow, False,
+    TDpccLateAnswers.cMaxAgeMs)), 'Start fehlgeschlagen');
+  // dpcc bedient die Datei nicht mehr (Hauptschalter aus, Sicherung).
+  mNow.Obstacle := TDpccStartObstacle.NotHandled;
+  Assert.AreEqual(Ord(TDpccStartVerdict.NotHandled), Ord(StartVerdict(mRequest, mNow)), 'nicht zuständig');
+  // Alter: genau die Frist zählt noch, 1 ms mehr nicht.
+  mNow := StartNow(cStartLine, 8, TDpccLateAnswers.cMaxAgeMs);
+  Assert.AreEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(mRequest, mNow)), 'genau die Frist');
+  mNow := StartNow(cStartLine, 8, TDpccLateAnswers.cMaxAgeMs + 1);
+  Assert.AreEqual(Ord(TDpccStartVerdict.TooOld), Ord(StartVerdict(mRequest, mNow)), 'zu spät');
+  Assert.AreEqual(Ord(TDpccStartVerdict.TooOld), Ord(TDpccLateStart.Verdict(mRequest, StartNow(cStartLine, 8, 600),
+    True, 500)), 'kürzere Frist');
+  Assert.IsTrue(TDpccLateStart.AgeMs(mRequest, cT0 + 600) = 600, 'Alter');
+  Assert.IsTrue(TDpccLateStart.AgeMs(mRequest, cT0 - 5) = 0, 'nie negativ');
+  // Andere Datei aktiv, keine Editoransicht.
+  mNow := StartNow(cStartLine, 8, 1500);
+  mNow.FileName := 'C:\P\Anderes.pas';
+  Assert.AreEqual(Ord(TDpccStartVerdict.OtherFile), Ord(StartVerdict(mRequest, mNow)), 'andere Datei');
+  mNow.FileName := '';
+  Assert.AreEqual(Ord(TDpccStartVerdict.OtherFile), Ord(StartVerdict(mRequest, mNow)), 'keine Ansicht');
+  // Andere Zeile.
+  mNow := StartNow(cStartLine, 8, 1500);
+  mNow.Line := cStartLineNo + 1;
+  Assert.AreEqual(Ord(TDpccStartVerdict.OtherLine), Ord(StartVerdict(mRequest, mNow)), 'andere Zeile');
+  // Text vor der Stelle geändert (ein Zeichen entfernt bzw. eingefügt).
+  Assert.AreEqual(Ord(TDpccStartVerdict.TextChanged), Ord(StartVerdict(mRequest, StartNow(' Liste.Add(Wert);', 7,
+    1500))), 'Zeichen davor entfernt');
+  Assert.AreEqual(Ord(TDpccStartVerdict.TextChanged), Ord(StartVerdict(mRequest, StartNow('  Listen.Add(Wert);', 9,
+    1500))), 'Zeichen davor eingefügt');
+  // Mit Esc geschlossen, andere Liste offen.
+  mNow := StartNow(cStartLine, 8, 1500);
+  mNow.Obstacle := TDpccStartObstacle.Dismissed;
+  Assert.AreEqual(Ord(TDpccStartVerdict.Dismissed), Ord(StartVerdict(mRequest, mNow)), 'Esc');
+  mNow.Obstacle := TDpccStartObstacle.OtherPopup;
+  Assert.AreEqual(Ord(TDpccStartVerdict.OtherPopup), Ord(StartVerdict(mRequest, mNow)), 'anderes Popup');
+  // Nichts gemerkt: nie nachholen.
+  Assert.AreNotEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(Default(TDpccStartRequest), StartNow(cStartLine,
+    8, 0))), 'nichts gemerkt');
+end;
+
+procedure TDpccLateAnswersTests.LateStartOrderOfReasons;
+var
+  mRequest: TDpccStartRequest;
+  mNow: TDpccStartNow;
+begin
+  mRequest := StartRequest(TDpccStartRequestKind.List, 8);
+  // Alles spricht dagegen: zu spät, andere Datei, andere Zeile, anderer Text, Cursor woanders, nicht zuständig.
+  mNow := StartNow('ganz anders', 3, TDpccLateAnswers.cMaxAgeMs + 1);
+  mNow.FileName := 'C:\P\Anderes.pas';
+  mNow.Line := cStartLineNo + 1;
+  mNow.Obstacle := TDpccStartObstacle.NotHandled;
+  Assert.AreEqual(Ord(TDpccStartVerdict.StartFailed), Ord(TDpccLateStart.Verdict(mRequest, mNow, False,
+    TDpccLateAnswers.cMaxAgeMs)), 'Start zuerst');
+  Assert.AreEqual(Ord(TDpccStartVerdict.NotHandled), Ord(StartVerdict(mRequest, mNow)), 'dann zuständig');
+  mNow.Obstacle := TDpccStartObstacle.Dismissed;
+  Assert.AreEqual(Ord(TDpccStartVerdict.TooOld), Ord(StartVerdict(mRequest, mNow)), 'dann Alter');
+  mNow.NowMs := cT0 + 1500;
+  Assert.AreEqual(Ord(TDpccStartVerdict.OtherFile), Ord(StartVerdict(mRequest, mNow)), 'dann Datei');
+  mNow.FileName := cFile;
+  Assert.AreEqual(Ord(TDpccStartVerdict.OtherLine), Ord(StartVerdict(mRequest, mNow)), 'dann Zeile');
+  mNow.Line := cStartLineNo;
+  Assert.AreEqual(Ord(TDpccStartVerdict.TextChanged), Ord(StartVerdict(mRequest, mNow)), 'dann Text');
+  mNow.LineText := cStartLine;
+  Assert.AreEqual(Ord(TDpccStartVerdict.CursorMoved), Ord(StartVerdict(mRequest, mNow)), 'dann Cursor');
+  mNow.Character := 9;
+  Assert.AreEqual(Ord(TDpccStartVerdict.Dismissed), Ord(StartVerdict(mRequest, mNow)), 'zuletzt Esc');
+  mNow.Obstacle := TDpccStartObstacle.None;
+  Assert.AreEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(mRequest, mNow)), 'nichts hindert mehr');
+end;
+
+procedure TDpccLateAnswersTests.LateStartParameterHelp;
+var
+  mRequest: TDpccStartRequest;
+begin
+  // „(“ getippt, der Server startete noch.
+  mRequest := TDpccStartRequest.At(TDpccStartRequestKind.ParameterHelp, cFile, '  Liste.Add(', cStartLineNo, 12, cT0);
+  Assert.AreEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(mRequest, StartNow('  Liste.Add(', 12, 1500))),
+    'Cursor unverändert');
+  // Im Aufruf weitergetippt: nachholen; ob der Cursor noch im Aufruf steht, prüft das Öffnen des Hints selbst.
+  Assert.AreEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(mRequest, StartNow('  Liste.Add(Wert', 16, 1500))),
+    'Argument getippt');
+  Assert.AreEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(mRequest, StartNow(cStartLine, 18, 1500))),
+    'hinter der Zeile');
+  // Vor der Klammer: nicht mehr.
+  Assert.AreEqual(Ord(TDpccStartVerdict.CursorMoved), Ord(StartVerdict(mRequest, StartNow(cStartLine, 11, 1500))),
+    'vor der Klammer');
+  // Die Klammer wieder entfernt: Der Text bis zur Stelle ist ein anderer.
+  Assert.AreEqual(Ord(TDpccStartVerdict.TextChanged), Ord(StartVerdict(mRequest, StartNow('  Liste.Add', 11, 1500))),
+    'Klammer entfernt');
+  // Zu spät gilt für jede Art.
+  Assert.AreEqual(Ord(TDpccStartVerdict.TooOld), Ord(StartVerdict(mRequest, StartNow('  Liste.Add(', 12,
+    TDpccLateAnswers.cMaxAgeMs + 1))), 'zu spät');
+end;
+
+procedure TDpccLateAnswersTests.LateStartTooltip;
+var
+  mRequest: TDpccStartRequest;
+begin
+  // Die Maus verweilte auf „Add“ (irgendwo im Wort), der Server startete noch.
+  mRequest := StartRequest(TDpccStartRequestKind.Tooltip, 9);
+  Assert.AreEqual(8, mRequest.Anchor);
+  Assert.AreEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(mRequest, StartNow(cStartLine, 9, 1500))),
+    'Maus unverändert');
+  Assert.AreEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(mRequest, StartNow(cStartLine, 8, 1500))),
+    'am Anfang des Worts');
+  Assert.AreEqual(Ord(TDpccStartVerdict.Replay), Ord(StartVerdict(mRequest, StartNow(cStartLine, 10, 1500))),
+    'weiter hinten im Wort');
+  // Auf einem anderen Wort, auf keinem Wort, nicht mehr über dem Editor (-1).
+  Assert.AreEqual(Ord(TDpccStartVerdict.CursorMoved), Ord(StartVerdict(mRequest, StartNow(cStartLine, 4, 1500))),
+    'auf Liste');
+  Assert.AreEqual(Ord(TDpccStartVerdict.CursorMoved), Ord(StartVerdict(mRequest, StartNow(cStartLine, 13, 1500))),
+    'auf Wert');
+  Assert.AreEqual(Ord(TDpccStartVerdict.CursorMoved), Ord(StartVerdict(mRequest, StartNow(cStartLine, 0, 1500))),
+    'auf keinem Wort');
+  Assert.AreEqual(Ord(TDpccStartVerdict.CursorMoved), Ord(StartVerdict(mRequest, StartNow(cStartLine, -1, 1500))),
+    'nicht über dem Editor');
+  // Nicht über dem Editor, wie die IDE-Schicht es meldet: dieselbe Zeile, nur der Text bis zur Stelle, kein Zeichen.
+  Assert.AreEqual(Ord(TDpccStartVerdict.CursorMoved), Ord(StartVerdict(mRequest, StartNow(mRequest.Head, -1, 1500))),
+    'Maus fort');
+  // Ein anderer Text in der Zeile unter der Maus.
+  Assert.AreEqual(Ord(TDpccStartVerdict.TextChanged), Ord(StartVerdict(mRequest, StartNow('  Wert := 1;', 3, 1500))),
+    'anderer Text');
+end;
+
+procedure TDpccLateAnswersTests.LateStartLogLines;
+var
+  mVerdict: TDpccStartVerdict;
+  mKind: TDpccStartRequestKind;
+  mLine: string;
+begin
+  Assert.AreEqual('Liste: Anfrage fiel in den Start des eingebauten Servers; nachgeholt 1840 ms nach der Anfrage',
+    TDpccLateStart.LogLine(TDpccStartRequestKind.List, TDpccStartVerdict.Replay, 1840));
+  Assert.AreEqual('Parameterhilfe: Anfrage fiel in den Start des eingebauten Servers; nicht nachgeholt (Cursor ' +
+    'bewegt, 2300 ms nach der Anfrage)', TDpccLateStart.LogLine(TDpccStartRequestKind.ParameterHelp,
+    TDpccStartVerdict.CursorMoved, 2300));
+  Assert.AreEqual('Tooltip: Anfrage fiel in den Start des eingebauten Servers; nicht nachgeholt (zu spät, 12000 ms ' +
+    'nach der Anfrage)', TDpccLateStart.LogLine(TDpccStartRequestKind.Tooltip, TDpccStartVerdict.TooOld, 12000));
+  Assert.AreEqual('Liste: Anfrage fiel in den Start des eingebauten Servers; nicht nachgeholt (Start ' +
+    'fehlgeschlagen oder verworfen, 15000 ms nach der Anfrage)', TDpccLateStart.LogLine(TDpccStartRequestKind.List,
+    TDpccStartVerdict.StartFailed, 15000));
+  // Jede Art und jedes Urteil: eine Zeile mit eigenem Text, immer mit dem Hinweis auf den Start.
+  for mKind := Low(TDpccStartRequestKind) to High(TDpccStartRequestKind) do
+  begin
+    Assert.AreNotEqual('', TDpccLateStart.KindText(mKind));
+    for mVerdict := Low(TDpccStartVerdict) to High(TDpccStartVerdict) do
+    begin
+      Assert.AreNotEqual('', TDpccLateStart.VerdictText(mVerdict), IntToStr(Ord(mVerdict)));
+      mLine := TDpccLateStart.LogLine(mKind, mVerdict, 100);
+      Assert.IsTrue(mLine.StartsWith(TDpccLateStart.KindText(mKind) + ': Anfrage fiel in den Start des ' +
+        'eingebauten Servers; '), mLine);
+      Assert.IsTrue((mVerdict <> TDpccStartVerdict.Replay) = mLine.Contains('nicht nachgeholt'), mLine);
+    end;
+  end;
 end;
 
 initialization

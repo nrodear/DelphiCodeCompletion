@@ -208,7 +208,8 @@ zeigt die Seite dpcc: Ohne EXE ist „Server“ grau.
 
 ## Beim ersten Start
 
-- Den eingebauten Server startet dpcc in der Betriebsart Plugin mit der ersten Anfrage, etwa mit Strg+Leertaste. Danach baut er den Index auf. Der
+- Den eingebauten Server startet dpcc in der Betriebsart Plugin, sobald eine Quelltextdatei im Editor angezeigt wird,
+  im Hintergrund und ohne dass die IDE wartet. Danach baut er den Index auf. Der
   erste Aufbau kann bei großen Installationen einige Minuten dauern, weil er auch die Bibliothek einliest. Danach
   kommt das meiste aus dem Cache. Siehe [Index und Cache](index-cache.md).
 - Nach der Installation gilt die Betriebsart Server. Gibt es für die Delphi-Version noch keinen gespeicherten Wert

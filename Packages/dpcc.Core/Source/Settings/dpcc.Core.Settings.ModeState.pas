@@ -36,6 +36,13 @@
 //   - Ansage (TDpccModeAnnouncer): der Satz für den Meldungsreiter „dpcc“ nur, wenn er sich gegenüber dem zuletzt
 //     gezeigten geändert hat (verglichen wird unabhängig von der Sprache), und nicht im Übergang „startet gerade“;
 //     die Protokollzeile bei jeder Änderung der Angaben.
+// Frühstart (EarlyStart): Der eingebaute Sprachserver startet nicht mehr erst mit der ersten Anfrage, sondern sobald
+// in der wirksamen Betriebsart Plugin eine Quelltextdatei, die dpcc bedient, im Editor angezeigt wird. Die Regel
+// (EarlyStart) sagt nur, ob jetzt angestoßen wird; gestartet wird wie bisher im Hintergrund, ohne Warten. Nie beim
+// Laden des Packages ohne angezeigte Datei, nie in den Betriebsarten Aus und Server, nie neben einem lebenden
+// dpcc.LspServer.exe, nicht während eines Starts und nicht, solange der Start zurückgehalten ist (Sperre nach
+// Fehlstart, zweimal gleich abgestürzt, abgebaut). EarlyStartLine, EarlyStartDoneLine, EarlyStartCancelledLine und
+// EarlyStartSkipLine sind die Zeilen fürs dpcc.log (nie übersetzt, ohne Pfade).
 
 interface
 
@@ -47,8 +54,9 @@ uses
 {$SCOPEDENUMS ON}
 
 type
-  /// <summary>Stand des eingebauten Sprachservers von dpcc: noch nicht angefragt (startet mit der ersten Anfrage im
-  /// Editor), startet gerade, läuft, gesperrt (darf nicht starten, etwa solange dpcc.LspServer.exe läuft).</summary>
+  /// <summary>Stand des eingebauten Sprachservers von dpcc: noch nicht angefragt (startet, sobald eine Quelltextdatei
+  /// im Editor angezeigt wird, spätestens mit der ersten Anfrage), startet gerade, läuft, gesperrt (darf nicht starten,
+  /// etwa solange dpcc.LspServer.exe läuft).</summary>
   TDpccBuiltInServerState = (NotRequested, Starting, Running, Blocked);
 
   /// <summary>Wer gerade wirklich antwortet: niemand, der eingebaute Sprachserver von dpcc (allein oder mit dem
@@ -61,7 +69,8 @@ type
   /// RestartPending = gewählt ist eine andere als die wirksame (Delphi 12), gilt nach dem Neustart;
   /// ProjectGroup = ein Prozess der vorigen Betriebsart antwortet noch, bis die Projektgruppe neu geöffnet wird;
   /// FirstProject = noch kein Sprachserver der IDE gestartet, er startet mit dem ersten Projekt;
-  /// FirstRequest = Plugin, der eingebaute Sprachserver ist noch nicht angefragt;
+  /// FirstRequest = Plugin, der eingebaute Sprachserver ist noch nicht angefragt (er startet, sobald eine
+  /// Quelltextdatei im Editor angezeigt wird);
   /// BuiltInStarting = Plugin, der eingebaute Sprachserver startet gerade;
   /// BuiltInBlocked = Plugin, der eingebaute Sprachserver ist gesperrt;
   /// BuiltInLeft = Aus oder Server, der eingebaute Sprachserver läuft noch;
@@ -122,6 +131,34 @@ type
     class function From(ALifecycle: TDpccSessionLifecycle; ASessionAlive, ACrashHeld: Boolean;
       ANow: UInt64): TDpccBuiltInReading; static;
   end;
+
+  /// <summary>Angaben beim Anzeigen einer Datei im Editor, aus denen die Regel für den Frühstart entscheidet.
+  /// </summary>
+  TDpccEarlyStartFacts = record
+    /// <summary>Wirksame Betriebsart der Sitzung.</summary>
+    Effective: TDpccOperatingMode;
+    /// <summary>Ein umgeleitet gestartetes dpcc.LspServer.exe lebt.</summary>
+    RedirectedAlive: Boolean;
+    /// <summary>Der Manager ist angemeldet und von der IDE nicht abgeschaltet (weder SetEnabled(False) noch abgebaut).
+    /// </summary>
+    ManagerEnabled: Boolean;
+    /// <summary>Im Editor wird eine Datei angezeigt, die dpcc bedient (Quelltext, Sicherung nicht ausgelöst).
+    /// </summary>
+    FileHandled: Boolean;
+    /// <summary>Stand des eingebauten Sprachservers.</summary>
+    BuiltIn: TDpccBuiltInReading;
+  end;
+
+  /// <summary>Urteil der Regel für den Frühstart:
+  /// Start = jetzt anstoßen;
+  /// ManagerOff = Manager abgeschaltet oder abgebaut;
+  /// NotPlugin = wirksame Betriebsart ist nicht Plugin;
+  /// NoFile = keine Datei angezeigt, die dpcc bedient;
+  /// RedirectAlive = ein umgeleitetes dpcc.LspServer.exe lebt (nie beide gleichzeitig);
+  /// Running = der eingebaute Sprachserver läuft schon;
+  /// Starting = ein Start läuft schon;
+  /// Held = der Start ist zurückgehalten (Sperre nach Fehlstart, nach Abstürzen angehalten, abgebaut).</summary>
+  TDpccEarlyStartVerdict = (Start, ManagerOff, NotPlugin, NoFile, RedirectAlive, Running, Starting, Held);
 
   /// <summary>Rohwerte einer Messung (Schritt 3a): was die Umleitung gezählt und gestartet hat, ob die beiden Prozesse
   /// leben und wie der eingebaute Sprachserver steht. Alles ohne Wartezeit lesbar; Facts bildet daraus die Angaben
@@ -247,6 +284,23 @@ type
     /// seiner Stelle antwortet; '' wenn er starten darf. Nennt die wirksame Betriebsart, nicht die nur gewählte.
     /// </summary>
     class function BuiltInBlockLine(const AFacts: TDpccModeFacts): string; static;
+    /// <summary>Frühstart: Wird der Start des eingebauten Sprachservers jetzt angestoßen? Reihenfolge der Prüfung:
+    /// Manager, Betriebsart, angezeigte Datei, umgeleiteter Prozess, läuft, startet, zurückgehalten.</summary>
+    class function EarlyStart(const AFacts: TDpccEarlyStartFacts): TDpccEarlyStartVerdict; static;
+    /// <summary>Kurzer Text zum Urteil fürs Protokoll (nie übersetzt).</summary>
+    class function EarlyStartText(AVerdict: TDpccEarlyStartVerdict): string; static;
+    /// <summary>Zeile fürs dpcc.log (nie übersetzt), wenn der Frühstart angestoßen wird: nennt nur die Endung der
+    /// angezeigten Datei (AFileName darf ein Pfad sein, er erscheint nicht).</summary>
+    class function EarlyStartLine(const AFileName: string): string; static;
+    /// <summary>Zeile fürs dpcc.log (nie übersetzt) zum Ausgang eines Frühstarts: AAt = Uhrzeit des Anstoßes
+    /// (hh:nn:ss), AElapsedMs = Zeit vom Anstoß bis der Server bereit war bzw. der Start endete.</summary>
+    class function EarlyStartDoneLine(AAdopted: Boolean; const AAt: string; AElapsedMs: UInt64): string; static;
+    /// <summary>Zeile fürs dpcc.log (nie übersetzt): Der um AAt angestoßene Frühstart wurde abgebrochen (Betriebsart
+    /// gewechselt, dpcc abgeschaltet), bevor der Server bereit war.</summary>
+    class function EarlyStartCancelledLine(const AAt: string): string; static;
+    /// <summary>Zeile fürs dpcc.log (nie übersetzt), warum der Frühstart nicht angestoßen wird; '' für Start, Running
+    /// und Starting (dort gibt es nichts zu melden).</summary>
+    class function EarlyStartSkipLine(AVerdict: TDpccEarlyStartVerdict): string; static;
   end;
 
 implementation
@@ -277,8 +331,8 @@ const
      '%s gewählt; es antwortet noch %s, die Wahl gilt nach dem Neustart von %s.',
      '%s gewählt; es antwortet noch %s, bis die Projektgruppe neu geöffnet wird.',
      '%s gewählt; es antwortet noch %s, %s startet mit dem ersten Projekt.',
-     '%s gewählt; es antwortet noch %s, der eingebaute Sprachserver von dpcc startet mit der ersten Anfrage im ' +
-       'Editor.',
+     '%s gewählt; es antwortet noch %s, der eingebaute Sprachserver von dpcc startet, sobald eine Quelltextdatei ' +
+       'im Editor angezeigt wird.',
      '%s gewählt; es antwortet noch %s, der eingebaute Sprachserver von dpcc startet gerade.',
      '%s gewählt; es antwortet %s, weil der eingebaute Sprachserver von dpcc gesperrt ist.',
      '%s gewählt; es antwortet noch der eingebaute Sprachserver von dpcc, bis dpcc ihn beendet.',
@@ -304,8 +358,8 @@ const
      '%s selected; for now %s answers, the choice takes effect after restarting %s.',
      '%s selected; for now %s answers, until the project group is reopened.',
      '%s selected; for now %s answers, %s starts with the first project.',
-     '%s selected; for now %s answers, the built-in language server of dpcc starts with the first request in the ' +
-       'editor.',
+     '%s selected; for now %s answers, the built-in language server of dpcc starts as soon as a source file is ' +
+       'shown in the editor.',
      '%s selected; for now %s answers, the built-in language server of dpcc is starting.',
      '%s selected; %s answers because the built-in language server of dpcc is blocked.',
      '%s selected; for now the built-in language server of dpcc answers, until dpcc stops it.',
@@ -323,7 +377,7 @@ const
 
   /// <summary>Namen fürs Protokoll (nie übersetzt).</summary>
   cSituationNames: array[TDpccModeSituation] of string = ('passt', 'Neustart', 'Projektgruppe', 'erstes Projekt',
-    'erste Anfrage', 'startet', 'gesperrt', 'eingebauter Server noch da', 'EXE fehlt', 'Umleitung fehlt', 'beendet');
+    'wartet auf Datei', 'startet', 'gesperrt', 'eingebauter Server noch da', 'EXE fehlt', 'Umleitung fehlt', 'beendet');
   cBuiltInNames: array[TDpccBuiltInServerState] of string = ('nicht angefragt', 'startet', 'läuft', 'gesperrt');
 
 function Txt(ALanguage: TDpccLanguage; AId: TModeStateText): string;
@@ -876,6 +930,87 @@ begin
   begin
     Result := Result + Format('; gewählt ist %s, das gilt nach dem Neustart von %s',
       [TDpccOperatingModes.LogName(AFacts.Chosen), DelphiName(AFacts.Version)]);
+  end;
+end;
+
+class function TDpccModeState.EarlyStart(const AFacts: TDpccEarlyStartFacts): TDpccEarlyStartVerdict;
+begin
+  if not AFacts.ManagerEnabled then
+  begin
+    Result := TDpccEarlyStartVerdict.ManagerOff;
+  end
+  else if AFacts.Effective <> TDpccOperatingMode.Plugin then
+  begin
+    Result := TDpccEarlyStartVerdict.NotPlugin;
+  end
+  else if not AFacts.FileHandled then
+  begin
+    // Nie beim Laden des Packages allein: erst, wenn eine Datei von dpcc angezeigt wird.
+    Result := TDpccEarlyStartVerdict.NoFile;
+  end
+  else if not BuiltInMayStart(AFacts.Effective, AFacts.RedirectedAlive) then
+  begin
+    Result := TDpccEarlyStartVerdict.RedirectAlive;
+  end
+  else if AFacts.BuiltIn.Running then
+  begin
+    Result := TDpccEarlyStartVerdict.Running;
+  end
+  else if AFacts.BuiltIn.Starting then
+  begin
+    Result := TDpccEarlyStartVerdict.Starting;
+  end
+  else if AFacts.BuiltIn.Held then
+  begin
+    Result := TDpccEarlyStartVerdict.Held;
+  end
+  else
+  begin
+    Result := TDpccEarlyStartVerdict.Start;
+  end;
+end;
+
+class function TDpccModeState.EarlyStartText(AVerdict: TDpccEarlyStartVerdict): string;
+const
+  cNames: array[TDpccEarlyStartVerdict] of string = ('anstoßen', 'Manager abgeschaltet', 'Betriebsart nicht Plugin',
+    'keine Datei von dpcc angezeigt', 'dpcc.LspServer.exe läuft', 'läuft schon', 'startet schon', 'zurückgehalten');
+begin
+  Result := cNames[AVerdict];
+end;
+
+class function TDpccModeState.EarlyStartLine(const AFileName: string): string;
+begin
+  Result := Format('Frühstart: Start des eingebauten Servers angestoßen (Datei %s im Editor angezeigt, Betriebsart ' +
+    'Plugin)', [LowerCase(ExtractFileExt(AFileName))]);
+end;
+
+class function TDpccModeState.EarlyStartDoneLine(AAdopted: Boolean; const AAt: string; AElapsedMs: UInt64): string;
+begin
+  if AAdopted then
+  begin
+    Result := Format('Frühstart: angestoßen um %s, eingebauter Server bereit nach %d ms', [AAt, Int64(AElapsedMs)]);
+  end
+  else
+  begin
+    Result := Format('Frühstart: angestoßen um %s, Start fehlgeschlagen oder verworfen nach %d ms', [AAt,
+      Int64(AElapsedMs)]);
+  end;
+end;
+
+class function TDpccModeState.EarlyStartCancelledLine(const AAt: string): string;
+begin
+  Result := Format('Frühstart: angestoßen um %s, Start abgebrochen, bevor der eingebaute Server bereit war', [AAt]);
+end;
+
+class function TDpccModeState.EarlyStartSkipLine(AVerdict: TDpccEarlyStartVerdict): string;
+begin
+  if AVerdict in [TDpccEarlyStartVerdict.Start, TDpccEarlyStartVerdict.Running, TDpccEarlyStartVerdict.Starting] then
+  begin
+    Result := '';
+  end
+  else
+  begin
+    Result := Format('Frühstart: nicht angestoßen (%s)', [EarlyStartText(AVerdict)]);
   end;
 end;
 

@@ -207,7 +207,8 @@ page shows whether it is found: without the EXE, “Server” is grayed out.
 
 ## On the first start
 
-- In the Plugin mode dpcc starts the built-in server with the first request, for example with Ctrl+Space. The server
+- In the Plugin mode dpcc starts the built-in server as soon as a source file is shown in the editor, in the
+  background and without the IDE waiting. The server
   then builds the index. On large installations the first build can take a few minutes because it also reads the
   library. After that, most of it comes from the cache. See [Index and cache](index-cache.md).
 - After installation the Server mode applies. If there is no stored value for the Delphi version yet (not even the

@@ -186,7 +186,8 @@ Delphi-Installationen bleiben draußen: …") and the counts ("… aus dem Index
 
 ## When the index is built
 
-- In the Plugin mode the server starts with the first request, for example Ctrl+Space, or in Delphi 13 when switching
+- In the Plugin mode the server starts as soon as a source file is shown in the editor (at the latest with the first
+  request, for example Ctrl+Space), or in Delphi 13 when switching
   to Plugin (in Delphi 12 the change takes effect only after the restart). In the Server mode `dpcc.LspServer.exe`
   builds its own index (see [LSP server](lsp-server.md#storage)).
 - It then builds the index. This runs in the background; the IDE does not wait for it.

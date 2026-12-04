@@ -108,6 +108,15 @@ redirected) or no line “LSP-Umleitung: #n …” at all. The lines are describ
 First read the sentence on the **dpcc** tab of the Messages window (the same one is on the dpcc page below the
 operating mode): it says what is selected, who answers right now and from when the choice applies.
 
+- “Plugin selected; for now … answers, the built-in language server of dpcc starts as soon as a source file is shown
+  in the editor.”: the built-in server has not been requested yet. It starts by itself as soon as the editor shows a
+  source file (`.pas`, `.dpr`, `.dpk`, `.inc`), in the background and without the IDE waiting; `dpcc.log` then has
+  “Frühstart: Start des eingebauten Servers angestoßen (Datei .pas im Editor angezeigt, Betriebsart Plugin)” and
+  afterwards “Frühstart: angestoßen um hh:mm:ss, eingebauter Server bereit nach n ms”. If the sentence stays although
+  a source file is shown, the line “Frühstart: nicht angestoßen (<reason>)” names the reason. A request that falls
+  into the start (list, parameter help, tooltip) is repeated by dpcc if the cursor or mouse is still at the place and
+  no more than 10 s have passed; otherwise `dpcc.log` has “…: Anfrage fiel in den Start des eingebauten Servers;
+  nicht nachgeholt (<reason>, n ms nach der Anfrage)”.
 - **Delphi 12**, “Plugin selected; for now dpcc.LspServer.exe (PID n) answers, the choice takes effect after
   restarting Delphi 12.”: expected. A change of mode takes effect there only after a restart; `dpcc.log` has
   “Eingebauter Server startet nicht: Betriebsart Server, es antwortet dpcc.LspServer.exe (PID n) an Stelle von

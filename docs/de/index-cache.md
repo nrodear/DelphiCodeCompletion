@@ -187,7 +187,8 @@ Delphi-Installationen bleiben draußen: …“) und die Zahlen („… aus dem I
 
 ## Wann der Index entsteht
 
-- Der Server startet in der Betriebsart Plugin mit der ersten Anfrage, etwa Strg+Leertaste, oder in Delphi 13 beim
+- Der Server startet in der Betriebsart Plugin, sobald eine Quelltextdatei im Editor angezeigt wird (spätestens mit
+  der ersten Anfrage, etwa Strg+Leertaste), oder in Delphi 13 beim
   Wechsel auf Plugin (in Delphi 12 gilt der Wechsel erst nach dem Neustart). In der Betriebsart Server
   baut `dpcc.LspServer.exe` seinen eigenen Index (siehe [LSP-Server](lsp-server.md#ablage)).
 - Dann baut er den Index auf. Das läuft im Hintergrund; die IDE wartet nicht darauf.

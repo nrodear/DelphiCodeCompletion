@@ -49,6 +49,11 @@
 //     „Parameter-Hint bei ( und ,“) über OnTypedSignature. CheckCallOpened (#472) bleibt davon unberührt.
 // Weitere Auslöser der IDE (etwa „[“ oder Tippen nach der Verzögerung) baut dpcc nicht nach. Delphi 13 fragt dpcc
 // als gewählten Anbieter selbst; dort laufen diese Auslöser nicht.
+// Frühstart (SessionStartDone): Fiel eine Anfrage in den Start des eingebauten Servers, blieb die Liste leer oder
+// zeigte nur die übrigen Quellen. Ist der Server bereit, fragt dpcc an derselben Stelle noch einmal (ohne
+// Verzögerung, mit demselben Auslöser), wenn der Cursor noch im Wort steht, höchstens TDpccLateAnswers.cMaxAgeMs
+// vergangen sind, die Liste dort nicht mit Esc geschlossen wurde und keine Liste der IDE offen ist (Regel
+// TDpccLateStart.Verdict). Jeder Ausgang steht als eine Zeile im dpcc.log.
 
 interface
 
@@ -62,6 +67,7 @@ uses
   dpcc.Core.Completion.Fallback,
   dpcc.Core.Editor.CloseRules,
   dpcc.Core.Lsp.Session,
+  dpcc.Core.Lsp.LateAnswers,
   dpcc.IDE.Completion.EditorState,
   dpcc.IDE.Completion.EditorCommit;
 
@@ -102,6 +108,9 @@ type
     /// <summary>Getipptes Zeichen (L5): ab completion.autoMinChars Zeichen gleich nach der Benachrichtigung öffnen.
     /// </summary>
     procedure CheckTyped(const AView: IOTAEditView; const ALineText: string; ACharacter: Integer);
+    /// <summary>Frühstart: Tippen (L5) wollte öffnen, aber die Sitzung startet noch; Stelle des Cursors merken.
+    /// </summary>
+    procedure NoteTyped(const AView: IOTAEditView);
     /// <summary>Delphi 12, Betriebsart Plugin: gerade getippter „.“ öffnet die Liste selbst
     /// (TDpccAutoOpen.DotTrigger), weil die IDE mit DelphiLSP als Anbieter dpcc nicht fragt.</summary>
     procedure CheckDot(const AView: IOTAEditView; const ALineText: string; ACharacter: Integer);
@@ -133,6 +142,11 @@ type
     /// <summary>Stand der Zeile des Cursors in AView merken, ohne etwas auszulösen (L5): Der Manager legt die
     /// Vervollständigung erst beim ersten Tippen in einer Datei von dpcc an; das nächste Zeichen zählt dann.</summary>
     procedure SeedTyping(const AView: IOTAEditView);
+    /// <summary>Frühstart: Ein Start der Sitzung ist fertig (AAdopted = übernommen). Eine Anfrage, die in den Start
+    /// fiel, an der Stelle des Cursors noch einmal stellen, wenn sie noch passt (TDpccLateStart.Verdict); sonst nur
+    /// die Zeile im dpcc.log. AView und ANow: aktive Ansicht (nil ohne) und Stand ihres Cursors. Nur im Hauptthread.
+    /// </summary>
+    procedure SessionStartDone(AAdopted: Boolean; const AView: IOTAEditView; const ANow: TDpccStartNow);
     /// <summary>Bedient dpcc die Datei (Hauptschalter, Endung, Sicherung)? Ohne Haken öffnet Tippen nichts (L5).
     /// </summary>
     property OnHandles: TFunc<string, Boolean> read FOnHandles write FOnHandles;
@@ -140,6 +154,9 @@ type
     property OnEnsureSession: TFunc<Boolean> read FOnEnsureSession write FOnEnsureSession;
     /// <summary>Ist die Liste der IDE gerade offen (L4)? Dann öffnet Tippen keine zweite Liste (L5).</summary>
     property OnIdeListOpen: TFunc<Boolean> read FOnIdeListOpen write FOnIdeListOpen;
+    /// <summary>Frühstart: Läuft gerade ein Start der Sitzung? Dann merkt sich die Vervollständigung die Anfrage.
+    /// </summary>
+    property OnStartPending: TFunc<Boolean> read FOnStartPending write FOnStartPending;
     /// <summary>Delphi 12, Betriebsart Plugin: „(“ oder „,“ wurde im Code getippt (CheckSignature); öffnet den
     /// Parameter-Hint von dpcc. Gerufen gleich nach der Benachrichtigung im Hauptthread.</summary>
     property OnTypedSignature: TProc<IOTAEditView> read FOnTypedSignature write FOnTypedSignature;
@@ -510,12 +527,113 @@ begin
   TDpccMainThread.ForceQueue(TDpccFeature.Completion,
     procedure
     begin
-      if (mView.Buffer <> nil) and not FController.Active and
-        (not Assigned(FOnEnsureSession) or FOnEnsureSession()) then
+      if (mView.Buffer <> nil) and not FController.Active then
       begin
-        Invoke(mView, TDpccCompletionSource.Typing);
+        if not Assigned(FOnEnsureSession) or FOnEnsureSession() then
+        begin
+          Invoke(mView, TDpccCompletionSource.Typing);
+        end
+        else
+        begin
+          // Frühstart: Die Sitzung startet noch; die Stelle merken, SessionStartDone holt die Anfrage nach.
+          NoteTyped(mView);
+        end;
       end;
     end);
+end;
+
+procedure TDpccEditorCompletion.NoteTyped(const AView: IOTAEditView);
+var
+  mLine, mCharacter: Integer;
+  mLineText: string;
+begin
+  mLine := AView.CursorPos.Line;
+  mLineText := TDpccEditorBuffer.LineText(AView, mLine);
+  mCharacter := TLspSession.ColumnToIndex(mLineText, AView.CursorPos.Col, TDpccEditorBuffer.TabStops(AView.Buffer));
+  NoteStartRequest(AView.Buffer.FileName, mLineText, mLine, mCharacter, TDpccCompletionSource.Typing, '');
+end;
+
+procedure TDpccEditorCompletion.SessionStartDone(AAdopted: Boolean; const AView: IOTAEditView;
+  const ANow: TDpccStartNow);
+var
+  mRequest: TDpccStartRequest;
+  mSource: TDpccCompletionSource;
+  mTrigger: string;
+  mNow: TDpccStartNow;
+  mVerdict: TDpccStartVerdict;
+  mPlace: TDpccContext;
+  mFlow: Integer;
+begin
+  if not FStartRequest.Pending then
+  begin
+    Exit;
+  end;
+  mRequest := FStartRequest;
+  mSource := FStartSource;
+  mTrigger := FStartTrigger;
+  FStartRequest := Default(TDpccStartRequest);
+  FStartTrigger := '';
+  mNow := ANow;
+  if (mNow.Obstacle = TDpccStartObstacle.None) and (AView <> nil) then
+  begin
+    // Stelle des Worts wie beim Öffnen (TWordPlace): Wurde die Liste dort mit Esc geschlossen (#414), bleibt sie zu.
+    mPlace := Default(TDpccContext);
+    mPlace.FileName := mNow.FileName;
+    mPlace.Line := mNow.Line - 1;
+    mPlace.Character := mNow.Character;
+    mPlace.Prefix := Copy(mNow.LineText, mRequest.Anchor + 1, mNow.Character - mRequest.Anchor);
+    if FController.Dismissed(mPlace) then
+    begin
+      mNow.Obstacle := TDpccStartObstacle.Dismissed;
+    end
+    // Keine zweite Liste neben der offenen der IDE (L4); im Platzhalter-Modus einer Vorlage öffnet nichts von
+    // selbst (wie CheckTyped und CheckDot), nur Strg+Leertaste.
+    else if (Assigned(FOnIdeListOpen) and FOnIdeListOpen()) or
+      ((mSource <> TDpccCompletionSource.Key) and not ListOnTyping) then
+    begin
+      mNow.Obstacle := TDpccStartObstacle.OtherPopup;
+    end;
+  end;
+  mVerdict := TDpccLateStart.Verdict(mRequest, mNow, AAdopted, TDpccLateAnswers.cMaxAgeMs);
+  // Immer eine Zeile (ohne Datei und Quelltext): nachgeholt oder aus welchem Grund nicht.
+  TDpccGuard.Log(TDpccLateStart.LogLine(TDpccStartRequestKind.List, mVerdict,
+    TDpccLateStart.AgeMs(mRequest, mNow.NowMs)));
+  if (mVerdict <> TDpccStartVerdict.Replay) or (AView = nil) then
+  begin
+    Exit;
+  end;
+  // Ablaufprotokoll (LOG1): eigene Kennung; Invoke und der Controller schreiben darunter weiter.
+  mFlow := TDpccFlow.Start(TDpccFlowArea.Completion);
+  TDpccFlow.Step(mFlow, TDpccFlowArea.Completion, 'Eintritt nach dem Start des eingebauten Servers: Die Anfrage ' +
+    'aus dem Start wird nachgeholt');
+  // Das leere Ergebnis der ersten Anfrage zählt nicht für das zweite Strg+Leertaste (L3).
+  FFallback.Reset;
+  // Der Auslöser der ersten Anfrage ist verbraucht (AutomaticTrigger): für diese eine wiederherstellen.
+  if mSource = TDpccCompletionSource.Trigger then
+  begin
+    if mTrigger = '(' then
+    begin
+      FCall.Opened := True;
+    end
+    else if mTrigger = #10 then
+    begin
+      FGuard.NewLine := True;
+    end
+    else if mTrigger = ';' then
+    begin
+      FGuard.Line := mNow.Line;
+      FGuard.FileName := mNow.FileName;
+    end;
+  end;
+  // Ohne Verzögerung: Sie ist seit der ersten Anfrage längst vorbei.
+  FDelay.Running := True;
+  try
+    Invoke(AView, mSource);
+  finally
+    FDelay.Running := False;
+    FCall.Opened := False;
+    FGuard.NewLine := False;
+  end;
 end;
 
 procedure TDpccEditorCompletion.CheckDot(const AView: IOTAEditView; const ALineText: string; ACharacter: Integer);

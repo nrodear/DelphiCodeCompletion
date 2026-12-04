@@ -212,7 +212,8 @@ si elle est trouvée : sans EXE, « Server » est grisé.
 
 ## Au premier démarrage
 
-- Dans le mode Plugin, dpcc démarre le serveur intégré à la première requête, par exemple avec Ctrl+Espace. Le serveur construit ensuite l'index.
+- Dans le mode Plugin, dpcc démarre le serveur intégré dès qu'un fichier source est affiché dans l'éditeur, en
+  arrière-plan et sans que l'IDE attende. Le serveur construit ensuite l'index.
   La première construction peut prendre quelques minutes sur les grosses installations, car elle lit aussi la
   bibliothèque. Ensuite, l'essentiel vient du cache. Voir [Index et cache](index-cache.md).
 - Après l'installation, le mode Server s'applique. S'il n'existe encore aucune valeur enregistrée pour la version de

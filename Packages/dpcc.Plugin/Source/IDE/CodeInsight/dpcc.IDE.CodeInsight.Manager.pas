@@ -34,6 +34,13 @@
 // mehrfach hintereinander; verworfene späte Antworten (Cursor bewegt, andere Datei, neuer Sprung) nur im Protokoll.
 // Startet der Server noch, merkt sich GotoDefinition den Wunsch (FStartGoto, Meldung „dpcc startet noch“);
 // SessionStartDone fragt ihn nach dem Start im Hintergrund, die Antwort läuft über LateGoto mit derselben Prüfung.
+// Frühstart (Betriebsart Plugin): Der eingebaute Server startet nicht erst mit der ersten Anfrage. Zeigt der Editor
+// eine Datei, die dpcc bedient (Haken FileShown der Editor-Anbindungen: Öffnen, Wechsel des Reiters), reiht der
+// Manager eine Prüfung ein (QueueEarlyStart, nie in der Benachrichtigung der IDE selbst); sie stößt den Start über
+// EarlyStart der Sitzung an, im Hintergrund und ohne Warten. Beim Anlegen des Managers und bei SetEnabled(True) läuft
+// dieselbe Prüfung für die gerade angezeigte Datei; ohne angezeigte Datei startet nichts. Ist der Start fertig, holen
+// die Editor-Anbindungen Liste, Parameterhilfe und Tooltip nach, die in den Start fielen (SessionStartDone,
+// TDpccLateStart in dpcc.Core.Lsp.LateAnswers).
 // Ablaufprotokoll (LOG1, dpcc.Core.Diagnostics.Flow; „Ablauf protokollieren (Log)“ bzw. Diagnose = 1, ohne Neustart):
 // Jeder Einstieg der IDE (GotoDefinition, GetHintText, InvokeCodeCompletion, InvokeParameterCodeInsight, eigene Tasten)
 // beginnt eine Kennung und schreibt Eintritt, jeden frühen Ausstieg mit Grund und das Ergebnis an die IDE. Beim Sprung
@@ -127,9 +134,15 @@ type
     /// <summary>Einmal je Sitzung (NAV): Ist dpcc für die Datei im Editor der gewählte Anbieter, eine Zeile im
     /// Meldungsfenster, was dann fehlt und dass Strg+Klick über dpcc läuft.</summary>
     procedure NoticeIfSelected;
+    /// <summary>Frühstart: Prüfung einreihen (läuft nach dem laufenden Ereignis im Hauptthread). AFileName ist die
+    /// Datei, die der Editor gerade anzeigt; '' = dann die aktive Ansicht fragen.</summary>
+    procedure QueueEarlyStart(const AFileName: string);
+    /// <summary>Frühstart: eingereihte Prüfung (Hauptthread). Stößt den Start des eingebauten Servers an, wenn die
+    /// Regel es erlaubt (EarlyStart der Sitzung); wartet nie.</summary>
+    procedure EarlyStartCheck(const AFileName: string);
   protected
-    /// <summary>Ein Start ist fertig (übernommen oder nicht): einen gemerkten Sprungwunsch fragen oder verwerfen.
-    /// </summary>
+    /// <summary>Ein Start ist fertig (übernommen oder nicht): Anfragen von Liste, Parameterhilfe und Tooltip
+    /// nachholen, die in den Start fielen, und einen gemerkten Sprungwunsch fragen oder verwerfen.</summary>
     procedure SessionStartDone(AAdopted: Boolean); override;
   public
     constructor Create(const AAdapters: TDpccCodeInsightAdapters);
@@ -494,6 +507,18 @@ begin
   end;
 end;
 
+/// <summary>Eingereihte Prüfung des Frühstarts im Hauptthread: an den lebenden Manager, sonst verworfen.</summary>
+procedure DeliverEarlyStart(const AFileName: string);
+var
+  mManager: TObject;
+begin
+  mManager := LiveManagerObject;
+  if mManager is TDpccCodeInsightManager then
+  begin
+    TDpccCodeInsightManager(mManager).EarlyStartCheck(AFileName);
+  end;
+end;
+
 /// <summary>Aus dem Hintergrund-Thread: AAnswer über TDpccMainThread.Queue nachreichen (beim Entladen verworfen).
 /// </summary>
 procedure QueueLateGoto(const AOrigin: TDpccGotoOrigin; const AAnswer: TDpccAnswer);
@@ -666,6 +691,55 @@ begin
   TDpccEditorSnapshots.Install;
   FEditors := TDpccCodeInsightEditors.Create(EditorHooks);
   FHintCache := TDpccHintCache.Create;
+  // Frühstart: Zeigt der Editor schon eine Datei von dpcc (Package bei offener Datei geladen), gleich nach dem
+  // Anmelden prüfen; ohne angezeigte Datei startet nichts.
+  QueueEarlyStart('');
+end;
+
+procedure TDpccCodeInsightManager.QueueEarlyStart(const AFileName: string);
+var
+  mFileName: string;
+begin
+  if FShutDown then
+  begin
+    Exit;
+  end;
+  mFileName := AFileName;
+  // Nie in der Benachrichtigung der IDE: Der Start liest Projektgruppe und Projektkontext. Der Eintrag hält den
+  // Manager nicht, er sucht den lebenden erst im Hauptthread.
+  TDpccMainThread.ForceQueue(TDpccFeature.Server, 'Frühstart prüfen',
+    procedure
+    begin
+      DeliverEarlyStart(mFileName);
+    end);
+end;
+
+procedure TDpccCodeInsightManager.EarlyStartCheck(const AFileName: string);
+var
+  mView: IOTAEditView;
+  mFileName: string;
+begin
+  if FShutDown then
+  begin
+    Exit;
+  end;
+  try
+    mFileName := AFileName;
+    if mFileName = '' then
+    begin
+      mView := TDpccEditorBuffer.ActiveView;
+      if (mView <> nil) and (mView.Buffer <> nil) then
+      begin
+        mFileName := mView.Buffer.FileName;
+      end;
+    end;
+    EarlyStart(mFileName);
+  except
+    on E: Exception do
+    begin
+      ReportFailure(TDpccFeature.Server, E);
+    end;
+  end;
 end;
 
 destructor TDpccCodeInsightManager.Destroy;
@@ -711,6 +785,18 @@ begin
     function(AFileName: string): Boolean
     begin
       Result := Handles(AFileName);
+    end;
+  // Frühstart: läuft gerade ein Start (dann merken sich die Anbindungen ihre Anfrage), und der Editor zeigt eine
+  // Datei von dpcc (dann den Start anstoßen).
+  Result.StartPending :=
+    function: Boolean
+    begin
+      Result := StartPending;
+    end;
+  Result.FileShown :=
+    procedure(AFileName: string)
+    begin
+      QueueEarlyStart(AFileName);
     end;
   Result.EditView :=
     function: IOTAEditView
@@ -1173,6 +1259,19 @@ var
   mPlace: TDpccGotoPlace;
 begin
   inherited;
+  // Liste, Parameterhilfe und Tooltip, die in den Start fielen: nachholen, wenn die Stelle noch passt, sonst eine
+  // Zeile im dpcc.log. Im Ablauf des Starts: kein Fehler darf ihn stören.
+  try
+    if (FEditors <> nil) and not FShutDown then
+    begin
+      FEditors.SessionStartDone(AAdopted);
+    end;
+  except
+    on E: Exception do
+    begin
+      ReportFailure(TDpccFeature.Server, E);
+    end;
+  end;
   if FStartGoto.Origin.Generation = 0 then
   begin
     Exit;
@@ -1729,6 +1828,11 @@ begin
   begin
     // Nie im Hauptthread warten: Start abbrechen, Sitzung im Hintergrund stoppen.
     StopSessionAsync('SetEnabled(False)');
+  end
+  else if Value then
+  begin
+    // Frühstart: wieder eingeschaltet, während eine Datei von dpcc angezeigt wird.
+    QueueEarlyStart('');
   end;
 end;
 

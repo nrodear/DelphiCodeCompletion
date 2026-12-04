@@ -57,7 +57,7 @@ Betriebsart, wer antwortet und, wenn das abweicht, ab wann die Wahl gilt. Er wir
 | Server, `dpcc.LspServer.exe` hat sich beendet | „Server gewählt; es antwortet niemand mehr, weil dpcc.LspServer.exe (PID 1234) beendet ist; er startet wieder, wenn die Projektgruppe neu geöffnet wird.“ |
 | Server, `dpcc.LspServer.exe` fehlt | „Server gewählt; dpcc.LspServer.exe wurde nicht gefunden, deshalb antwortet DelphiLSP von Embarcadero.“ |
 | Plugin in Delphi 12 | „Plugin gewählt; es antwortet der eingebaute Sprachserver von dpcc (daneben DelphiLSP von Embarcadero).“ |
-| Plugin, vor der ersten Anfrage im Editor | „Plugin gewählt; es antwortet noch niemand, der eingebaute Sprachserver von dpcc startet mit der ersten Anfrage im Editor.“ |
+| Plugin, noch keine Quelltextdatei im Editor angezeigt | „Plugin gewählt; es antwortet noch niemand, der eingebaute Sprachserver von dpcc startet, sobald eine Quelltextdatei im Editor angezeigt wird.“ |
 | Delphi 12, Wechsel steht aus | „Plugin gewählt; es antwortet noch dpcc.LspServer.exe (PID 1234), die Wahl gilt nach dem Neustart von Delphi 12.“ |
 | Delphi 13, alter Server der IDE läuft noch | „Server gewählt; es antwortet noch DelphiLSP von Embarcadero, bis die Projektgruppe neu geöffnet wird.“ |
 | Aus | „Aus gewählt; es antwortet DelphiLSP von Embarcadero.“ |
