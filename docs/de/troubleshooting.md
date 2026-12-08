@@ -217,7 +217,13 @@ und Routinen außerhalb von Typen fehlen dann.
 Strg+Klick und „Deklaration suchen“ (Alt+↑) gehen an den Code-Insight-Anbieter, der in den Optionen der IDE gewählt
 ist. Nur wenn dort dpcc gewählt ist (Betriebsarten Plugin und Server unter Delphi 13), springt dpcc (siehe
 [Bedienung](usage.md#wenn-dpcc-als-anbieter-gewählt-ist)). In Delphi 12 bleibt in beiden Betriebsarten DelphiLSP
-gewählt; dann springt DelphiLSP, und die Tabelle unten gilt nicht.
+gewählt; dann springt DelphiLSP, und die Tabelle unten gilt nicht. Springt die IDE dort nicht, hilft dpcc nach
+(„Strg+Klick: nachhelfen, wenn die IDE nicht springt“, siehe
+[Nachhelfen in Delphi 12](usage.md#nachhelfen-in-delphi-12)); `dpcc.log` nennt dann je Strg+Klick eine Zeile
+`Gehe zu Definition: Nachhelfen: <Ausgang> nach <n> ms, <Datei> <Zeile>:<Spalte> (Maus)` mit dem Ausgang „Sprung von
+dpcc: <Datei> <Zeile>:<Spalte>“, „IDE ist selbst gesprungen – nichts getan (…)“, „Ziel ist die Klickstelle selbst –
+nichts getan“, „kein Ziel (…)“ oder „verworfen: …“. Fehlt die Zeile, kam der Klick nicht bei dpcc an (Einstellung
+aus, kein Wort unter der Maus, Betriebsart Aus oder keine Datei von dpcc).
 
 | Ursache | Abhilfe |
 |---|---|

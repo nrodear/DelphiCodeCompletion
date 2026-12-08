@@ -99,7 +99,8 @@ Plugin et Server ; le second Ctrl+Espace y ouvre la liste de DelphiLSP.
 Si dpcc est choisi comme fournisseur Code Insight pour Delphi dans les options de l'IDE, l'IDE n'interroge que dpcc
 pour Ctrl+clic et « Find Declaration » (rechercher la déclaration, Alt+↑). C'est le cas dans les modes Plugin et
 Server sous Delphi 13. Avec DelphiLSP (par défaut ; dans Delphi 12 aussi dans les modes Plugin et Server), l'IDE
-saute comme d'habitude via DelphiLSP ; dpcc n'y participe pas.
+saute comme d'habitude via DelphiLSP. dpcc n'y participe pas ; dans Delphi 12, il donne seulement un coup de pouce
+quand l'IDE ne saute pas (voir [Coup de pouce dans Delphi 12](#coup-de-pouce-dans-delphi-12)).
 
 - Depuis une utilisation, dpcc saute à la déclaration (pour les méthodes, celle de la classe ou de la section
   interface). Si la position est déjà sur la déclaration elle-même, il va à l'implémentation, et de là en retour.
@@ -140,6 +141,19 @@ immédiatement si l'IDE reprend le fournisseur depuis son champ « Code Insight
 démarrage. Dans Delphi 12, le message n'apparaît plus que dans la session où dpcc remet sur DelphiLSP un fournisseur
 dpcc inscrit auparavant ; ensuite, Error Insight et Ctrl+clic y viennent de DelphiLSP, même dans les modes Plugin et
 Server.
+
+### Coup de pouce dans Delphi 12
+
+Dans Delphi 12, l'IDE n'interroge que DelphiLSP pour Ctrl+clic, même dans les modes Plugin et Server ; si DelphiLSP
+ne connaît pas la cible, elle ne saute pas. Avec « Ctrl+click: help out when the IDE does not jump » (Ctrl+clic :
+aider quand l'IDE ne saute pas ; page dpcc, section IDE, activé par défaut), dpcc interroge en arrière-plan son
+propre serveur de langage lors d'un Ctrl+clic gauche sur un mot et saute lui-même si, 0,3 seconde après le relâchement
+du bouton de la souris, l'IDE se trouve toujours dans le même fichier à la position du clic. Si l'IDE a sauté, si la
+cible est la position du clic elle-même, ou si vous avez cliqué de nouveau ou saisi du texte entre-temps, dpcc ne fait
+rien ; si l'IDE ne saute exceptionnellement qu'après dpcc, c'est son saut qui compte. « Find Declaration » (Alt+↑)
+reste chez DelphiLSP. Chaque clic de ce genre figure avec son résultat sur une ligne de `dpcc.log` (« Gehe zu
+Definition: Nachhelfen: Sprung von dpcc: … », « … IDE ist selbst gesprungen – nichts getan », « … kein Ziel (…) » ou
+« … verworfen: … » ; les lignes du journal ne sont pas traduites).
 
 ## La liste
 

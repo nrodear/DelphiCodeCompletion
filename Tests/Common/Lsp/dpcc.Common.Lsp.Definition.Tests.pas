@@ -5,6 +5,8 @@
 // Typdefinition, Feld nach Ausdruck (List[i].X, L3-Auflösung), Include-Datei, nicht geltender $IFDEF-Zweig,
 // kalte Bibliotheks-Unit, Office-Typbibliothek (kalt, im Katalog), Ersatz-Unit ohne Quelltext (kein Sprung) und
 // gleichnamige Units (L2). Die Fälle zählen für die Trefferquote im Bericht des Auftrags.
+// Dazu die am 8.12.2026 gemeldete Zeile aus Vcl.ComCtrls („dowFriday = System.UITypes.TCalDayOfWeek.dowFriday;“):
+// Unit-Name im qualifizierten Ausdruck, Wert des Aufzählungstyps der kalten Unit und die Konstante selbst.
 
 interface
 
@@ -42,6 +44,17 @@ type
     procedure DefinitionCrossesUnits;
     [Test]
     procedure UnitNameJumpsToFileStart;
+    /// <summary>„System.UITypes.TCalDayOfWeek.dowFriday“ in einem Ausdruck: Der Unit-Name springt an den Anfang der
+    /// (kalten) Unit, auf „UITypes“ wie auf „System“, für declaration und definition.</summary>
+    [Test]
+    procedure QualifiedUnitNameInExpressionJumpsToUnit;
+    /// <summary>Dieselbe Zeile, das rechte „dowFriday“: zum Wert des Aufzählungstyps in System.UITypes.</summary>
+    [Test]
+    procedure QualifiedEnumValueJumpsToItsType;
+    /// <summary>Dieselbe Zeile, das linke „dowFriday“ (die Konstante selbst): Das Ziel ist die Stelle selbst.
+    /// </summary>
+    [Test]
+    procedure ConstantDeclarationStaysOnItself;
     [Test]
     procedure LocalVariableAndUnknownName;
     /// <summary>Parameter einer Routine: zu seiner Deklaration in der Parameterliste.</summary>
@@ -194,6 +207,29 @@ const
     '  TWordApplication = class(TObject)'#10 + // 3
     '  end;'#10 +                           // 4
     'implementation'#10 +                   // 5
+    'end.';
+
+  UITypesFile = 'C:\Studio\source\rtl\common\System.UITypes.pas';
+
+  UnitUITypes =
+    'unit System.UITypes;'#10 +                                              // 0
+    'interface'#10 +                                                         // 1
+    '{$SCOPEDENUMS ON}'#10 +                                                 // 2
+    'type'#10 +                                                              // 3
+    '  TCalDayOfWeek = (dowMonday, dowTuesday, dowFriday, dowLocaleDefault);'#10 + // 4
+    'implementation'#10 +                                                    // 5
+    'end.';
+
+  ComCtrlsFile = 'C:\Studio\source\vcl\Vcl.ComCtrls.pas';
+
+  /// <summary>Die gemeldete Zeile (Vcl.ComCtrls, Zeile 35 des Originals) in einer kleinen Unit.</summary>
+  UnitComCtrls =
+    'unit Vcl.ComCtrls;'#10 +                                                // 0
+    'interface'#10 +                                                         // 1
+    'uses System.UITypes;'#10 +                                              // 2
+    'const'#10 +                                                             // 3
+    '  dowFriday = System.UITypes.TCalDayOfWeek.dowFriday;'#10 +             // 4
+    'implementation'#10 +                                                    // 5
     'end.';
 
 type
@@ -572,6 +608,61 @@ begin
   Assert.AreEqual('C:\P\Werkzeug.pas', Targets[0].FileName);
   Assert.AreEqual(0, Targets[0].SelectionRange.StartPos.Line);
   Assert.AreEqual(0, Targets[0].SelectionRange.StartPos.Character);
+end;
+
+procedure TLspDefinitionTests.QualifiedUnitNameInExpressionJumpsToUnit;
+var
+  Targets: TArray<TDefinitionTarget>;
+  Declaration: Boolean;
+begin
+  AddColdUnits([LibraryUnit(UnitUITypes, UITypesFile)]);
+  for Declaration := False to True do
+  begin
+    // Klick auf „UITypes“ (zweiter Teil des Unit-Namens).
+    Targets := TargetsOfFile(UnitComCtrls, ComCtrlsFile, 'UITypes.TCalDayOfWeek', 1, Declaration);
+    Assert.AreEqual(1, Integer(Length(Targets)), 'UITypes: ein Ziel');
+    Assert.AreEqual(UITypesFile, Targets[0].FileName, 'UITypes: Datei der Unit');
+    Assert.AreEqual(0, Targets[0].SelectionRange.StartPos.Line, 'UITypes: Zeile');
+    Assert.AreEqual(0, Targets[0].SelectionRange.StartPos.Character, 'UITypes: Zeichen');
+    // Klick auf „System“ (erster Teil).
+    Targets := TargetsOfFile(UnitComCtrls, ComCtrlsFile, 'System.UITypes.TCalDayOfWeek', 1, Declaration);
+    Assert.AreEqual(1, Integer(Length(Targets)), 'System: ein Ziel');
+    Assert.AreEqual(UITypesFile, Targets[0].FileName, 'System: Datei der Unit');
+    Assert.AreEqual(0, Targets[0].SelectionRange.StartPos.Line, 'System: Zeile');
+  end;
+end;
+
+procedure TLspDefinitionTests.QualifiedEnumValueJumpsToItsType;
+var
+  Targets: TArray<TDefinitionTarget>;
+  Declaration: Boolean;
+begin
+  AddColdUnits([LibraryUnit(UnitUITypes, UITypesFile)]);
+  for Declaration := False to True do
+  begin
+    Targets := TargetsOfFile(UnitComCtrls, ComCtrlsFile, 'dowFriday;', 1, Declaration);
+    Assert.AreEqual(1, Integer(Length(Targets)), 'ein Ziel');
+    Assert.AreEqual(UITypesFile, Targets[0].FileName, 'Datei des Aufzählungstyps');
+    Assert.AreEqual(4, Targets[0].SelectionRange.StartPos.Line, 'Zeile des Werts');
+    Assert.AreEqual(Pos('dowFriday', '  TCalDayOfWeek = (dowMonday, dowTuesday, dowFriday, dowLocaleDefault);') - 1,
+      Targets[0].SelectionRange.StartPos.Character, 'Zeichen des Werts');
+  end;
+end;
+
+procedure TLspDefinitionTests.ConstantDeclarationStaysOnItself;
+var
+  Targets: TArray<TDefinitionTarget>;
+  Declaration: Boolean;
+begin
+  AddColdUnits([LibraryUnit(UnitUITypes, UITypesFile)]);
+  for Declaration := False to True do
+  begin
+    Targets := TargetsOfFile(UnitComCtrls, ComCtrlsFile, 'dowFriday =', 1, Declaration);
+    Assert.AreEqual(1, Integer(Length(Targets)), 'ein Ziel');
+    Assert.AreEqual(ComCtrlsFile, Targets[0].FileName, 'dieselbe Datei');
+    Assert.AreEqual(4, Targets[0].SelectionRange.StartPos.Line, 'dieselbe Zeile');
+    Assert.AreEqual(2, Targets[0].SelectionRange.StartPos.Character, 'der Name der Konstanten');
+  end;
 end;
 
 procedure TLspDefinitionTests.LocalVariableAndUnknownName;

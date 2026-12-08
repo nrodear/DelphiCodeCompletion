@@ -19,7 +19,8 @@ The options are under **Tools › Options › Third Party › dpcc**. This is a 
 - “Show values while debugging” is grayed out as long as “Own tooltip when hovering identifiers” is off.
 
 Settings are saved with **OK**. Exceptions: “Reset history” and “Rebuild index” take effect immediately, “Check
-now” only reads. “Log the flow (log file)” takes effect after OK without a restart.
+now” only reads. “Log the flow (log file)” and “Ctrl+click: help out when the IDE does not jump” (Delphi 12 only)
+take effect after OK without a restart.
 
 Some former options are no longer on the page and have fixed values (see [Fixed values](#fixed-values)).
 
@@ -91,7 +92,7 @@ showing “Delphi (Language Server Protocol)” there: who answers is said by th
 | IDE's Code Insight manager | DelphiLSP; `DelphiLSP.exe` runs | dpcc (`dpcc.CodeInsight`) |
 | List, documentation next to the list, tooltip, parameter hint | dpcc | dpcc |
 | Error marks (Error Insight) | DelphiLSP | missing |
-| Ctrl+click, “Find declaration” (Alt+↑) | DelphiLSP | dpcc |
+| Ctrl+click, “Find declaration” (Alt+↑) | DelphiLSP; if the IDE does not jump on Ctrl+click, dpcc helps out (option “Ctrl+click: help out when the IDE does not jump”, see [IDE](#ide)) | dpcc |
 | Opening after “.” | dpcc's own trigger, only in code (not in a comment or string); “Open automatically after the dot” applies | the IDE calls dpcc |
 | Parameter hint on “(” and “,” | dpcc's own trigger, only in code | the IDE calls dpcc |
 | Other IDE triggers (“[”, “<” in XMLDoc, “;” after an accepted constructor, “'” in `FieldByName(`), opening after the IDE's typing delay | not available; Ctrl+Space opens the list | as before |
@@ -200,6 +201,7 @@ decides the colors.
 | Option | Registry value | Key | Default | Effect |
 |---|---|---|---|---|
 | Button “Check now” | – | – | – | The status lines to its right: mode and provider, whether a change is still waiting for Delphi to restart (compared with the provider the running IDE works with), what dpcc has set in the IDE, and the result of the check (for example “1 difference: Auto Code Completions”). The line grows with the text; in the dialog's font, gray. If a change of mode is pending in Delphi 12, the first status line says so (“Mode Server takes effect after restarting Delphi 12; until then dpcc keeps working in mode Plugin.”) instead of describing the selected mode as already in effect. Read when the page opens; the button reads again and also measures the sentence below the [operating mode](#operating-mode) again. Only reads, changes nothing; does not depend on the operating mode. See [What dpcc changes in the IDE](#what-dpcc-changes-in-the-ide). |
+| Ctrl+click: help out when the IDE does not jump | `CtrlClickAssist` | – | on | Delphi 12 only; in Delphi 13 the row is missing and a stored value is kept. In Delphi 12 the IDE asks DelphiLSP for Ctrl+click in the Plugin and Server modes too, never dpcc. On: on a Ctrl+left click on a word dpcc asks its language server in the background and jumps by itself if, 0.3 seconds after the mouse button is released, the IDE is still in the same file at the clicked position. If the IDE has jumped, if the target is the clicked position itself, or if a newer click or typing came in between, dpcc does nothing. dpcc does not change the IDE's click. Takes effect after OK without a restart; grey in the Off mode. See [Helping out in Delphi 12](usage.md#helping-out-in-delphi-12). |
 | Log the flow (log file) | `Diagnose` | – | off | For every action (Ctrl+click or “Find Declaration”, completion, hover, parameter hints) writes each step from the IDE's call to the result into the diagnostic log next to the plugin BPL. No source code except the word at the position. The same DWORD as the former manually set `Diagnose` = 1: a value set that way shows as checked. Takes effect immediately after OK, without a restart; the Messages window then names the file, so does the hint on the check box. Does not depend on the operating mode. See [Troubleshooting](troubleshooting.md#flow-log). |
 
 ## Fixed values
@@ -258,6 +260,8 @@ These options are no longer on the page. They have fixed values, the former defa
   former hidden module switch `debug.enabled` (registry value `DebugEnabled`) no longer turns it off.
 - dpcc no longer writes the settings history `%APPDATA%\dpcc\settings-history.json`. An existing file stays in
   place and can be deleted.
+- New in the **IDE** section, Delphi 12 only: “Ctrl+click: help out when the IDE does not jump” (registry value
+  `CtrlClickAssist`, on by default; see [IDE](#ide)).
 - New in the **IDE** section: “Log the flow (log file)”. It switches the same diagnostic log as the registry value
   `Diagnose` = 1 that used to be set by hand only, now without a restart. Since then OK also writes `Diagnose`; if you
   set the value by hand, the check box shows as checked.

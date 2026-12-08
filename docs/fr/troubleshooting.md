@@ -234,7 +234,14 @@ constantes et les routines hors des types manquent alors.
 Ctrl+clic et « Find Declaration » (Alt+↑) vont au fournisseur Code Insight choisi dans les options de l'IDE. dpcc ne
 saute que s'il y est choisi (modes Plugin et Server sous Delphi 13 ; voir
 [Utilisation](usage.md#quand-dpcc-est-choisi-comme-fournisseur)). Dans Delphi 12, DelphiLSP reste choisi dans les
-deux modes ; c'est alors DelphiLSP qui saute, et le tableau ci-dessous ne s'applique pas.
+deux modes ; c'est alors DelphiLSP qui saute, et le tableau ci-dessous ne s'applique pas. Si l'IDE n'y saute pas,
+dpcc donne un coup de pouce (« Ctrl+click: help out when the IDE does not jump », voir
+[Coup de pouce dans Delphi 12](usage.md#coup-de-pouce-dans-delphi-12)) ; `dpcc.log` contient alors une ligne par
+Ctrl+clic, `Gehe zu Definition: Nachhelfen: <résultat> nach <n> ms, <fichier> <ligne>:<colonne> (Maus)`, avec le
+résultat « Sprung von dpcc: <fichier> <ligne>:<colonne> », « IDE ist selbst gesprungen – nichts getan (…) », « Ziel
+ist die Klickstelle selbst – nichts getan », « kein Ziel (…) » ou « verworfen: … » (les lignes du journal ne sont pas
+traduites). Si la ligne manque, le clic n'est pas arrivé jusqu'à dpcc (option désactivée, pas de mot sous la souris,
+mode Off ou fichier que dpcc ne gère pas).
 
 | Cause | Remède |
 |---|---|

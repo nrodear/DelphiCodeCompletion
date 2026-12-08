@@ -25,6 +25,10 @@
 // (TDpccPluginSettings.CompleteStatement) mit Hint.
 // Seit K2 unter „Klammern bei Methoden ergänzen“ eingerückt „Argumente beim Übernehmen vorbelegen“
 // (TDpccPluginSettings.ArgumentPlaceholders) mit Hint.
+// Seit dem Nachhelfen im Abschnitt IDE zwischen „Jetzt prüfen“ und „Ablauf protokollieren“ der Schalter „Strg+Klick:
+// nachhelfen, wenn die IDE nicht springt“ (TDpccPluginSettings.CtrlClickAssist) mit Hint. Seine Zeile ist nur
+// sichtbar, wo er gilt (CtrlClickAssistShown; die IDE-Schicht setzt es, wo dpcc nicht der Code-Insight-Manager ist,
+// also unter Delphi 12); sonst unsichtbar und ohne Höhe, der Wert bleibt beim Speichern, wie er geladen wurde.
 // Seit Stufe 2 von dpcc.LspServer.exe steht oben statt des Hauptschalters die Betriebsart als Dreifachwahl (Aus,
 // Plugin, Server; TDpccPluginSettings.Mode), je mit einem gedämpften Satz darunter. „Server“ ist nur wählbar, wenn die
 // IDE-Schicht den Ort von dpcc.LspServer.exe gesetzt hat (ServerExe); sonst steht darunter ein Hinweis.
@@ -157,6 +161,10 @@ type
     /// <summary>„Ablauf protokollieren (Log)“ (LOG1, Registry-Wert Diagnose); Hint mit der Protokolldatei.</summary>
     FDiagnose: TCheckBox;
     FDiagnoseFile: string;
+    /// <summary>„Strg+Klick: nachhelfen, wenn die IDE nicht springt“ (Nachhelfen); Zeile nur sichtbar mit
+    /// FCtrlClickAssistShown.</summary>
+    FCtrlClickAssist: TCheckBox;
+    FCtrlClickAssistShown: Boolean;
     /// <summary>Breite der Liste beim Laden (0 = automatisch); gezogene Breiten bleiben, solange „Breite
     /// automatisch“ aus ist.</summary>
     FListWidth: Integer;
@@ -199,6 +207,10 @@ type
     /// <summary>Den gemessenen Satz neu lesen (OnModeSentence); '' ohne Rückruf.</summary>
     procedure ReadModeSentence;
     procedure SetDiagnoseFile(const AValue: string);
+    procedure SetCtrlClickAssistShown(AValue: Boolean);
+    /// <summary>Zeile von „Strg+Klick: nachhelfen …“ zeigen oder verbergen; ohne Ausrichtung durch die IDE wächst bzw.
+    /// schrumpft die Seite mit.</summary>
+    procedure ShowCtrlClickAssistRow(AShow: Boolean);
     procedure SetServerExe(const AValue: string);
     function GetMode: TDpccOperatingMode;
     procedure SetMode(AValue: TDpccOperatingMode);
@@ -278,6 +290,12 @@ type
     /// <summary>Protokolldatei für den Hint an „Ablauf protokollieren (Log)“; setzt die IDE-Schicht ('' = Hint ohne
     /// Datei).</summary>
     property DiagnoseFile: string read FDiagnoseFile write SetDiagnoseFile;
+    /// <summary>„Strg+Klick: nachhelfen, wenn die IDE nicht springt“ im Abschnitt IDE
+    /// (TDpccPluginSettings.CtrlClickAssist).</summary>
+    property CtrlClickAssist: TCheckBox read FCtrlClickAssist;
+    /// <summary>Gilt „Strg+Klick: nachhelfen …“ in dieser IDE (dpcc ist nicht der Code-Insight-Manager, Delphi 12)?
+    /// Setzt die IDE-Schicht; Vorgabe False: Die Zeile ist unsichtbar und ohne Höhe.</summary>
+    property CtrlClickAssistShown: Boolean read FCtrlClickAssistShown write SetCtrlClickAssistShown;
     /// <summary>„Verlauf zurücksetzen“ der lernenden Gewichtung (#418).</summary>
     property OnResetHistory: TProc read FOnResetHistory write FOnResetHistory;
     /// <summary>„Index neu aufbauen“ (S4): stößt das Leeren der Index-Caches und den Neuaufbau an (kehrt sofort
@@ -455,6 +473,9 @@ begin
   end;
   // Ohne Ausrichtung der IDE (alClient) reicht die Höhe für alle Zeilen: Summe der Zeilen samt Rändern.
   Height := FNextTop;
+  // „Strg+Klick: nachhelfen …“ gilt nur, wo dpcc nicht der Code-Insight-Manager ist: verborgen, bis die IDE-Schicht
+  // es anders setzt (CtrlClickAssistShown).
+  ShowCtrlClickAssistRow(False);
 end;
 
 /// <summary>Gedämpfter, umbrechender Satz in ARow (Betriebsart).</summary>
@@ -690,6 +711,14 @@ begin
     FIdeStatus.Parent := mRow;
     FIdeStatus.Top := 0;
     AddEntry(AItem, FCheckIde, nil);
+  end
+  else if AItem.Name = TDpccPluginSettings.cCtrlClickAssistName then
+  begin
+    // Nachhelfen: unter „Jetzt prüfen“, vor dem Protokoll; sichtbar nur mit CtrlClickAssistShown.
+    FCtrlClickAssist := AddCheckRow(TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsCtrlClickAssist), cIndent);
+    FCtrlClickAssist.ShowHint := True;
+    FCtrlClickAssist.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsCtrlClickAssistHint);
+    AddEntry(AItem, FCtrlClickAssist, nil);
   end
   else if AItem.Name = 'Diagnose' then
   begin
@@ -1185,6 +1214,7 @@ begin
   FDebugHoverValues.Checked := ASettings.DebugHoverValues;
   FPopupLook.Choice := Ord(ASettings.PopupLook);
   FExtraSourceFolders.Text := ASettings.IndexExtraSourceFolders;
+  FCtrlClickAssist.Checked := ASettings.CtrlClickAssist;
   FDiagnose.Checked := ASettings.Diagnose;
   UpdateLocks;
 end;
@@ -1235,6 +1265,8 @@ begin
     ASettings.PopupLook := TDpccLookLevel(FPopupLook.Choice);
   end;
   ASettings.IndexExtraSourceFolders := Trim(FExtraSourceFolders.Text);
+  // Auch verborgen: Das Häkchen trägt dann den geladenen Wert.
+  ASettings.CtrlClickAssist := FCtrlClickAssist.Checked;
   ASettings.Diagnose := FDiagnose.Checked;
   ASettings.Normalize;
 end;
@@ -1248,6 +1280,44 @@ begin
     FDiagnose.Hint := FDiagnose.Hint + sLineBreak + TDpccSettingsStrings.Fmt(TDpccSettingsTextId.SettingsDiagnoseFile,
       [AValue]);
   end;
+end;
+
+procedure TDpccSettingsPage.ShowCtrlClickAssistRow(AShow: Boolean);
+var
+  mRow: TWinControl;
+  mSpace: Integer;
+begin
+  mRow := FCtrlClickAssist.Parent;
+  if mRow.Visible = AShow then
+  begin
+    Exit;
+  end;
+  if AShow then
+  begin
+    // alTop stapelt nach Top: wieder zwischen die Zeile von „Jetzt prüfen“ und „Ablauf protokollieren“ (direkt
+    // über dessen Zeile; das gilt auch, solange die VCL die Zeilen ohne Fenster noch nicht ausgerichtet hat).
+    mRow.Top := FDiagnose.Parent.Top - 1;
+  end;
+  mRow.Visible := AShow;
+  // Ohne Ausrichtung durch die IDE wächst bzw. schrumpft die Seite mit (wie FitRowHeight).
+  if Align = alNone then
+  begin
+    mSpace := mRow.Height + mRow.Margins.Top + mRow.Margins.Bottom;
+    if AShow then
+    begin
+      Height := Height + mSpace;
+    end
+    else
+    begin
+      Height := Height - mSpace;
+    end;
+  end;
+end;
+
+procedure TDpccSettingsPage.SetCtrlClickAssistShown(AValue: Boolean);
+begin
+  FCtrlClickAssistShown := AValue;
+  ShowCtrlClickAssistRow(AValue);
 end;
 
 procedure TDpccSettingsPage.ResetHistoryClick(Sender: TObject);

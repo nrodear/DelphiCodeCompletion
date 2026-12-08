@@ -16,7 +16,9 @@
 //   im Abschnitt Vervollständigung (hinter „Verlauf zurücksetzen“) der Schalter für den Befehl „Anweisung
 //   vervollständigen“ (StatementCommand, Plugin und Server); seit K2 zwanzig Optionen, im Abschnitt Beim Übernehmen
 //   hinter „Klammern bei Methoden ergänzen“ der Schalter „Argumente beim Übernehmen vorbelegen“ (ArgumentPlaceholders,
-//   nur Plugin).
+//   nur Plugin); seit dem Nachhelfen einundzwanzig Optionen, im Abschnitt IDE zwischen „Jetzt prüfen“ und „Ablauf
+//   protokollieren“ der Schalter „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ (CtrlClickAssist; die Seite
+//   zeigt ihn nur, wo dpcc nicht der Code-Insight-Manager ist, also unter Delphi 12).
 //   Die Seite (dpcc.UI.Settings.Page) baut genau diese Liste, und TDpccPluginSettings speichert genau diese Optionen;
 //   die Tests prüfen beides gegeneinander.
 // - TDpccFixedSettings: Optionen, die es seit OPT1 nicht mehr auf der Seite gibt, gelten mit ihrer bisherigen Vorgabe.
@@ -57,8 +59,8 @@ const
   /// „Ablauf protokollieren (Log)“ (Diagnose). ListWidth ist „Breite automatisch“ (0 = automatisch) in der Zeile der
   /// sichtbaren Zeilen. Seit CI-OPT sechzehn Optionen (OpenAfterDot, CompletionKeywords), seit P1 siebzehn
   /// (CompletionDocs), seit den IDE-Vorlagen achtzehn (IdeTemplates), seit K1 neunzehn (StatementCommand), seit K2
-  /// zwanzig (ArgumentPlaceholders).</summary>
-  cPageItems: array[0..23] of TDpccPageItem = (
+  /// zwanzig (ArgumentPlaceholders), seit dem Nachhelfen einundzwanzig (CtrlClickAssist).</summary>
+  cPageItems: array[0..24] of TDpccPageItem = (
     // Seit Stufe 2 von dpcc.LspServer.exe die Betriebsart (Aus, Plugin, Server) statt des Hauptschalters; der Name
     // ohne Version (TDpccOperatingModes.ValueName('')), gespeichert wird je Version „OperatingMode <Version>“.
     (Section: psMaster; Kind: pkSetting; Name: 'OperatingMode'),
@@ -88,6 +90,8 @@ const
     (Section: psIndex; Kind: pkSetting; Name: 'IndexExtraSourceFolders'),
     (Section: psIndex; Kind: pkButton; Name: cPageRebuildIndex),
     (Section: psIde; Kind: pkButton; Name: cPageCheckIde),
+    // Seit dem Nachhelfen: Strg+Klick, wo dpcc nicht der Code-Insight-Manager ist (nur dort sichtbar).
+    (Section: psIde; Kind: pkSetting; Name: 'CtrlClickAssist'),
     (Section: psIde; Kind: pkSetting; Name: 'Diagnose'));
 
 type

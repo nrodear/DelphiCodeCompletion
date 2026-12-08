@@ -13,7 +13,9 @@
 // P1 siebzehn, seit den IDE-Vorlagen achtzehn Optionen: hinter „Reservierte Wörter“ das Häkchen „Code-Vorlagen der IDE
 // in der Liste zeigen“ (nur Plugin) mit Hint. Seit K2 zwanzig Optionen: unter „Klammern bei Methoden ergänzen“
 // eingerückt „Argumente beim Übernehmen vorbelegen“ (nur Plugin, Vorgabe aus) mit Hint, grau, solange die Klammern aus
-// sind.
+// sind. Seit dem Nachhelfen einundzwanzig Optionen: im Abschnitt IDE zwischen „Jetzt prüfen“ und „Ablauf
+// protokollieren“ das Häkchen „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ (Vorgabe an) mit Hint; seine Zeile
+// ist nur sichtbar, wo es gilt (CtrlClickAssistShown, unter Delphi 12), sonst ohne Höhe.
 
 interface
 
@@ -75,6 +77,15 @@ type
     [TestCase('Deutsch', 'False')]
     [TestCase('Englisch', 'True')]
     procedure DiagnoseCheckBox(AEnglish: Boolean);
+    /// <summary>Nachhelfen: „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ (englisch „Ctrl+click: help out when
+    /// the IDE does not jump“) als Häkchen im Abschnitt IDE zwischen „Jetzt prüfen“ und „Ablauf protokollieren“;
+    /// Vorgabe an, geladen und gespeichert über TDpccPluginSettings.CtrlClickAssist; grau in Aus, frei in Plugin und
+    /// Server. Die Zeile ist nur mit CtrlClickAssistShown sichtbar (dpcc nicht der Code-Insight-Manager), sonst
+    /// verborgen und ohne Höhe; verborgen bleibt der geladene Wert beim Speichern erhalten.</summary>
+    [Test]
+    [TestCase('Deutsch', 'False')]
+    [TestCase('Englisch', 'True')]
+    procedure CtrlClickAssistCheckBox(AEnglish: Boolean);
     /// <summary>LOOK1: „Darstellung der Popups“ ist eine Auswahl mit Intensiv, Dezent, Unscheinbar (englisch Intense,
     /// Subtle, Plain), zuletzt im Abschnitt Parameter-Hint und Tooltip; Vorgabe Dezent; jede Stufe geladen und
     /// gespeichert; ohne Auswahl bleibt der bisherige Wert.</summary>
@@ -211,14 +222,14 @@ end;
 
 procedure TDpccSettingsPageTests.PageHasSixteenOptionsAndThreeButtonsInSections;
 const
-  cNames: array[0..23] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
+  cNames: array[0..24] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
     'VisibleRows', 'ListWidth', 'CompletionDocs', 'CompletionKeywords', 'IdeTemplates', 'Learning', 'ResetHistory',
     'StatementCommand', 'AutoParentheses', 'ArgumentPlaceholders', 'CommitCharacters', 'AutoUses', 'ParameterHints',
     'HoverTooltip', 'DebugHoverValues', 'PopupLook', 'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde',
-    'Diagnose');
-  cSections: array[0..23] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
+    'CtrlClickAssist', 'Diagnose');
+  cSections: array[0..24] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
     psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCommit,
-    psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex, psIndex, psIde, psIde);
+    psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex, psIndex, psIde, psIde, psIde);
   cTitles: array[TDpccPageSection] of string = ('', 'VERVOLLSTÄNDIGUNG', 'BEIM ÜBERNEHMEN',
     'PARAMETER-HINT UND TOOLTIP', 'INDEX', 'IDE');
 var
@@ -278,9 +289,10 @@ begin
       end;
       Assert.AreEqual(Ord(mEntry.Item.Section), Ord(mFound), cNames[mIndex] + ': unter der Überschrift');
     end;
-    Assert.AreEqual(20, mOptions, 'Optionen');
+    Assert.AreEqual(21, mOptions, 'Optionen');
     Assert.AreEqual(3, mButtons, 'Knöpfe');
     // Art der Elemente.
+    Assert.IsTrue(mPage.ControlOf('CtrlClickAssist') = mPage.CtrlClickAssist, 'Strg+Klick: nachhelfen');
     Assert.IsTrue(mPage.ControlOf('OperatingMode') = mPage.ModeButton[TDpccOperatingMode.Plugin], 'Betriebsart');
     Assert.IsTrue(mPage.ControlOf('ArgumentPlaceholders') = mPage.ArgumentPlaceholders, 'Argumente vorbelegen');
     Assert.IsTrue(mPage.ControlOf('StatementCommand') = mPage.CompleteStatement, 'Anweisung vervollständigen');
@@ -558,11 +570,13 @@ begin
   mLoaded.DebugHoverValues := False;
   mLoaded.PopupLook := TDpccLookLevel.Plain;
   mLoaded.IndexExtraSourceFolders := 'C:\A;C:\B';
+  mLoaded.CtrlClickAssist := False;
   mLoaded.Diagnose := True;
   mPage := TDpccSettingsPage.Create(nil);
   try
     mPage.LoadFrom(mLoaded);
     Assert.IsTrue(mPage.DiagnoseLog.Checked, 'Ablauf protokollieren');
+    Assert.IsFalse(mPage.CtrlClickAssist.Checked, 'Strg+Klick: nachhelfen');
     Assert.IsFalse(mPage.OpenAfterDot.Checked, 'Nach dem Punkt');
     Assert.IsFalse(mPage.Keywords.Checked, 'Reservierte Wörter');
     Assert.AreEqual(4, mPage.AutoMinCharsChoice.Choice, 'Auswahl ab Zeichen');
@@ -602,6 +616,7 @@ begin
     Assert.AreEqual(Ord(TDpccLookLevel.Plain), Ord(mTarget.PopupLook), 'PopupLook');
     Assert.AreEqual('C:\A;C:\B', mTarget.IndexExtraSourceFolders, 'IndexExtraSourceFolders');
     Assert.IsTrue(mTarget.Diagnose, 'Diagnose');
+    Assert.IsFalse(mTarget.CtrlClickAssist, 'CtrlClickAssist');
     Assert.AreEqual(9, mTarget.XmlDocMaxLines, 'XmlDocMaxLines bleibt');
     Assert.IsTrue(mTarget.LogNames, 'LogNames bleibt');
     // Und zurück zur Vorgabe.
@@ -620,6 +635,7 @@ begin
     Assert.AreEqual(0, mTarget.ListWidth, 'ListWidth automatisch');
     Assert.AreEqual('', mTarget.IndexExtraSourceFolders, 'Quellordner leer');
     Assert.IsFalse(mTarget.Diagnose, 'Diagnose Vorgabe aus');
+    Assert.IsTrue(mTarget.CtrlClickAssist, 'CtrlClickAssist Vorgabe an');
   finally
     mPage.Free;
   end;
@@ -1355,6 +1371,101 @@ begin
     Assert.IsTrue(mPage.IdeTemplates.Enabled, 'Server: frei');
     mPage.Mode := TDpccOperatingMode.Plugin;
     Assert.IsTrue(mPage.IdeTemplates.Enabled, 'Plugin: frei');
+  finally
+    mPage.Free;
+    TDpccStrings.Language := Low(TDpccLanguage);
+  end;
+end;
+
+procedure TDpccSettingsPageTests.CtrlClickAssistCheckBox(AEnglish: Boolean);
+var
+  mPage: TDpccSettingsPage;
+  mSettings: TDpccPluginSettings;
+  mRow: TWinControl;
+  mHidden, mSpace: Integer;
+begin
+  if AEnglish then
+  begin
+    TDpccStrings.Language := High(TDpccLanguage);
+  end
+  else
+  begin
+    TDpccStrings.Language := Low(TDpccLanguage);
+  end;
+  mPage := TDpccSettingsPage.Create(nil);
+  try
+    // Lage: Abschnitt IDE, unter „Jetzt prüfen“ und über „Ablauf protokollieren“, eingerückt wie die übrigen.
+    Assert.IsTrue(mPage.ControlOf(TDpccPluginSettings.cCtrlClickAssistName) = mPage.CtrlClickAssist, 'ControlOf');
+    mRow := mPage.CtrlClickAssist.Parent;
+    Assert.IsTrue(mRow.Top > mPage.CheckIde.Parent.Top, 'unter „Jetzt prüfen“');
+    Assert.IsTrue(mRow.Top < mPage.DiagnoseLog.Parent.Top, 'über „Ablauf protokollieren“');
+    Assert.AreEqual(mPage.DiagnoseLog.Left, mPage.CtrlClickAssist.Left, 'Einrückung');
+    if AEnglish then
+    begin
+      Assert.AreEqual('Ctrl+click: help out when the IDE does not jump', mPage.CtrlClickAssist.Caption,
+        'Beschriftung');
+      Assert.IsTrue(ContainsText(mPage.CtrlClickAssist.Hint, 'Delphi 12'), mPage.CtrlClickAssist.Hint);
+      Assert.IsTrue(ContainsText(mPage.CtrlClickAssist.Hint, 'without a restart'), mPage.CtrlClickAssist.Hint);
+    end
+    else
+    begin
+      Assert.AreEqual('Strg+Klick: nachhelfen, wenn die IDE nicht springt', mPage.CtrlClickAssist.Caption,
+        'Beschriftung');
+      Assert.IsTrue(ContainsText(mPage.CtrlClickAssist.Hint, 'Delphi 12'), mPage.CtrlClickAssist.Hint);
+      Assert.IsTrue(ContainsText(mPage.CtrlClickAssist.Hint, 'ohne Neustart'), mPage.CtrlClickAssist.Hint);
+    end;
+    Assert.IsTrue(mPage.CtrlClickAssist.ShowHint, 'Hint an');
+    // Ohne Zutun der IDE-Schicht (dpcc ist der Code-Insight-Manager, Delphi 13): Zeile verborgen, ohne Höhe.
+    Assert.IsFalse(mPage.CtrlClickAssistShown, 'Vorgabe: gilt hier nicht');
+    Assert.IsFalse(mRow.Visible, 'Zeile verborgen');
+    mHidden := mPage.Height;
+    mSpace := mRow.Height + mRow.Margins.Top + mRow.Margins.Bottom;
+    // Wo es gilt (Delphi 12): Zeile sichtbar, die Seite wächst um genau diese Zeile; zurück ebenso.
+    mPage.CtrlClickAssistShown := True;
+    Assert.IsTrue(mRow.Visible, 'Zeile sichtbar');
+    Assert.AreEqual(mHidden + mSpace, mPage.Height, 'Seite wächst um die Zeile');
+    Assert.IsTrue(mRow.Top > mPage.CheckIde.Parent.Top, 'sichtbar unter „Jetzt prüfen“');
+    Assert.IsTrue(mRow.Top < mPage.DiagnoseLog.Parent.Top, 'sichtbar über „Ablauf protokollieren“');
+    mPage.CtrlClickAssistShown := True;
+    Assert.AreEqual(mHidden + mSpace, mPage.Height, 'zweimal gesetzt: keine weitere Höhe');
+    mPage.CtrlClickAssistShown := False;
+    Assert.IsFalse(mRow.Visible, 'wieder verborgen');
+    Assert.AreEqual(mHidden, mPage.Height, 'Seite wieder so hoch wie zuvor');
+    mPage.CtrlClickAssistShown := True;
+    // Vorgabe an; geladen und gespeichert.
+    Assert.IsTrue(TDpccPluginSettings.Defaults.CtrlClickAssist, 'Vorgabe der Einstellung');
+    mPage.LoadFrom(PluginDefaults);
+    Assert.IsTrue(mPage.CtrlClickAssist.Checked, 'Vorgabe an');
+    mSettings := PluginDefaults;
+    mSettings.CtrlClickAssist := False;
+    mPage.LoadFrom(mSettings);
+    Assert.IsFalse(mPage.CtrlClickAssist.Checked, 'geladen aus');
+    Assert.IsFalse(mPage.DiagnoseLog.Checked, 'unabhängig vom Protokoll');
+    mPage.CtrlClickAssist.Checked := True;
+    mPage.SaveTo(mSettings);
+    Assert.IsTrue(mSettings.CtrlClickAssist, 'gespeichert an');
+    mPage.CtrlClickAssist.Checked := False;
+    mPage.SaveTo(mSettings);
+    Assert.IsFalse(mSettings.CtrlClickAssist, 'gespeichert aus');
+    // Verborgen bleibt der geladene Wert erhalten (OK in Delphi 13 ändert ihn nicht).
+    mPage.CtrlClickAssistShown := False;
+    mPage.LoadFrom(mSettings);
+    mSettings.CtrlClickAssist := True;
+    mPage.SaveTo(mSettings);
+    Assert.IsFalse(mSettings.CtrlClickAssist, 'verborgen: geladener Wert aus bleibt');
+    mSettings.CtrlClickAssist := True;
+    mPage.LoadFrom(mSettings);
+    mSettings.CtrlClickAssist := False;
+    mPage.SaveTo(mSettings);
+    Assert.IsTrue(mSettings.CtrlClickAssist, 'verborgen: geladener Wert an bleibt');
+    // In Aus grau; in Server wie in Plugin frei.
+    mPage.CtrlClickAssistShown := True;
+    mPage.Mode := TDpccOperatingMode.Off;
+    Assert.IsFalse(mPage.CtrlClickAssist.Enabled, 'Aus: grau');
+    mPage.Mode := TDpccOperatingMode.Server;
+    Assert.IsTrue(mPage.CtrlClickAssist.Enabled, 'Server: frei');
+    mPage.Mode := TDpccOperatingMode.Plugin;
+    Assert.IsTrue(mPage.CtrlClickAssist.Enabled, 'Plugin: frei');
   finally
     mPage.Free;
     TDpccStrings.Language := Low(TDpccLanguage);

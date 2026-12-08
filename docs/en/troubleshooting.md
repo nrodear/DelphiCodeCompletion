@@ -219,7 +219,13 @@ routines outside of types are then missing.
 Ctrl+click and “Find Declaration” (Alt+↑) go to the Code Insight provider selected in the IDE options. Only if dpcc
 is selected there (Plugin and Server modes under Delphi 13) does dpcc jump (see
 [Usage](usage.md#when-dpcc-is-selected-as-the-provider)). In Delphi 12 DelphiLSP stays selected in both modes; then
-DelphiLSP jumps, and the table below does not apply.
+DelphiLSP jumps, and the table below does not apply. If the IDE does not jump there, dpcc helps out (“Ctrl+click:
+help out when the IDE does not jump”, see [Helping out in Delphi 12](usage.md#helping-out-in-delphi-12)); `dpcc.log`
+then has one line per Ctrl+click, `Gehe zu Definition: Nachhelfen: <outcome> nach <n> ms, <file> <line>:<column>
+(Maus)`, with the outcome “Sprung von dpcc: <file> <line>:<column>”, “IDE ist selbst gesprungen – nichts getan (…)”,
+“Ziel ist die Klickstelle selbst – nichts getan”, “kein Ziel (…)” or “verworfen: …” (log lines are not translated).
+If the line is missing, the click did not reach dpcc (option off, no word under the mouse, Off mode, or not a file
+dpcc handles).
 
 | Cause | Remedy |
 |---|---|

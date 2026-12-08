@@ -10,7 +10,7 @@
 // Vervollständigung „Nach dem Punkt automatisch öffnen“ und „Reservierte Wörter in der Liste zeigen“ samt Hint; seit
 // den IDE-Vorlagen dort „Code-Vorlagen der IDE in der Liste zeigen“ samt Hint, seit K1 der Schalter für den Befehl
 // „Anweisung vervollständigen“ samt Hint; seit K2 im Abschnitt Beim Übernehmen „Argumente beim Übernehmen vorbelegen“
-// samt Hint.
+// samt Hint; seit dem Nachhelfen im Abschnitt IDE „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ samt Hint.
 // Texte der Reiter, des Baums, der Suche, des Filters, der
 // Geändert-Markierung, der experimentellen Funktionen, der Favoritenliste und der fest verdrahteten Optionen sind
 // entfallen.
@@ -55,7 +55,9 @@ type
     // Vervollständigung (K1): Befehl „Anweisung vervollständigen“ (Plugin und Server), mit Hint.
     SettingsCompleteStatement, SettingsCompleteStatementHint,
     // Beim Übernehmen (K2): Argumente vorbelegen (nur Plugin), mit Hint.
-    SettingsArgumentPlaceholders, SettingsArgumentPlaceholdersHint);
+    SettingsArgumentPlaceholders, SettingsArgumentPlaceholdersHint,
+    // IDE (Nachhelfen): Strg+Klick, wo dpcc nicht der Code-Insight-Manager ist (Delphi 12), mit Hint.
+    SettingsCtrlClickAssist, SettingsCtrlClickAssistHint);
 
   TDpccSettingsStrings = class
   public
@@ -151,7 +153,12 @@ const
      'Argumente beim Übernehmen vorbelegen',
      'Setzt beim Übernehmen einer Routine einen Platzhalter je Parameter ein, vorbelegt mit einer passenden lokalen ' +
      'Variablen, sonst mit dem Parameternamen; Tab springt zum nächsten. Nur bei Routinen ohne Überladungen; ' +
-     'Parameter mit Vorgabewert bleiben weg. Wirkt nach OK ohne Neustart.'),
+     'Parameter mit Vorgabewert bleiben weg. Wirkt nach OK ohne Neustart.',
+     'Strg+Klick: nachhelfen, wenn die IDE nicht springt',
+     'In Delphi 12 bleibt DelphiLSP der Anbieter für Strg+Klick. Mit diesem Schalter fragt dpcc beim Strg+Linksklick ' +
+     'auf ein Wort zusätzlich selbst und springt zur Deklaration, wenn die IDE kurz nach dem Klick nicht selbst ' +
+     'gesprungen ist. Ist die IDE gesprungen, tut dpcc nichts. Ändert keine Einstellung der IDE; wirkt nach OK ohne ' +
+     'Neustart.'),
     ('Mode',
      'Completion',
      'When accepting',
@@ -232,7 +239,12 @@ const
      'Prefill arguments on accept',
      'When a routine is accepted, inserts a placeholder for each parameter, prefilled with a matching local ' +
      'variable, otherwise with the parameter name; Tab jumps to the next one. Only for routines without overloads; ' +
-     'parameters with a default value are left out. Takes effect after OK without a restart.'));
+     'parameters with a default value are left out. Takes effect after OK without a restart.',
+     'Ctrl+click: help out when the IDE does not jump',
+     'In Delphi 12, DelphiLSP stays the provider for Ctrl+click. With this switch dpcc also asks itself on a ' +
+     'Ctrl+left click on a word and jumps to the declaration if the IDE has not jumped itself shortly after the ' +
+     'click. If the IDE has jumped, dpcc does nothing. Changes no IDE setting; takes effect after OK without a ' +
+     'restart.'));
 
 { TDpccSettingsStrings }
 

@@ -17,6 +17,8 @@
 // Seit LOG1 „Ablauf protokollieren (Log)“: FrameCreated liest den DWORD Diagnose frisch (von Hand gesetzt gilt) und
 // gibt der Seite die Protokolldatei für den Hint; die Wirkung nach OK schaltet dpcc.IDE.Completion.Register
 // (SettingsChanged) ohne Neustart.
+// Seit dem Nachhelfen zeigt FrameCreated die Zeile „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ nur, wo dpcc
+// nicht der Code-Insight-Manager ist (Delphi 12, TDpccIdeCheck.PluginKeepsLsp); unter Delphi 13 bleibt sie verborgen.
 
 interface
 
@@ -51,6 +53,7 @@ uses
   ToolsAPI,
   dpcc.Core.Settings.Plugin,
   dpcc.Core.Settings.OperatingMode,
+  dpcc.Core.Settings.IdeCheck,
   dpcc.UI.Settings.Page,
   dpcc.IDE.Settings.ProviderSync,
   dpcc.IDE.Foundation.InsightSwitch,
@@ -108,6 +111,8 @@ begin
   // „Ablauf protokollieren (Log)“ (LOG1): Hint mit der Datei; ein seit dem Start von Hand gesetztes Diagnose = 1
   // erscheint angehakt.
   FPage.DiagnoseFile := TDpccCodeInsightPaths.DiagnoseLog;
+  // „Strg+Klick: nachhelfen …“ gilt nur, wo dpcc nicht der Code-Insight-Manager ist (Delphi 12).
+  FPage.CtrlClickAssistShown := TDpccIdeCheck.PluginKeepsLsp(TDpccIdeSettings.IdeVersion);
   // Betriebsart Server nur mit installierter dpcc.LspServer.exe (Ort relativ zum Plugin).
   FPage.ServerExe := TDpccOwnServer.LocateExe;
   // Betriebsart: der gemessene Satz „wer antwortet“ (Auftrag MS, Schritt 3a), beim Öffnen frisch gemessen; nach

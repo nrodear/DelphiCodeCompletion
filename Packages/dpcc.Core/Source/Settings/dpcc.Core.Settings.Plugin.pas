@@ -41,6 +41,10 @@
 // Seit dem 04.12.2026 (Betriebsart Server = eigener Prozess statt Umleitung) ebenso „IdeAdopted <Version>
 // ServerProcess“ (ServerProcessAdopted): Eine vor diesem Stand gespeicherte Betriebsart Server ist überführt
 // (TDpccIdeDpccState.LegacyServerPending).
+// Seit dem Nachhelfen einundzwanzig Optionen: „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ (DWORD
+// CtrlClickAssist, Vorgabe an), gespeichert vor „Ablauf protokollieren“. Sie wirkt nur, wo dpcc nicht der
+// Code-Insight-Manager ist (Delphi 12, Betriebsarten Plugin und Server; Regel TDpccAssistJump in
+// dpcc.Core.Editor.Navigation); nur dort zeigt die Seite sie.
 
 interface
 
@@ -87,6 +91,9 @@ type
     cCompleteStatementName = 'StatementCommand';
     /// <summary>Registry-Name von „Argumente beim Übernehmen vorbelegen“ (K2, DWORD, nur Plugin).</summary>
     cArgumentPlaceholdersName = 'ArgumentPlaceholders';
+    /// <summary>Registry-Name von „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ (DWORD; wirkt nur, wo dpcc
+    /// nicht der Code-Insight-Manager ist).</summary>
+    cCtrlClickAssistName = 'CtrlClickAssist';
     /// <summary>Anfang der Merker „aus der IDE übernommen“ (DWORD 1): "IdeAdopted OpenAfterDot",
     /// "IdeAdopted CompletionKeywords" (je Schalter, für alle Delphi-Versionen) und "IdeAdopted &lt;Version&gt;
     /// IdeFeatures" (je Version: Funktionen der IDE in den Satz von dpcc übernommen).</summary>
@@ -183,6 +190,11 @@ type
     /// <summary>index.extraSourceFolders (L2): zusätzliche Quellordner, durch ";" getrennt; Vorgabe leer. Liegt in
     /// settings.json.</summary>
     IndexExtraSourceFolders: string;
+    /// <summary>Nachhelfen beim Strg+Klick (DWORD CtrlClickAssist, nur Registry): Wo dpcc nicht der
+    /// Code-Insight-Manager ist (Delphi 12, Betriebsarten Plugin und Server), fragt dpcc beim Strg+Linksklick auf ein
+    /// Wort selbst und springt, wenn die IDE es nicht getan hat (TDpccAssistJump). Ändert keine Einstellung der IDE.
+    /// Vorgabe an.</summary>
+    CtrlClickAssist: Boolean;
     /// <summary>Ablauf protokollieren (LOG1, nur Registry): DWORD Diagnose, Vorgabe aus. Derselbe Wert wie das
     /// früher nur von Hand gesetzte Diagnose = 1 (jeder Wert ungleich 0 gilt als an); schreibt die Kette jeder Aktion
     /// ins Diagnoseprotokoll (dpcc.Core.Diagnostics.Flow).</summary>
@@ -287,6 +299,7 @@ begin
   Result.DebugHoverValues := True;
   Result.PopupLook := cDpccLookLevelDefault;
   Result.IndexExtraSourceFolders := '';
+  Result.CtrlClickAssist := True;
   Result.Diagnose := False;
   Result.XmlDocMaxLines := 0;
   Result.LogNames := False;
@@ -406,6 +419,7 @@ begin
   AIo.Text('PopupLook', mPopupLook); // editor.popupLook
   PopupLook := DpccLookLevelFromId(mPopupLook, cDpccLookLevelDefault);
   AIo.Text('IndexExtraSourceFolders', IndexExtraSourceFolders); // index.extraSourceFolders (settings.json)
+  AIo.Flag(cCtrlClickAssistName, CtrlClickAssist); // nur Registry, kein Schlüssel in settings.json
   // Zuletzt wie auf der Seite (Abschnitt IDE); derselbe DWORD wie das frühere Diagnose = 1 von Hand.
   AIo.Flag('Diagnose', Diagnose); // nur Registry, kein Schlüssel in settings.json
 end;

@@ -19,7 +19,8 @@ Die Optionen stehen unter **Tools › Optionen › Drittanbieter › dpcc**. Das
 - „Werte beim Debuggen zeigen“ ist grau, solange „Eigener Tooltip beim Verweilen über Bezeichnern“ aus ist.
 
 Gespeichert wird mit **OK**. Ausnahmen: „Verlauf zurücksetzen“ und „Index neu aufbauen“ wirken sofort, „Jetzt
-prüfen“ liest nur. „Ablauf protokollieren (Log)“ wirkt nach OK ohne Neustart.
+prüfen“ liest nur. „Ablauf protokollieren (Log)“ und „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ (nur in
+Delphi 12) wirken nach OK ohne Neustart.
 
 Einige frühere Optionen stehen nicht mehr auf der Seite und gelten fest (siehe
 [Fest eingestellte Werte](#fest-eingestellte-werte)).
@@ -92,7 +93,7 @@ dpcc zeigt seine Fenster daneben; die Antworten kommen in Plugin vom eingebauten
 | Code-Insight-Manager der IDE | DelphiLSP; `DelphiLSP.exe` läuft | dpcc (`dpcc.CodeInsight`) |
 | Liste, Doku neben der Liste, Tooltip, Parameter-Hint | dpcc | dpcc |
 | Fehlermarkierung (Error Insight) | DelphiLSP | fehlt |
-| Strg+Klick, „Deklaration suchen“ (Alt+↑) | DelphiLSP | dpcc |
+| Strg+Klick, „Deklaration suchen“ (Alt+↑) | DelphiLSP; springt die IDE bei Strg+Klick nicht, hilft dpcc nach (Option „Strg+Klick: nachhelfen, wenn die IDE nicht springt“, siehe [IDE](#ide)) | dpcc |
 | Öffnen nach „.“ | eigener Auslöser von dpcc, nur im Code (nicht in Kommentar oder Zeichenkette); „Nach dem Punkt automatisch öffnen“ gilt | die IDE ruft dpcc |
 | Parameter-Hint bei „(“ und „,“ | eigener Auslöser von dpcc, nur im Code | die IDE ruft dpcc |
 | Übrige Auslöser der IDE („[“, „<“ in XMLDoc, „;“ hinter einem übernommenen Konstruktor, „'“ in `FieldByName(`), Öffnen nach der Tipp-Verzögerung der IDE | gibt es nicht; Strg+Leertaste öffnet die Liste | wie bisher |
@@ -202,6 +203,7 @@ bestimmt die IDE die Farben.
 | Option | Registry-Wert | Schlüssel | Vorgabe | Wirkung |
 |---|---|---|---|---|
 | Knopf „Jetzt prüfen“ | – | – | – | Rechts daneben stehen die Statuszeilen: Betriebsart und Anbieter, ob ein Wechsel noch auf den Neustart von Delphi wartet (verglichen mit dem Anbieter, mit dem die laufende IDE arbeitet), was dpcc an der IDE gesetzt hat und das Ergebnis der Prüfung (etwa „1 Abweichung: Auto Code Completions“). Die Zeile wächst mit dem Text; in der Schrift des Dialogs, grau. Steht in Delphi 12 ein Wechsel der Betriebsart aus, sagt die erste Statuszeile das („Betriebsart Server gilt nach dem Neustart von Delphi 12; bis dahin arbeitet dpcc weiter in der Betriebsart Plugin.“), statt die gewählte Betriebsart als schon wirksam zu beschreiben. Beim Öffnen der Seite gelesen, der Knopf liest neu und misst auch den Satz unter der [Betriebsart](#betriebsart) neu. Liest nur, ändert nichts; hängt nicht an der Betriebsart. Siehe [Was dpcc an der IDE umstellt](#was-dpcc-an-der-ide-umstellt). |
+| Strg+Klick: nachhelfen, wenn die IDE nicht springt | `CtrlClickAssist` | – | an | Nur in Delphi 12; in Delphi 13 fehlt die Zeile, ein gespeicherter Wert bleibt erhalten. In Delphi 12 fragt die IDE für Strg+Klick auch in den Betriebsarten Plugin und Server DelphiLSP und nie dpcc. An: dpcc fragt bei Strg+Linksklick auf ein Wort im Hintergrund seinen Sprachserver und springt selbst, wenn die IDE 0,3 Sekunden nach dem Loslassen der Maustaste noch in derselben Datei an der Klickstelle steht. Ist die IDE gesprungen, liegt das Ziel an der Klickstelle selbst oder kam ein neuerer Klick oder eine Eingabe dazwischen, tut dpcc nichts. Den Klick der IDE verändert dpcc nicht. Wirkt nach OK ohne Neustart; in der Betriebsart Aus grau. Siehe [Nachhelfen in Delphi 12](usage.md#nachhelfen-in-delphi-12). |
 | Ablauf protokollieren (Log) | `Diagnose` | – | aus | Schreibt für jede Aktion (Strg+Klick bzw. „Deklaration suchen“, Vervollständigung, Hover, Parameterhilfe) jeden Schritt vom Aufruf der IDE bis zum Ergebnis ins Diagnoseprotokoll neben der Plugin-BPL. Ohne Quelltext außer dem Wort an der Stelle. Derselbe DWORD wie das frühere `Diagnose` = 1 von Hand: Ein so gesetzter Wert erscheint angehakt. Wirkt nach OK sofort, ohne Neustart; das Meldungsfenster nennt dann die Datei, der Hint am Schalter ebenso. Hängt nicht an der Betriebsart. Siehe [Fehlersuche](troubleshooting.md#ablaufprotokoll). |
 
 ## Fest eingestellte Werte
@@ -261,6 +263,8 @@ Diese Optionen stehen nicht mehr auf der Seite. Sie gelten fest mit ihrer bisher
   frühere versteckte Modul-Schalter `debug.enabled` (Registry-Wert `DebugEnabled`) schaltet sie nicht mehr ab.
 - Den Einstellungsverlauf `%APPDATA%\dpcc\settings-history.json` schreibt dpcc nicht mehr. Eine vorhandene Datei
   bleibt liegen und kann gelöscht werden.
+- Neu im Abschnitt **IDE**, nur in Delphi 12: „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ (Registry-Wert
+  `CtrlClickAssist`, Vorgabe an; siehe [IDE](#ide)).
 - Neu im Abschnitt **IDE**: „Ablauf protokollieren (Log)“. Er schaltet dasselbe Diagnoseprotokoll wie der bisher nur
   von Hand gesetzte Registry-Wert `Diagnose` = 1, jetzt ohne Neustart. OK schreibt `Diagnose` seitdem mit; wer den
   Wert von Hand gesetzt hat, sieht das Häkchen gesetzt.

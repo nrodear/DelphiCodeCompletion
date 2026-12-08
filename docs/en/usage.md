@@ -90,8 +90,9 @@ second Ctrl+Space opens the DelphiLSP list.
 
 If dpcc is selected as the Code Insight provider for Delphi in the IDE options, the IDE asks only dpcc for Ctrl+click
 and “Find Declaration” (Alt+↑). This is the case in the Plugin and Server modes under Delphi 13. With DelphiLSP (the
-default; in Delphi 12 also in the Plugin and Server modes), the IDE jumps through DelphiLSP as usual; dpcc is not
-involved.
+default; in Delphi 12 also in the Plugin and Server modes), the IDE jumps through DelphiLSP as usual. dpcc is not
+involved; in Delphi 12 it only helps out when the IDE does not jump (see
+[Helping out in Delphi 12](#helping-out-in-delphi-12)).
 
 - From a usage, dpcc jumps to the declaration (for methods the one in the class or in the interface section). If the
   position is already on the declaration itself, it goes to the implementation, and from there back. For overloads,
@@ -130,6 +131,18 @@ in the IDE options); dpcc is then off on OK in Delphi 13 if the IDE takes the pr
 field, otherwise from the next start. In Delphi 12 the message only appears in the session in which dpcc sets a
 formerly entered provider dpcc back to DelphiLSP; after that Error Insight and Ctrl+click come from DelphiLSP there,
 in the Plugin and Server modes too.
+
+### Helping out in Delphi 12
+
+In Delphi 12 the IDE asks only DelphiLSP for Ctrl+click, in the Plugin and Server modes too; if DelphiLSP does not
+know the target, the IDE does not jump. With “Ctrl+click: help out when the IDE does not jump” (dpcc page, IDE
+section, on by default), dpcc asks its own language server in the background on a Ctrl+left click on a word and jumps
+by itself if, 0.3 seconds after the mouse button is released, the IDE is still in the same file at the clicked
+position. If the IDE has jumped, if the target is the clicked position itself, or if you clicked again or typed in the
+meantime, dpcc does nothing; if the IDE exceptionally jumps only after dpcc, its jump counts. “Find Declaration”
+(Alt+↑) stays with DelphiLSP. Each such click is one line in `dpcc.log` with its outcome (“Gehe zu Definition:
+Nachhelfen: Sprung von dpcc: …”, “… IDE ist selbst gesprungen – nichts getan”, “… kein Ziel (…)” or “… verworfen:
+…”; log lines are not translated).
 
 ## The list
 

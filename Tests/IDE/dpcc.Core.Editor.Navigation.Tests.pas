@@ -13,6 +13,10 @@
 // - Rückmeldung zu einem Sprung ohne Ziel: Meldungstexte je Grund aus dpcc/noTarget (mit Name, Zusatz zum Index),
 //   gegen Fluten dieselbe Meldung nicht hintereinander, Zeile fürs dpcc.log ohne Pfad und mit gekennzeichneten
 //   Namen.
+// - Nachhelfen (TDpccAssistJump; Delphi 12, dpcc neben DelphiLSP): Strg+Linksklick auf ein Wort fragt dpcc im
+//   Hintergrund; gesprungen wird nur, wenn die Antwort da ist, die Frist seit dem Loslassen der Maustaste um ist und
+//   die IDE noch an der Klickstelle steht. IDE schon gesprungen, Ziel an der Klickstelle, neuerer Klick, Eingabe,
+//   Einstellung aus oder dpcc als Manager: nichts.
 
 interface
 
@@ -78,6 +82,41 @@ type
     /// </summary>
     [Test]
     procedure LogLineHasNoPathAndMarksNames;
+    /// <summary>Nachhelfen: nur Strg+Linksklick (ohne Umschalt, Alt, Doppelklick) auf ein Wort.</summary>
+    [Test]
+    procedure AssistGateNeedsCtrlLeftClickOnWord;
+    /// <summary>Nachhelfen: Einstellung aus, dpcc als Code-Insight-Manager (Delphi 13) oder Betriebsart Aus: nichts.
+    /// </summary>
+    [Test]
+    procedure AssistGateOffForSettingManagerAndMode;
+    /// <summary>Nachhelfen: Antwort da, Frist um, die IDE steht noch an der Klickstelle (oder der Cursor noch an
+    /// seiner Ausgangsstelle): dpcc springt.</summary>
+    [Test]
+    procedure AssistJumpsWhenIdeStayed;
+    /// <summary>Nachhelfen: Die IDE ist schon gesprungen (andere Datei aktiv, Cursor woanders, keine Ansicht): nichts,
+    /// sofort und auch ohne Antwort.</summary>
+    [Test]
+    procedure AssistDoesNothingWhenIdeJumped;
+    /// <summary>Nachhelfen: Eine Antwort vor Ablauf der Frist wartet; ebenso, solange die Maustaste gedrückt ist. Die
+    /// Frist zählt ab dem Loslassen und liegt zwischen 250 und 400 ms.</summary>
+    [Test]
+    procedure AssistWaitsForGraceAfterRelease;
+    /// <summary>Nachhelfen: Ohne Antwort warten, nach der Obergrenze verwerfen (zu spät).</summary>
+    [Test]
+    procedure AssistWaitsForAnswerUntilTooOld;
+    /// <summary>Nachhelfen: Ein neuerer Klick (oder Sprungwunsch) lässt den älteren verfallen.</summary>
+    [Test]
+    procedure AssistNewerClickSupersedesOlder;
+    /// <summary>Nachhelfen: Liegt das Ziel im Wort der Klickstelle (Deklaration), geschieht nichts; ein Ziel in
+    /// derselben Zeile außerhalb des Worts ist ein Sprung.</summary>
+    [Test]
+    procedure AssistTargetAtClickDoesNothing;
+    /// <summary>Nachhelfen: kein Ziel, gezogene Maus und geänderter Text führen nie zu einem Sprung.</summary>
+    [Test]
+    procedure AssistNoTargetDragAndEditNeverJump;
+    /// <summary>Nachhelfen: Zeilen fürs Protokoll, Dateien ohne Pfad und gekennzeichnet.</summary>
+    [Test]
+    procedure AssistResultTextsForTheLog;
   end;
 
 implementation
@@ -396,6 +435,324 @@ begin
   Assert.AreEqual('Gehe zu Definition: kein Ziel (Grund unbekannt) nach 0 ms, - 0:1 (Cursor)',
     TLogMarks.Plain(TDpccGotoLog.Line(TDpccGotoLog.NoTargetOutcome(NoTarget(TDpccNoTargetReason.Unknown, '', False)),
     0, '', 0, 0, False)));
+end;
+
+const
+  /// <summary>Drücken der Maustaste im Beispiel (Uhr der Tests) und ihr Loslassen 90 ms später.</summary>
+  cAssistClickMs = 500000;
+  cAssistReleaseMs = cAssistClickMs + 90;
+  cAssistMaxAgeMs = 10000;
+  cAssistFile = 'C:\P\Vcl.ComCtrls.pas';
+  cAssistTarget = 'C:\Delphi\source\rtl\common\System.UITypes.pas';
+
+/// <summary>Strg+Klick auf „UITypes“ in „  dowFriday = System.UITypes.TCalDayOfWeek.dowFriday;“ (Zeile 35, Zeichen
+/// 21 bis 28), der Cursor stand in Zeile 10 im Wort 2 bis 6. Die Antwort (System.UITypes.pas 1:1) kam nach 40 ms, die
+/// Maustaste ist seit cAssistReleaseMs los.</summary>
+function AssistClick: TDpccAssistState;
+begin
+  Result := Default(TDpccAssistState);
+  Result.Origin.Generation := 7;
+  Result.Origin.FileName := cAssistFile;
+  Result.Origin.CaretLine := 10;
+  Result.Origin.CaretCharacter := 4;
+  Result.Origin.CaretWordStart := 2;
+  Result.Origin.CaretWordEnd := 6;
+  Result.Origin.AtLine := 35;
+  Result.Origin.AtCharacter := 24;
+  Result.Origin.AtWordStart := 21;
+  Result.Origin.AtWordEnd := 28;
+  Result.Origin.AtMouse := True;
+  Result.Origin.StartedMs := cAssistClickMs;
+  Result.ReleasedMs := cAssistReleaseMs;
+  Result.Answered := True;
+  Result.Found := True;
+  Result.TargetFile := cAssistTarget;
+  Result.TargetLine := 0;
+  Result.TargetCharacter := 0;
+end;
+
+/// <summary>Zustand zur Zeit ANowMs: dieselbe Datei aktiv, der Cursor an der Klickstelle, kein neuerer Wunsch.
+/// </summary>
+function AssistNow(ANowMs: UInt64): TDpccGotoNow;
+begin
+  Result := Default(TDpccGotoNow);
+  Result.Generation := 7;
+  Result.FileName := cAssistFile;
+  Result.CaretLine := 35;
+  Result.CaretCharacter := 24;
+  Result.NowMs := ANowMs;
+  Result.ArrivedMs := cAssistClickMs + 40;
+end;
+
+/// <summary>Urteil mit der Frist und der Obergrenze der Tests.</summary>
+function AssistVerdict(const AState: TDpccAssistState; const ANow: TDpccGotoNow): TDpccAssistVerdict;
+begin
+  Result := TDpccAssistJump.Verdict(AState, ANow, TDpccAssistJump.cGraceMs, cAssistMaxAgeMs);
+end;
+
+procedure TDpccNavigationTests.AssistGateNeedsCtrlLeftClickOnWord;
+begin
+  Assert.AreEqual(Ord(TDpccAssistGate.Go), Ord(TDpccAssistJump.Gate(True, False, True, True, [ssCtrl, ssLeft],
+    True)), 'Strg+Linksklick auf ein Wort');
+  Assert.AreEqual(Ord(TDpccAssistGate.Go), Ord(TDpccAssistJump.Gate(True, False, True, True, [ssCtrl], True)),
+    'ohne ssLeft im Zustand');
+  Assert.AreEqual(Ord(TDpccAssistGate.NotCtrlLeft), Ord(TDpccAssistJump.Gate(True, False, True, True, [ssLeft],
+    True)), 'ohne Strg');
+  Assert.AreEqual(Ord(TDpccAssistGate.NotCtrlLeft), Ord(TDpccAssistJump.Gate(True, False, True, False,
+    [ssCtrl, ssRight], True)), 'rechte Maustaste');
+  Assert.AreEqual(Ord(TDpccAssistGate.NotCtrlLeft), Ord(TDpccAssistJump.Gate(True, False, True, True,
+    [ssCtrl, ssShift, ssLeft], True)), 'Strg+Umschalt');
+  Assert.AreEqual(Ord(TDpccAssistGate.NotCtrlLeft), Ord(TDpccAssistJump.Gate(True, False, True, True,
+    [ssCtrl, ssAlt, ssLeft], True)), 'AltGr');
+  Assert.AreEqual(Ord(TDpccAssistGate.NotCtrlLeft), Ord(TDpccAssistJump.Gate(True, False, True, True,
+    [ssCtrl, ssLeft, ssDouble], True)), 'Doppelklick');
+  Assert.AreEqual(Ord(TDpccAssistGate.NoWord), Ord(TDpccAssistJump.Gate(True, False, True, True, [ssCtrl, ssLeft],
+    False)), 'kein Wort unter der Maus');
+  Assert.AreEqual('', TDpccAssistJump.GateText(TDpccAssistGate.Go), 'Go ohne Text');
+  Assert.AreEqual('kein Wort unter der Maus', TDpccAssistJump.GateText(TDpccAssistGate.NoWord));
+end;
+
+procedure TDpccNavigationTests.AssistGateOffForSettingManagerAndMode;
+begin
+  // Einstellung aus: nichts, auch wenn sonst alles passt.
+  Assert.AreEqual(Ord(TDpccAssistGate.SettingOff), Ord(TDpccAssistJump.Gate(True, False, False, True,
+    [ssCtrl, ssLeft], True)), 'Einstellung aus');
+  // dpcc ist der Manager (Delphi 13): Die IDE fragt GotoDefinition, kein Nachhelfen, auch mit Einstellung an.
+  Assert.AreEqual(Ord(TDpccAssistGate.IsManager), Ord(TDpccAssistJump.Gate(True, True, True, True, [ssCtrl, ssLeft],
+    True)), 'dpcc ist Manager');
+  Assert.AreEqual(Ord(TDpccAssistGate.IsManager), Ord(TDpccAssistJump.Gate(True, True, False, True,
+    [ssCtrl, ssLeft], True)), 'Manager vor der Einstellung');
+  // Betriebsart Aus: dpcc arbeitet nicht.
+  Assert.AreEqual(Ord(TDpccAssistGate.NotWorking), Ord(TDpccAssistJump.Gate(False, False, True, True,
+    [ssCtrl, ssLeft], True)), 'Betriebsart Aus');
+  Assert.Contains(TDpccAssistJump.GateText(TDpccAssistGate.SettingOff), 'aus');
+  Assert.Contains(TDpccAssistJump.GateText(TDpccAssistGate.IsManager), 'Manager');
+end;
+
+procedure TDpccNavigationTests.AssistJumpsWhenIdeStayed;
+var
+  mNow: TDpccGotoNow;
+begin
+  // Frist um, Cursor an der Klickstelle (die IDE hat ihn beim Klick dorthin gesetzt).
+  mNow := AssistNow(cAssistReleaseMs + TDpccAssistJump.cGraceMs);
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Jump), Ord(AssistVerdict(AssistClick, mNow)), 'Cursor an der Klickstelle');
+  // Irgendwo im Wort der Klickstelle, auch direkt dahinter.
+  mNow.CaretCharacter := 28;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Jump), Ord(AssistVerdict(AssistClick, mNow)), 'hinter dem Wort');
+  // Die IDE hat den Cursor beim Strg+Klick nicht versetzt: Er steht noch im Wort der Ausgangsstelle.
+  mNow.CaretLine := 10;
+  mNow.CaretCharacter := 3;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Jump), Ord(AssistVerdict(AssistClick, mNow)), 'Cursor an der Ausgangsstelle');
+  // Lange nach der Frist, solange die Antwort rechtzeitig kam.
+  mNow := AssistNow(cAssistReleaseMs + 5000);
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Jump), Ord(AssistVerdict(AssistClick, mNow)), 'später');
+end;
+
+procedure TDpccNavigationTests.AssistDoesNothingWhenIdeJumped;
+var
+  mState: TDpccAssistState;
+  mNow: TDpccGotoNow;
+begin
+  // Die IDE hat die Zieldatei schon geöffnet.
+  mNow := AssistNow(cAssistReleaseMs + TDpccAssistJump.cGraceMs);
+  mNow.FileName := cAssistTarget;
+  mNow.CaretLine := 1;
+  mNow.CaretCharacter := 0;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.IdeJumped), Ord(AssistVerdict(AssistClick, mNow)), 'andere Datei aktiv');
+  // Sprung innerhalb derselben Datei: Der Cursor steht woanders.
+  mNow := AssistNow(cAssistReleaseMs + TDpccAssistJump.cGraceMs);
+  mNow.CaretLine := 60;
+  mNow.CaretCharacter := 4;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.IdeJumped), Ord(AssistVerdict(AssistClick, mNow)), 'Cursor woanders');
+  // Dieselbe Zeile, anderes Wort („System“ vor „UITypes“).
+  mNow.CaretLine := 35;
+  mNow.CaretCharacter := 16;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.IdeJumped), Ord(AssistVerdict(AssistClick, mNow)), 'anderes Wort');
+  // Keine Editoransicht mehr.
+  mNow := AssistNow(cAssistReleaseMs + TDpccAssistJump.cGraceMs);
+  mNow.FileName := '';
+  mNow.CaretLine := 0;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.IdeJumped), Ord(AssistVerdict(AssistClick, mNow)), 'keine Ansicht');
+  // Sofort: schon vor der Antwort und vor Ablauf der Frist, auch mit gedrückter Taste.
+  mState := AssistClick;
+  mState.Answered := False;
+  mState.Found := False;
+  mState.ReleasedMs := 0;
+  mNow := AssistNow(cAssistClickMs + 20);
+  mNow.ArrivedMs := 0;
+  mNow.FileName := cAssistTarget;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.IdeJumped), Ord(AssistVerdict(mState, mNow)), 'vor der Antwort');
+end;
+
+procedure TDpccNavigationTests.AssistWaitsForGraceAfterRelease;
+var
+  mState: TDpccAssistState;
+  mGrace: Integer;
+begin
+  // Über eine Variable: Der Vergleich einer Konstanten wäre für den Compiler immer wahr (W1022).
+  mGrace := TDpccAssistJump.cGraceMs;
+  Assert.IsTrue((mGrace >= 250) and (mGrace <= 400), 'Frist 250 bis 400 ms');
+  // Die Antwort kam nach 40 ms, also lange vor der Frist: warten bis zu ihrem Ablauf.
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Wait), Ord(AssistVerdict(AssistClick, AssistNow(cAssistReleaseMs))),
+    'beim Loslassen');
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Wait), Ord(AssistVerdict(AssistClick,
+    AssistNow(cAssistReleaseMs + TDpccAssistJump.cGraceMs - 1))), 'ein Tick vor der Frist');
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Jump), Ord(AssistVerdict(AssistClick,
+    AssistNow(cAssistReleaseMs + TDpccAssistJump.cGraceMs))), 'mit Ablauf der Frist');
+  // Die Frist zählt ab dem Loslassen, nicht ab dem Drücken: 300 ms nach dem Drücken ist sie noch nicht um.
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Wait), Ord(AssistVerdict(AssistClick,
+    AssistNow(cAssistClickMs + TDpccAssistJump.cGraceMs))), 'ab dem Drücken gezählt zu früh');
+  // Maustaste noch gedrückt: warten, auch lange nach der Antwort.
+  mState := AssistClick;
+  mState.ReleasedMs := 0;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Wait), Ord(AssistVerdict(mState, AssistNow(cAssistClickMs + 5000))),
+    'Taste gedrückt');
+  // Eine kürzere Frist des Aufrufers gilt.
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Jump), Ord(TDpccAssistJump.Verdict(AssistClick,
+    AssistNow(cAssistReleaseMs + 10), 10, cAssistMaxAgeMs)), 'Frist 10 ms');
+end;
+
+procedure TDpccNavigationTests.AssistWaitsForAnswerUntilTooOld;
+var
+  mState: TDpccAssistState;
+  mNow: TDpccGotoNow;
+begin
+  mState := AssistClick;
+  mState.Answered := False;
+  mState.Found := False;
+  // Frist längst um, aber keine Antwort: warten.
+  mNow := AssistNow(cAssistReleaseMs + 2000);
+  mNow.ArrivedMs := 0;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Wait), Ord(AssistVerdict(mState, mNow)), 'ohne Antwort');
+  mNow.NowMs := cAssistClickMs + cAssistMaxAgeMs;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Wait), Ord(AssistVerdict(mState, mNow)), 'genau an der Obergrenze');
+  mNow.NowMs := cAssistClickMs + cAssistMaxAgeMs + 1;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.TooOld), Ord(AssistVerdict(mState, mNow)), 'über der Obergrenze');
+  // Eine Antwort, die erst nach der Obergrenze ankam, gilt nicht mehr.
+  mState := AssistClick;
+  mNow := AssistNow(cAssistClickMs + cAssistMaxAgeMs + 500);
+  mNow.ArrivedMs := cAssistClickMs + cAssistMaxAgeMs + 400;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.TooOld), Ord(AssistVerdict(mState, mNow)), 'Antwort zu spät');
+  // Kam sie rechtzeitig, zählt nur ihre Ankunft, nicht die Zeit bis zur Prüfung.
+  mNow.ArrivedMs := cAssistClickMs + 40;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Jump), Ord(AssistVerdict(mState, mNow)), 'rechtzeitige Antwort');
+end;
+
+procedure TDpccNavigationTests.AssistNewerClickSupersedesOlder;
+var
+  mNow: TDpccGotoNow;
+  mState: TDpccAssistState;
+begin
+  // Der zweite Klick hat die Generation erhöht: Der erste verfällt, obwohl sonst alles für einen Sprung spricht.
+  mNow := AssistNow(cAssistReleaseMs + TDpccAssistJump.cGraceMs);
+  mNow.Generation := 8;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Superseded), Ord(AssistVerdict(AssistClick, mNow)), 'älterer Klick');
+  // Der neuere selbst gilt.
+  mState := AssistClick;
+  mState.Origin.Generation := 8;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Jump), Ord(AssistVerdict(mState, mNow)), 'neuerer Klick');
+  // Auch ohne Antwort und mit gedrückter Taste sofort verworfen.
+  mState := AssistClick;
+  mState.Answered := False;
+  mState.ReleasedMs := 0;
+  mNow := AssistNow(cAssistClickMs + 5);
+  mNow.Generation := 9;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Superseded), Ord(AssistVerdict(mState, mNow)), 'sofort');
+end;
+
+procedure TDpccNavigationTests.AssistTargetAtClickDoesNothing;
+var
+  mState: TDpccAssistState;
+  mNow: TDpccGotoNow;
+begin
+  // Klick auf das linke „dowFriday“ (Zeichen 2 bis 11): Das Ziel ist diese Deklaration selbst.
+  mState := AssistClick;
+  mState.Origin.AtCharacter := 5;
+  mState.Origin.AtWordStart := 2;
+  mState.Origin.AtWordEnd := 11;
+  mState.TargetFile := 'c:\p\VCL.COMCTRLS.pas';
+  mState.TargetLine := 34;
+  mState.TargetCharacter := 2;
+  mNow := AssistNow(cAssistReleaseMs + TDpccAssistJump.cGraceMs);
+  mNow.CaretCharacter := 5;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.AtClick), Ord(AssistVerdict(mState, mNow)), 'Ziel = Klickstelle');
+  // Schon vor der Frist entschieden: Es gibt nichts abzuwarten.
+  mNow := AssistNow(cAssistReleaseMs);
+  mNow.CaretCharacter := 5;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.AtClick), Ord(AssistVerdict(mState, mNow)), 'vor der Frist');
+  mNow := AssistNow(cAssistReleaseMs + TDpccAssistJump.cGraceMs);
+  mNow.CaretCharacter := 5;
+  // Ziel in derselben Zeile, aber in einem anderen Wort: ein Sprung.
+  mState.TargetCharacter := 43;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Jump), Ord(AssistVerdict(mState, mNow)), 'anderes Wort der Zeile');
+  // Dieselbe Stelle in einer anderen Datei: ein Sprung.
+  mState.TargetCharacter := 2;
+  mState.TargetFile := 'C:\Q\Vcl.ComCtrls.pas';
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Jump), Ord(AssistVerdict(mState, mNow)), 'andere Datei');
+  // Andere Zeile derselben Datei: ein Sprung.
+  mState.TargetFile := cAssistFile;
+  mState.TargetLine := 33;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Jump), Ord(AssistVerdict(mState, mNow)), 'andere Zeile');
+end;
+
+procedure TDpccNavigationTests.AssistNoTargetDragAndEditNeverJump;
+var
+  mState: TDpccAssistState;
+  mNow: TDpccGotoNow;
+begin
+  mNow := AssistNow(cAssistReleaseMs + TDpccAssistJump.cGraceMs);
+  // dpcc kennt kein Ziel.
+  mState := AssistClick;
+  mState.Found := False;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.NoTarget), Ord(AssistVerdict(mState, mNow)), 'kein Ziel');
+  // Mit gedrückter Taste gezogen: kein Klick.
+  mState := AssistClick;
+  mState.Dragged := True;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Dragged), Ord(AssistVerdict(mState, mNow)), 'gezogen');
+  // Eingabe an der Klickstelle seit dem Klick.
+  mState := AssistClick;
+  mState.Edited := True;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.Edited), Ord(AssistVerdict(mState, mNow)), 'Text geändert');
+  // Die IDE ist gesprungen und der Text der alten Zeile wurde nicht geprüft: „IDE gesprungen“ geht vor.
+  mNow.FileName := cAssistTarget;
+  Assert.AreEqual(Ord(TDpccAssistVerdict.IdeJumped), Ord(AssistVerdict(mState, mNow)), 'IDE gesprungen vor Text');
+end;
+
+procedure TDpccNavigationTests.AssistResultTextsForTheLog;
+var
+  mState: TDpccAssistState;
+  mNow: TDpccGotoNow;
+  mText: string;
+begin
+  mState := AssistClick;
+  mState.TargetLine := 59;
+  mState.TargetCharacter := 4;
+  mNow := AssistNow(cAssistReleaseMs + TDpccAssistJump.cGraceMs);
+  mText := TDpccAssistJump.ResultText(TDpccAssistVerdict.Jump, mState, mNow);
+  Assert.IsTrue(TLogMarks.HasMarks(mText), 'Datei gekennzeichnet');
+  Assert.AreEqual('Sprung von dpcc: System.UITypes.pas 60:5', TLogMarks.Plain(mText));
+  Assert.IsFalse(mText.Contains('rtl'), 'ohne Pfad');
+  // IDE gesprungen: wohin sie steht.
+  mNow.FileName := cAssistTarget;
+  mText := TDpccAssistJump.ResultText(TDpccAssistVerdict.IdeJumped, mState, mNow);
+  Assert.AreEqual('IDE ist selbst gesprungen – nichts getan (jetzt aktiv: System.UITypes.pas)',
+    TLogMarks.Plain(mText));
+  mNow := AssistNow(cAssistReleaseMs);
+  mNow.CaretLine := 60;
+  mNow.CaretCharacter := 4;
+  Assert.AreEqual('IDE ist selbst gesprungen – nichts getan (Cursor jetzt 60:5)',
+    TDpccAssistJump.ResultText(TDpccAssistVerdict.IdeJumped, mState, mNow));
+  mNow.FileName := '';
+  Assert.StartsWith('IDE ist selbst gesprungen – nichts getan',
+    TDpccAssistJump.ResultText(TDpccAssistVerdict.IdeJumped, mState, mNow));
+  Assert.AreEqual('kein Ziel', TDpccAssistJump.ResultText(TDpccAssistVerdict.NoTarget, mState, mNow));
+  Assert.AreEqual('Ziel ist die Klickstelle selbst – nichts getan',
+    TDpccAssistJump.ResultText(TDpccAssistVerdict.AtClick, mState, mNow));
+  Assert.StartsWith('verworfen: ', TDpccAssistJump.ResultText(TDpccAssistVerdict.Superseded, mState, mNow));
+  Assert.StartsWith('verworfen: ', TDpccAssistJump.ResultText(TDpccAssistVerdict.Edited, mState, mNow));
+  Assert.StartsWith('verworfen: ', TDpccAssistJump.ResultText(TDpccAssistVerdict.Dragged, mState, mNow));
+  Assert.StartsWith('verworfen: ', TDpccAssistJump.ResultText(TDpccAssistVerdict.TooOld, mState, mNow));
+  Assert.AreEqual('wartet', TDpccAssistJump.ResultText(TDpccAssistVerdict.Wait, mState, mNow));
 end;
 
 initialization

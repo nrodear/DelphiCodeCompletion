@@ -28,6 +28,9 @@
 // Seit K2 zwanzig Optionen: im Abschnitt Beim Übernehmen hinter „Klammern bei Methoden ergänzen“ der Schalter
 // „Argumente beim Übernehmen vorbelegen“ (DWORD ArgumentPlaceholders, nur Plugin, Vorgabe aus); OK schreibt achtzehn
 // Werte in die Registry.
+// Seit dem Nachhelfen einundzwanzig Optionen: im Abschnitt IDE zwischen „Jetzt prüfen“ und „Ablauf protokollieren“ der
+// Schalter „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ (DWORD CtrlClickAssist, Vorgabe an); OK schreibt
+// neunzehn Werte in die Registry.
 
 interface
 
@@ -67,6 +70,11 @@ type
     /// geladen nach dem Lernen, fehlt der Wert, gilt die Vorgabe; nicht nach settings.json umgeleitet.</summary>
     [Test]
     procedure CompleteStatementStoredInRegistry;
+    /// <summary>Nachhelfen: „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ (DWORD CtrlClickAssist): Vorgabe an,
+    /// gespeichert und geladen vor „Ablauf protokollieren“, ein von Hand gesetzter Registry-Wert gilt, fehlt er, gilt
+    /// die Vorgabe; nicht nach settings.json umgeleitet.</summary>
+    [Test]
+    procedure CtrlClickAssistStoredInRegistry;
     /// <summary>K1: Der alte Wert CompleteStatement (früherer Befehl gleichen Namens in alten Profilen) wird nicht
     /// gelesen: CompleteStatement = 0 lässt den Befehl an, erst StatementCommand = 0 schaltet ihn aus; Save lässt den
     /// alten Wert stehen.</summary>
@@ -192,14 +200,14 @@ const
   // Abschnitt IDE; seit CI-OPT „Nach dem Punkt automatisch öffnen“ zuerst und „Reservierte Wörter in der Liste
   // zeigen“ vor dem Lernen im Abschnitt Vervollständigung; seit K2 „Argumente beim Übernehmen vorbelegen“ hinter den
   // Klammern.
-  cSections: array[0..23] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
+  cSections: array[0..24] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
     psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCommit,
-    psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex, psIndex, psIde, psIde);
-  cNames: array[0..23] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
+    psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex, psIndex, psIde, psIde, psIde);
+  cNames: array[0..24] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
     'VisibleRows', 'ListWidth', 'CompletionDocs', 'CompletionKeywords', 'IdeTemplates', 'Learning', 'ResetHistory',
     'StatementCommand', 'AutoParentheses', 'ArgumentPlaceholders',
     'CommitCharacters', 'AutoUses', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues', 'PopupLook',
-    'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'Diagnose');
+    'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'CtrlClickAssist', 'Diagnose');
 var
   mIndex, mOptions, mButtons: Integer;
   mName: string;
@@ -221,15 +229,19 @@ begin
       Inc(mOptions);
     end;
   end;
-  Assert.AreEqual(20, mOptions, 'Optionen unter dem Hauptschalter');
+  Assert.AreEqual(21, mOptions, 'Optionen unter dem Hauptschalter');
   Assert.AreEqual(3, mButtons, 'Knöpfe');
   Assert.AreEqual(cPageResetHistory, cPageItems[10].Name);
   Assert.AreEqual(cPageRebuildIndex, cPageItems[21].Name);
   Assert.AreEqual(cPageCheckIde, cPageItems[22].Name);
   // LOG1: „Ablauf protokollieren (Log)“ als Einstellung zuletzt im Abschnitt IDE, unter dem Registry-Namen Diagnose.
-  Assert.AreEqual('Diagnose', cPageItems[23].Name, 'Ablauf protokollieren');
-  Assert.AreEqual(Ord(psIde), Ord(cPageItems[23].Section), 'Diagnose: Abschnitt');
-  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[23].Kind), 'Diagnose: Einstellung');
+  Assert.AreEqual('Diagnose', cPageItems[24].Name, 'Ablauf protokollieren');
+  Assert.AreEqual(Ord(psIde), Ord(cPageItems[24].Section), 'Diagnose: Abschnitt');
+  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[24].Kind), 'Diagnose: Einstellung');
+  // Nachhelfen: zwischen „Jetzt prüfen“ und „Ablauf protokollieren“, unter seinem Registry-Namen.
+  Assert.AreEqual(TDpccPluginSettings.cCtrlClickAssistName, cPageItems[23].Name, 'Strg+Klick: nachhelfen');
+  Assert.AreEqual(Ord(psIde), Ord(cPageItems[23].Section), 'CtrlClickAssist: Abschnitt');
+  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[23].Kind), 'CtrlClickAssist: Einstellung');
   // LOOK1: letzte Option im Abschnitt Parameter-Hint und Tooltip, direkt vor dem Abschnitt Index.
   Assert.AreEqual('PopupLook', cPageItems[19].Name, 'Darstellung der Popups');
   Assert.AreEqual(Ord(psHints), Ord(cPageItems[19].Section), 'PopupLook: Abschnitt');
@@ -250,10 +262,10 @@ begin
   // IDE-Vorlagen: direkt hinter den reservierten Wörtern, unter ihrem Registry-Namen.
   Assert.AreEqual(TDpccPluginSettings.cIdeTemplatesName, cPageItems[8].Name, 'Code-Vorlagen der IDE');
   Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[8].Kind), 'IdeTemplates: Einstellung');
-  Assert.AreEqual(21, Integer(Length(TDpccCompletionView.SettingNames)), 'Einstellungen samt Hauptschalter');
+  Assert.AreEqual(22, Integer(Length(TDpccCompletionView.SettingNames)), 'Einstellungen samt Hauptschalter');
   // Gespeichert werden genau die Einstellungen der Seite, jede einmal.
   mStored := TDpccPluginSettings.StoredNames;
-  Assert.AreEqual(21, Integer(Length(mStored)), 'gespeicherte Namen: ' + string.Join(', ', mStored));
+  Assert.AreEqual(22, Integer(Length(mStored)), 'gespeicherte Namen: ' + string.Join(', ', mStored));
   for mName in TDpccCompletionView.SettingNames do
   begin
     Assert.IsTrue(MatchText(mName, mStored), mName + ' gespeichert');
@@ -290,11 +302,11 @@ begin
   mRouted := TDpccRoutedSettingsStore.Create(mRegistry, cBefore);
   mStore := mRouted;
   mSettings.Save(mStore);
-  // Registry: genau die achtzehn Werte der Seite (Hauptschalter und siebzehn Optionen samt PopupLook seit LOOK1,
+  // Registry: genau die neunzehn Werte der Seite (Hauptschalter und achtzehn Optionen samt PopupLook seit LOOK1,
   // Diagnose seit LOG1, OpenAfterDot seit CI-OPT, CompletionDocs seit P1, IdeTemplates seit den IDE-Vorlagen,
-  // StatementCommand seit K1 und ArgumentPlaceholders seit K2; Quellordner, reservierte Wörter und seit S1 AutoUses
-  // liegen in der Datei).
-  Assert.AreEqual(18, Integer(Length(mRegistry.Names)), 'Registry: ' + string.Join(', ', mRegistry.Names));
+  // StatementCommand seit K1, ArgumentPlaceholders seit K2 und CtrlClickAssist seit dem Nachhelfen; Quellordner,
+  // reservierte Wörter und seit S1 AutoUses liegen in der Datei).
+  Assert.AreEqual(19, Integer(Length(mRegistry.Names)), 'Registry: ' + string.Join(', ', mRegistry.Names));
   for mName in RegistryPageNames do
   begin
     Assert.IsTrue(MatchText(mName, mRegistry.Names), mName + ' in der Registry');
@@ -434,7 +446,7 @@ begin
   begin
     Assert.AreEqual('alt', mStore.Text(mName), mName + ' bleibt liegen');
   end;
-  Assert.AreEqual(Integer(Length(cOldIntegers) + Length(cOldStrings) + 21), Integer(Length(mStore.Names)),
+  Assert.AreEqual(Integer(Length(cOldIntegers) + Length(cOldStrings) + 22), Integer(Length(mStore.Names)),
     'nur die Seite dazu');
   // In einen leeren Speicher: keiner der alten Namen.
   mSaved := TDpccMemorySettingsStore.FromSettings(mSettings);
@@ -948,6 +960,55 @@ begin
     'nach Learning');
   Assert.AreEqual('AutoParentheses', mStored[IndexText(TDpccPluginSettings.cCompleteStatementName, mStored) + 1],
     'vor AutoParentheses');
+end;
+
+procedure TDpccCompletionViewTests.CtrlClickAssistStoredInRegistry;
+var
+  mRegistry: IDpccMemorySettingsStore;
+  mRouted: TDpccRoutedSettingsStore;
+  mStore: IDpccSettingsStore;
+  mSettings, mLoaded: TDpccPluginSettings;
+  mSetting: TDpccRoutedSetting;
+  mStored: TArray<string>;
+begin
+  Assert.AreEqual('CtrlClickAssist', TDpccPluginSettings.cCtrlClickAssistName, 'Registry-Name');
+  Assert.IsTrue(TDpccPluginSettings.Defaults.CtrlClickAssist, 'Vorgabe an');
+  // Fehlt der Wert, gilt die Vorgabe.
+  mLoaded := TDpccPluginSettings.Defaults;
+  mLoaded.CtrlClickAssist := False;
+  mRegistry := TDpccMemorySettingsStore.Create;
+  mLoaded.Load(mRegistry);
+  Assert.IsTrue(mLoaded.CtrlClickAssist, 'fehlender Wert: Vorgabe');
+  // In der Registry, nicht in settings.json.
+  Assert.IsFalse(TDpccSettingsScopes.TryRouted(TDpccPluginSettings.cCtrlClickAssistName, mSetting), 'umgeleitet');
+  mSettings := TDpccPluginSettings.Defaults;
+  mSettings.CtrlClickAssist := False;
+  mRegistry := TDpccMemorySettingsStore.Create;
+  mRouted := TDpccRoutedSettingsStore.Create(mRegistry, '{"language": "de"}');
+  mStore := mRouted;
+  mSettings.Save(mStore);
+  Assert.IsTrue(mRegistry.HasInteger(TDpccPluginSettings.cCtrlClickAssistName), 'DWORD');
+  Assert.AreEqual('0', mRegistry.Text(TDpccPluginSettings.cCtrlClickAssistName), 'aus gespeichert');
+  Assert.IsFalse(ContainsText(mRouted.Text, 'ssist'), 'nicht in settings.json: ' + mRouted.Text);
+  mLoaded := TDpccPluginSettings.Defaults;
+  mLoaded.Load(mStore);
+  Assert.IsFalse(mLoaded.CtrlClickAssist, 'geladen aus');
+  mLoaded.CtrlClickAssist := True;
+  mLoaded.Save(mStore);
+  Assert.AreEqual('1', mRegistry.Text(TDpccPluginSettings.cCtrlClickAssistName), 'an gespeichert');
+  // Von Hand gesetzter Registry-Wert gilt (0 = aus, jeder andere Wert = an).
+  mRegistry := TDpccMemorySettingsStore.Create;
+  mRegistry.WriteInteger(TDpccPluginSettings.cCtrlClickAssistName, 0);
+  mLoaded.Load(mRegistry);
+  Assert.IsFalse(mLoaded.CtrlClickAssist, 'von Hand aus');
+  // Die übrigen Werte bleiben unberührt.
+  Assert.IsTrue(mLoaded.HoverTooltip and not mLoaded.Diagnose, 'übrige Vorgaben');
+  // Reihenfolge wie auf der Seite: nach den Quellordnern, direkt vor „Ablauf protokollieren“ (bleibt zuletzt).
+  mStored := TDpccPluginSettings.StoredNames;
+  Assert.AreEqual(TDpccPluginSettings.cCtrlClickAssistName, mStored[IndexText('IndexExtraSourceFolders', mStored) + 1],
+    'nach IndexExtraSourceFolders');
+  Assert.AreEqual('Diagnose', mStored[IndexText(TDpccPluginSettings.cCtrlClickAssistName, mStored) + 1],
+    'vor Diagnose');
 end;
 
 procedure TDpccCompletionViewTests.OldCompleteStatementValueIgnored;

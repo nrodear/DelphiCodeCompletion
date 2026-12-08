@@ -93,7 +93,8 @@ Betriebsarten Plugin und Server gewählt; dort öffnet das zweite Strg+Leertaste
 Ist in den Optionen der IDE dpcc als Code-Insight-Anbieter für Delphi gewählt, fragt die IDE für Strg+Klick und
 „Deklaration suchen“ (Alt+↑) nur dpcc. Das ist in den Betriebsarten Plugin und Server unter Delphi 13 der Fall. Mit
 DelphiLSP (Vorgabe; in Delphi 12 auch in den Betriebsarten Plugin und Server) springt die IDE wie gewohnt über
-DelphiLSP; dpcc ist daran nicht beteiligt.
+DelphiLSP. dpcc ist daran nicht beteiligt; in Delphi 12 hilft es nur nach, wenn die IDE nicht springt (siehe
+[Nachhelfen in Delphi 12](#nachhelfen-in-delphi-12)).
 
 - Von einer Verwendung springt dpcc zur Deklaration (bei Methoden die in der Klasse bzw. im interface). Steht die
   Stelle schon auf der Deklaration selbst, geht es zur Implementierung, von dort wieder zurück. Bei Überladungen gilt
@@ -131,6 +132,17 @@ in den Optionen der IDE wieder DelphiLSP); dpcc ist dann in Delphi 13 mit OK sof
 ihrem Feld „Code Insight-Manager“ übernimmt, sonst ab dem nächsten Start. In Delphi 12 erscheint die Meldung nur
 noch in der Sitzung, in der dpcc einen früher eingetragenen Anbieter dpcc auf DelphiLSP zurückstellt; danach kommen
 Error Insight und Strg+Klick dort auch in den Betriebsarten Plugin und Server von DelphiLSP.
+
+### Nachhelfen in Delphi 12
+
+In Delphi 12 fragt die IDE für Strg+Klick auch in den Betriebsarten Plugin und Server nur DelphiLSP; kennt DelphiLSP
+das Ziel nicht, springt sie nicht. Mit „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ (Seite dpcc, Abschnitt
+IDE, Vorgabe an) fragt dpcc bei Strg+Linksklick auf ein Wort im Hintergrund seinen eigenen Sprachserver und springt
+selbst, wenn die IDE 0,3 Sekunden nach dem Loslassen der Maustaste noch in derselben Datei an der Klickstelle steht.
+Ist die IDE gesprungen, liegt das Ziel an der Klickstelle selbst oder wurde inzwischen neu geklickt oder getippt, tut
+dpcc nichts; springt die IDE ausnahmsweise erst nach dpcc, gilt ihr Sprung. „Deklaration suchen“ (Alt+↑) bleibt bei
+DelphiLSP. Jeder solche Klick steht mit seinem Ausgang als eine Zeile in `dpcc.log` („Gehe zu Definition: Nachhelfen:
+Sprung von dpcc: …“, „… IDE ist selbst gesprungen – nichts getan“, „… kein Ziel (…)“ oder „… verworfen: …“).
 
 ## Die Liste
 

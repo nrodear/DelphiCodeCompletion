@@ -14,11 +14,15 @@
 // erst danach) auf die Klickstelle setzt und ob ein Rechtsklick fürs Kontextmenü ihn versetzt, ist nicht geprüft.
 // Mit Diagnose = 1 schreibt GotoPlace dazu Strg, Cursor, Mausstelle und die gewählte Stelle ins Protokoll; der
 // nachgereichte Sprung den Cursor bei Ankunft. Ein Lauf klärt so die Annahmen.
+// Nachhelfen (TDpccAssistJump, Delphi 12 neben DelphiLSP): ClickPlace liest die Stelle eines Mausklicks aus den
+// Koordinaten der Editor-Benachrichtigung (nicht aus der Mausposition des Systems) und nur die betroffenen Zeilen,
+// nicht den ganzen Puffer – sie läuft bei jedem Strg+Linksklick in der Benachrichtigung der IDE.
 
 interface
 
 uses
   System.SysUtils,
+  Vcl.Controls,
   ToolsAPI,
   dpcc.Core.Lsp.Session,
   dpcc.Core.Lsp.LateAnswers,
@@ -83,6 +87,15 @@ type
     /// </summary>
     class function GotoPlace(const AView: IOTAEditView; const ADiagnose: TProc<string>;
       out APlace: TDpccGotoPlace): Boolean; static;
+    /// <summary>Stelle eines Mausklicks im Editor AEditor an AX/AY (Clientkoordinaten der Benachrichtigung): Ansicht,
+    /// Klickstelle, Cursor und Wortgrenzen wie GotoPlace, aber ohne den Puffertext (APlace.Text bleibt leer; wer
+    /// fragt, liest ihn dann). AOnWord: Unter der Maus steht ein Bezeichner (keine Zahl). False ohne Ansicht oder
+    /// außerhalb des Textes.</summary>
+    class function ClickPlace(const AEditor: TWinControl; AX, AY: Integer; out AView: IOTAEditView;
+      out APlace: TDpccGotoPlace; out AOnWord: Boolean): Boolean; static;
+    /// <summary>Text der Zeile ALine (1-basiert) der aktiven Editoransicht, wenn sie AFileName zeigt; sonst False.
+    /// </summary>
+    class function ActiveLineText(const AFileName: string; ALine: Integer; out AText: string): Boolean; static;
     /// <summary>Zustand für ein nachgereichtes Sprungziel: aktive Editoransicht (Datei, Cursor) mit AGeneration.
     /// </summary>
     class function GotoNow(AGeneration: Cardinal): TDpccGotoNow; static;
@@ -103,7 +116,6 @@ uses
   System.Types,
   System.Classes,
   System.StrUtils,
-  Vcl.Controls,
   ToolsAPI.Editor,
   dpcc.Text.Lines,
   dpcc.Text.DebugDisplay,
@@ -454,6 +466,80 @@ begin
   // Für das Urteil über eine nachgereichte Antwort: der Bezeichner an Klickstelle und Cursor (gleiches Wort genügt).
   TDpccLateGoto.WordRange(APlace.LineText, mAt.X, APlace.Origin.AtWordStart, APlace.Origin.AtWordEnd);
   TDpccLateGoto.WordRange(mCaretLineText, mCaret.X, APlace.Origin.CaretWordStart, APlace.Origin.CaretWordEnd);
+end;
+
+class function TDpccCodeInsightQueries.ClickPlace(const AEditor: TWinControl; AX, AY: Integer;
+  out AView: IOTAEditView; out APlace: TDpccGotoPlace; out AOnWord: Boolean): Boolean;
+var
+  mServices: INTACodeEditorServices;
+  mState: INTACodeEditorState;
+  mColumn, mVisibleLine, mLine, mCharacter, mWordStart: Integer;
+  mCursor: TOTAEditPos;
+  mTabStops: TDpccTabStops;
+  mCaretLineText: string;
+begin
+  Result := False;
+  AView := nil;
+  APlace := Default(TDpccGotoPlace);
+  AOnWord := False;
+  if (AEditor = nil) or not Supports(BorlandIDEServices, INTACodeEditorServices, mServices) then
+  begin
+    Exit;
+  end;
+  mState := mServices.EditorState[AEditor];
+  if (mState = nil) or not mState.PointToCharacterPos(Point(AX, AY), mColumn, mVisibleLine) then
+  begin
+    Exit;
+  end;
+  AView := mState.View;
+  mLine := mState.LineState[mVisibleLine].LogicalLineNum;
+  if (AView = nil) or (AView.Buffer = nil) or (mLine < 1) then
+  begin
+    AView := nil;
+    Exit;
+  end;
+  mTabStops := TDpccEditorBuffer.TabStops(AView.Buffer);
+  APlace.LineText := TDpccEditorBuffer.LineText(AView, mLine);
+  mCharacter := TLspSession.ColumnToIndex(APlace.LineText, mColumn, mTabStops);
+  APlace.Mouse := True;
+  APlace.Origin.FileName := AView.Buffer.FileName;
+  APlace.Origin.AtLine := mLine;
+  APlace.Origin.AtCharacter := mCharacter;
+  APlace.Origin.AtMouse := True;
+  APlace.Origin.StartedMs := TThread.GetTickCount64;
+  // Der Cursor beim Drücken der Maustaste: Ob die IDE ihn bei Strg+Klick auf die Klickstelle setzt, ist nicht
+  // geprüft; das Urteil lässt deshalb beide Wörter gelten (TDpccLateGoto.Verdict).
+  mCursor := AView.CursorPos;
+  mCaretLineText := TDpccEditorBuffer.LineText(AView, mCursor.Line);
+  APlace.Origin.CaretLine := mCursor.Line;
+  APlace.Origin.CaretCharacter := TLspSession.ColumnToIndex(mCaretLineText, mCursor.Col, mTabStops);
+  TDpccLateGoto.WordRange(mCaretLineText, APlace.Origin.CaretCharacter, APlace.Origin.CaretWordStart,
+    APlace.Origin.CaretWordEnd);
+  // Genau unter der Maus muss ein Bezeichner stehen (nicht nur direkt davor), und er beginnt nicht mit einer Ziffer.
+  if (mCharacter >= 0) and (mCharacter < Length(APlace.LineText)) and
+    TDpccWord.IsIdentifierChar(APlace.LineText[mCharacter + 1]) then
+  begin
+    TDpccLateGoto.WordRange(APlace.LineText, mCharacter, APlace.Origin.AtWordStart, APlace.Origin.AtWordEnd);
+    mWordStart := APlace.Origin.AtWordStart;
+    AOnWord := (mWordStart >= 0) and (mWordStart < Length(APlace.LineText)) and
+      not CharInSet(APlace.LineText[mWordStart + 1], ['0'..'9']);
+  end;
+  Result := True;
+end;
+
+class function TDpccCodeInsightQueries.ActiveLineText(const AFileName: string; ALine: Integer;
+  out AText: string): Boolean;
+var
+  mView: IOTAEditView;
+begin
+  AText := '';
+  mView := TDpccEditorBuffer.ActiveView;
+  Result := (mView <> nil) and (mView.Buffer <> nil) and SameFileName(mView.Buffer.FileName, AFileName) and
+    (ALine >= 1);
+  if Result then
+  begin
+    AText := TDpccEditorBuffer.LineText(mView, ALine);
+  end;
 end;
 
 class function TDpccCodeInsightQueries.GotoNow(AGeneration: Cardinal): TDpccGotoNow;

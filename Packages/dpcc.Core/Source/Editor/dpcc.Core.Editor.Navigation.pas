@@ -25,6 +25,13 @@
 //     Standardbelegung „Deklaration suchen“ und gehört der IDE; einfache Pfeile bewegen den Caret.
 //   - Tooltip (TDpccTooltipMouse): Mit gedrückter Strg-Taste lässt der dpcc-Tooltip die Maus durch (Strg+Klick auf
 //     ein Wort, das er verdeckt); Strg mit der Maus über dem Tooltip schließt ihn.
+//   - Nachhelfen (TDpccAssistJump): Delphi 12 fragt für Strg+Klick in den Betriebsarten Plugin und Server weiter
+//     DelphiLSP, dpcc ist dort nicht der Code-Insight-Manager und bekommt GotoDefinition nie. Mit der Einstellung
+//     „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ fragt dpcc beim Strg+Linksklick auf ein Wort sofort im
+//     Hintergrund und springt selbst, aber erst, wenn die Antwort da ist, cGraceMs seit dem Loslassen der Maustaste
+//     um sind und die IDE dann noch in derselben Datei an der Klickstelle steht. Ist die IDE gesprungen, liegt das
+//     Ziel an der Klickstelle oder kam ein neuerer Klick bzw. eine Eingabe dazwischen, tut dpcc nichts. Den Klick der
+//     IDE verschluckt dpcc nicht (die Mausereignisse des Editors haben in Delphi 12 kein Handled).
 
 interface
 
@@ -204,6 +211,102 @@ type
     /// <summary>Schließt die Taste AKey den offenen Tooltip? Jede Taste außer Umschalt, Strg und Alt allein; Strg
     /// aber, wenn die Maus über dem Tooltip steht (er verdeckt dann das Wort für Strg+Klick).</summary>
     class function KeyCloses(AKey: Word; AMouseOverTip: Boolean): Boolean; static;
+  end;
+
+  /// <summary>Ist ein Mausklick im Editor ein Fall fürs Nachhelfen (TDpccAssistJump.Gate)?</summary>
+  TDpccAssistGate = (
+    /// <summary>Ja: Strg+Linksklick auf ein Wort, dpcc arbeitet, ist nicht der Code-Insight-Manager, Einstellung an.
+    /// </summary>
+    Go,
+    /// <summary>Kein Strg+Linksklick (andere Maustaste, Umschalt oder Alt dazu, Doppelklick).</summary>
+    NotCtrlLeft,
+    /// <summary>dpcc arbeitet in dieser Sitzung nicht (Betriebsart Aus).</summary>
+    NotWorking,
+    /// <summary>dpcc ist selbst der Code-Insight-Manager (Delphi 13): Die IDE fragt GotoDefinition, alles bleibt wie
+    /// bisher.</summary>
+    IsManager,
+    /// <summary>Die Einstellung „Strg+Klick: nachhelfen …“ ist aus.</summary>
+    SettingOff,
+    /// <summary>Unter der Maus steht kein Wort.</summary>
+    NoWord);
+
+  /// <summary>Urteil der Regel „Nachhelfen“ über einen Strg+Klick (TDpccAssistJump.Verdict).</summary>
+  TDpccAssistVerdict = (
+    /// <summary>Noch nichts zu entscheiden: Antwort fehlt, Maustaste noch gedrückt oder Frist nicht um.</summary>
+    Wait,
+    /// <summary>dpcc springt zum Ziel.</summary>
+    Jump,
+    /// <summary>Die IDE ist selbst gesprungen (andere Datei aktiv oder Cursor woanders): nichts tun.</summary>
+    IdeJumped,
+    /// <summary>Das Ziel liegt an der Klickstelle selbst (Deklaration ohne anderes Ziel): nichts tun.</summary>
+    AtClick,
+    /// <summary>dpcc kennt kein Ziel (oder die Anfrage schlug fehl).</summary>
+    NoTarget,
+    /// <summary>Verworfen: Inzwischen gab es einen neueren Klick oder Sprungwunsch.</summary>
+    Superseded,
+    /// <summary>Verworfen: Der Text an der Klickstelle wurde seit dem Klick geändert (Eingabe).</summary>
+    Edited,
+    /// <summary>Verworfen: Die Maus wurde mit gedrückter Taste gezogen (kein Klick).</summary>
+    Dragged,
+    /// <summary>Verworfen: keine Antwort binnen der Obergrenze.</summary>
+    TooOld);
+
+  /// <summary>Ein Strg+Klick, dem dpcc nachhelfen könnte: Klick, Maustaste, Antwort von dpcc.</summary>
+  TDpccAssistState = record
+    /// <summary>Der Klick: Generation, Datei, Cursor beim Drücken der Maustaste, Klickstelle samt Wortgrenzen;
+    /// StartedMs = Drücken der Maustaste.</summary>
+    Origin: TDpccGotoOrigin;
+    /// <summary>Loslassen der Maustaste (TThread.GetTickCount64); 0 = noch gedrückt.</summary>
+    ReleasedMs: UInt64;
+    /// <summary>Zwischen Drücken und Loslassen wurde die Maus gezogen.</summary>
+    Dragged: Boolean;
+    /// <summary>Der Text der Zeile der Klickstelle hat sich seit dem Klick geändert.</summary>
+    Edited: Boolean;
+    /// <summary>Die Antwort von dpcc ist da.</summary>
+    Answered: Boolean;
+    /// <summary>Die Antwort nennt ein Sprungziel (TargetFile, TargetLine und TargetCharacter 0-basiert).</summary>
+    Found: Boolean;
+    TargetFile: string;
+    TargetLine: Integer;
+    TargetCharacter: Integer;
+  end;
+
+  /// <summary>Regel „Nachhelfen“: dpcc bedient den Strg+Linksklick dort, wo es nicht der Code-Insight-Manager ist
+  /// (Delphi 12, Betriebsarten Plugin und Server), aber nur, wenn die IDE nicht selbst gesprungen ist.</summary>
+  TDpccAssistJump = record
+  public const
+    /// <summary>Frist nach dem Loslassen der Maustaste, bevor dpcc springt. In ihr hat die IDE Gelegenheit, selbst
+    /// zu springen: Kennt DelphiLSP das Ziel, ist es beim Klick schon aufgelöst (das Wort ist unterstrichen) und die
+    /// IDE springt beim Klick, also innerhalb weniger Millisekunden. 300 ms liegen weit darüber und unter dem, was
+    /// als Verzögerung stört (samt Dauer des Klicks rund 0,4 s nach dem Drücken); lieber diese Wartezeit als ein
+    /// Doppelsprung. Springt die IDE erst nach dpcc (DelphiLSP antwortet später als die Frist), gilt ihr Sprung als
+    /// zweiter: Der Cursor steht danach am Ziel der IDE, im Normalfall dieselbe Stelle; dpcc reagiert darauf nicht
+    /// mehr (je Klick höchstens ein Sprung).</summary>
+    cGraceMs = 300;
+    /// <summary>Takt, in dem die IDE-Schicht einen offenen Klick nachprüft (Zeitgeber im Hauptthread; er wartet nie).
+    /// </summary>
+    cPollMs = 25;
+  public
+    /// <summary>Ist der Mausklick ein Fall fürs Nachhelfen? Reihenfolge der Prüfung: Strg+Linksklick (ALeftButton,
+    /// in AShift Strg ohne Umschalt, Alt und Doppelklick), dpcc arbeitet (AWorks), dpcc ist nicht der Manager
+    /// (AIsManager), Einstellung an (ASettingOn), Wort unter der Maus (AOnWord).</summary>
+    class function Gate(AWorks, AIsManager, ASettingOn, ALeftButton: Boolean; AShift: TShiftState;
+      AOnWord: Boolean): TDpccAssistGate; static;
+    /// <summary>Was gilt jetzt für den Klick AState beim Zustand ANow (aktive Datei, Cursor, Generation, Uhr)?
+    /// Reihenfolge: neuerer Wunsch (Superseded), gezogen (Dragged), andere Datei aktiv oder Cursor weder im Wort der
+    /// Klickstelle noch in dem der Ausgangsstelle (IdeJumped; Prüfung von TDpccLateGoto.Verdict), Text geändert
+    /// (Edited), älter als AMaxAgeMs (TooOld), Antwort fehlt (Wait), kein Ziel (NoTarget), Ziel im Wort der
+    /// Klickstelle (AtClick), Maustaste noch gedrückt oder AGraceMs seit dem Loslassen nicht um (Wait), sonst Jump.
+    /// </summary>
+    class function Verdict(const AState: TDpccAssistState; const ANow: TDpccGotoNow; AGraceMs,
+      AMaxAgeMs: Cardinal): TDpccAssistVerdict; static;
+    /// <summary>Ergebnis fürs Protokoll (nie übersetzt; Dateien ohne Pfad und gekennzeichnet, TLogMarks): „Sprung von
+    /// dpcc: Datei Zeile:Spalte“, „IDE ist selbst gesprungen – nichts getan (…)“, „Ziel ist die Klickstelle selbst –
+    /// nichts getan“, „kein Ziel“, „verworfen: …“; Wait = „wartet“.</summary>
+    class function ResultText(AVerdict: TDpccAssistVerdict; const AState: TDpccAssistState;
+      const ANow: TDpccGotoNow): string; static;
+    /// <summary>Warum der Klick kein Fall fürs Nachhelfen ist (fürs Protokoll, nie übersetzt); '' bei Go.</summary>
+    class function GateText(AGate: TDpccAssistGate): string; static;
   end;
 
 {$SCOPEDENUMS OFF}
@@ -626,6 +729,172 @@ begin
       Result := AMouseOverTip;
   else
     Result := True;
+  end;
+end;
+
+{ TDpccAssistJump }
+
+/// <summary>Liegt das Ziel von AState im Wort der Klickstelle (ohne Wort genau an ihr)? Dieselbe Datei nach
+/// TTextUris.SamePath wie OnTarget.</summary>
+function TargetAtClick(const AState: TDpccAssistState): Boolean;
+begin
+  Result := TTextUris.SamePath(AState.TargetFile, AState.Origin.FileName) and
+    (AState.TargetLine + 1 = AState.Origin.AtLine);
+  if not Result then
+  begin
+    Exit;
+  end;
+  if AState.Origin.AtWordEnd > AState.Origin.AtWordStart then
+  begin
+    Result := (AState.TargetCharacter >= AState.Origin.AtWordStart) and
+      (AState.TargetCharacter <= AState.Origin.AtWordEnd);
+  end
+  else
+  begin
+    Result := AState.TargetCharacter = AState.Origin.AtCharacter;
+  end;
+end;
+
+class function TDpccAssistJump.Gate(AWorks, AIsManager, ASettingOn, ALeftButton: Boolean; AShift: TShiftState;
+  AOnWord: Boolean): TDpccAssistGate;
+begin
+  // Strg+Alt ist AltGr, Strg+Umschalt+Klick erweitert die Markierung, ein Doppelklick markiert das Wort.
+  if not ALeftButton or not (ssCtrl in AShift) or (AShift * [ssShift, ssAlt, ssDouble] <> []) then
+  begin
+    Exit(TDpccAssistGate.NotCtrlLeft);
+  end;
+  if not AWorks then
+  begin
+    Exit(TDpccAssistGate.NotWorking);
+  end;
+  if AIsManager then
+  begin
+    Exit(TDpccAssistGate.IsManager);
+  end;
+  if not ASettingOn then
+  begin
+    Exit(TDpccAssistGate.SettingOff);
+  end;
+  if not AOnWord then
+  begin
+    Exit(TDpccAssistGate.NoWord);
+  end;
+  Result := TDpccAssistGate.Go;
+end;
+
+class function TDpccAssistJump.Verdict(const AState: TDpccAssistState; const ANow: TDpccGotoNow; AGraceMs,
+  AMaxAgeMs: Cardinal): TDpccAssistVerdict;
+var
+  mNow: TDpccGotoNow;
+  mLate: TDpccGotoVerdict;
+begin
+  // Die vorhandene Prüfung für nachgereichte Sprungziele, mit angenommenem Ziel: neuerer Wunsch, Alter, andere Datei,
+  // Cursor weder im Wort der Klickstelle noch in dem der Ausgangsstelle. Ohne Antwort zählt das Alter bis jetzt.
+  mNow := ANow;
+  if not AState.Answered then
+  begin
+    mNow.ArrivedMs := 0;
+  end;
+  mLate := TDpccLateGoto.Verdict(AState.Origin, mNow, True, AMaxAgeMs);
+  if mLate = TDpccGotoVerdict.Superseded then
+  begin
+    Exit(TDpccAssistVerdict.Superseded);
+  end;
+  if AState.Dragged then
+  begin
+    Exit(TDpccAssistVerdict.Dragged);
+  end;
+  // Die IDE war schneller (oder der Nutzer ist weitergegangen): Für beides gilt „nichts tun“. Sofort, auch ohne
+  // Antwort und vor Ablauf der Frist.
+  if (mNow.FileName = '') or not TTextUris.SamePath(mNow.FileName, AState.Origin.FileName) or
+    (mLate = TDpccGotoVerdict.CursorMoved) then
+  begin
+    Exit(TDpccAssistVerdict.IdeJumped);
+  end;
+  if AState.Edited then
+  begin
+    Exit(TDpccAssistVerdict.Edited);
+  end;
+  if mLate = TDpccGotoVerdict.TooOld then
+  begin
+    Exit(TDpccAssistVerdict.TooOld);
+  end;
+  if not AState.Answered then
+  begin
+    Exit(TDpccAssistVerdict.Wait);
+  end;
+  if not AState.Found then
+  begin
+    Exit(TDpccAssistVerdict.NoTarget);
+  end;
+  if TargetAtClick(AState) then
+  begin
+    Exit(TDpccAssistVerdict.AtClick);
+  end;
+  // Erst nach dem Loslassen und der Frist: Bis dahin kann die IDE noch selbst springen.
+  if (AState.ReleasedMs = 0) or (mNow.NowMs < AState.ReleasedMs + AGraceMs) then
+  begin
+    Exit(TDpccAssistVerdict.Wait);
+  end;
+  Result := TDpccAssistVerdict.Jump;
+end;
+
+class function TDpccAssistJump.ResultText(AVerdict: TDpccAssistVerdict; const AState: TDpccAssistState;
+  const ANow: TDpccGotoNow): string;
+begin
+  case AVerdict of
+    TDpccAssistVerdict.Jump:
+      Result := Format('Sprung von dpcc: %s %d:%d', [TLogMarks.Path(ExtractFileName(AState.TargetFile)),
+        AState.TargetLine + 1, AState.TargetCharacter + 1]);
+    TDpccAssistVerdict.IdeJumped:
+      begin
+        if ANow.FileName = '' then
+        begin
+          Result := 'IDE ist selbst gesprungen – nichts getan (keine Editoransicht aktiv)';
+        end
+        else if not TTextUris.SamePath(ANow.FileName, AState.Origin.FileName) then
+        begin
+          Result := Format('IDE ist selbst gesprungen – nichts getan (jetzt aktiv: %s)',
+            [TLogMarks.Path(ExtractFileName(ANow.FileName))]);
+        end
+        else
+        begin
+          Result := Format('IDE ist selbst gesprungen – nichts getan (Cursor jetzt %d:%d)', [ANow.CaretLine,
+            ANow.CaretCharacter + 1]);
+        end;
+      end;
+    TDpccAssistVerdict.AtClick:
+      Result := 'Ziel ist die Klickstelle selbst – nichts getan';
+    TDpccAssistVerdict.NoTarget:
+      Result := 'kein Ziel';
+    TDpccAssistVerdict.Superseded:
+      Result := 'verworfen: neuerer Klick oder Sprungwunsch';
+    TDpccAssistVerdict.Edited:
+      Result := 'verworfen: Text seit dem Klick geändert';
+    TDpccAssistVerdict.Dragged:
+      Result := 'verworfen: mit gedrückter Maustaste gezogen (kein Klick)';
+    TDpccAssistVerdict.TooOld:
+      Result := 'verworfen: zu spät';
+  else
+    Result := 'wartet';
+  end;
+end;
+
+class function TDpccAssistJump.GateText(AGate: TDpccAssistGate): string;
+begin
+  case AGate of
+    TDpccAssistGate.NotCtrlLeft:
+      Result := 'kein Strg+Linksklick';
+    TDpccAssistGate.NotWorking:
+      Result := 'dpcc arbeitet in dieser Sitzung nicht (Betriebsart Aus)';
+    TDpccAssistGate.IsManager:
+      Result := 'dpcc ist der Code-Insight-Manager (die IDE fragt GotoDefinition)';
+    TDpccAssistGate.SettingOff:
+      Result := 'Einstellung „Strg+Klick: nachhelfen“ ist aus';
+    TDpccAssistGate.NoWord:
+      Result := 'kein Wort unter der Maus';
+  else
+    Result := '';
   end;
 end;
 
