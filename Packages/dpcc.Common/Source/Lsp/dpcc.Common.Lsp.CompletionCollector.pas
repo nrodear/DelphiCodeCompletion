@@ -7,6 +7,9 @@
 // Gruppen (eingebunden, Schlüsselwörter, Projekt-Import, Bibliotheks-Import, nicht verfügbar), dann nach
 // Reihenfolge der Gültigkeitsbereiche; passende Einträge zum erwarteten Typ (#417) kommen zuerst.
 // Gestaffelt (#616) gibt SendStage den bisherigen Stand an den Aufrufer weiter.
+// Ausschlussliste (T6, completion.exclude): Was nur über einen neuen uses-Eintrag erreichbar wäre (Importe, IDE-Typen,
+// Helper-Mitglieder, gleichnamige Varianten, Units einer Typkonvertierung), fällt weg, wenn die Liste seine Unit oder
+// das Symbol nennt. Einträge aus schon eingebundenen Units und Mitglieder nach "." bleiben.
 //
 // Root-Unit statt Internals: Der Sammler braucht TCompletionItem aus dpcc.Common.Lsp.CompletionRequest,
 // und Internals dürfen das eigene Root nicht importieren (docs/Architektur.md, Importregeln).
@@ -21,6 +24,7 @@ uses
   System.Generics.Defaults,
   dpcc.Common.Index.Contract,
   dpcc.Common.Configuration.Contract,
+  dpcc.Common.Configuration.CompletionExclusion,
   dpcc.Common.Rules.Contract,
   dpcc.Common.Semantics.NameResolver,
   dpcc.Common.Index.NameIndex,
@@ -187,6 +191,8 @@ type
     FAdmit: TCompletionAdmitFunc;
     // Vorfahrenkette für den Vorfilter (L3); nil, bis sie gebraucht wird.
     FAncestry: TCompletionAncestry;
+    // Ausschlussliste (T6) der Anfrage, einmal kopiert (übersetzt beim Lesen der Einstellungen).
+    FExclude: TCompletionExclusion;
     function MemberFits(const AMember: TResolvedSymbol): Boolean;
     /// <summary>Vorfahrenkette passend zum Vorfilter: raise/on bzw. Attributklammer wie in TListBuilder.Build;
     /// nil an anderen Stellen.</summary>
@@ -585,6 +591,7 @@ begin
   FContext := AContext;
   FExpected := AExpected;
   FOnPartial := AOnPartial;
+  FExclude := ARequest.Settings.Exclude;
   // Name der eigenen Unit für die Bereichsstufe (#488).
   FOwnUnit := '';
   if ARequest.Tree <> nil then
@@ -822,13 +829,15 @@ begin
   end;
 end;
 
-/// <summary>uses-Einträge für AUnits an AItem, wie bei #180.</summary>
-procedure AddConversionUnits(ACollector: TCompletionCollector; const AUnits: TArray<string>;
-  var AItem: TCompletionItem);
+/// <summary>uses-Einträge für AUnits an AItem, wie bei #180. False, wenn eine fehlende Unit auf der
+/// Ausschlussliste steht (T6): Dann entfällt die Umwandlung.</summary>
+function AddConversionUnits(ACollector: TCompletionCollector; const AUnits: TArray<string>;
+  var AItem: TCompletionItem): Boolean;
 var
   mUnitName: string;
   mEdit: TRuleEdit;
 begin
+  Result := True;
   if not ACollector.FUsedReady then
   begin
     ACollector.FUsed := TUsesClauses.UsedUnits(ACollector.FRequest.Tree.Tokens);
@@ -836,9 +845,16 @@ begin
   end;
   for mUnitName in AUnits do
   begin
-    if not TUsesClauses.IsUsed(ACollector.FUsed, mUnitName, ACollector.FRequest.Resolver.Namespaces) and
-      not TUsesClauses.IsUsed(ACollector.FUsed, mUnitName, ['System']) and
-      TUsesClauses.AddUnit(ACollector.FRequest.Tree.Tokens, ACollector.FContext.Offset, mUnitName, #13#10, mEdit) then
+    if TUsesClauses.IsUsed(ACollector.FUsed, mUnitName, ACollector.FRequest.Resolver.Namespaces) or
+      TUsesClauses.IsUsed(ACollector.FUsed, mUnitName, ['System']) then
+    begin
+      Continue;
+    end;
+    if ACollector.FExclude.ExcludesUnit(mUnitName) then
+    begin
+      Exit(False);
+    end;
+    if TUsesClauses.AddUnit(ACollector.FRequest.Tree.Tokens, ACollector.FContext.Offset, mUnitName, #13#10, mEdit) then
     begin
       AItem.AdditionalEdits := AItem.AdditionalEdits + [mEdit];
     end;
@@ -899,7 +915,7 @@ begin
   AConverted.Item.HasTextEdit := True;
   AConverted.Item.TextEdit := TRuleEdit.Create(TTextRange.Create(mStart, ACollector.FRequest.Position),
     mConverted.Text);
-  AddConversionUnits(ACollector, mConverted.Units, AConverted.Item);
+  Result := AddConversionUnits(ACollector, mConverted.Units, AConverted.Item);
 end;
 
 /// <summary>Bereichsstufe (#488) für einen Eintrag aus AMember; 0 ohne Symbol oder nach einem Punkt.</summary>
@@ -1274,7 +1290,8 @@ type
     QueryMask: UInt64;
     Used: TArray<string>;
     Own: string;
-    // Je Unit: 0 = noch nicht geprüft, 1 = überspringen (eigene oder schon eingebunden), 2 = vorschlagen.
+    // Je Unit: 0 = noch nicht geprüft, 1 = überspringen (eigene, schon eingebunden oder ausgeschlossen, T6),
+    // 2 = vorschlagen.
     UnitState: TArray<Byte>;
     Known: TDictionary<string, Boolean>;
     // nil = alle Namen, sonst nur diese (Großbuchstaben).
@@ -1288,9 +1305,9 @@ type
     /// <summary>Kann AEntry passen (Zeichenmaske) und gehört er zu einer Unit, die nicht eingebunden ist?
     /// </summary>
     function Candidate(const AEntry: TImportNameEntry): Boolean;
-    /// <summary>Kommt ASymbol in Frage (gewünscht, neu, Art, Treffer)? AScore ist dann seine Punktzahl. Den Filter
-    /// von SetAdmit prüft erst SymbolAdmitted, nach der Rangfolge (S1).</summary>
-    function Fits(const ASymbol: TCatalogSymbol; out AScore: Integer): Boolean;
+    /// <summary>Kommt ASymbol aus AUnitName in Frage (gewünscht, neu, Art, nicht ausgeschlossen, Treffer)? AScore ist
+    /// dann seine Punktzahl. Den Filter von SetAdmit prüft erst SymbolAdmitted, nach der Rangfolge (S1).</summary>
+    function Fits(const AUnitName: string; const ASymbol: TCatalogSymbol; out AScore: Integer): Boolean;
   end;
 
   /// <summary>Treffer aus einer nicht eingebundenen Unit vor der Kappung auf cCompletionMaxImportItems (S1).
@@ -1820,7 +1837,9 @@ begin
   begin
     mUnitName := Names.Units[AEntry.UnitPos].UnitName;
     UnitState[AEntry.UnitPos] := 2;
-    if SameText(mUnitName, Own) or TUsesClauses.IsUsed(Used, mUnitName, Collector.FRequest.Resolver.Namespaces) then
+    // Ausschlussliste (T6): je Unit einmal geprüft, nicht je Symbol.
+    if SameText(mUnitName, Own) or TUsesClauses.IsUsed(Used, mUnitName, Collector.FRequest.Resolver.Namespaces) or
+      Collector.FExclude.ExcludesUnit(mUnitName) then
     begin
       UnitState[AEntry.UnitPos] := 1;
     end;
@@ -1828,7 +1847,7 @@ begin
   Result := UnitState[AEntry.UnitPos] = 2;
 end;
 
-function TImportScan.Fits(const ASymbol: TCatalogSymbol; out AScore: Integer): Boolean;
+function TImportScan.Fits(const AUnitName: string; const ASymbol: TCatalogSymbol; out AScore: Integer): Boolean;
 var
   mName: string;
 begin
@@ -1837,6 +1856,11 @@ begin
   Result := ((Wanted = nil) or Wanted.ContainsKey(mName)) and
     (not Known.ContainsKey(mName) or (GenericFollows and (ASymbol.Arity > 0))) and
     KindAllowed(Collector, ASymbol.Kind);
+  // Ausgeschlossenes Symbol (T6) zählt nicht zur Höchstzahl; seine Unit ist nicht eingebunden (Candidate).
+  if Result and Collector.FExclude.ExcludesSymbol(AUnitName, ASymbol.Name) then
+  begin
+    Result := False;
+  end;
   if Result then
   begin
     AScore := MatchScore(ASymbol.Name, Collector.FContext.Prefix, Collector.FRequest.Matching);
@@ -2057,7 +2081,7 @@ begin
       end;
       mUnitInfo := mScan.Names.Units[mEntry.UnitPos];
       mSymbol := mUnitInfo.Symbols[mEntry.SymbolPos];
-      if not mScan.Fits(mSymbol, mScore) then
+      if not mScan.Fits(mUnitInfo.UnitName, mSymbol, mScore) then
       begin
         Continue;
       end;
@@ -2157,6 +2181,11 @@ begin
   begin
     Exit(ACollector.Add(AType.Name, AType.UnitName, cKindClass, Default(TResolvedSymbol)));
   end;
+  // Ausschlussliste (T6): nur über einen neuen uses-Eintrag erreichbar.
+  if ACollector.FExclude.Excludes(AType.UnitName, AType.Name) then
+  begin
+    Exit(False);
+  end;
   // Fest #13#10 wie bei AddImports.
   Result := TUsesClauses.AddUnit(ACollector.FRequest.Tree.Tokens, ACollector.FContext.Offset, AType.UnitName,
     #13#10, mEdit) and ACollector.Add(AType.Name, AType.UnitName + cTexts[TCompletionCollectorText.AddToUses].Text,
@@ -2244,6 +2273,8 @@ type
     // Je Position der aktiven Variante: Units weiterer Varianten und ausgeblendete (FMX).
     Units, Hidden: TArray<TArray<string>>;
     Own: string;
+    // Units der Datei (beide uses); eine ausgeschlossene Unit (T6) bleibt nur, wenn sie hier steht.
+    Used: TArray<string>;
     // Hinzugefügte Varianten, für ihre Reihenfolge.
     Count: Integer;
     /// <summary>Aktiv ist, was die Namensauflösung aus den uses brachte (letzte Unit gewinnt).</summary>
@@ -2307,6 +2338,11 @@ begin
     SameText(AVariant.UnitInfo.UnitName, Collector.FList[AVariant.Active].Item.UnitName) or
     MatchText(AVariant.UnitInfo.UnitName, Units[AVariant.Active]) or
     not KindAllowed(Collector, AVariant.Symbol.Kind);
+  // Ausschlussliste (T6): Varianten aus nicht eingebundenen Units bräuchten einen uses-Eintrag.
+  if not Result and Collector.FExclude.Excludes(AVariant.UnitInfo.UnitName, AVariant.Symbol.Name) then
+  begin
+    Result := not TUsesClauses.IsUsed(Used, AVariant.UnitInfo.UnitName, Collector.FRequest.Resolver.Namespaces);
+  end;
 end;
 
 procedure TSameNameScan.Take(const AVariant: TSameNameVariant);
@@ -2473,11 +2509,12 @@ begin
       Exit;
     end;
     mScan.Own := TUsesClauses.OwnName(FRequest.Tree.Tokens);
+    mUsed := TUsesClauses.UsedUnits(FRequest.Tree.Tokens);
+    mScan.Used := mUsed;
     SetLength(mScan.Units, FList.Count);
     SetLength(mScan.Hidden, FList.Count);
     mScan.Collect;
     mScan.MarkActive;
-    mUsed := TUsesClauses.UsedUnits(FRequest.Tree.Tokens);
     mRange := TTextRange.Create(FRequest.Position.Line, FRequest.Position.Character - Length(FContext.Prefix),
       FRequest.Position.Line, FRequest.Position.Character);
     for mVariant in mScan.Variants do
@@ -2575,7 +2612,8 @@ begin
     for mEntry in mNames.Helpers do
     begin
       mUnitInfo := mNames.Units[mEntry.UnitPos];
-      if HelperUnitSkipped(Self, mUnitInfo.UnitName, mOwn, mUsed) then
+      // Ausschlussliste (T6): Mitglieder eines Helpers aus einer nicht eingebundenen Unit bräuchten deren uses-Eintrag.
+      if HelperUnitSkipped(Self, mUnitInfo.UnitName, mOwn, mUsed) or FExclude.ExcludesUnit(mUnitInfo.UnitName) then
       begin
         Continue;
       end;

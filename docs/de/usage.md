@@ -384,6 +384,30 @@ In der Betriebsart Server gilt dasselbe: Liste und Übernehmen sind die von dpcc
 `uses`-Eintrag an andere Clients schickt, steht unter
 [LSP-Server](lsp-server.md#form-der-antworten-für-rad-studio).
 
+### Ausschlussliste
+
+Units und Symbole, die dpcc nie vorschlagen und nie in `uses` eintragen soll, stehen auf der Seite „dpcc“ im Feld
+„Nie vorschlagen und nie in uses eintragen“ (Schlüssel `completion.exclude`, siehe
+[Einstellungen](settings.md#beim-übernehmen)), Muster mit „;“ getrennt:
+
+```
+Winapi.*; Vcl.Imaging.pngimage; System.SysUtils.StrToIntDef; *.TFoo
+```
+
+- Jedes Muster gilt für den vollen Unit-Namen samt Namespace. `*` steht für beliebig viele Zeichen, auch Punkte;
+  `Winapi.*` trifft alle Units unter `Winapi`, aber nicht eine Unit namens `Winapi`. Ein Name ohne Punkt ist eine
+  Unit ohne Namespace (`Windows`).
+- Steht nach dem letzten Punkt ein Name ohne `*`, gilt das Muster zusätzlich für ein Symbol: davor die Unit, dahinter
+  der Name. `System.SysUtils.StrToIntDef` blendet nur diese Funktion aus, `*.TFoo` den Typ `TFoo` aus jeder Unit.
+- Groß-/Kleinschreibung zählt nicht, Leerzeichen um die Muster ebenso wenig.
+
+Die Liste wirkt nur auf Vorschläge, die einen neuen `uses`-Eintrag bräuchten: „+ Unit“-Einträge, gleichnamige
+Varianten aus nicht eingebundenen Units, Helper-Mitglieder solcher Units und Typkonvertierungen, die eine Unit
+nachziehen. Solche Einträge fehlen, und dpcc trägt die Unit nie von selbst ein. In der `uses`-Klausel fehlen
+ausgeschlossene Units ebenfalls. Steht die Unit schon in `uses`, bleibt alles wie bisher, auch in der `uses`-Klausel
+des anderen Abschnitts (dann mit dem Hinweis auf ihn). Mitglieder nach „.“ sind nie betroffen. Leer (Vorgabe): wie
+ohne Liste. Der Sprachserver filtert selbst; Plugin, Server und `dpcc.LspServer.exe` verhalten sich gleich.
+
 ### FieldByName und Formulare
 
 dpcc liest dafür die Formulardatei (DFM) der Unit. Bei offenen Formularen nimmt es den aktuellen Stand aus dem

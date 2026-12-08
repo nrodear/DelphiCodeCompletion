@@ -7,6 +7,8 @@
 // - completion.autoUses (S1, true/false): „Unit automatisch in uses eintragen“, gelesen und geschrieben; lag bis dahin
 //   als DWORD AutoUses in der Registry. TakeOverLegacy überträgt einen solchen Wert einmal in die Datei, damit
 //   dpcc.LspServer.exe ihn sieht, ohne dass der Nutzer die Seite öffnet;
+// - completion.exclude (T6, Text mit ";"): Ausschlussliste der Seite „dpcc“, gelesen und geschrieben; der Server
+//   filtert damit seine Liste (in der Datei auch als Liste erlaubt);
 // - hints.xmlDocMaxLines: nur gelesen; über settings.json einstellbar, dpcc schreibt den Wert nicht.
 // TDpccRoutedSettingsStore leitet diese Namen in den Text von settings.json um, alle übrigen in die Registry. Steht
 // ein umgeleiteter Wert noch nicht in der Datei, gilt ein alter Registry-Wert (aus der Zeit vor der Umleitung), sonst
@@ -137,7 +139,9 @@ begin
     Setting(TDpccPluginSettings.cKeywordsName, 'completion.keywords', True),
     // S1: „Unit automatisch in uses eintragen“ (true/false); im Server-Betrieb fehlen ohne ihn die Einträge aus nicht
     // eingebundenen Units. Bis dahin DWORD AutoUses in der Registry (Legacy).
-    LegacySetting('AutoUses', 'completion.autoUses', True)];
+    LegacySetting('AutoUses', 'completion.autoUses', True),
+    // T6: Ausschlussliste (Text mit ";"); der Server übersetzt die Muster beim Lesen der Datei.
+    TextSetting(TDpccPluginSettings.cCompletionExcludeName, 'completion.exclude')];
 end;
 
 class function TDpccSettingsScopes.TryRouted(const AName: string; out ASetting: TDpccRoutedSetting): Boolean;

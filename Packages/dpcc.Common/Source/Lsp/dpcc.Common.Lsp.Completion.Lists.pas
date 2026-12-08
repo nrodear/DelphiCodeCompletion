@@ -62,6 +62,8 @@ uses
   System.Generics.Collections,
   dpcc.Common.Rules.Contract,
   dpcc.Common.Editing.Contract,
+  dpcc.Common.Editing.UsesClause,
+  dpcc.Common.Configuration.CompletionExclusion,
   dpcc.Common.Lsp.CompiledUnits,
   dpcc.Common.Diagnostics.RequestScope,
   dpcc.Common.Lsp.FuzzyMatch,
@@ -239,6 +241,8 @@ var
   mUnit: TCatalogUnit;
   mCompiled: TCompiledUnit;
   mNames: TDictionary<string, Boolean>;
+  mExclude: TCompletionExclusion;
+  mUsed, mNamespaces: TArray<string>;
 begin
   // Gruppen, Hinweise und Zirkelbezüge (#469); aus: alle Units als schlichte Liste (aus dem Katalog, auch verdrängte,
   // Speicher-Optimierung Phase 3).
@@ -248,17 +252,36 @@ begin
     Exit;
   end;
   mUnits := FRequest.Index.CatalogUnits;
+  // T6: ohne die Units der Ausschlussliste, außer die Datei bindet sie schon ein.
+  mExclude := FRequest.Settings.Exclude;
+  mUsed := nil;
+  mNamespaces := nil;
+  if FRequest.Tree <> nil then
+  begin
+    mUsed := TUsesClauses.UsedUnits(FRequest.Tree.Tokens);
+  end;
+  if FRequest.Resolver <> nil then
+  begin
+    mNamespaces := FRequest.Resolver.Namespaces;
+  end;
   mNames := TDictionary<string, Boolean>.Create;
   try
     for mUnit in mUnits do
     begin
-      FCollector.Add(mUnit.UnitName, mUnit.FileName, cKindModule, Default(TResolvedSymbol));
       mNames.AddOrSetValue(UpperCase(mUnit.UnitName), True);
+      if not mExclude.ExcludesUnit(mUnit.UnitName) or TUsesClauses.IsUsed(mUsed, mUnit.UnitName, mNamespaces) then
+      begin
+        FCollector.Add(mUnit.UnitName, mUnit.FileName, cKindModule, Default(TResolvedSymbol));
+      end;
     end;
     // S3: dazu die Units nur als .dcu.
     for mCompiled in TCompletionUses.CompiledOnly(FRequest, mNames) do
     begin
-      FCollector.Add(mCompiled.UnitName, mCompiled.FileName, cKindModule, Default(TResolvedSymbol));
+      if not mExclude.ExcludesUnit(mCompiled.UnitName) or
+        TUsesClauses.IsUsed(mUsed, mCompiled.UnitName, mNamespaces) then
+      begin
+        FCollector.Add(mCompiled.UnitName, mCompiled.FileName, cKindModule, Default(TResolvedSymbol));
+      end;
     end;
   finally
     mNames.Free;

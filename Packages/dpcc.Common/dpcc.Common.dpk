@@ -225,6 +225,7 @@ contains
   dpcc.Common.Index.Adapters.Processes in 'Source\Index\Adapters\dpcc.Common.Index.Adapters.Processes.pas',
   dpcc.Common.Lsp.WorkDoneProgress in 'Source\Lsp\dpcc.Common.Lsp.WorkDoneProgress.pas',
   dpcc.Common.Configuration.Contract in 'Source\Configuration\dpcc.Common.Configuration.Contract.pas',
+  dpcc.Common.Configuration.CompletionExclusion in 'Source\Configuration\dpcc.Common.Configuration.CompletionExclusion.pas',
   dpcc.Common.Configuration.Internals.JsonTree in 'Source\Configuration\Internals\dpcc.Common.Configuration.Internals.JsonTree.pas',
   dpcc.Common.Configuration.Parser in 'Source\Configuration\dpcc.Common.Configuration.Parser.pas',
   dpcc.Common.Configuration.Internals.ScopeData in 'Source\Configuration\Internals\dpcc.Common.Configuration.Internals.ScopeData.pas',

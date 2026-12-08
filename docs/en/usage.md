@@ -381,6 +381,30 @@ same name without type parameters, otherwise after them. See [Index and cache](i
 In the Server mode the same applies: the list and accepting are those of dpcc. How `dpcc.LspServer.exe` sends the
 `uses` entry to other clients is described under [LSP server](lsp-server.md#form-of-the-answers-for-rad-studio).
 
+### Exclusion list
+
+Units and symbols that dpcc should never suggest and never add to `uses` go into the field “Never suggest and never
+add to uses” on the “dpcc” page (key `completion.exclude`, see [Settings](settings.md#when-accepting)), patterns
+separated by “;”:
+
+```
+Winapi.*; Vcl.Imaging.pngimage; System.SysUtils.StrToIntDef; *.TFoo
+```
+
+- Every pattern applies to the full unit name including its namespace. `*` stands for any number of characters, dots
+  included; `Winapi.*` matches all units under `Winapi`, but not a unit named `Winapi`. A name without a dot is a unit
+  without a namespace (`Windows`).
+- If a name without `*` follows the last dot, the pattern also applies to a symbol: the unit before, the name after.
+  `System.SysUtils.StrToIntDef` hides only this function, `*.TFoo` hides the type `TFoo` from any unit.
+- Case does not matter, nor do spaces around the patterns.
+
+The list only affects suggestions that would need a new `uses` entry: “+ Unit” entries, variants of the same name from
+units not used, helper members of such units and type conversions that pull in a unit. Such entries are left out, and
+dpcc never adds the unit by itself. In the `uses` clause, excluded units are left out as well. If the unit is already
+in `uses`, everything stays as before, also in the `uses` clause of the other section (then with the hint to it).
+Members after “.” are never affected. Empty (default): as without a list. The language server filters by itself;
+Plugin, Server and `dpcc.LspServer.exe` behave alike.
+
 ### FieldByName and forms
 
 For this, dpcc reads the form file (DFM) of the unit. For open forms it takes the current state from the designer,

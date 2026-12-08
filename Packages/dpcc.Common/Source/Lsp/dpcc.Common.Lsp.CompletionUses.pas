@@ -108,6 +108,7 @@ uses
   System.StrUtils,
   System.Generics.Defaults,
   dpcc.Common.Editing.UsesClause,
+  dpcc.Common.Configuration.CompletionExclusion,
   dpcc.Common.Lsp.FuzzyMatch,
   dpcc.Common.Pascal.TokenCursor;
 
@@ -647,7 +648,10 @@ type
     Cycles: TDictionary<string, string>;
     // Ersetzt wird der ganze getippte Name samt Punkten, auch der Rest hinter dem Cursor.
     Range: TTextRange;
-    /// <summary>Soll die Unit AUnitName erscheinen (nicht die eigene, nicht schon hier, passend)?</summary>
+    // Ausschlussliste der Anfrage (T6), einmal kopiert.
+    Exclude: TCompletionExclusion;
+    /// <summary>Soll die Unit AUnitName erscheinen (nicht die eigene, nicht schon hier, passend; nicht auf der
+    /// Ausschlussliste, außer der andere Abschnitt bindet sie schon ein, T6)?</summary>
     function Wanted(const AUnitName: string; out AFound: TUsesMatch): Boolean;
     function Item(const AUnitInfo: TCatalogUnit; const AFound: TUsesMatch; AGroup: TUsesGroup): TCompletionItem;
     /// <summary>Eintrag einer Unit nur als .dcu (S3): ohne Typen, ohne Zirkelbezug.</summary>
@@ -663,6 +667,11 @@ function TUsesItems.Wanted(const AUnitName: string; out AFound: TUsesMatch): Boo
 begin
   Result := not SameText(AUnitName, Own) and not TUsesClauses.IsUsed(Site.Here, AUnitName, Namespaces) and
     TCompletionUses.Match(AUnitName, Prefix, Namespaces, Request.Matching, AFound);
+  // T6: Eine ausgeschlossene Unit nur, wenn die Datei sie im anderen Abschnitt schon einbindet (Hinweis dort).
+  if Result and Exclude.ExcludesUnit(AUnitName) then
+  begin
+    Result := TUsesClauses.IsUsed(Site.Other, AUnitName, Namespaces);
+  end;
 end;
 
 function TUsesItems.Elsewhere(const AUnitName: string): string;
@@ -781,6 +790,7 @@ begin
   Result.HiddenUnits := TCompletionUses.Hidden(Result.Site, AContext.Prefix, Result.Namespaces,
     ARequest.Matching);
   Result.Range := NameRange(ARequest, AContext.Prefix);
+  Result.Exclude := ARequest.Settings.Exclude;
 end;
 
 class function TCompletionUses.CompiledOnly(ARequest: TCompletionRequest; ANames: TDictionary<string, Boolean>):

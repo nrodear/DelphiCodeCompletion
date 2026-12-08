@@ -402,6 +402,31 @@ En mode Server, il en va de même : la liste et l'acceptation sont celles de dp
 envoie l'entrée `uses` à d'autres clients est décrite sous
 [Serveur LSP](lsp-server.md#forme-des-réponses-pour-rad-studio).
 
+### Liste d'exclusion
+
+Les unités et symboles que dpcc ne doit jamais proposer ni ajouter à `uses` se saisissent sur la page « dpcc » dans
+le champ « Never suggest and never add to uses » (ne jamais proposer ni ajouter à uses ; clé `completion.exclude`,
+voir [Réglages](settings.md#when-accepting)), motifs séparés par « ; » :
+
+```
+Winapi.*; Vcl.Imaging.pngimage; System.SysUtils.StrToIntDef; *.TFoo
+```
+
+- Chaque motif s'applique au nom complet de l'unité, espace de noms compris. `*` représente un nombre quelconque de
+  caractères, points compris ; `Winapi.*` vise toutes les unités sous `Winapi`, mais pas une unité nommée `Winapi`.
+  Un nom sans point est une unité sans espace de noms (`Windows`).
+- Si un nom sans `*` suit le dernier point, le motif vaut aussi pour un symbole : l'unité avant, le nom après.
+  `System.SysUtils.StrToIntDef` masque seulement cette fonction, `*.TFoo` le type `TFoo` de toute unité.
+- La casse ne compte pas, les espaces autour des motifs non plus.
+
+La liste n'agit que sur les propositions qui demanderaient une nouvelle entrée `uses` : entrées « + Unit », variantes
+de même nom d'unités non utilisées, membres de helpers de telles unités et conversions de type qui ajoutent une
+unité. Ces entrées disparaissent, et dpcc n'ajoute jamais l'unité de lui-même. Dans la clause `uses`, les unités
+exclues disparaissent aussi. Si l'unité figure déjà dans `uses`, tout reste comme avant, y compris dans la clause
+`uses` de l'autre section (avec l'indication correspondante). Les membres après « . » ne sont jamais concernés. Vide
+(par défaut) : comme sans liste. Le serveur de langage filtre lui-même ; Plugin, Server et `dpcc.LspServer.exe` se
+comportent de la même façon.
+
 ### FieldByName et fiches
 
 Pour cela, dpcc lit le fichier de fiche (DFM) de l'unité. Pour les fiches ouvertes, il prend l'état courant dans le

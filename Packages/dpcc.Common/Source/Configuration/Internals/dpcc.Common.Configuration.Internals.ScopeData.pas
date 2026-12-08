@@ -7,12 +7,13 @@
 // Seit L2 von Hand: index.extraSourceFolders (global); index.officeAndWinRt bleibt als früherer Schlüssel global
 // bekannt, damit ein alter Wert in settings.json ohne Meldung stehen bleiben darf (er wirkt nicht mehr).
 // Seit S1 von Hand: completion.autoUses (global; das Plugin legt „Unit automatisch in uses eintragen“ dort ab).
+// Seit T6 von Hand: completion.exclude (global; das Plugin legt die Ausschlussliste der Optionsseite dort ab).
 
 interface
 
 const
   /// <summary>Schlüssel für alle Projekte (settings.json).</summary>
-  cGlobalSettingPaths: array[0..73] of string = (
+  cGlobalSettingPaths: array[0..74] of string = (
     'delphiVersion',
     'language',
     'rules',
@@ -40,6 +41,7 @@ const
     'completion.sameNameInsert',
     'completion.showFmxUnits',
     'completion.nameSuggestions',
+    'completion.exclude',
     'usesCommand',
     'completeBlocks',
     'metrics',

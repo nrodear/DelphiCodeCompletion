@@ -45,6 +45,9 @@
 // CtrlClickAssist, Vorgabe an), gespeichert vor „Ablauf protokollieren“. Sie wirkt nur, wo dpcc nicht der
 // Code-Insight-Manager ist (Delphi 12, Betriebsarten Plugin und Server; Regel TDpccAssistJump in
 // dpcc.Core.Editor.Navigation); nur dort zeigt die Seite sie.
+// Seit T6 zweiundzwanzig Optionen: „Nie vorschlagen und nie in uses eintragen“ (Text CompletionExclude, Muster mit
+// „;“ getrennt, Vorgabe leer), gespeichert nach „Unit automatisch in uses eintragen“. Liegt als completion.exclude in
+// settings.json; der Server liest denselben Wert und filtert damit seine Liste (Plugin und Server gleich).
 
 interface
 
@@ -94,6 +97,8 @@ type
     /// <summary>Registry-Name von „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ (DWORD; wirkt nur, wo dpcc
     /// nicht der Code-Insight-Manager ist).</summary>
     cCtrlClickAssistName = 'CtrlClickAssist';
+    /// <summary>Name der Ausschlussliste (T6, Text); liegt als completion.exclude in settings.json.</summary>
+    cCompletionExcludeName = 'CompletionExclude';
     /// <summary>Anfang der Merker „aus der IDE übernommen“ (DWORD 1): "IdeAdopted OpenAfterDot",
     /// "IdeAdopted CompletionKeywords" (je Schalter, für alle Delphi-Versionen) und "IdeAdopted &lt;Version&gt;
     /// IdeFeatures" (je Version: Funktionen der IDE in den Satz von dpcc übernommen).</summary>
@@ -176,6 +181,10 @@ type
     CommitCharacters: Boolean;
     /// <summary>Unit beim Übernehmen automatisch in uses eintragen (#180, completion.autoUses).</summary>
     AutoUses: Boolean;
+    /// <summary>completion.exclude (T6): Muster für Units und Symbole, die nie vorgeschlagen und nie in uses
+    /// eingetragen werden, durch ";" getrennt (z. B. "Winapi.*; *.TFoo"); Vorgabe leer. Liegt in settings.json, der
+    /// Server liest und filtert.</summary>
+    CompletionExclude: string;
     /// <summary>Parameter-Hint bei "(" und "," (#436, completion.parameterHints).</summary>
     ParameterHints: Boolean;
     /// <summary>Eigener Tooltip beim Verweilen über Bezeichnern (#442, editor.hoverTooltip).</summary>
@@ -294,6 +303,7 @@ begin
   Result.ArgumentPlaceholders := False;
   Result.CommitCharacters := True;
   Result.AutoUses := True;
+  Result.CompletionExclude := '';
   Result.ParameterHints := True;
   Result.HoverTooltip := True;
   Result.DebugHoverValues := True;
@@ -410,6 +420,7 @@ begin
   AIo.Flag(cArgumentPlaceholdersName, ArgumentPlaceholders); // nur Plugin, kein Schlüssel in settings.json
   AIo.Flag('CommitCharacters', CommitCharacters); // completion.commitCharacters
   AIo.Flag('AutoUses', AutoUses); // completion.autoUses (seit S1 settings.json, der Server liest denselben Wert)
+  AIo.Text(cCompletionExcludeName, CompletionExclude); // completion.exclude (T6, settings.json, der Server filtert)
   AIo.Flag('ParameterHints', ParameterHints); // completion.parameterHints
   AIo.Flag('HoverTooltip', HoverTooltip); // editor.hoverTooltip
   AIo.Flag('DebugHoverValues', DebugHoverValues); // debug.hoverValues

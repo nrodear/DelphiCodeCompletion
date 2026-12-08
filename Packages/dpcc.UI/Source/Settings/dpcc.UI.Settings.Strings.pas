@@ -10,7 +10,8 @@
 // Vervollständigung „Nach dem Punkt automatisch öffnen“ und „Reservierte Wörter in der Liste zeigen“ samt Hint; seit
 // den IDE-Vorlagen dort „Code-Vorlagen der IDE in der Liste zeigen“ samt Hint, seit K1 der Schalter für den Befehl
 // „Anweisung vervollständigen“ samt Hint; seit K2 im Abschnitt Beim Übernehmen „Argumente beim Übernehmen vorbelegen“
-// samt Hint; seit dem Nachhelfen im Abschnitt IDE „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ samt Hint.
+// samt Hint; seit dem Nachhelfen im Abschnitt IDE „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ samt Hint;
+// seit T6 im Abschnitt Beim Übernehmen die Ausschlussliste samt Hint.
 // Texte der Reiter, des Baums, der Suche, des Filters, der
 // Geändert-Markierung, der experimentellen Funktionen, der Favoritenliste und der fest verdrahteten Optionen sind
 // entfallen.
@@ -57,7 +58,9 @@ type
     // Beim Übernehmen (K2): Argumente vorbelegen (nur Plugin), mit Hint.
     SettingsArgumentPlaceholders, SettingsArgumentPlaceholdersHint,
     // IDE (Nachhelfen): Strg+Klick, wo dpcc nicht der Code-Insight-Manager ist (Delphi 12), mit Hint.
-    SettingsCtrlClickAssist, SettingsCtrlClickAssistHint);
+    SettingsCtrlClickAssist, SettingsCtrlClickAssistHint,
+    // Beim Übernehmen (T6): Ausschlussliste (completion.exclude), mit Hint zur Syntax.
+    SettingsCompletionExclude, SettingsCompletionExcludeHint);
 
   TDpccSettingsStrings = class
   public
@@ -158,7 +161,13 @@ const
      'In Delphi 12 bleibt DelphiLSP der Anbieter für Strg+Klick. Mit diesem Schalter fragt dpcc beim Strg+Linksklick ' +
      'auf ein Wort zusätzlich selbst und springt zur Deklaration, wenn die IDE kurz nach dem Klick nicht selbst ' +
      'gesprungen ist. Ist die IDE gesprungen, tut dpcc nichts. Ändert keine Einstellung der IDE; wirkt nach OK ohne ' +
-     'Neustart.'),
+     'Neustart.',
+     'Nie vorschlagen und nie in uses eintragen (Muster mit „;“ getrennt):',
+     'Units und Symbole, die dpcc nie aus einer nicht eingebundenen Unit vorschlägt und nie in uses einträgt, z. B. ' +
+     '„Winapi.*; Vcl.Imaging.pngimage; System.SysUtils.StrToIntDef; *.TFoo“. „*“ steht für beliebig viele ' +
+     'Zeichen; Groß-/Kleinschreibung egal. Steht die Unit schon in uses, bleibt alles wie bisher; Mitglieder nach ' +
+     '„.“ ebenso. Liegt als completion.exclude in settings.json; wirkt nach OK ohne Neustart ab der nächsten ' +
+     'Liste.'),
     ('Mode',
      'Completion',
      'When accepting',
@@ -244,7 +253,13 @@ const
      'In Delphi 12, DelphiLSP stays the provider for Ctrl+click. With this switch dpcc also asks itself on a ' +
      'Ctrl+left click on a word and jumps to the declaration if the IDE has not jumped itself shortly after the ' +
      'click. If the IDE has jumped, dpcc does nothing. Changes no IDE setting; takes effect after OK without a ' +
-     'restart.'));
+     'restart.',
+     'Never suggest and never add to uses (patterns separated by “;”):',
+     'Units and symbols that dpcc never suggests from a unit that is not used and never adds to uses, e.g. ' +
+     '“Winapi.*; Vcl.Imaging.pngimage; System.SysUtils.StrToIntDef; *.TFoo”. “*” stands for any number of ' +
+     'characters; case does not matter. If the unit is already in uses, nothing changes; members after “.” ' +
+     'neither. Stored as completion.exclude in settings.json; takes effect after OK without a restart, from the ' +
+     'next list on.'));
 
 { TDpccSettingsStrings }
 

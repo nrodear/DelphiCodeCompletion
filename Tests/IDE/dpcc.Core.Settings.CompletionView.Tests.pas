@@ -199,15 +199,15 @@ const
   // Popups“ zuletzt im Abschnitt Parameter-Hint und Tooltip; seit LOG1 „Ablauf protokollieren (Log)“ zuletzt im
   // Abschnitt IDE; seit CI-OPT „Nach dem Punkt automatisch öffnen“ zuerst und „Reservierte Wörter in der Liste
   // zeigen“ vor dem Lernen im Abschnitt Vervollständigung; seit K2 „Argumente beim Übernehmen vorbelegen“ hinter den
-  // Klammern.
-  cSections: array[0..24] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
+  // Klammern; seit T6 die Ausschlussliste zuletzt im Abschnitt Beim Übernehmen.
+  cSections: array[0..25] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
     psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCommit,
-    psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex, psIndex, psIde, psIde, psIde);
-  cNames: array[0..24] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
+    psCommit, psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex, psIndex, psIde, psIde, psIde);
+  cNames: array[0..25] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
     'VisibleRows', 'ListWidth', 'CompletionDocs', 'CompletionKeywords', 'IdeTemplates', 'Learning', 'ResetHistory',
     'StatementCommand', 'AutoParentheses', 'ArgumentPlaceholders',
-    'CommitCharacters', 'AutoUses', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues', 'PopupLook',
-    'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'CtrlClickAssist', 'Diagnose');
+    'CommitCharacters', 'AutoUses', 'CompletionExclude', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues',
+    'PopupLook', 'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'CtrlClickAssist', 'Diagnose');
 var
   mIndex, mOptions, mButtons: Integer;
   mName: string;
@@ -229,24 +229,28 @@ begin
       Inc(mOptions);
     end;
   end;
-  Assert.AreEqual(21, mOptions, 'Optionen unter dem Hauptschalter');
+  Assert.AreEqual(22, mOptions, 'Optionen unter dem Hauptschalter');
   Assert.AreEqual(3, mButtons, 'Knöpfe');
   Assert.AreEqual(cPageResetHistory, cPageItems[10].Name);
-  Assert.AreEqual(cPageRebuildIndex, cPageItems[21].Name);
-  Assert.AreEqual(cPageCheckIde, cPageItems[22].Name);
+  Assert.AreEqual(cPageRebuildIndex, cPageItems[22].Name);
+  Assert.AreEqual(cPageCheckIde, cPageItems[23].Name);
   // LOG1: „Ablauf protokollieren (Log)“ als Einstellung zuletzt im Abschnitt IDE, unter dem Registry-Namen Diagnose.
-  Assert.AreEqual('Diagnose', cPageItems[24].Name, 'Ablauf protokollieren');
-  Assert.AreEqual(Ord(psIde), Ord(cPageItems[24].Section), 'Diagnose: Abschnitt');
-  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[24].Kind), 'Diagnose: Einstellung');
+  Assert.AreEqual('Diagnose', cPageItems[25].Name, 'Ablauf protokollieren');
+  Assert.AreEqual(Ord(psIde), Ord(cPageItems[25].Section), 'Diagnose: Abschnitt');
+  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[25].Kind), 'Diagnose: Einstellung');
   // Nachhelfen: zwischen „Jetzt prüfen“ und „Ablauf protokollieren“, unter seinem Registry-Namen.
-  Assert.AreEqual(TDpccPluginSettings.cCtrlClickAssistName, cPageItems[23].Name, 'Strg+Klick: nachhelfen');
-  Assert.AreEqual(Ord(psIde), Ord(cPageItems[23].Section), 'CtrlClickAssist: Abschnitt');
-  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[23].Kind), 'CtrlClickAssist: Einstellung');
+  Assert.AreEqual(TDpccPluginSettings.cCtrlClickAssistName, cPageItems[24].Name, 'Strg+Klick: nachhelfen');
+  Assert.AreEqual(Ord(psIde), Ord(cPageItems[24].Section), 'CtrlClickAssist: Abschnitt');
+  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[24].Kind), 'CtrlClickAssist: Einstellung');
   // LOOK1: letzte Option im Abschnitt Parameter-Hint und Tooltip, direkt vor dem Abschnitt Index.
-  Assert.AreEqual('PopupLook', cPageItems[19].Name, 'Darstellung der Popups');
-  Assert.AreEqual(Ord(psHints), Ord(cPageItems[19].Section), 'PopupLook: Abschnitt');
-  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[19].Kind), 'PopupLook: Einstellung');
-  Assert.AreEqual(Ord(psIndex), Ord(cPageItems[20].Section), 'danach der Abschnitt Index');
+  Assert.AreEqual('PopupLook', cPageItems[20].Name, 'Darstellung der Popups');
+  Assert.AreEqual(Ord(psHints), Ord(cPageItems[20].Section), 'PopupLook: Abschnitt');
+  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[20].Kind), 'PopupLook: Einstellung');
+  Assert.AreEqual(Ord(psIndex), Ord(cPageItems[21].Section), 'danach der Abschnitt Index');
+  // T6: Ausschlussliste zuletzt im Abschnitt Beim Übernehmen, hinter „Unit automatisch in uses eintragen“.
+  Assert.AreEqual(TDpccPluginSettings.cCompletionExcludeName, cPageItems[16].Name, 'Ausschlussliste');
+  Assert.AreEqual(Ord(psCommit), Ord(cPageItems[16].Section), 'CompletionExclude: Abschnitt');
+  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[16].Kind), 'CompletionExclude: Einstellung');
   // K2: „Argumente beim Übernehmen vorbelegen“ direkt hinter den Klammern, unter seinem Registry-Namen.
   Assert.AreEqual('AutoParentheses', cPageItems[12].Name, 'Klammern');
   Assert.AreEqual(TDpccPluginSettings.cArgumentPlaceholdersName, cPageItems[13].Name, 'Argumente vorbelegen');
@@ -262,10 +266,10 @@ begin
   // IDE-Vorlagen: direkt hinter den reservierten Wörtern, unter ihrem Registry-Namen.
   Assert.AreEqual(TDpccPluginSettings.cIdeTemplatesName, cPageItems[8].Name, 'Code-Vorlagen der IDE');
   Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[8].Kind), 'IdeTemplates: Einstellung');
-  Assert.AreEqual(22, Integer(Length(TDpccCompletionView.SettingNames)), 'Einstellungen samt Hauptschalter');
+  Assert.AreEqual(23, Integer(Length(TDpccCompletionView.SettingNames)), 'Einstellungen samt Hauptschalter');
   // Gespeichert werden genau die Einstellungen der Seite, jede einmal.
   mStored := TDpccPluginSettings.StoredNames;
-  Assert.AreEqual(22, Integer(Length(mStored)), 'gespeicherte Namen: ' + string.Join(', ', mStored));
+  Assert.AreEqual(23, Integer(Length(mStored)), 'gespeicherte Namen: ' + string.Join(', ', mStored));
   for mName in TDpccCompletionView.SettingNames do
   begin
     Assert.IsTrue(MatchText(mName, mStored), mName + ' gespeichert');
@@ -305,7 +309,7 @@ begin
   // Registry: genau die neunzehn Werte der Seite (Hauptschalter und achtzehn Optionen samt PopupLook seit LOOK1,
   // Diagnose seit LOG1, OpenAfterDot seit CI-OPT, CompletionDocs seit P1, IdeTemplates seit den IDE-Vorlagen,
   // StatementCommand seit K1, ArgumentPlaceholders seit K2 und CtrlClickAssist seit dem Nachhelfen; Quellordner,
-  // reservierte Wörter und seit S1 AutoUses liegen in der Datei).
+  // reservierte Wörter, seit S1 AutoUses und seit T6 die Ausschlussliste liegen in der Datei).
   Assert.AreEqual(19, Integer(Length(mRegistry.Names)), 'Registry: ' + string.Join(', ', mRegistry.Names));
   for mName in RegistryPageNames do
   begin
@@ -314,6 +318,8 @@ begin
   Assert.IsFalse(MatchText('IndexExtraSourceFolders', mRegistry.Names), 'Quellordner in der Registry');
   Assert.IsFalse(MatchText(TDpccPluginSettings.cKeywordsName, mRegistry.Names), 'reservierte Wörter in der Registry');
   Assert.IsFalse(MatchText('AutoUses', mRegistry.Names), 'AutoUses in der Registry');
+  Assert.IsFalse(MatchText(TDpccPluginSettings.cCompletionExcludeName, mRegistry.Names),
+    'Ausschlussliste in der Registry');
   Assert.AreEqual('12', mRegistry.Text('VisibleRows'), 'VisibleRows');
   // settings.json: nur index.extraSourceFolders und completion.keywords (Vorgabe an, wie es schon stand); das Übrige
   // bleibt, wie es war.
@@ -446,7 +452,7 @@ begin
   begin
     Assert.AreEqual('alt', mStore.Text(mName), mName + ' bleibt liegen');
   end;
-  Assert.AreEqual(Integer(Length(cOldIntegers) + Length(cOldStrings) + 22), Integer(Length(mStore.Names)),
+  Assert.AreEqual(Integer(Length(cOldIntegers) + Length(cOldStrings) + 23), Integer(Length(mStore.Names)),
     'nur die Seite dazu');
   // In einen leeren Speicher: keiner der alten Namen.
   mSaved := TDpccMemorySettingsStore.FromSettings(mSettings);
@@ -619,13 +625,13 @@ var
   mPath: string;
   mIssues: TArray<TConfigurationIssue>;
 begin
-  // Umgeleitet sind nur noch die Werte der Seite (seit CI-OPT auch completion.keywords, seit S1 completion.autoUses)
-  // bzw. des Tooltips.
-  Assert.AreEqual(4, Integer(Length(TDpccSettingsScopes.Routed)), 'umgeleitete Werte');
+  // Umgeleitet sind nur noch die Werte der Seite (seit CI-OPT auch completion.keywords, seit S1 completion.autoUses,
+  // seit T6 completion.exclude) bzw. des Tooltips.
+  Assert.AreEqual(5, Integer(Length(TDpccSettingsScopes.Routed)), 'umgeleitete Werte');
   for mSetting in TDpccSettingsScopes.Routed do
   begin
     Assert.IsTrue(MatchText(mSetting.Path, ['hints.xmlDocMaxLines', 'index.extraSourceFolders',
-      'completion.keywords', 'completion.autoUses']), mSetting.Path);
+      'completion.keywords', 'completion.autoUses', 'completion.exclude']), mSetting.Path);
   end;
   for mPath in ['SlashCommands', 'CodeLensMetrics', 'Metrics', 'ExperimentalEnabled', 'CompileOnSave',
     'ArchitectureEnabled', 'QueryEnabled', 'RuleChecksEnabled', 'HotspotsEnabled', 'ReferencesInferred', 'SymbolPath',

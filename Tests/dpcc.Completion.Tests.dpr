@@ -40,6 +40,7 @@ uses
   dpcc.Common.Lsp.CompletionUses.Tests in 'Common\Lsp\dpcc.Common.Lsp.CompletionUses.Tests.pas',
   dpcc.Common.Lsp.CompletionInherited.Tests in 'Common\Lsp\dpcc.Common.Lsp.CompletionInherited.Tests.pas',
   dpcc.Common.Lsp.CompletionSameNames.Tests in 'Common\Lsp\dpcc.Common.Lsp.CompletionSameNames.Tests.pas',
+  dpcc.Common.Lsp.CompletionExclusion.Tests in 'Common\Lsp\dpcc.Common.Lsp.CompletionExclusion.Tests.pas',
   dpcc.Common.Lsp.CompletionRequest.Tests in 'Common\Lsp\dpcc.Common.Lsp.CompletionRequest.Tests.pas',
   dpcc.Common.Lsp.CompletionCollector.Tests in 'Common\Lsp\dpcc.Common.Lsp.CompletionCollector.Tests.pas',
   dpcc.Common.Lsp.Internals.CompletionSource.Tests in 'Common\Lsp\dpcc.Common.Lsp.Internals.CompletionSource.Tests.pas',

@@ -75,6 +75,7 @@
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.CompletionUses.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.CompletionInherited.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.CompletionSameNames.Tests.pas"/>
+        <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.CompletionExclusion.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.CompletionRequest.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.CompletionCollector.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Internals.CompletionSource.Tests.pas"/>

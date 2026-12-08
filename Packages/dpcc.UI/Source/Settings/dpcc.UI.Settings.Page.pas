@@ -29,6 +29,8 @@
 // nachhelfen, wenn die IDE nicht springt“ (TDpccPluginSettings.CtrlClickAssist) mit Hint. Seine Zeile ist nur
 // sichtbar, wo er gilt (CtrlClickAssistShown; die IDE-Schicht setzt es, wo dpcc nicht der Code-Insight-Manager ist,
 // also unter Delphi 12); sonst unsichtbar und ohne Höhe, der Wert bleibt beim Speichern, wie er geladen wurde.
+// Seit T6 zuletzt im Abschnitt Beim Übernehmen „Nie vorschlagen und nie in uses eintragen“: Beschriftung in einer
+// Zeile, darunter ein Feld über die ganze Breite (TDpccPluginSettings.CompletionExclude, Muster mit „;“) mit Hint.
 // Seit Stufe 2 von dpcc.LspServer.exe steht oben statt des Hauptschalters die Betriebsart als Dreifachwahl (Aus,
 // Plugin, Server; TDpccPluginSettings.Mode), je mit einem gedämpften Satz darunter. „Server“ ist nur wählbar, wenn die
 // IDE-Schicht den Ort von dpcc.LspServer.exe gesetzt hat (ServerExe); sonst steht darunter ein Hinweis.
@@ -146,6 +148,8 @@ type
     FArgumentPlaceholders: TCheckBox;
     FCommitCharacters: TCheckBox;
     FAutoUses: TCheckBox;
+    /// <summary>Ausschlussliste (T6, completion.exclude): Muster mit „;“ getrennt.</summary>
+    FCompletionExclude: TEdit;
     FParameterHints: TCheckBox;
     FHoverTooltip: TCheckBox;
     FDebugHoverValues: TCheckBox;
@@ -644,6 +648,20 @@ begin
     FAutoUses.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsAutoUsesHint);
     AddEntry(AItem, FAutoUses, nil);
   end
+  else if AItem.Name = TDpccPluginSettings.cCompletionExcludeName then
+  begin
+    // T6: wie die Quellordner Beschriftung in einer Zeile, darunter das Feld über die ganze Breite.
+    mRow := AddRow(cCheckRowHeight - 3);
+    mCaption := AddLabel(mRow, TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsCompletionExclude));
+    mRow := AddRow(cFieldHeight);
+    FCompletionExclude := TEdit.Create(Self);
+    FCompletionExclude.Parent := mRow;
+    FCompletionExclude.Top := 1;
+    FCompletionExclude.ShowHint := True;
+    FCompletionExclude.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsCompletionExcludeHint);
+    mCaption.FocusControl := FCompletionExclude;
+    AddEntry(AItem, FCompletionExclude, mCaption);
+  end
   else if AItem.Name = 'ParameterHints' then
   begin
     FParameterHints := AddCheckRow(TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsParameterHints), cIndent);
@@ -989,6 +1007,9 @@ begin
   FResetHistory.SetBounds(FLearning.Left + FLearning.Width + ScaleValue(cGap), FResetHistory.Top,
     Max(ScaleValue(cButtonMinWidth), TextWidthFor(FResetHistory, FResetHistory.Caption) + ScaleValue(24)),
     FResetHistory.Height);
+  // Feld der Ausschlussliste (T6) über die ganze Breite.
+  FCompletionExclude.SetBounds(ScaleValue(cIndent), FCompletionExclude.Top,
+    Max(ScaleValue(120), FCompletionExclude.Parent.Width - ScaleValue(cIndent)), FCompletionExclude.Height);
   // Feld der Quellordner über die ganze Breite; „Index neu aufbauen“ mit dem Ergebnis rechts daneben.
   mRowWidth := FExtraSourceFolders.Parent.Width;
   FExtraSourceFolders.SetBounds(ScaleValue(cIndent), FExtraSourceFolders.Top,
@@ -1209,6 +1230,7 @@ begin
   FArgumentPlaceholders.Checked := ASettings.ArgumentPlaceholders;
   FCommitCharacters.Checked := ASettings.CommitCharacters;
   FAutoUses.Checked := ASettings.AutoUses;
+  FCompletionExclude.Text := ASettings.CompletionExclude;
   FParameterHints.Checked := ASettings.ParameterHints;
   FHoverTooltip.Checked := ASettings.HoverTooltip;
   FDebugHoverValues.Checked := ASettings.DebugHoverValues;
@@ -1257,6 +1279,7 @@ begin
   ASettings.ArgumentPlaceholders := FArgumentPlaceholders.Checked;
   ASettings.CommitCharacters := FCommitCharacters.Checked;
   ASettings.AutoUses := FAutoUses.Checked;
+  ASettings.CompletionExclude := Trim(FCompletionExclude.Text);
   ASettings.ParameterHints := FParameterHints.Checked;
   ASettings.HoverTooltip := FHoverTooltip.Checked;
   ASettings.DebugHoverValues := FDebugHoverValues.Checked;

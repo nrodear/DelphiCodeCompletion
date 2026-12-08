@@ -19,7 +19,8 @@ interface
 
 uses
   System.SysUtils,
-  dpcc.Common.Documents.Contract;
+  dpcc.Common.Documents.Contract,
+  dpcc.Common.Configuration.CompletionExclusion;
 
 const
   /// <summary>Eingebaute Regelprofile (#146).</summary>
@@ -457,6 +458,10 @@ type
     /// <summary>Varianten aus FireMonkey-Units (FMX.*) zeigen; aus: die Fußzeile nennt sie als ausgeblendet.
     /// </summary>
     ShowFmxUnits: Boolean;
+    /// <summary>Ausschlussliste (completion.exclude, T6): Units und Symbole, die nur über einen neuen uses-Eintrag
+    /// erreichbar wären, erscheinen nicht und bekommen keinen; schon eingebundene Units und Mitglieder nach "." gelten
+    /// weiter. Beim Lesen übersetzt; Vorgabe leer.</summary>
+    Exclude: TCompletionExclusion;
     class function Default: TCompletionSettings; static;
   end;
 
@@ -1427,6 +1432,7 @@ begin
   Result.SameNameVariants := True;
   Result.SameNameInsert := TCompletionSameNameInsert.Prefix;
   Result.ShowFmxUnits := False;
+  Result.Exclude := TCompletionExclusion.Compile(nil);
 end;
 
 { TServerSettings }

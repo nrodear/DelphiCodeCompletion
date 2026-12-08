@@ -222,14 +222,14 @@ end;
 
 procedure TDpccSettingsPageTests.PageHasSixteenOptionsAndThreeButtonsInSections;
 const
-  cNames: array[0..24] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
+  cNames: array[0..25] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
     'VisibleRows', 'ListWidth', 'CompletionDocs', 'CompletionKeywords', 'IdeTemplates', 'Learning', 'ResetHistory',
-    'StatementCommand', 'AutoParentheses', 'ArgumentPlaceholders', 'CommitCharacters', 'AutoUses', 'ParameterHints',
-    'HoverTooltip', 'DebugHoverValues', 'PopupLook', 'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde',
-    'CtrlClickAssist', 'Diagnose');
-  cSections: array[0..24] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
+    'StatementCommand', 'AutoParentheses', 'ArgumentPlaceholders', 'CommitCharacters', 'AutoUses', 'CompletionExclude',
+    'ParameterHints', 'HoverTooltip', 'DebugHoverValues', 'PopupLook', 'IndexExtraSourceFolders', 'RebuildIndex',
+    'CheckIde', 'CtrlClickAssist', 'Diagnose');
+  cSections: array[0..25] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
     psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCommit,
-    psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex, psIndex, psIde, psIde, psIde);
+    psCommit, psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex, psIndex, psIde, psIde, psIde);
   cTitles: array[TDpccPageSection] of string = ('', 'VERVOLLSTÄNDIGUNG', 'BEIM ÜBERNEHMEN',
     'PARAMETER-HINT UND TOOLTIP', 'INDEX', 'IDE');
 var
@@ -289,7 +289,7 @@ begin
       end;
       Assert.AreEqual(Ord(mEntry.Item.Section), Ord(mFound), cNames[mIndex] + ': unter der Überschrift');
     end;
-    Assert.AreEqual(21, mOptions, 'Optionen');
+    Assert.AreEqual(22, mOptions, 'Optionen');
     Assert.AreEqual(3, mButtons, 'Knöpfe');
     // Art der Elemente.
     Assert.IsTrue(mPage.ControlOf('CtrlClickAssist') = mPage.CtrlClickAssist, 'Strg+Klick: nachhelfen');
@@ -304,6 +304,7 @@ begin
     Assert.IsTrue(mPage.ControlOf('ListWidth') = mPage.AutoWidth, 'Breite automatisch');
     Assert.IsTrue(mPage.ControlOf('CompletionDocs') = mPage.CompletionDocs, 'Doku zum Eintrag');
     Assert.IsTrue(mPage.ControlOf('IndexExtraSourceFolders') is TEdit, 'Quellordner');
+    Assert.IsTrue(mPage.ControlOf('CompletionExclude') is TEdit, 'Ausschlussliste');
     Assert.IsTrue(mPage.ControlOf('CompletionListMode') = mPage.ListModeChoice, 'Listenmodus');
     Assert.IsTrue(mPage.ControlOf(cPageCheckIde) = mPage.CheckIde, 'Jetzt prüfen');
     Assert.IsTrue(mPage.IdeStatus.Parent = mPage.CheckIde.Parent, 'Statuszeilen neben dem Knopf');
@@ -571,6 +572,7 @@ begin
   mLoaded.PopupLook := TDpccLookLevel.Plain;
   mLoaded.IndexExtraSourceFolders := 'C:\A;C:\B';
   mLoaded.CtrlClickAssist := False;
+  mLoaded.CompletionExclude := 'Winapi.*;*.TFoo';
   mLoaded.Diagnose := True;
   mPage := TDpccSettingsPage.Create(nil);
   try
@@ -615,6 +617,7 @@ begin
     Assert.IsFalse(mTarget.DebugHoverValues, 'DebugHoverValues');
     Assert.AreEqual(Ord(TDpccLookLevel.Plain), Ord(mTarget.PopupLook), 'PopupLook');
     Assert.AreEqual('C:\A;C:\B', mTarget.IndexExtraSourceFolders, 'IndexExtraSourceFolders');
+    Assert.AreEqual('Winapi.*;*.TFoo', mTarget.CompletionExclude, 'CompletionExclude');
     Assert.IsTrue(mTarget.Diagnose, 'Diagnose');
     Assert.IsFalse(mTarget.CtrlClickAssist, 'CtrlClickAssist');
     Assert.AreEqual(9, mTarget.XmlDocMaxLines, 'XmlDocMaxLines bleibt');
@@ -634,6 +637,7 @@ begin
     Assert.AreEqual(Ord(cDpccLookLevelDefault), Ord(mTarget.PopupLook), 'PopupLook Vorgabe');
     Assert.AreEqual(0, mTarget.ListWidth, 'ListWidth automatisch');
     Assert.AreEqual('', mTarget.IndexExtraSourceFolders, 'Quellordner leer');
+    Assert.AreEqual('', mTarget.CompletionExclude, 'Ausschlussliste leer');
     Assert.IsFalse(mTarget.Diagnose, 'Diagnose Vorgabe aus');
     Assert.IsTrue(mTarget.CtrlClickAssist, 'CtrlClickAssist Vorgabe an');
   finally
@@ -1149,9 +1153,10 @@ begin
     // Zeilen mehr im Abschnitt Vervollständigung 950; seit den Sätzen zu sofort bzw. nach dem Neustart je Delphi-Version
     // 990; seit den IDE-Vorlagen mit einer Zeile mehr im Abschnitt Vervollständigung 1015; seit K1 mit dem Schalter
     // für „Anweisung vervollständigen“ 1040; seit K2 mit „Argumente beim Übernehmen vorbelegen“ 1065; der gemessene
-    // Satz aus Schritt 3a braucht zwei Zeilen, dafür ist der Satz zu Server um zwei Zeilen gekürzt, die Grenze bleibt).
+    // Satz aus Schritt 3a braucht zwei Zeilen, dafür ist der Satz zu Server um zwei Zeilen gekürzt, die Grenze bleibt;
+    // seit T6 mit Beschriftung und Feld der Ausschlussliste 1095).
     // Der Bereich der IDE rollt, wenn er kleiner ist.
-    Assert.IsTrue(mPage.Height <= mPage.ScaleValue(1065), 'Höhe ' + IntToStr(mPage.Height));
+    Assert.IsTrue(mPage.Height <= mPage.ScaleValue(1095), 'Höhe ' + IntToStr(mPage.Height));
     // CI-OPT: die beiden Häkchen eingerückt wie die übrigen Optionen.
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.OpenAfterDot.Left, 'Einrückung Nach dem Punkt');
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.Keywords.Left, 'Einrückung Reservierte Wörter');

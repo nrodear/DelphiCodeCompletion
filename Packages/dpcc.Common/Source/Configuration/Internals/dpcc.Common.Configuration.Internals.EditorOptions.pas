@@ -19,6 +19,7 @@ uses
   System.SysUtils,
   System.StrUtils,
   dpcc.Common.Configuration.Contract,
+  dpcc.Common.Configuration.CompletionExclusion,
   dpcc.Common.Configuration.Internals.JsonTree,
   dpcc.Common.Localization.Texts;
 
@@ -30,7 +31,8 @@ type
     RationaleMarkersMustBeAList, RationaleMarkersMustNotContainAn, AllowedAreAutoMultilineAnd, AllowedAreSLineBreak1310, MaxLineLengthMustBeAWhole,
     MemberOrderMustBeAList, ExitKeywordsMustBeAList, AllowedAreFuzzyAndPrefix, AllowedArePrivateProtectedAnd,
     AllowedAreAsAndCast, AllowedArePrivateAndProtected, AllowedArePrefixAndUses, AllowedAreOffHelperAnd,
-    AllowedAreFreeAndFreeAndNil, ExpectedIsAUnitName, UnknownEntryInMemberOrder, UnitContentsMustBeOffTypes);
+    AllowedAreFreeAndFreeAndNil, ExpectedIsAUnitName, UnknownEntryInMemberOrder, UnitContentsMustBeOffTypes,
+    ExcludeMustBeAList);
 
 const
   cTexts: array[TEditorOptionsText] of TDpccText = (
@@ -59,7 +61,9 @@ const
     (De: 'Erwartet wird ein Unit-Name wie "App.Texte" oder ""'; En: 'Expected is a unit name like "App.Texts" or ""'),
     (De: 'Unbekannter Eintrag "%s" in "memberOrder.%s"'; En: 'Unknown entry "%s" in "memberOrder.%s"'),
     (De: '"unitContents" muss "off", "types", "usedFirst" oder "all" sein';
-     En: '"unitContents" must be "off", "types", "usedFirst" or "all"'));
+     En: '"unitContents" must be "off", "types", "usedFirst" or "all"'),
+    (De: '"completion.exclude" muss eine Liste von Mustern oder ein durch ";" getrennter Text sein';
+     En: '"completion.exclude" must be a list of patterns or a text separated by ";"'));
 
 {$SCOPEDENUMS OFF}
 
@@ -560,12 +564,32 @@ begin
   end;
 end;
 
+/// <summary>completion.exclude (T6): Liste von Mustern oder ein Text mit ";" dazwischen (so schreibt ihn die
+/// Optionsseite); leere Einträge entfallen. Einmal hier übersetzt, damit die Vervollständigung je Name nur noch
+/// vergleicht (TCompletionExclusion).</summary>
+procedure ReadExclude(AReader: TConfigurationReader; AValue: TJsonNode; const AKey: string;
+  var ASettings: TServerSettings);
+var
+  mItems: TArray<string>;
+begin
+  if AValue.Kind = TJsonKind.String_ then
+  begin
+    mItems := TCompletionExclusion.Split(AValue.Value);
+  end
+  else if not AReader.ExpectStrings(AValue, 'completion.exclude', cTexts[TEditorOptionsText.ExcludeMustBeAList].Text,
+    mItems) then
+  begin
+    Exit;
+  end;
+  ASettings.Completion.Exclude := TCompletionExclusion.Compile(mItems);
+end;
+
 const
-  cCompletionMembers: array[0..7] of TMemberOption = ((Key: 'matching'; Read: ReadMatching),
+  cCompletionMembers: array[0..8] of TMemberOption = ((Key: 'matching'; Read: ReadMatching),
     (Key: 'interfaceSection'; Read: ReadInterfaceSection), (Key: 'senderCast'; Read: ReadSenderCast),
     (Key: 'accessorSection'; Read: ReadAccessorSection), (Key: 'sameNameInsert'; Read: ReadSameNameInsert),
     (Key: 'typeConversion'; Read: ReadTypeConversion), (Key: 'resourceStringUnit'; Read: ReadResourceStringUnit),
-    (Key: 'freeStyle'; Read: ReadFreeStyle));
+    (Key: 'freeStyle'; Read: ReadFreeStyle), (Key: 'exclude'; Read: ReadExclude));
 
 function CompletionFlags(var ACompletion: TCompletionSettings): TArray<TFlagOption>;
 begin

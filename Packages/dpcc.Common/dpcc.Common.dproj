@@ -270,6 +270,7 @@
         <DCCReference Include="Source\Index\Adapters\dpcc.Common.Index.Adapters.Processes.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.WorkDoneProgress.pas"/>
         <DCCReference Include="Source\Configuration\dpcc.Common.Configuration.Contract.pas"/>
+        <DCCReference Include="Source\Configuration\dpcc.Common.Configuration.CompletionExclusion.pas"/>
         <DCCReference Include="Source\Configuration\Internals\dpcc.Common.Configuration.Internals.JsonTree.pas"/>
         <DCCReference Include="Source\Configuration\dpcc.Common.Configuration.Parser.pas"/>
         <DCCReference Include="Source\Configuration\Internals\dpcc.Common.Configuration.Internals.ScopeData.pas"/>
