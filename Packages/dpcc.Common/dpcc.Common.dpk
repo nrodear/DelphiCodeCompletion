@@ -117,6 +117,7 @@ contains
   dpcc.Common.Lsp.Completion.InheritedCalls in 'Source\Lsp\dpcc.Common.Lsp.Completion.InheritedCalls.pas',
   dpcc.Common.Lsp.Completion.MethodHeads in 'Source\Lsp\dpcc.Common.Lsp.Completion.MethodHeads.pas',
   dpcc.Common.Lsp.Completion.RecordConsts in 'Source\Lsp\dpcc.Common.Lsp.Completion.RecordConsts.pas',
+  dpcc.Common.Lsp.Completion.XmlDocs in 'Source\Lsp\dpcc.Common.Lsp.Completion.XmlDocs.pas',
   dpcc.Common.Lsp.Completion.Directives in 'Source\Lsp\dpcc.Common.Lsp.Completion.Directives.pas',
   dpcc.Common.Lsp.Completion.Strings in 'Source\Lsp\dpcc.Common.Lsp.Completion.Strings.pas',
   dpcc.Common.Lsp.Completion.Lists in 'Source\Lsp\dpcc.Common.Lsp.Completion.Lists.pas',

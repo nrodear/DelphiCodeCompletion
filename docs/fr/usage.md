@@ -38,9 +38,10 @@ Delphi sous **Tools › Options › Third Party › dpcc** (détails sous [Régl
   - Delphi 13 : dpcc est le fournisseur. Ce que dpcc règle figure sur la page dpcc et est masqué dans la boîte de
     dialogue Code Insight de l'IDE (voir [Code Insight de l'IDE](settings.md#code-insight-de-lide)).
   - Delphi 12 : DelphiLSP reste le fournisseur et fournit Error Insight et Ctrl+clic. dpcc travaille à côté et
-    reconnaît lui-même « . », « ( » et « , » dans le code (pas dans un commentaire ni dans une chaîne). Les autres
-    déclencheurs de l'IDE (« [ », « < » en XMLDoc, « ; » après un constructeur accepté, « ' » dans `FieldByName(`)
-    n'y existent pas ; Ctrl+Espace fonctionne toujours. Voir
+    reconnaît lui-même « . », « ( » et « , » dans le code (pas dans un commentaire ni dans une chaîne), ainsi que
+    « < » et « " » en XMLDoc (voir [Commentaires XMLDoc](#commentaires-xmldoc)). Les autres déclencheurs de l'IDE
+    (« [ », « ; » après un constructeur accepté, « ' » dans `FieldByName(`) n'y existent pas ;
+    Ctrl+Espace fonctionne toujours. Voir
     [Plugin et Server dans Delphi 12](settings.md#plugin-et-server-dans-delphi-12).
 - **Server** (par défaut après l'installation) : les mêmes fenêtres et les mêmes règles que Plugin, dans Delphi 12
   et 13. Mais le serveur de langage tourne comme processus séparé, `dpcc.LspServer.exe`, que dpcc lance lui-même :
@@ -360,6 +361,7 @@ Ce qui apparaît dépend de l'endroit. Le serveur examine les cas dans un ordre 
 | juste après `%` dans le texte de format de `Format`, `Exception.CreateFmt`, `ShowMessageFmt`, `AppendFormat`, etc. | spécificateurs avec une courte description, ceux qui conviennent au type de l'argument suivant d'abord |
 | dans une autre chaîne | rien |
 | dans un commentaire `///` dont les paramètres ne correspondent plus | « Synchronize parameters » (synchroniser les paramètres) |
+| dans un commentaire `///` après `<` et `</`, dans `name="…"` et `cref="…"` | balises XMLDoc, noms de paramètres et renvois (voir ci-dessous) |
 | dans l'unité d'une fiche | composants de la fiche, dans un groupe à part « Form … » (fiche …) |
 | `Sender.` dans un gestionnaire d'événement | membres du type commun des composants auxquels la méthode est affectée dans la fiche |
 | dans `FieldByName('…')`, `FindField('…')`, `ParamByName('…')` | noms de champs ou de paramètres de l'ensemble de données |
@@ -463,6 +465,27 @@ chaînes, dpcc ne propose rien.
 
 Après `{$R `, `{$I ` et `{$L ` (aussi sous la forme longue), la liste montre les fichiers correspondants, relatifs à
 l'unité. Le serveur lit les dossiers, pas l'IDE ; au plus 1000 fichiers comptent par dossier.
+
+### Commentaires XMLDoc
+
+Dans une ligne `///`, la liste ne propose que ce qui convient au XMLDoc ; dans les commentaires ordinaires (`//`,
+`{ }`, `(* *)`), elle reste vide comme avant.
+
+- **Après `<` :** les balises `summary`, `param`, `returns`, `remarks`, `exception`, `typeparam`, `value`, `see`,
+  `seealso`, `paramref`, `c`, `code`, `para`, `example`, `typeparamref` et `inheritdoc`. L'acceptation insère la
+  paire, le curseur entre les deux (`<summary>|</summary>`, `<param name="|"></param>`, `<see cref="|"/>`). Les
+  paramètres de la déclaration suivante qui ne sont pas encore documentés viennent en tête sous forme d'entrées
+  prêtes comme `param name="ACustomer"` ; les balises uniques déjà présentes dans le bloc (`summary`, `returns`,
+  `remarks`, `value`, `inheritdoc`) passent à la fin, de même que `returns` au-dessus d'une procédure. Là où il
+  s'applique, « Synchronize parameters » reste la première entrée.
+- **Après `</` :** la balise ouverte, la plus intérieure d'abord.
+- **Dans `name="…"`** de `param` et `paramref` : les paramètres de la déclaration, pour `param` d'abord ceux qui ne
+  sont pas documentés ; pour `typeparam` et `typeparamref`, les paramètres de type.
+- **Dans `cref="…"` :** la liste ordinaire des noms, sans l'ajout « + Unit » et sans parenthèses ; après un point,
+  les membres. Pour `exception`, les classes d'exception viennent en tête.
+
+La liste s'ouvre d'elle-même après `<` et après le `"` qui suit `name=` ou `cref=`, sinon avec Ctrl+Espace ou en
+tapant le nom.
 
 ### Modèles postfixes
 

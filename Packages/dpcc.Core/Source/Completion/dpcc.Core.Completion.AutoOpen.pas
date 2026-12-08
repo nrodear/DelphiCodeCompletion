@@ -22,7 +22,8 @@
 // Änderungen mit mehreren Zeichen lösen nichts aus.
 // Delphi 12, Betriebsart Plugin (der Code-Insight-Manager bleibt DelphiLSP, die IDE fragt dpcc bei „.“, „(“ und „,“
 // nicht): TDpccTypingTracker.Added meldet zusätzlich das eine hinzugekommene Zeichen jeder Art; DotTrigger entscheidet
-// über den eigenen Auslöser für „.“ (Liste), SignatureTrigger über den für „(“ und „,“ (Parameter-Hint).
+// über den eigenen Auslöser für „.“ (Liste), SignatureTrigger über den für „(“ und „,“ (Parameter-Hint),
+// XmlDocTrigger über den für „<“ und „"“ in ///-Zeilen (Liste, K4).
 
 interface
 
@@ -83,6 +84,11 @@ type
     /// steht, prüft der Parameter-Hint selbst (ohne Aufruf schließt er bzw. öffnet nicht).</summary>
     class function SignatureTrigger(const ALine: string; ACharacter: Integer; AParameterHints: Boolean): Boolean;
       static;
+    /// <summary>XMLDoc (K4): Öffnet ein gerade getipptes Zeichen die Liste in einer ///-Zeile? ALine: Zeile danach
+    /// (bzw. mit dem Zeichen), ACharacter: Zeichen vor dem Cursor, das getippte ist das letzte davon. "&lt;" hinter
+    /// den drei Schrägstrichen (Tags), '"' direkt hinter name= bzw. cref= (Parameter, Verweise). Gilt auch bei
+    /// completion.autoMinChars = 0; was kommt, entscheidet der Server.</summary>
+    class function XmlDocTrigger(const ALine: string; ACharacter: Integer): Boolean; static;
   end;
 
   /// <summary>Letzter Stand der Zeile des Cursors, um ein getipptes Zeichen zu erkennen.</summary>
@@ -260,6 +266,34 @@ begin
     Exit;
   end;
   Result := InCode(ALine, ACharacter - 1);
+end;
+
+class function TDpccAutoOpen.XmlDocTrigger(const ALine: string; ACharacter: Integer): Boolean;
+var
+  mSlashes, mBefore: Integer;
+  mAttribute: string;
+begin
+  Result := False;
+  mSlashes := Pos('///', ALine);
+  // Nur in einer Zeile, die mit "///" beginnt, und hinter den Schrägstrichen.
+  if (ACharacter <= 0) or (ACharacter > Length(ALine)) or not TrimLeft(ALine).StartsWith('///') or
+    (ACharacter <= mSlashes + 2) then
+  begin
+    Exit;
+  end;
+  if ALine[ACharacter] = '<' then
+  begin
+    Exit(True);
+  end;
+  if ALine[ACharacter] <> '"' then
+  begin
+    Exit;
+  end;
+  // name= bzw. cref= direkt vor dem Anführungszeichen, davor Leerraum (" name=" in "<param name=").
+  mBefore := ACharacter - 1;
+  mAttribute := LowerCase(Copy(ALine, mBefore - 4, 5));
+  Result := (mBefore >= 6) and ((mAttribute = 'name=') or (mAttribute = 'cref=')) and
+    CharInSet(ALine[mBefore - 5], [' ', #9]);
 end;
 
 class function TDpccAutoOpen.Action(ASource: TDpccCompletionSource; const ALine: string; ACharacter: Integer;

@@ -36,8 +36,9 @@ version under **Tools › Options › Third Party › dpcc** (details under [Set
   - Delphi 13: dpcc is the provider. What dpcc handles is on the dpcc page and hidden in the IDE's Code Insight
     dialog (see [IDE Code Insight](settings.md#ide-code-insight)).
   - Delphi 12: DelphiLSP stays the provider and delivers Error Insight and Ctrl+click. dpcc works beside it and
-    detects “.”, “(” and “,” in code itself (not in a comment or string). The other IDE triggers (“[”, “<” in XMLDoc,
-    “;” after an accepted constructor, “'” in `FieldByName(`) do not exist there; Ctrl+Space always works. See
+    detects “.”, “(” and “,” in code itself (not in a comment or string), plus “<” and “"” in XMLDoc (see
+    [XMLDoc comments](#xmldoc-comments)). The other IDE triggers (“[”, “;” after an accepted constructor, “'” in
+    `FieldByName(`) do not exist there; Ctrl+Space always works. See
     [Plugin and Server in Delphi 12](settings.md#plugin-and-server-in-delphi-12).
 - **Server** (default after installation): the same windows and the same rules as Plugin, in Delphi 12 and 13. But
   the language server runs as a separate process, `dpcc.LspServer.exe`, which dpcc starts itself: the index is kept
@@ -342,6 +343,7 @@ What appears depends on the position. The server checks the cases in a fixed ord
 | directly after `%` in the format text of `Format`, `Exception.CreateFmt`, `ShowMessageFmt`, `AppendFormat` etc. | placeholders with a short description, those fitting the type of the next argument first |
 | in any other string | nothing |
 | in a `///` comment whose parameters no longer match | “Synchronize parameters” |
+| in a `///` comment after `<` and `</`, in `name="…"` and `cref="…"` | XMLDoc tags, parameter names and references (see below) |
 | in the unit of a form | components of the form as a separate group “Form …” |
 | `Sender.` in an event handler | members of the common type of the components to which the method is assigned in the form |
 | in `FieldByName('…')`, `FindField('…')`, `ParamByName('…')` | field or parameter names of the dataset |
@@ -439,6 +441,27 @@ offers nothing.
 
 After `{$R `, `{$I ` and `{$L ` (also in the long form), the list shows the matching files relative to the unit. The
 server reads the folders, not the IDE; at most 1000 files per folder count.
+
+### XMLDoc comments
+
+In a `///` line the list offers only what fits the XMLDoc; in plain comments (`//`, `{ }`, `(* *)`) it stays empty
+as before.
+
+- **After `<`:** the tags `summary`, `param`, `returns`, `remarks`, `exception`, `typeparam`, `value`, `see`,
+  `seealso`, `paramref`, `c`, `code`, `para`, `example`, `typeparamref` and `inheritdoc`. Accepting inserts the pair
+  with the cursor in between (`<summary>|</summary>`, `<param name="|"></param>`, `<see cref="|"/>`). The parameters
+  of the following declaration that are not documented yet come first as ready-made entries such as
+  `param name="ACustomer"`; tags that occur only once and are already in the block (`summary`, `returns`, `remarks`,
+  `value`, `inheritdoc`) move to the end, as does `returns` above a procedure. Where it applies, “Synchronize
+  parameters” stays the first entry.
+- **After `</`:** the open tag, innermost first.
+- **In `name="…"`** of `param` and `paramref`: the parameters of the declaration, for `param` the undocumented ones
+  first; for `typeparam` and `typeparamref` the type parameters.
+- **In `cref="…"`:** the ordinary list of names, without the “+ Unit” addition and without parentheses; after a dot
+  the members. For `exception` the exception classes come first.
+
+The list opens by itself after `<` and after the `"` following `name=` or `cref=`, otherwise with Ctrl+Space or
+while typing the name.
 
 ### Postfix templates
 

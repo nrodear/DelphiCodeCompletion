@@ -38,8 +38,9 @@ drei Betriebsarten, je Delphi-Version gewählt unter **Tools › Optionen › Dr
   - Delphi 13: dpcc ist der Anbieter. Was dpcc regelt, steht auf der Seite dpcc und ist im Code-Insight-Dialog der
     IDE ausgeblendet (siehe [Code Insight der IDE](settings.md#code-insight-der-ide)).
   - Delphi 12: DelphiLSP bleibt der Anbieter und liefert Error Insight und Strg+Klick. dpcc arbeitet daneben und
-    erkennt „.“, „(“ und „,“ im Code selbst (nicht in Kommentar oder Zeichenkette). Die übrigen Auslöser der IDE
-    („[“, „<“ in XMLDoc, „;“ hinter einem übernommenen Konstruktor, „'“ in `FieldByName(`) gibt es dort nicht;
+    erkennt „.“, „(“ und „,“ im Code selbst (nicht in Kommentar oder Zeichenkette), dazu „<“ und „"“ in XMLDoc (siehe
+    [XMLDoc-Kommentare](#xmldoc-kommentare)). Die übrigen Auslöser der IDE („[“, „;“ hinter einem
+    übernommenen Konstruktor, „'“ in `FieldByName(`) gibt es dort nicht;
     Strg+Leertaste geht immer. Siehe [Plugin und Server in Delphi 12](settings.md#plugin-und-server-in-delphi-12).
 - **Server** (Vorgabe nach der Installation): dieselben Fenster und dieselben Regeln wie Plugin, in Delphi 12 und 13.
   Der Sprachserver läuft aber als eigener Prozess `dpcc.LspServer.exe`, den dpcc selbst startet: Der Index liegt
@@ -344,6 +345,7 @@ antwortet.
 | direkt hinter `%` im Formattext von `Format`, `Exception.CreateFmt`, `ShowMessageFmt`, `AppendFormat` u. a. | Platzhalter mit kurzer Beschreibung, die zum Typ des nächsten Arguments passenden zuerst |
 | in einer anderen Zeichenkette | nichts |
 | in einem `///`-Kommentar, dessen Parameter nicht mehr passen | „Parameter abgleichen“ |
+| in einem `///`-Kommentar nach `<` und `</`, in `name="…"` und `cref="…"` | XMLDoc-Tags, Parameternamen und Verweise (siehe unten) |
 | in der Unit eines Formulars | Komponenten des Formulars als eigene Gruppe „Formular …“ |
 | `Sender.` in einem Ereignisbehandler | Mitglieder des gemeinsamen Typs der Komponenten, denen die Methode im Formular zugewiesen ist |
 | in `FieldByName('…')`, `FindField('…')`, `ParamByName('…')` | Feld- bzw. Parameternamen der Datenmenge |
@@ -442,6 +444,27 @@ anderen Zeichenketten bietet dpcc nichts an.
 
 Hinter `{$R `, `{$I ` und `{$L ` (auch in der Langform) zeigt die Liste die passenden Dateien relativ zur Unit. Die
 Ordner liest der Server, nicht die IDE; je Ordner zählen höchstens 1000 Dateien.
+
+### XMLDoc-Kommentare
+
+In einer `///`-Zeile bietet die Liste nur, was in die XMLDoc passt; in gewöhnlichen Kommentaren (`//`, `{ }`,
+`(* *)`) bleibt sie wie bisher leer.
+
+- **Nach `<`:** die Tags `summary`, `param`, `returns`, `remarks`, `exception`, `typeparam`, `value`, `see`,
+  `seealso`, `paramref`, `c`, `code`, `para`, `example`, `typeparamref` und `inheritdoc`. Übernommen wird das Paar,
+  der Cursor steht dazwischen (`<summary>|</summary>`, `<param name="|"></param>`, `<see cref="|"/>`). Für die noch
+  nicht dokumentierten Parameter der folgenden Deklaration gibt es fertige Einträge `param name="ACustomer"` ganz
+  vorn; was im Block schon steht und nur einmal vorkommt (`summary`, `returns`, `remarks`, `value`, `inheritdoc`),
+  rückt ans Ende, ebenso `returns` vor einer Prozedur. „Parameter abgleichen“ bleibt, wo es passt, der erste
+  Eintrag.
+- **Nach `</`:** das offene Tag, das innerste zuerst.
+- **In `name="…"`** von `param` und `paramref`: die Parameter der Deklaration, bei `param` die noch nicht
+  dokumentierten zuerst; bei `typeparam` und `typeparamref` die Typparameter.
+- **In `cref="…"`:** die gewöhnliche Liste der Namen, ohne „+ Unit“-Ergänzung und ohne Klammern; nach einem Punkt die
+  Mitglieder. Bei `exception` stehen die Exception-Klassen vorn.
+
+Die Liste öffnet sich nach `<` und nach dem `"` hinter `name=` bzw. `cref=` von selbst, sonst mit Strg+Leertaste oder
+beim Tippen des Namens.
 
 ### Postfix-Vorlagen
 

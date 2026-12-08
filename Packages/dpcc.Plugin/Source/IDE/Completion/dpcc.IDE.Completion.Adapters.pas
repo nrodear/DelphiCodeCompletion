@@ -1,9 +1,9 @@
 ﻿unit dpcc.IDE.Completion.Adapters;
 
 // Adapter des Kerns für die Wurzel dpcc.IDE.Completion.Register (Rückbau R5): Sprachserver, Ordnerbeobachter und die
-// Quellen von Vervollständigung (Server, XML-Doku; eigene Code-Vorlagen gibt es seit S2 nicht mehr) und
-// Parameter-Hint. Anders als die frühere Composition.Adapters ohne Änderungsprotokoll, Updates und Editorbefehle:
-// Code-Aktionen gibt es nicht mehr (OpenCodeActions bleibt nil).
+// Quellen von Vervollständigung (Server; eigene Code-Vorlagen gibt es seit S2 nicht mehr, die XML-Doku liefert seit
+// K4 der Server) und Parameter-Hint. Anders als die frühere Composition.Adapters ohne Änderungsprotokoll, Updates und
+// Editorbefehle: Code-Aktionen gibt es nicht mehr (OpenCodeActions bleibt nil).
 // Sprachserver (NewLspServer, Entscheidung vom 04.12.2026): Die Fabrik läuft im Start-Thread der Sitzung, nie im
 // Hauptthread. Sie nimmt die Betriebsart, die der Hauptthread für diesen Start gemerkt hat
 // (TDpccOwnServer.WantedMode), sucht dpcc.LspServer.exe neu und wählt nach TDpccLspServerChoice: in Server mit
@@ -34,11 +34,11 @@ uses
   dpcc.Core.Signature.Contract,
   dpcc.Core.Signature.Providers.Server,
   dpcc.Core.Completion.Providers.Server,
-  dpcc.Core.Completion.Providers.XmlDoc,
   dpcc.IDE.Foundation.ModeReport,
   dpcc.IDE.Completion.Editor;
 
-/// <summary>Quellen der Vervollständigung: Server und XML-Doku, mit Abbau.</summary>
+/// <summary>Quellen der Vervollständigung: der Server, mit Abbau. XMLDoc-Tags kommen seit K4 vom Server
+/// (dpcc.Common.Lsp.Completion.XmlDocs); die lokale Quelle (#435) bliebe daneben doppelt und fehlt deshalb.</summary>
 function CompletionSources(const ASession: TDpccSessionFunc; const ALog: TDpccLogProc): TDpccCompletionSources;
 var
   mServer: TDpccServerCompletionProvider;
@@ -51,7 +51,7 @@ begin
     end;
   // Die Schnittstellen halten die Quellen; die Funktion greift über das Objekt zu.
   Result.Server := mServer;
-  Result.XmlDoc := TDpccXmlDocCompletionProvider.Create;
+  Result.XmlDoc := nil;
   Result.Shutdown :=
     procedure
     begin

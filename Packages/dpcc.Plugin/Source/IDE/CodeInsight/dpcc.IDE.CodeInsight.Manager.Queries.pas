@@ -65,6 +65,9 @@ type
     class function CurrentEditView: IOTAEditView; static;
     /// <summary>Cursorzeile ist ein ///-Kommentar (XMLDoc, #435).</summary>
     class function InXmlDocLine: Boolean; static;
+    /// <summary>Cursor direkt hinter name=" bzw. cref=" in einer ///-Zeile (XMLDoc, K4); das gerade getippte "
+    /// steht vielleicht noch nicht im Puffer.</summary>
+    class function InXmlDocValue: Boolean; static;
     /// <summary>Cursorzeile ist eine Wertdarstellung (// dpcc-debug:, [DpccDebugDisplay], #854).</summary>
     class function InDebugDisplayLine: Boolean; static;
     /// <summary>Cursor im Namen von FieldByName('…'), FindField('…') oder ParamByName('…') (#461).
@@ -156,6 +159,29 @@ begin
     TrimLeft(TDpccEditorBuffer.LineText(mView, mView.CursorPos.Line)).StartsWith('///');
 end;
 
+class function TDpccCodeInsightQueries.InXmlDocValue: Boolean;
+var
+  mView: IOTAEditView;
+  mLine: string;
+  mCharacter: Integer;
+begin
+  mView := CurrentEditView;
+  Result := False;
+  if (mView = nil) or (mView.Buffer = nil) then
+  begin
+    Exit;
+  end;
+  mLine := TDpccEditorBuffer.LineText(mView, mView.CursorPos.Line);
+  mCharacter := TLspSession.ColumnToIndex(mLine, mView.CursorPos.Col, TDpccEditorBuffer.TabStops(mView.Buffer));
+  // Wie InDataNameString: Steht das " schon vor dem Cursor, gilt die Zeile so, sonst mit dem " an der Stelle.
+  if (mCharacter > 0) and (mCharacter <= Length(mLine)) and (mLine[mCharacter] = '"') then
+  begin
+    Exit(TDpccAutoOpen.XmlDocTrigger(mLine, mCharacter));
+  end;
+  Insert('"', mLine, mCharacter + 1);
+  Result := TDpccAutoOpen.XmlDocTrigger(mLine, mCharacter + 1);
+end;
+
 class function TDpccCodeInsightQueries.InDebugDisplayLine: Boolean;
 var
   mView: IOTAEditView;
@@ -244,7 +270,8 @@ begin
 end;
 
 /// <summary>Auslöser, die vom Text um den Cursor abhängen: ";" hinter einem übernommenen Konstruktor (#489), "{" in
-/// einer Wertdarstellung (#854), ' in FieldByName( (#461), "%" im Formatstring (K6). Immer mit Zeitgeber.</summary>
+/// einer Wertdarstellung (#854), ' in FieldByName( (#461), "%" im Formatstring (K6), " hinter name= bzw. cref= in
+/// einer ///-Zeile (K4). Immer mit Zeitgeber.</summary>
 function ContextType(AChar: Char; const AGuardPending: TFunc<Boolean>): Boolean;
 begin
   case AChar of
@@ -256,14 +283,16 @@ begin
       Result := TDpccCodeInsightQueries.InDataNameString(True);
     '%':
       Result := TDpccCodeInsightQueries.InFormatString(True);
+    '"':
+      Result := TDpccCodeInsightQueries.InXmlDocValue;
   else
     Result := False;
   end;
 end;
 
-/// <summary>Vervollständigung in Kommentar oder String, die trotzdem gilt: XMLDoc-Tags in ///-Zeilen (#435), Feld-
-/// und Parameternamen im String (#461), Platzhalter in Wertdarstellungen (#854) und im Formatstring (K6); die Einträge
-/// kommen vom Server.
+/// <summary>Vervollständigung in Kommentar oder String, die trotzdem gilt: XMLDoc in ///-Zeilen (#435, K4: Tags,
+/// Namen, Verweise), Feld- und Parameternamen im String (#461), Platzhalter in Wertdarstellungen (#854) und im
+/// Formatstring (K6); die Einträge kommen vom Server.
 /// </summary>
 function KeptInside(AChar: Char; AElement: Integer): Boolean;
 begin
@@ -289,7 +318,7 @@ begin
     AInvoke := itManual;
     Exit(citNone);
   end;
-  if CharInSet(AChar, [';', '{', '''', '%']) and ContextType(AChar, AGuardPending) then
+  if CharInSet(AChar, [';', '{', '''', '%', '"']) and ContextType(AChar, AGuardPending) then
   begin
     Result := citCodeInsight;
     AInvoke := itTimer;

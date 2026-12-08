@@ -53,6 +53,8 @@
 //   - CheckDot: „.“ öffnet die Liste von dpcc (TDpccAutoOpen.DotTrigger, „Nach dem Punkt automatisch öffnen“).
 //   - CheckSignature: „(“ und „,“ im Code öffnen den Parameter-Hint von dpcc (TDpccAutoOpen.SignatureTrigger,
 //     „Parameter-Hint bei ( und ,“) über OnTypedSignature. CheckCallOpened (#472) bleibt davon unberührt.
+//   - CheckXmlDoc: „<“ und „"“ hinter name= bzw. cref= in einer ///-Zeile öffnen die Liste (K4,
+//     TDpccAutoOpen.XmlDocTrigger), auch bei completion.autoMinChars = 0; Tags und Namen liefert der Server.
 // Weitere Auslöser der IDE (etwa „[“ oder Tippen nach der Verzögerung) baut dpcc nicht nach. Delphi 13 fragt dpcc
 // als gewählten Anbieter selbst; dort laufen diese Auslöser nicht.
 // Frühstart (SessionStartDone): Fiel eine Anfrage in den Start des eingebauten Servers, blieb die Liste leer oder
@@ -127,6 +129,9 @@ type
     /// <summary>Delphi 12, Betriebsart Plugin: gerade getipptes „(“ oder „,“ im Code öffnet den Parameter-Hint von
     /// dpcc (TDpccAutoOpen.SignatureTrigger, OnTypedSignature), weil die IDE dpcc auch dafür nicht fragt.</summary>
     procedure CheckSignature(const AView: IOTAEditView; const ALineText: string; ACharacter: Integer);
+    /// <summary>Delphi 12, Betriebsart Plugin: gerade getipptes „&lt;“ bzw. „"“ hinter name= oder cref= in einer
+    /// ///-Zeile öffnet die Liste (TDpccAutoOpen.XmlDocTrigger, K4), weil die IDE dpcc dafür nicht fragt.</summary>
+    procedure CheckXmlDoc(const AView: IOTAEditView; const ALineText: string; ACharacter: Integer);
     /// <summary>")" vor der automatischen Klammer (#430): diese überspringen.</summary>
     procedure TrackAutoParen(const AView: IOTAEditView);
     /// <summary>Stelle des Cursors in AView für das zweite Strg+Leertaste (L3): Datei, Zeile, Zeichen, Zeilentext.
@@ -712,6 +717,39 @@ begin
     end);
 end;
 
+procedure TDpccEditorCompletion.CheckXmlDoc(const AView: IOTAEditView; const ALineText: string;
+  ACharacter: Integer);
+var
+  mView: IOTAEditView;
+begin
+  // Delphi 12, Betriebsart Plugin (siehe Kopf).
+  if not CharInSet(FTyping.Added, ['<', '"']) or not TDpccAutoOpen.XmlDocTrigger(ALineText, ACharacter) then
+  begin
+    Exit;
+  end;
+  // Dieselben Vorprüfungen wie CheckDot.
+  if not Assigned(FOnHandles) or not FOnHandles(AView.Buffer.FileName) or not ListOnTyping or
+    (Assigned(FOnIdeListOpen) and FOnIdeListOpen()) then
+  begin
+    Exit;
+  end;
+  Log(Format('„%s“ in ///-Zeile → Liste (Delphi 12, eigener Auslöser)', [string(FTyping.Added)]));
+  mView := AView;
+  // Nicht im Benachrichtigungsaufruf selbst, sondern gleich danach (wie CheckDot).
+  TDpccMainThread.ForceQueue(TDpccFeature.Completion,
+    procedure
+    begin
+      if (mView.Buffer <> nil) and not FController.Active then
+      begin
+        if Assigned(FOnEnsureSession) then
+        begin
+          FOnEnsureSession();
+        end;
+        Invoke(mView, TDpccCompletionSource.Trigger);
+      end;
+    end);
+end;
+
 procedure TDpccEditorCompletion.TrackAutoParen(const AView: IOTAEditView);
 var
   mRemoveAt: Integer;
@@ -814,6 +852,7 @@ begin
     begin
       CheckDot(AView, mLineText, mCharacter);
       CheckSignature(AView, mLineText, mCharacter);
+      CheckXmlDoc(AView, mLineText, mCharacter);
     end;
   end;
   if FAutoParen.Active and mHasBuffer then

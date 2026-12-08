@@ -45,6 +45,11 @@ type
     /// <summary>Wie oben mit AMatching = Fuzzy.</summary>
     class function Collect(AResolver: TNameResolver; const AIndex: ISymbolIndex; ATree: TSyntaxTree;
       const AFileName: string; const APosition: TTextPosition): TCompletionItems; overload; static;
+    /// <summary>Die Liste für die vorgegebene Stelle AContext statt der aus dem Baum an der Position der Anfrage:
+    /// Verweise in XMLDoc-Kommentaren (cref, K4), wo der Baum nur einen Kommentar sieht. Ohne Postfix-Vorlagen,
+    /// Staffelung und erwarteten Typ; nach einem Typnamen alle Mitglieder, nicht nur die der Klasse.</summary>
+    class function CollectAt(ARequest: TCompletionRequest; const AContext: TCompletionContext): TCompletionItems;
+      static;
   end;
 
 var
@@ -92,6 +97,8 @@ type
     FGenericOwner: TResolvedSymbol;
     FCollector: TCompletionCollector;
     FCandidates: TArray<TResolvedSymbol>;
+    /// <summary>FContext ist vorgegeben (CollectAt), nicht aus dem Baum.</summary>
+    FPreset: Boolean;
     procedure PrepareGeneric;
     procedure PrepareFilters;
     procedure NoteDiagnostics;
@@ -108,6 +115,8 @@ type
   public
     constructor Create(ARequest: TCompletionRequest; const APostfix: TPostfixOptions;
       const AOnPartial: TCompletionPartialProc);
+    /// <summary>Stelle vorgeben (CollectAt); Build liest sie dann nicht aus dem Baum.</summary>
+    procedure Preset(const AContext: TCompletionContext);
     function Build: TCompletionItems;
   end;
 
@@ -172,6 +181,12 @@ begin
   FPostfix := APostfix;
   FOnPartial := AOnPartial;
   FGenericOwner := Default(TResolvedSymbol);
+end;
+
+procedure TListBuilder.Preset(const AContext: TCompletionContext);
+begin
+  FContext := AContext;
+  FPreset := True;
 end;
 
 procedure TListBuilder.PrepareGeneric;
@@ -303,7 +318,16 @@ begin
   mSite.ReceiverNames := FContext.ReceiverNames;
   FCollector.SetNameFilter(True);
   try
-    FCandidates := FRequest.Resolver.Candidates.MemberCandidatesAt(FRequest.Tree, FRequest.FileName, mSite);
+    // Verweise (cref, CollectAt) nennen nach einem Typnamen auch dessen Instanzmitglieder: alle Mitglieder.
+    if FPreset then
+    begin
+      FCandidates := FRequest.Resolver.Candidates.MemberCandidates(FRequest.Tree, FRequest.FileName,
+        FContext.Names, FContext.Offset);
+    end
+    else
+    begin
+      FCandidates := FRequest.Resolver.Candidates.MemberCandidatesAt(FRequest.Tree, FRequest.FileName, mSite);
+    end;
   finally
     FCollector.SetNameFilter(False);
   end;
@@ -481,12 +505,16 @@ function TListBuilder.Build: TCompletionItems;
 var
   mExpected: string;
 begin
-  FContext := TCompletionContexts.Analyze(FRequest.Tree, FRequest.Position);
+  if not FPreset then
+  begin
+    FContext := TCompletionContexts.Analyze(FRequest.Tree, FRequest.Position);
+  end;
   PrepareGeneric;
   PrepareFilters;
   NoteDiagnostics;
   mExpected := '';
-  if FContext.Kind in [TCompletionContextKind.Member, TCompletionContextKind.Scope] then
+  // Eine vorgegebene Stelle (cref in XMLDoc) erwartet keinen Typ; der Baum sieht dort nur den Kommentar.
+  if not FPreset and (FContext.Kind in [TCompletionContextKind.Member, TCompletionContextKind.Scope]) then
   begin
     mExpected := TCompletionContexts.ExpectedType(FRequest.Resolver, FRequest.Tree, FRequest.FileName,
       FRequest.Position);
@@ -564,6 +592,23 @@ class function TCompletionLists.Collect(AResolver: TNameResolver; const AIndex: 
   const AFileName: string; const APosition: TTextPosition): TCompletionItems;
 begin
   Result := Collect(AResolver, AIndex, ATree, AFileName, APosition, TCompletionMatching.Fuzzy);
+end;
+
+class function TCompletionLists.CollectAt(ARequest: TCompletionRequest;
+  const AContext: TCompletionContext): TCompletionItems;
+var
+  mPostfix: TPostfixOptions;
+  mBuilder: TListBuilder;
+begin
+  mPostfix := TPostfixOptions.Default;
+  mPostfix.Enabled := False;
+  mBuilder := TListBuilder.Create(ARequest, mPostfix, nil);
+  try
+    mBuilder.Preset(AContext);
+    Result := mBuilder.Build;
+  finally
+    mBuilder.Free;
+  end;
 end;
 
 end.

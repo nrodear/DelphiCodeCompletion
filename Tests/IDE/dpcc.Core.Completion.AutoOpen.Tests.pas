@@ -62,6 +62,11 @@ type
     /// Parameter-Hint von dpcc, nicht in Kommentar oder String, nicht bei „(*“, nicht bei anderen Zeichen.</summary>
     [Test]
     procedure SignatureTriggerRules;
+    /// <summary>XMLDoc (K4): „&lt;“ hinter den drei Schrägstrichen und '"' direkt hinter name= bzw. cref= öffnen die
+    /// Liste in einer ///-Zeile; nicht in gewöhnlichen Kommentaren, nicht im Code, nicht bei anderen Attributen.
+    /// </summary>
+    [Test]
+    procedure XmlDocTriggerRules;
   end;
 
 implementation
@@ -691,6 +696,36 @@ begin
   Assert.IsTrue(TDpccAutoOpen.SignatureTrigger('  Foo(x)', 6, True), 'mitten in der Zeile');
   Assert.IsFalse(TDpccAutoOpen.SignatureTrigger('  Foo(', 0, True), 'Cursor am Zeilenanfang');
   Assert.IsFalse(TDpccAutoOpen.SignatureTrigger('  Foo(', 99, True), 'Cursor hinter der Zeile');
+end;
+
+procedure TDpccAutoOpenTests.XmlDocTriggerRules;
+
+  function Doc(const ALine: string): Boolean;
+  begin
+    // Cursor direkt hinter dem letzten Zeichen der Zeile.
+    Result := TDpccAutoOpen.XmlDocTrigger(ALine, Length(ALine));
+  end;
+
+begin
+  Assert.IsTrue(Doc('  /// <'), '„<“ für Tags');
+  Assert.IsTrue(Doc('  /// <summary>Text <'), '„<“ im Text');
+  Assert.IsTrue(Doc('///<'), 'ohne Leerzeichen');
+  Assert.IsTrue(Doc('  /// <param name="'), 'name=" von param');
+  Assert.IsTrue(Doc('  /// <see cref="'), 'cref=" von see');
+  Assert.IsTrue(Doc('  /// <exception CREF="'), 'Schreibweise egal');
+  Assert.IsFalse(Doc('  /// <param name="ARate"'), 'schließendes Anführungszeichen');
+  Assert.IsFalse(Doc('  /// <a href="'), 'anderes Attribut');
+  Assert.IsFalse(Doc('  /// Text "'), 'Anführungszeichen im Text');
+  Assert.IsFalse(Doc('  // <'), 'gewöhnlicher Zeilenkommentar');
+  Assert.IsFalse(Doc('  { <'), 'Blockkommentar');
+  Assert.IsFalse(Doc('  if A <'), 'Vergleich im Code');
+  Assert.IsFalse(Doc('  X := A; /// <'), '/// hinter Code');
+  Assert.IsFalse(Doc('  /// .'), 'anderes Zeichen');
+  Assert.IsFalse(Doc('  ///'), 'die Schrägstriche selbst');
+  Assert.IsFalse(Doc(''), 'leere Zeile');
+  Assert.IsTrue(TDpccAutoOpen.XmlDocTrigger('  /// <summary>', 7), 'mitten in der Zeile');
+  Assert.IsFalse(TDpccAutoOpen.XmlDocTrigger('  /// <', 0), 'Cursor am Zeilenanfang');
+  Assert.IsFalse(TDpccAutoOpen.XmlDocTrigger('  /// <', 99), 'Cursor hinter der Zeile');
 end;
 
 initialization

@@ -42,6 +42,7 @@ type
   TDpccCompletionSources = record
     /// <summary>Server; unterstützt auch IDpccCompletionResolver.</summary>
     Server: IDpccCompletionProvider;
+    /// <summary>Lokale XMLDoc-Tags (#435); nil, seit der Server sie liefert (K4).</summary>
     XmlDoc: IDpccCompletionProvider;
     /// <summary>Bricht laufende Anfragen des Servers ab, ohne zu warten; auf ihre Arbeiter wartet der Stopp-Thread
     /// der Sitzung (WaitWorkersIdle) bzw. das Freigeben der Quelle.</summary>
@@ -265,8 +266,11 @@ begin
       Log(AMessage);
     end);
   FProviders.Add(FSources.Server);
-  // XMLDoc-Tags in ///-Kommentaren (#435), lokal.
-  FProviders.Add(FSources.XmlDoc);
+  // XMLDoc-Tags in ///-Kommentaren (#435), lokal; seit K4 liefert sie der Server, die Wurzel setzt keine.
+  if FSources.XmlDoc <> nil then
+  begin
+    FProviders.Add(FSources.XmlDoc);
+  end;
   // Code-Vorlagen der IDE (T3): Abschrift aus dem Hauptthread, Auswahl im Hintergrund.
   FTemplates := TDpccIdeTemplates.Create(
     procedure(const AMessage: string)

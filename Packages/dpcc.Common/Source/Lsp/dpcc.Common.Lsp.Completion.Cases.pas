@@ -96,6 +96,7 @@ uses
   dpcc.Common.Lsp.Completion.Methods,
   dpcc.Common.Lsp.Completion.MethodHeads,
   dpcc.Common.Lsp.Completion.RecordConsts,
+  dpcc.Common.Lsp.Completion.XmlDocs,
   dpcc.Common.Lsp.Completion.Directives,
   dpcc.Common.Lsp.Completion.Lists,
   dpcc.Common.Lsp.Completion.Strings,
@@ -299,8 +300,42 @@ end;
 
 { Fälle mit Baum und Resolver }
 
+/// <summary>XMLDoc-Kommentare (K4, dpcc.Common.Lsp.Completion.XmlDocs): in einer ///-Zeile hinter "&lt;" die Tags,
+/// hinter "&lt;/" die offenen Tags, in name="…" die Parameter bzw. Typparameter der Deklaration darunter, in
+/// cref="…" Typen und Symbole; nur diese Liste, auch leer. Hinter "&lt;" steht „Parameter abgleichen“ (#88) davor,
+/// wenn es gilt. Mit den Auslösern "&lt;" und '"' antwortet jede andere Stelle leer: Im Code öffnen sie nichts.
+/// </summary>
+function XmlDocCase(ARequest: TCompletionRequest; AAnswer: TCompletionAnswer): TCompletionOutcome;
+var
+  mSite: TXmlDocSite;
+  mItem: TCompletionItem;
+begin
+  Result := TCompletionOutcome.Next;
+  if TCompletionXmlDocs.SiteAt(ARequest, mSite) then
+  begin
+    AAnswer.Exclusive := TCompletionXmlDocs.Items(ARequest, mSite, AAnswer.Hooks.SnippetSupport);
+    if (mSite.Place = TXmlDocPlace.Tag) and (not Assigned(AAnswer.Hooks.DocCommentsFor) or
+      AAnswer.Hooks.DocCommentsFor(ARequest.Uri)) and DocParamsItem(ARequest, mItem) then
+    begin
+      AAnswer.Exclusive.Items := [mItem] + AAnswer.Exclusive.Items;
+    end;
+    TRequestDiagnostics.Note('ctx', 'xmlDoc');
+    TRequestDiagnostics.ResultCount(Length(AAnswer.Exclusive.Items));
+    if Length(AAnswer.Exclusive.Items) = 0 then
+    begin
+      TRequestDiagnostics.DefaultReason('noCandidates');
+    end;
+    Exit(TCompletionOutcome.Answered);
+  end;
+  if (ARequest.Trigger = '<') or (ARequest.Trigger = '"') then
+  begin
+    AAnswer.Exclusive := Default(TCompletionItems);
+    Result := TCompletionOutcome.Answered;
+  end;
+end;
+
 /// <summary>„Parameter abgleichen“ (#88): Strg+Leer in einem ///-Block, dessen Routine andere Parameter hat; dann
-/// nur dieses Angebot (die Tags liefert das Plugin selbst).</summary>
+/// nur dieses Angebot. An den Stellen von XmlDocCase steht es dort vor den Tags.</summary>
 function DocParamsCase(ARequest: TCompletionRequest; AAnswer: TCompletionAnswer): TCompletionOutcome;
 var
   mItem: TCompletionItem;
@@ -564,6 +599,7 @@ end;
 class function TCompletionCases.TreeCases: TArray<TCompletionCase>;
 begin
   Result := nil;
+  AddCase(Result, XmlDocCase);
   AddCase(Result, DocParamsCase);
   AddCase(Result, StringCase);
   AddCase(Result, StatementEndCase);

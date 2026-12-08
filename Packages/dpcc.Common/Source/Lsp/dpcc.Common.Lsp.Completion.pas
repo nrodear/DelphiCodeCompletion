@@ -282,6 +282,10 @@ begin
   mTriggers.Add('/');
   // "%" im Formatstring einer Formatroutine listet die Platzhalter (K6); anderswo antwortet der Server leer.
   mTriggers.Add('%');
+  // XMLDoc (K4): "<" für Tags, '"' für name="…" und cref="…"; außerhalb von ///-Zeilen antwortet der Server darauf
+  // leer (TCompletionCases, XmlDocCase).
+  mTriggers.Add('<');
+  mTriggers.Add('"');
   Result := TJSONObject.Create;
   Result.AddPair('triggerCharacters', mTriggers);
   // Details für das Detailpanel von dpcc erst für den gewählten Eintrag (#405, #424).
