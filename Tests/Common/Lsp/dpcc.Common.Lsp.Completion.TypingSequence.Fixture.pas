@@ -13,6 +13,10 @@
 // jeder Stelle unfertig (kein "end;", halbe Zeilen). Die Tabelle cTypingStages liest sich als Abfolge.
 // TTypingSequenceServer fragt textDocument/completion über den Dispatcher wie der Editor: mit den Vorgaben nach der
 // Installation (Schlüsselwörter an, unscharfer Abgleich) und ohne RTL-Index, dafür mit zwei kleinen Units aus uses.
+// Zwei Dinge gibt es nur auf Wunsch, weil sie die Liste ändern: die Formulardatei neben der Unit
+// (TTypingSequenceServer.AddFormFile; ohne sie kennt die Liste keine Formular-Gruppe) und den Rest einer fertigen
+// Methode unter der getippten Zeile (TTypingSequenceServer.Rest). Der gemeldete Text (cReportedAssignment) ist die
+// Abfolge mit zwei Leerzeichen Einzug im Rumpf und einem Leerzeichen vor ":=".
 
 interface
 
@@ -46,6 +50,8 @@ const
   cFormFile = 'C:\P\uOrderForm.pas';
   cControlsFile = 'C:\P\uControls.pas';
   cToolsFile = 'C:\P\uOrderTools.pas';
+  /// <summary>Formulardatei neben cFormFile; es gibt sie nur nach TTypingSequenceServer.AddFormFile.</summary>
+  cFormDfmFile = 'C:\P\uOrderForm.dfm';
 
   cBreak = #13#10;
   /// <summary>Kopf, unter dem getippt wird.</summary>
@@ -58,6 +64,14 @@ const
   cTypedSection = cTypedDeclaration + 'Boolean;' + cBreak;
   cTypedBody = cTypedSection + 'begin' + cBreak + ' ';
   cTypedAssignment = cTypedBody + 'test:= ';
+
+  // Der gemeldete Text: derselbe var-Abschnitt, im Rumpf aber zwei Leerzeichen Einzug und ein Leerzeichen vor
+  // ":=", also "  test := " bis hinter das Leerzeichen.
+  cReportedBody = cTypedSection + 'begin' + cBreak + '  ';
+  cReportedAssignment = cReportedBody + 'test := ';
+  /// <summary>Rest einer fertigen Methode unter der getippten Zeile: eine weitere Anweisung und "end;". Für
+  /// TTypingSequenceServer.Rest.</summary>
+  cMethodRest = cBreak + '  FOrders.Free;' + cBreak + 'end;';
 
   /// <summary>Getippter Text je Zwischenstand; der Cursor steht am Ende.</summary>
   cTypingStages: array[TTypingStage] of string = (
@@ -114,11 +128,18 @@ type
     FDispatcher: TJsonRpcDispatcher;
     FFiles: TDictionary<string, string>;
     FId: Integer;
+    FRest: string;
     /// <summary>Unit für den Index und für das Lesen von Dateien.</summary>
     procedure AddUnit(const AFileName, AText: string);
   public
     constructor Create;
     destructor Destroy; override;
+    /// <summary>Legt die Formulardatei neben die Unit (cFormDfmFile): das Formular frmOrders mit den Komponenten
+    /// edtSearch und btnRefresh der Klasse. Ohne den Aufruf hat die Unit keine Formulardatei.</summary>
+    procedure AddFormFile;
+    /// <summary>Text direkt hinter dem Cursor, vor den nächsten Methoden, für die folgenden Anfragen; '' (Vorgabe):
+    /// Die Methode ist unfertig, wie TextOf sie liefert.</summary>
+    property Rest: string read FRest write FRest;
     /// <summary>Antwort auf textDocument/completion am Zwischenstand AStage. Der Aufrufer gibt frei.</summary>
     function Answer(AStage: TTypingStage): TJSONObject; overload;
     /// <summary>Wie oben für den getippten Text ATyped.</summary>
@@ -291,6 +312,17 @@ const
     cBreak +
     'end.';
 
+  // Formulardatei zur Unit (nur mit AddFormFile): die Wurzel und die beiden Komponenten der Klasse.
+  cFormDfm =
+    'object frmOrders: TfrmOrders' + cBreak +
+    '  Caption = ''Orders''' + cBreak +
+    '  object edtSearch: TEdit' + cBreak +
+    '  end' + cBreak +
+    '  object btnRefresh: TButton' + cBreak +
+    '    OnClick = btnRefreshClick' + cBreak +
+    '  end' + cBreak +
+    'end' + cBreak;
+
 function AnswerItems(AAnswer: TJSONObject): TJSONArray;
 begin
   Result := AAnswer.GetValue('items') as TJSONArray;
@@ -405,6 +437,11 @@ begin
   FFiles.AddOrSetValue(LowerCase(AFileName), AText);
 end;
 
+procedure TTypingSequenceServer.AddFormFile;
+begin
+  FFiles.AddOrSetValue(LowerCase(cFormDfmFile), cFormDfm);
+end;
+
 class function TTypingSequenceServer.TextOf(const ATyped: string): string;
 begin
   Result := cFormBefore + ATyped + cFormAfter;
@@ -458,7 +495,8 @@ begin
   CursorOf(ATyped, mLine, mCharacter);
   mUri := TDocumentUris.FromPath(cFormFile);
   FStore.Close(mUri);
-  FStore.Open(mUri, 'delphi', 1, TextOf(ATyped));
+  // Wie TextOf, dazu der Rest der Methode direkt hinter dem Cursor.
+  FStore.Open(mUri, 'delphi', 1, cFormBefore + ATyped + FRest + cFormAfter);
   mParams := TJSONObject.Create;
   mParams.AddPair('textDocument', TJSONObject.Create.AddPair('uri', mUri));
   mParams.AddPair('position', TJSONObject.Create.AddPair('line', TJSONNumber.Create(mLine))

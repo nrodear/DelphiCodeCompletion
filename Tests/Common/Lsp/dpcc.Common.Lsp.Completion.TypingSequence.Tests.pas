@@ -14,6 +14,10 @@
 // das Schlüsselwort, das mit dem Getippten beginnt, preselect (das Plugin stellt es nach vorn); direkt nach ":="
 // stehen die Werte des erwarteten Typs vorn (Aufzählung, Boolean) und die Zielvariable hinter den übrigen passenden
 // Einträgen.
+// Dazu der gemeldete Text ("ReportedText…"): dieselbe Zuweisung mit zwei Leerzeichen Einzug und Leerzeichen um
+// ":=", in der unfertigen und in der fertigen Methode, ohne und mit Formulardatei neben der Unit. Mit Formulardatei
+// stellt der Server die Komponenten als Gruppe (data.form) voran; wo Werte des erwarteten Typs vorn stehen, tut er
+// das nicht.
 
 interface
 
@@ -216,6 +220,33 @@ type
     /// Ziel ("Self.TestMode := ") bekommt die Werte, aber kein data.target.</summary>
     [Test]
     procedure RuleBooleanValuesOnlyByTheirStartAndTheTargetWhenTypedInFull;
+    /// <summary>Ein Feld als Ziel ("TestMode := ") verhält sich wie die lokale Variable: die Werte vorn, das Feld
+    /// als data.target hinter den übrigen passenden Einträgen.</summary>
+    [Test]
+    procedure RuleBooleanFieldAsTargetGetsTheValuesToo;
+
+    { Der gemeldete Text: "  test := " mit zwei Leerzeichen Einzug und Leerzeichen um ":=" }
+
+    /// <summary>Der gemeldete Text zeichengenau; der Cursor steht hinter dem Leerzeichen nach ":=".</summary>
+    [Test]
+    procedure ReportedTextIsTheSequenceWithBlanksAroundTheAssignment;
+    /// <summary>Am gemeldeten Text stehen False und True vorn: hinter "test :=" wie hinter "test := ", in der
+    /// unfertigen Methode wie in der fertigen (darunter eine weitere Anweisung und "end;").</summary>
+    [Test]
+    procedure ReportedTextFalseAndTrueLead;
+    /// <summary>Erst die Formulardatei neben der Unit bringt die Komponenten als Gruppe (data.form) vor die Liste;
+    /// ohne sie sind es gewöhnliche Felder der Klasse.</summary>
+    [Test]
+    procedure FormFileBringsTheComponentsAsAGroup;
+    /// <summary>Der gemeldete Text in einer Unit mit Formulardatei: False und True vorn; die Komponenten stehen
+    /// nicht als Gruppe davor, sondern als gewöhnliche Felder hinter allem, was zu Boolean passt. Ebenso mit
+    /// Buchstaben und bei einer Aufzählung.</summary>
+    [Test]
+    procedure ReportedTextInAFormUnitTheValuesLeadBeforeTheComponents;
+    /// <summary>Heute, Grenze der Regel: Hat die Stelle keine eigenen Werte (Integer) oder beginnt keiner mit dem
+    /// Getippten, steht die Gruppe der Komponenten wie bisher vor den passenden Einträgen.</summary>
+    [Test]
+    procedure RuleTodayFormComponentsLeadWhereThePlaceHasNoValues;
   end;
 
 implementation
@@ -299,6 +330,44 @@ begin
   Result := (AItem <> nil) and (AItem.GetValue<Integer>('data.ordinal', 0) > 0);
 end;
 
+/// <summary>Formular, als dessen Komponente der Eintrag vorangestellt ist (data.form); '' sonst.</summary>
+function FormOf(AItem: TJSONObject): string;
+begin
+  Result := '';
+  if AItem <> nil then
+  begin
+    Result := AItem.GetValue<string>('data.form', '');
+  end;
+end;
+
+/// <summary>labels der Einträge mit data.form in der Reihenfolge der Antwort, durch Leerzeichen getrennt; '' ohne.
+/// </summary>
+function FormGroup(AAnswer: TJSONObject): string;
+var
+  mIndex: Integer;
+begin
+  Result := '';
+  for mIndex := 0 to AnswerCount(AAnswer) - 1 do
+  begin
+    if FormOf(AnswerItems(AAnswer).Items[mIndex] as TJSONObject) <> '' then
+    begin
+      Result := Trim(Result + ' ' + AnswerLabel(AAnswer, mIndex));
+    end;
+  end;
+end;
+
+/// <summary>Die ersten beiden Einträge sind False und True, beide als Werte der Stelle, die zum Typ passen.
+/// </summary>
+function BothValuesLead(AAnswer: TJSONObject): Boolean;
+var
+  mHead: string;
+begin
+  mHead := Head(AAnswer, 2);
+  Result := ((mHead = 'False True') or (mHead = 'True False')) and
+    IsValue(AnswerItem(AAnswer, 'False')) and IsValue(AnswerItem(AAnswer, 'True')) and
+    Fits(AnswerItem(AAnswer, 'False')) and Fits(AnswerItem(AAnswer, 'True'));
+end;
+
 /// <summary>Der Eintrag ist zur Vorwahl bestimmt (preselect = true).</summary>
 function IsPreselected(AItem: TJSONObject): Boolean;
 begin
@@ -361,6 +430,15 @@ begin
     Ask(cTypingStages[TTypingStage.Semicolon], ';');
     Ask(cTypingStages[TTypingStage.SectionEnd], #10);
     Ask(cTypedEnumAssignment);
+    Ask(cTypedIntegerAssignment);
+    Ask(cReportedAssignment);
+    FServer.Rest := cMethodRest;
+    FServer.AddFormFile;
+    Ask(cReportedBody);
+    Ask(cReportedAssignment);
+    FormGroup(FAnswer);
+    BothValuesLead(FAnswer);
+    FServer.Rest := '';
     Ask(cTypedIntegerAssignment);
     Preselected(FAnswer);
     LastFitting(FAnswer);
@@ -1037,6 +1115,145 @@ begin
   // In einer Bedingung ist Boolean erwartet, aber es ist keine Zuweisung: keine Werte vorab.
   mAnswer := Ask(cTypedBody + 'if ');
   Assert.AreEqual(-1, AnswerIndexOf(mAnswer, 'True'), 'kein True nach if; ' + AnswerHead(mAnswer, cShown));
+end;
+
+procedure TCompletionTypingSequenceTests.RuleBooleanFieldAsTargetGetsTheValuesToo;
+const
+  cFieldAssignment = cReportedBody + 'TestMode := ';
+var
+  mAnswer: TJSONObject;
+begin
+  mAnswer := Ask(cFieldAssignment);
+  Assert.IsTrue(BothValuesLead(mAnswer), Where(cFieldAssignment) + ': ' + AnswerHead(mAnswer, cShown));
+  Assert.IsTrue(IsTarget(AnswerItem(mAnswer, 'TestMode')), 'TestMode ist als Ziel markiert');
+  Assert.AreEqual(LastFitting(mAnswer), AnswerIndexOf(mAnswer, 'TestMode'), AnswerHead(mAnswer, cShown));
+  Assert.IsFalse(IsTarget(AnswerItem(mAnswer, 'test')), 'die lokale Variable ist hier kein Ziel');
+end;
+
+{ Der gemeldete Text }
+
+procedure TCompletionTypingSequenceTests.ReportedTextIsTheSequenceWithBlanksAroundTheAssignment;
+var
+  mLine, mCharacter: Integer;
+begin
+  Assert.AreEqual(
+    'var' + cBreak +
+    '  test : Boolean;' + cBreak +
+    'begin' + cBreak +
+    '  test := ',
+    cReportedAssignment, 'der gemeldete Text, zeichengenau');
+  Assert.AreEqual('  test := ', TTypingSequenceServer.LineOf(cReportedAssignment));
+  // Zeichen 10 (0-basiert), im Editor Spalte 11: hinter dem Leerzeichen nach ":=".
+  TTypingSequenceServer.CursorOf(cReportedAssignment, mLine, mCharacter);
+  Assert.AreEqual(10, mCharacter, 'Cursor hinter dem Leerzeichen');
+  TTypingSequenceServer.CursorOf(cReportedBody + 'test :=', mLine, mCharacter);
+  Assert.AreEqual(9, mCharacter, 'Cursor direkt hinter ":="');
+end;
+
+procedure TCompletionTypingSequenceTests.ReportedTextFalseAndTrueLead;
+const
+  cPlaces: array[0..1] of string = (cReportedBody + 'test :=', cReportedAssignment);
+  cRests: array[0..1] of string = ('', cMethodRest);
+var
+  mPlace, mRest, mWhere, mHead: string;
+  mAnswer: TJSONObject;
+begin
+  for mRest in cRests do
+  begin
+    FServer.Rest := mRest;
+    for mPlace in cPlaces do
+    begin
+      mAnswer := Ask(mPlace);
+      mWhere := Where(mPlace);
+      if mRest <> '' then
+      begin
+        mWhere := mWhere + ' in der fertigen Methode';
+      end;
+      Assert.IsTrue(BothValuesLead(mAnswer), mWhere + ': ' + AnswerHead(mAnswer, cShown));
+      // Die Zielvariable bleibt in der Liste: als letzter passender Eintrag.
+      Assert.IsTrue(IsTarget(AnswerItem(mAnswer, 'test')), mWhere + ': test ist als Ziel markiert');
+      Assert.AreEqual(LastFitting(mAnswer), AnswerIndexOf(mAnswer, 'test'),
+        mWhere + ': ' + AnswerHead(mAnswer, cShown));
+    end;
+  end;
+  // Hinter den Werten dieselben passenden Namen wie in der Abfolge (dort " test:= ").
+  FServer.Rest := '';
+  mAnswer := Ask(cReportedAssignment);
+  mHead := Head(mAnswer, 2);
+  Assert.AreEqual('TestMode TraceEnabled TestOrder', Head(mAnswer, 5).Substring(Length(mHead) + 1),
+    AnswerHead(mAnswer, cShown));
+end;
+
+procedure TCompletionTypingSequenceTests.FormFileBringsTheComponentsAsAGroup;
+var
+  mAnswer: TJSONObject;
+begin
+  FServer.Rest := cMethodRest;
+  // Ohne Formulardatei (so fragen alle Tests der Abfolge): die Komponenten sind Felder der Klasse, keine Gruppe.
+  mAnswer := Ask(cReportedBody);
+  Assert.IsNotNull(AnswerItem(mAnswer, 'edtSearch'), AnswerHead(mAnswer, cShown));
+  Assert.AreEqual('', FormGroup(mAnswer), 'ohne Formulardatei keine Gruppe');
+  // Mit Formulardatei: beide Komponenten in deren Reihenfolge als Gruppe, vor der lokalen Variable.
+  FServer.AddFormFile;
+  mAnswer := Ask(cReportedBody);
+  Assert.AreEqual('edtSearch btnRefresh', FormGroup(mAnswer), AnswerHead(mAnswer, cShown));
+  Assert.AreEqual('frmOrders', FormOf(AnswerItem(mAnswer, 'edtSearch')));
+  Assert.IsTrue(AnswerIndexOf(mAnswer, 'btnRefresh') < AnswerIndexOf(mAnswer, 'test'),
+    'die Gruppe vor der lokalen Variable; ' + AnswerHead(mAnswer, cShown));
+end;
+
+procedure TCompletionTypingSequenceTests.ReportedTextInAFormUnitTheValuesLeadBeforeTheComponents;
+const
+  cPlaces: array[0..1] of string = (cReportedBody + 'test :=', cReportedAssignment);
+var
+  mPlace: string;
+  mAnswer: TJSONObject;
+begin
+  FServer.AddFormFile;
+  FServer.Rest := cMethodRest;
+  for mPlace in cPlaces do
+  begin
+    mAnswer := Ask(mPlace);
+    Assert.IsTrue(BothValuesLead(mAnswer), Where(mPlace) + ': ' + AnswerHead(mAnswer, cShown));
+    // Die Komponenten bleiben in der Liste: ohne Gruppe, als Felder hinter allem, was zu Boolean passt.
+    Assert.AreEqual('', FormGroup(mAnswer), Where(mPlace) + ': keine Gruppe vor den Werten');
+    Assert.IsNotNull(AnswerItem(mAnswer, 'edtSearch'), Where(mPlace) + ': edtSearch bleibt');
+    Assert.IsNotNull(AnswerItem(mAnswer, 'btnRefresh'), Where(mPlace) + ': btnRefresh bleibt');
+    Assert.IsTrue(AnswerIndexOf(mAnswer, 'edtSearch') > LastFitting(mAnswer),
+      Where(mPlace) + ': edtSearch hinter den passenden Einträgen; ' + AnswerHead(mAnswer, cShown));
+    Assert.IsTrue(IsTarget(AnswerItem(mAnswer, 'test')), Where(mPlace) + ': test ist als Ziel markiert');
+    Assert.AreEqual(LastFitting(mAnswer), AnswerIndexOf(mAnswer, 'test'), Where(mPlace) + ': test');
+  end;
+  // Mit Buchstaben: der Wert, der so beginnt, vorn.
+  mAnswer := Ask(cReportedAssignment + 't');
+  Assert.AreEqual('True', AnswerLabel(mAnswer, 0), AnswerHead(mAnswer, cShown));
+  Assert.AreEqual('', FormGroup(mAnswer), 'keine Gruppe bei "t"');
+  mAnswer := Ask(cReportedAssignment + 'f');
+  Assert.AreEqual('False', AnswerLabel(mAnswer, 0), AnswerHead(mAnswer, cShown));
+  Assert.AreEqual('', FormGroup(mAnswer), 'keine Gruppe bei "f"');
+  // Aufzählung: ebenso die Werte vorn.
+  mAnswer := Ask(cTypedEnumAssignment);
+  Assert.AreEqual('tsPlain tsBold', Head(mAnswer, 2), AnswerHead(mAnswer, cShown));
+  Assert.AreEqual('', FormGroup(mAnswer), 'keine Gruppe vor den Werten der Aufzählung');
+end;
+
+procedure TCompletionTypingSequenceTests.RuleTodayFormComponentsLeadWhereThePlaceHasNoValues;
+var
+  mAnswer: TJSONObject;
+begin
+  FServer.AddFormFile;
+  FServer.Rest := cMethodRest;
+  // Integer hat keine eigenen Werte: die Gruppe steht vor der Zielvariable, obwohl keine Komponente passt.
+  mAnswer := Ask(cTypedIntegerAssignment);
+  Assert.AreEqual('edtSearch btnRefresh', FormGroup(mAnswer), AnswerHead(mAnswer, cShown));
+  Assert.IsFalse(Fits(AnswerItem(mAnswer, 'edtSearch')), 'edtSearch passt nicht zu Integer');
+  Assert.IsTrue(Fits(AnswerItem(mAnswer, 'count')), 'count passt');
+  Assert.IsTrue(AnswerIndexOf(mAnswer, 'btnRefresh') < AnswerIndexOf(mAnswer, 'count'),
+    'die Gruppe vor count; ' + AnswerHead(mAnswer, cShown));
+  // Boolean, aber weder False noch True beginnt mit "ed": keine Werte vorab, die Komponente kommt als Gruppe.
+  mAnswer := Ask(cReportedAssignment + 'ed');
+  Assert.AreEqual('frmOrders', FormOf(AnswerItem(mAnswer, 'edtSearch')), AnswerHead(mAnswer, cShown));
+  Assert.IsFalse(IsValue(AnswerItem(mAnswer, 'False')), 'False ist bei "ed" kein Wert der Stelle');
 end;
 
 initialization

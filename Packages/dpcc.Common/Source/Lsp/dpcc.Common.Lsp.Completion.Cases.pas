@@ -460,14 +460,16 @@ begin
   end;
 end;
 
-/// <summary>Komponenten aus dem Formular (#455) wie die Aufzählungswerte vorab und vor der übrigen Liste.
-/// </summary>
+/// <summary>Komponenten aus dem Formular (#455) wie die Aufzählungswerte vorab und vor der übrigen Liste. Nicht,
+/// wo EnumCase schon Werte des erwarteten Typs vorangestellt hat (Aufzählung; False und True nach ":="): Das Plugin
+/// zeigt die Formular-Gruppe vor allem anderen, also auch vor diesen Werten. Die Komponenten bleiben dort als
+/// gewöhnliche Felder in der allgemeinen Liste.</summary>
 function ComponentCase(ARequest: TCompletionRequest; AAnswer: TCompletionAnswer): TCompletionOutcome;
 var
   mItems: TArray<TCompletionItem>;
 begin
   Result := TCompletionOutcome.Next;
-  if TCompletionForms.ComponentItems(ARequest, AAnswer.Forms, mItems) then
+  if (Length(AAnswer.Prefetched) = 0) and TCompletionForms.ComponentItems(ARequest, AAnswer.Forms, mItems) then
   begin
     AAnswer.Prefetched := AAnswer.Prefetched + mItems;
   end;

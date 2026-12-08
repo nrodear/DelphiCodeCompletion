@@ -14,8 +14,12 @@
 // Zwei Regeln gelten über die Abfolge hinaus und haben eigene Tests ("Rule…"): Am Anfang einer Deklaration ist das
 // Schlüsselwort vorgewählt, das mit dem Getippten beginnt; direkt nach ":=" stehen die Werte des erwarteten Typs
 // vorn (Aufzählung, Boolean) und die Zielvariable hinter den übrigen passenden Einträgen.
+// Dazu der gemeldete Text ("ReportedText…"): dieselbe Zuweisung als "  test := " in einer Unit mit Formulardatei.
+// Die Liste zeigt die Gruppe der Komponenten vor allem anderen; an einer Stelle mit Werten des erwarteten Typs
+// schickt der Server deshalb keine Gruppe.
 // Nicht hier prüfbar, weil es den Editor der IDE braucht: der Tastendruck selbst (Enter, Tab, Strg+Leertaste), das
-// Einsetzen in den Text, der Einzug der IDE nach Enter und das Fenster der Liste.
+// Einsetzen in den Text, der Einzug der IDE nach Enter und das Fenster der Liste. Vom Schließen der Liste ist nur
+// die Regel prüfbar (TDpccCloseRules.PopupWord), nicht, was der Editor mit Zeile und Cursor tut.
 
 interface
 
@@ -224,6 +228,27 @@ type
     /// <summary>Ist die Zielvariable ganz getippt, steht sie als genauer Treffer wieder vorn.</summary>
     [Test]
     procedure RuleTargetLeadsAgainWhenTypedInFull;
+
+    { Der gemeldete Text: "  test := " mit zwei Leerzeichen Einzug und Leerzeichen um ":=" }
+
+    /// <summary>Am gemeldeten Text stehen False und True vorn und der erste ist vorgewählt: hinter "test :=" wie
+    /// hinter "test := ", in der unfertigen Methode wie in der fertigen.</summary>
+    [Test]
+    procedure ReportedTextFalseAndTrueLead;
+    /// <summary>Dasselbe in einer Unit mit Formulardatei: False und True vorn, die Komponenten des Formulars
+    /// dahinter und hinter allem, was zu Boolean passt. Ebenso mit Buchstaben und bei einer Aufzählung.</summary>
+    [Test]
+    procedure ReportedTextInAFormUnitFalseAndTrueLead;
+    /// <summary>Heute, Grenze der Regel: Hat die Stelle keine eigenen Werte (Integer) oder beginnt keiner mit dem
+    /// Getippten, steht die Gruppe der Komponenten vor allem anderen, auch vor der passenden Zielvariable.</summary>
+    [Test]
+    procedure RuleTodayFormComponentsLeadWhereThePlaceHasNoValues;
+    /// <summary>Heute, Verdachtsfall zum kurz aufgehenden Fenster: Die Liste ist hinter "  test := " geöffnet
+    /// (Wortanfang hinter dem Leerzeichen). Fehlt das Leerzeichen am Zeilenende danach, liegt der Cursor für die
+    /// Regel vor dem Wortanfang, und sie schließt. Ist die Liste direkt hinter ":=" geöffnet und es kommen
+    /// Leerzeichen und Buchstabe dazu, schließt sie wegen des Leerzeichens.</summary>
+    [Test]
+    procedure ReportedFlickerTodayTheListClosesWhenTheBlankBehindTheAssignmentChanges;
   end;
 
 implementation
@@ -233,6 +258,8 @@ uses
   System.Classes,
   System.JSON,
   dpcc.Common.Configuration.Contract,
+  dpcc.Core.Editor.CloseRules,
+  dpcc.Core.Editor.TabStops,
   dpcc.Core.Completion.AutoOpen,
   dpcc.Core.Completion.Matching,
   dpcc.Core.Completion.Ranking,
@@ -378,6 +405,13 @@ begin
     Open(TTypingStage.NameTest, True);
     Open(cTypedEnumAssignment);
     Open(cTypedIntegerAssignment);
+    Open(cReportedAssignment);
+    FServer.Rest := cMethodRest;
+    FServer.AddFormFile;
+    Open(cReportedAssignment);
+    Open(cTypedIntegerAssignment);
+    FServer.Rest := '';
+    Open(cTypedEnumAssignment);
     PositionOf('mode');
     KeywordSelected;
     Open(TTypingStage.TypeBoo);
@@ -980,6 +1014,121 @@ begin
   Open(cTypedAssignment + 'e');
   Assert.AreNotEqual('True', FView.Names(1), State);
   Assert.AreNotEqual('False', FView.Names(1), State);
+end;
+
+{ Der gemeldete Text }
+
+procedure TDpccTypingSequenceTests.ReportedTextFalseAndTrueLead;
+const
+  cPlaces: array[0..1] of string = (cReportedBody + 'test :=', cReportedAssignment);
+  cRests: array[0..1] of string = ('', cMethodRest);
+var
+  mPlace, mRest, mHead: string;
+begin
+  for mRest in cRests do
+  begin
+    FServer.Rest := mRest;
+    for mPlace in cPlaces do
+    begin
+      Open(mPlace);
+      Assert.IsTrue(FView.Shown, State);
+      mHead := FView.Names(2);
+      Assert.IsTrue((mHead = 'False True') or (mHead = 'True False'), State);
+      Assert.AreEqual(FView.Names(1), FView.SelectedName, 'der erste Wert ist vorgewählt; ' + State);
+      Assert.IsTrue(PositionOf('test') > PositionOf('TestOrder'), 'test hinter TestOrder; ' + State);
+      Assert.IsTrue(PositionOf('test') < PositionOf('Sender'), 'test vor dem nicht passenden Sender; ' + State);
+    end;
+  end;
+  // Hinter den Werten dieselben passenden Namen wie in der Abfolge (dort " test:= ").
+  FServer.Rest := '';
+  Open(cReportedAssignment);
+  mHead := FView.Names(2);
+  Assert.AreEqual('TestMode TraceEnabled TestOrder', FView.Names(5).Substring(Length(mHead) + 1), State);
+end;
+
+procedure TDpccTypingSequenceTests.ReportedTextInAFormUnitFalseAndTrueLead;
+const
+  cPlaces: array[0..1] of string = (cReportedBody + 'test :=', cReportedAssignment);
+var
+  mPlace, mHead: string;
+begin
+  FServer.AddFormFile;
+  FServer.Rest := cMethodRest;
+  for mPlace in cPlaces do
+  begin
+    Open(mPlace);
+    Assert.IsTrue(FView.Shown, State);
+    mHead := FView.Names(2);
+    Assert.IsTrue((mHead = 'False True') or (mHead = 'True False'), State);
+    Assert.AreEqual(FView.Names(1), FView.SelectedName, 'der erste Wert ist vorgewählt; ' + State);
+    // Die Komponenten bleiben in der Liste, hinter allem, was zu Boolean passt.
+    Assert.IsTrue(PositionOf('edtSearch') > PositionOf('test'), 'edtSearch hinter test; ' + State);
+    Assert.IsTrue(PositionOf('btnRefresh') > PositionOf('test'), 'btnRefresh hinter test; ' + State);
+    Assert.IsTrue(PositionOf('test') > PositionOf('TestOrder'), 'test hinter TestOrder; ' + State);
+  end;
+  // Mit Buchstaben: der Wert, der so beginnt, vorn und vorgewählt.
+  Open(cReportedAssignment + 't');
+  Assert.AreEqual('True', FView.Names(1), State);
+  Assert.AreEqual('True', FView.SelectedName, State);
+  Open(cReportedAssignment + 'f');
+  Assert.AreEqual('False', FView.Names(1), State);
+  Assert.AreEqual('False', FView.SelectedName, State);
+  // Aufzählung: ebenso die Werte vorn.
+  Open(cTypedEnumAssignment);
+  Assert.AreEqual('tsPlain tsBold', FView.Names(2), State);
+  Assert.AreEqual('tsPlain', FView.SelectedName, State);
+end;
+
+procedure TDpccTypingSequenceTests.RuleTodayFormComponentsLeadWhereThePlaceHasNoValues;
+begin
+  FServer.AddFormFile;
+  FServer.Rest := cMethodRest;
+  // Integer: beide Komponenten vor der Zielvariable, die als einzige von den dreien zu Integer passt.
+  Open(cTypedIntegerAssignment);
+  Assert.IsTrue(FView.Shown, State);
+  Assert.IsTrue((PositionOf('edtSearch') >= 0) and (PositionOf('edtSearch') < 2), 'edtSearch vorn; ' + State);
+  Assert.IsTrue((PositionOf('btnRefresh') >= 0) and (PositionOf('btnRefresh') < 2), 'btnRefresh vorn; ' + State);
+  Assert.IsTrue(PositionOf('count') >= 2, 'count hinter der Gruppe; ' + State);
+  // Boolean, aber kein Wert beginnt mit "ed": die Komponente vorn.
+  Open(cReportedAssignment + 'ed');
+  Assert.AreEqual('edtSearch', FView.Names(1), State);
+end;
+
+procedure TDpccTypingSequenceTests.ReportedFlickerTodayTheListClosesWhenTheBlankBehindTheAssignmentChanges;
+const
+  cOpened = '  test := ';
+  cWithoutBlank = '  test :=';
+  cWithLetter = '  test := t';
+  // Editorspalte hinter dem Leerzeichen nach ":=" (1-basiert).
+  cColumn = 11;
+var
+  mTabs: TDpccTabStops;
+  mWordStart, mCharacter, mIndex: Integer;
+begin
+  mTabs := Default(TDpccTabStops);
+  // Geöffnet hinter dem Leerzeichen: Wortanfang und Cursor an Zeichen 10. Unverändert bleibt die Liste offen.
+  mWordStart := mTabs.ColumnToIndex(cOpened, cColumn);
+  Assert.AreEqual(10, mWordStart, 'Wortanfang beim Öffnen');
+  Assert.IsTrue(TDpccCloseRules.PopupWord(True, cOpened, mWordStart, mTabs.ColumnToIndex(cOpened, cColumn),
+    mIndex) = TDpccCloseReason.None, 'unveränderte Zeile');
+  // Dieselbe Zeile ohne das Leerzeichen am Ende: Die Spalte des Cursors liegt hinter dem Zeilenende und zählt
+  // höchstens bis zur Länge der Zeile, also vor dem Wortanfang. Gleich, ob der Cursor in Spalte 11 bleibt oder in
+  // Spalte 10 steht.
+  mCharacter := mTabs.ColumnToIndex(cWithoutBlank, cColumn);
+  Assert.AreEqual(9, mCharacter, 'Cursor hinter dem Zeilenende');
+  Assert.IsTrue(TDpccCloseRules.PopupWord(True, cWithoutBlank, mWordStart, mCharacter, mIndex) =
+    TDpccCloseReason.BeforeWord, 'schließt: Cursor vor dem Wortanfang');
+  Assert.IsTrue(TDpccCloseRules.PopupWord(True, cWithoutBlank, mWordStart,
+    mTabs.ColumnToIndex(cWithoutBlank, cColumn - 1), mIndex) = TDpccCloseReason.BeforeWord, 'ebenso in Spalte 10');
+  Assert.AreEqual('Cursor vor dem Wortanfang', TDpccCloseRules.Name(TDpccCloseReason.BeforeWord));
+  // Geöffnet direkt hinter ":=" (Wortanfang 9): Kommen Leerzeichen und Buchstabe dazu, steht zwischen Wortanfang
+  // und Cursor ein Leerzeichen, und die Liste schließt deswegen.
+  mWordStart := mTabs.ColumnToIndex(cWithoutBlank, cColumn);
+  mCharacter := mTabs.ColumnToIndex(cWithLetter, cColumn + 1);
+  Assert.AreEqual(11, mCharacter, 'Cursor hinter dem Buchstaben');
+  Assert.IsTrue(TDpccCloseRules.PopupWord(True, cWithLetter, mWordStart, mCharacter, mIndex) =
+    TDpccCloseReason.NonIdentifier, 'schließt: Zeichen, das kein Bezeichner ist');
+  Assert.AreEqual(' ', string(cWithLetter[mIndex]), 'das Leerzeichen hinter ":="');
 end;
 
 initialization
