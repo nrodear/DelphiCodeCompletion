@@ -92,6 +92,10 @@ type
     /// </summary>
     [Test]
     procedure CompletionMethodHeadAsPlainText;
+    /// <summary>Feld in der Klammer einer Record-Konstanten ("Origin: TPoint = (|"): label der Name, eingesetzt wird
+    /// der insertText des Servers ("X: "); ohne insertText (vor einem ":") das label.</summary>
+    [Test]
+    procedure CompletionRecordFieldKeepsInsertText;
     /// <summary>S1: Mit completion.autoUses = false (AutoUsesFor) fehlen Einträge aus nicht eingebundenen Units ganz;
     /// mit true (und ohne Haken) bleiben sie mit dem uses-Eintrag. Die übrigen Einträge ändern sich nicht.</summary>
     [Test]
@@ -1693,6 +1697,68 @@ begin
       Assert.AreEqual('Put|2|(A: Integer)|-|1', ItemText(mResponse, 1));
       Assert.AreEqual('Put', mResponse.GetValue<string>('result.items[1].insertText'));
       Assert.IsNull(mResponse.FindValue('result.items[1].textEdit'), 'ohne textEdit');
+    finally
+      mResponse.Free;
+    end;
+  finally
+    mSession.Free;
+  end;
+end;
+
+procedure TLspServerPartsTests.CompletionRecordFieldKeepsInsertText;
+const
+  cText =
+    'unit uMain;'#13#10 +                                    // 0
+    'interface'#13#10 +                                      // 1
+    'type'#13#10 +                                           // 2
+    '  TPoint = record'#13#10 +                              // 3
+    '    X: Integer;'#13#10 +                                // 4
+    '    Y: Integer;'#13#10 +                                // 5
+    '  end;'#13#10 +                                         // 6
+    'implementation'#13#10 +                                 // 7
+    'const'#13#10 +                                          // 8
+    '  Origin: TPoint = ('#13#10 +                           // 9: Cursor 20
+    '  Other: TPoint = (X: 1; Y: 2);'#13#10 +                // 10: Wort ab 19, Cursor 20
+    'end.'#13#10;
+
+  /// <summary>Eintrag, wie ihn der Server an der Feldstelle schickt: Deklaration in data, Reihenfolge als ordinal.
+  /// </summary>
+  function FieldJson(const ALabel, AInsert: string; ALine, AOrdinal: Integer): string;
+  begin
+    Result := Format('{"label":"%s","kind":5,"detail":"Integer",%s"sortText":"%.5d","data":{"file":' +
+      '"C:\\Projekt\\uMain.pas","line":%d,"character":4,"container":"TPoint","ordinal":%d}}',
+      [ALabel, AInsert, AOrdinal - 1, ALine, AOrdinal]);
+  end;
+
+var
+  mSession: TDialectSession;
+  mResponse: TJSONObject;
+begin
+  mSession := TDialectSession.Create('RAD Studio');
+  try
+    mSession.Open(cProbeUri, cText);
+    mSession.FromIde(CompletionRequest(90, 9, 20)).Free;
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":90,"result":{"isIncomplete":false,"items":[' +
+      FieldJson('X', '"insertText":"X: ",', 4, 1) + ',' + FieldJson('Y', '"insertText":"Y: ",', 5, 2) + ']}}');
+    try
+      Assert.AreEqual(2, mResponse.GetValue<TJSONArray>('result.items').Count);
+      Assert.AreEqual('X', mResponse.GetValue<string>('result.items[0].label'));
+      Assert.AreEqual('Y', mResponse.GetValue<string>('result.items[1].label'));
+      Assert.AreEqual('X: ', mResponse.GetValue<string>('result.items[0].insertText'));
+      Assert.AreEqual('Y: ', mResponse.GetValue<string>('result.items[1].insertText'));
+      Assert.IsNull(mResponse.FindValue('result.items[0].textEdit'), 'ohne textEdit');
+      Assert.IsFalse(mResponse.GetValue<Boolean>('result.isIncomplete'));
+    finally
+      mResponse.Free;
+    end;
+    // Vor einem ":" schickt der Server keinen insertText: eingesetzt wird das label.
+    mSession.FromIde(CompletionRequest(91, 10, 20)).Free;
+    mResponse := mSession.FromServer('{"jsonrpc":"2.0","id":91,"result":{"isIncomplete":false,"items":[' +
+      FieldJson('X', '', 4, 1) + ']}}');
+    try
+      Assert.AreEqual(1, mResponse.GetValue<TJSONArray>('result.items').Count);
+      Assert.AreEqual('X', mResponse.GetValue<string>('result.items[0].label'));
+      Assert.IsNull(mResponse.FindValue('result.items[0].insertText'), 'eingesetzt wird label');
     finally
       mResponse.Free;
     end;

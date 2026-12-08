@@ -136,6 +136,7 @@ uses
   dpcc.Common.Pascal.TokenCursor,
   dpcc.Common.Lsp.CompletionRequest,
   dpcc.Common.Lsp.Completion.Context,
+  dpcc.Common.Lsp.Completion.RecordConsts,
   dpcc.Core.Localization.Language;
 
 {$SCOPEDENUMS ON}
@@ -347,6 +348,7 @@ var
   mTokens: TArray<TPascalToken>;
   mLast: Integer;
   mSection: string;
+  mSite: TRecordConstSite;
 begin
   Result := TDpccTemplatePlace.None;
   mTree := TPascalParser.Parse(AText);
@@ -360,6 +362,12 @@ begin
       Exit;
     end;
     mTokens := mTree.Tokens;
+    // In der Klammer einer Record-Konstanten "(Feld: Wert; …)" beginnt hinter ";" keine Deklaration.
+    if TCompletionRecordConsts.SiteAt(mTokens, TTextPosition.Create(ALine, ACharacter), [TRecordConstPlace.Field],
+      mSite) then
+    begin
+      Exit;
+    end;
     mLast := TokenBefore(mTokens, TTextPosition.Create(ALine, Max(0, ACharacter - Length(mContext.Prefix))));
     case mContext.Place of
       TCompletionPlace.Statement:

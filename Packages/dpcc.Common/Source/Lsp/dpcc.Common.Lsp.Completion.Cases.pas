@@ -94,6 +94,7 @@ uses
   dpcc.Common.Lsp.Completion.Names,
   dpcc.Common.Lsp.Completion.Methods,
   dpcc.Common.Lsp.Completion.MethodHeads,
+  dpcc.Common.Lsp.Completion.RecordConsts,
   dpcc.Common.Lsp.Completion.Directives,
   dpcc.Common.Lsp.Completion.Lists,
   dpcc.Common.Diagnostics.RequestScope;
@@ -372,6 +373,23 @@ end;
 
 /// <summary>Namensvorschläge (#452): an der Namensposition einer Deklaration mit bekanntem Typ nur die Namen.
 /// </summary>
+/// <summary>In der Klammer einer Record-Konstanten ("const Origin: TPoint = (X: 1; |") nur die noch nicht belegten
+/// Felder des Record-Typs, auch keines, wenn alle belegt sind. Steht hinter den Fällen für "(", ";" und Enter als
+/// Auslöser: Tippen dieser Zeichen öffnet die Liste weiterhin nicht.</summary>
+function RecordConstCase(ARequest: TCompletionRequest; AAnswer: TCompletionAnswer): TCompletionOutcome;
+begin
+  Result := AnsweredIf(TCompletionRecordConsts.Items(ARequest, AAnswer.Exclusive));
+  if Result = TCompletionOutcome.Answered then
+  begin
+    TRequestDiagnostics.Note('ctx', 'recordConst');
+    TRequestDiagnostics.ResultCount(Length(AAnswer.Exclusive.Items));
+    if Length(AAnswer.Exclusive.Items) = 0 then
+    begin
+      TRequestDiagnostics.DefaultReason('noCandidates');
+    end;
+  end;
+end;
+
 function NameCase(ARequest: TCompletionRequest; AAnswer: TCompletionAnswer): TCompletionOutcome;
 begin
   Result := AnsweredIf(TCompletionNames.NameItems(ARequest, AAnswer.Hooks.NamingFor, AAnswer.Exclusive));
@@ -521,6 +539,7 @@ begin
   AddCase(Result, AnonymousCase);
   AddCase(Result, OpenParenCase);
   AddCase(Result, MethodHeadCase);
+  AddCase(Result, RecordConstCase);
   AddCase(Result, NameCase);
   AddCase(Result, OverrideCase);
   AddCase(Result, PropertyCase);

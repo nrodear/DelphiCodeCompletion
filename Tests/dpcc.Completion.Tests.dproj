@@ -121,6 +121,7 @@
         <DCCReference Include="..\Packages\dpcc.Core\Source\Completion\dpcc.Core.Completion.AutoOpen.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.AutoOpen.Tests.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.TypingSequence.Tests.pas"/>
+        <DCCReference Include="IDE\dpcc.Core.Completion.RecordConsts.Tests.pas"/>
         <DCCReference Include="Common\Semantics\dpcc.Common.Semantics.NameResolver.Tests.pas"/>
         <DCCReference Include="Common\Semantics\dpcc.Common.Semantics.NameResolver.Parts.Tests.pas"/>
         <DCCReference Include="Common\Semantics\dpcc.Common.Semantics.NameResolver.LanguageFeatures.Tests.pas"/>
@@ -302,6 +303,8 @@
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.MethodHeads.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.TypingSequence.Fixture.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.TypingSequence.Tests.pas"/>
+        <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.RecordConsts.Fixture.pas"/>
+        <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.RecordConsts.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.ExpressionCompletion.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.DataFlow.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.AccessChains.pas"/>

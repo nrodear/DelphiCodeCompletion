@@ -78,7 +78,8 @@ uses
   dpcc.Common.Lsp.FuzzyMatch,
   dpcc.Common.Lsp.CompletionCollector,
   dpcc.Common.Lsp.CompletionEnums,
-  dpcc.Common.Lsp.Completion.Context;
+  dpcc.Common.Lsp.Completion.Context,
+  dpcc.Common.Lsp.Completion.RecordConsts;
 
 type
   /// <summary>Texte der Werte-Vervollständigung in beiden Sprachen (#1458).</summary>
@@ -559,7 +560,8 @@ begin
 end;
 
 /// <summary>Werte des erwarteten Typs ohne Mengenkonstruktor: die der Aufzählung, mit AWithBoolean direkt nach ":="
-/// auch False und True; ATarget wie bei TCompletionValues.ExpectedValues.</summary>
+/// und hinter "Feld:" in der Klammer einer Record-Konstanten auch False und True; ATarget wie bei
+/// TCompletionValues.ExpectedValues.</summary>
 function ScalarItems(ARequest: TCompletionRequest; AWithBoolean: Boolean; out AItems: TArray<TCompletionItem>;
   out ATarget: string): Boolean;
 var
@@ -583,8 +585,12 @@ begin
     Exit(False);
   end;
   mAssigned := TCompletionContexts.AssignmentTarget(ARequest.Tree, ARequest.Position, mNames);
-  Result := ValueItems(ARequest, mContext, mExpected, AItems) or
-    (AWithBoolean and mAssigned and BooleanItems(mContext, mExpected, AItems));
+  Result := ValueItems(ARequest, mContext, mExpected, AItems);
+  if not Result and AWithBoolean and (mAssigned or TCompletionRecordConsts.IsValuePlace(ARequest.Tree.Tokens,
+    ARequest.Position)) then
+  begin
+    Result := BooleanItems(mContext, mExpected, AItems);
+  end;
   // Ein einfacher Name als Ziel; ist er schon ganz getippt, bleibt er, wo er steht.
   if Result and mAssigned and (Length(mNames) = 1) and not SameText(mNames[0], mContext.Prefix) then
   begin

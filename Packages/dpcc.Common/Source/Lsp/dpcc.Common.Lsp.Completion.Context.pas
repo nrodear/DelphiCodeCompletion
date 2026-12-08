@@ -73,6 +73,7 @@ uses
   dpcc.Common.Lsp.CompletionGenerics,
   dpcc.Common.Lsp.CompletionAttributes,
   dpcc.Common.Lsp.CompletionExceptions,
+  dpcc.Common.Lsp.Completion.RecordConsts,
   dpcc.Common.Pascal.TokenCursor;
 
 const
@@ -297,15 +298,16 @@ begin
   end;
 end;
 
-/// <summary>":" an ALast leitet einen Typ ein: in Deklarationen immer, in Anweisungen nur bei inline var/const
-/// und "on E:".</summary>
+/// <summary>":" an ALast leitet einen Typ ein: in Deklarationen immer außer hinter einem Feldnamen in der Klammer
+/// einer Record-Konstanten ("= (X: |", dort beginnt ein Wert), in Anweisungen nur bei inline var/const und "on E:".
+/// </summary>
 function ColonTypePosition(const ATokens: TArray<TPascalToken>; ALast: Integer; APlace: TCompletionPlace): Boolean;
 var
   mIndex, mBefore: Integer;
 begin
   if APlace <> TCompletionPlace.Statement then
   begin
-    Exit(True);
+    Exit(not TCompletionRecordConsts.IsValueColon(ATokens, ALast));
   end;
   // var A, B: | bzw. on E: |
   Result := False;
@@ -1720,6 +1722,11 @@ var
 begin
   Result := '';
   if ATree = nil then
+  begin
+    Exit;
+  end;
+  // Wert eines Felds in der Klammer einer Record-Konstanten ("= (X: |"): der Typ des Felds.
+  if TCompletionRecordConsts.ValueType(AResolver, ATree, AFileName, APosition, Result) then
   begin
     Exit;
   end;
