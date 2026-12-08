@@ -17,6 +17,10 @@
 // (TTypingSequenceServer.AddFormFile; ohne sie kennt die Liste keine Formular-Gruppe) und den Rest einer fertigen
 // Methode unter der getippten Zeile (TTypingSequenceServer.Rest). Der gemeldete Text (cReportedAssignment) ist die
 // Abfolge mit zwei Leerzeichen Einzug im Rumpf und einem Leerzeichen vor ":=".
+// Der gemeldete Punkt (cReportedDot): unter dem var-Abschnitt steht eine unfertige zweite Deklaration ("myint" ohne
+// Typ und Strichpunkt, ein Syntaxfehler), im Rumpf die fertige Zuweisung und darunter "  test." bis hinter den Punkt.
+// Vorlagen mit Platzhaltern schickt der Server nur einem Editor, der sie versteht (TTypingSequenceServer.Snippets,
+// wie das Plugin; Vorgabe aus).
 
 interface
 
@@ -72,6 +76,13 @@ const
   /// <summary>Rest einer fertigen Methode unter der getippten Zeile: eine weitere Anweisung und "end;". Für
   /// TTypingSequenceServer.Rest.</summary>
   cMethodRest = cBreak + '  FOrders.Free;' + cBreak + 'end;';
+
+  // Der gemeldete Punkt: var-Abschnitt mit der unfertigen Deklaration "  myint" darunter, im Rumpf
+  // "  test := true;" und in der nächsten Zeile zwei Leerzeichen Einzug. Dahinter "test." (Boolean) bzw.
+  // "edtSearch." (eine Komponente mit Membern), je bis hinter den Punkt.
+  cReportedDotBody = cTypedSection + '  myint' + cBreak + 'begin' + cBreak + '  test := true;' + cBreak + '  ';
+  cReportedDot = cReportedDotBody + 'test.';
+  cReportedMemberDot = cReportedDotBody + 'edtSearch.';
 
   /// <summary>Getippter Text je Zwischenstand; der Cursor steht am Ende.</summary>
   cTypingStages: array[TTypingStage] of string = (
@@ -131,6 +142,8 @@ type
     FRest: string;
     /// <summary>Unit für den Index und für das Lesen von Dateien.</summary>
     procedure AddUnit(const AFileName, AText: string);
+    function GetSnippets: Boolean;
+    procedure SetSnippets(AValue: Boolean);
   public
     constructor Create;
     destructor Destroy; override;
@@ -140,6 +153,9 @@ type
     /// <summary>Text direkt hinter dem Cursor, vor den nächsten Methoden, für die folgenden Anfragen; '' (Vorgabe):
     /// Die Methode ist unfertig, wie TextOf sie liefert.</summary>
     property Rest: string read FRest write FRest;
+    /// <summary>Der Editor versteht Vorlagen mit Platzhaltern (snippetSupport aus initialize, wie das Plugin); Vorgabe
+    /// aus: Vorlagen kommen als Klartext.</summary>
+    property Snippets: Boolean read GetSnippets write SetSnippets;
     /// <summary>Antwort auf textDocument/completion am Zwischenstand AStage. Der Aufrufer gibt frei.</summary>
     function Answer(AStage: TTypingStage): TJSONObject; overload;
     /// <summary>Wie oben für den getippten Text ATyped.</summary>
@@ -435,6 +451,16 @@ procedure TTypingSequenceServer.AddUnit(const AFileName, AText: string);
 begin
   FIndex.AddUnit(TIndexExtractor.ExtractText(AText, AFileName, nil));
   FFiles.AddOrSetValue(LowerCase(AFileName), AText);
+end;
+
+function TTypingSequenceServer.GetSnippets: Boolean;
+begin
+  Result := FCompletion.Hooks.SnippetSupport;
+end;
+
+procedure TTypingSequenceServer.SetSnippets(AValue: Boolean);
+begin
+  FCompletion.Hooks.SnippetSupport := AValue;
 end;
 
 procedure TTypingSequenceServer.AddFormFile;

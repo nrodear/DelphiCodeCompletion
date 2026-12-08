@@ -643,7 +643,7 @@ begin
     // Frühstart: Anfrage während des Starts merken (SessionStartDone holt sie nach).
     FSignature.OnStartPending := FHooks.StartPending;
     // K2, Schritt 4b: Ein Esc, das den Hint schließt, beendet auch eine Sitzung mit vorbelegten Argumenten (regulär,
-    // ein Strg+Z danach stellt den Stand vor dem Übernehmen her). Vorlagen und andere Sitzungen bleiben.
+    // der Text bleibt). Vorlagen und andere Sitzungen bleiben.
     FSignature.OnEscape :=
       procedure
       begin

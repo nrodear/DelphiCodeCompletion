@@ -18,6 +18,9 @@
 // ":=", in der unfertigen und in der fertigen Methode, ohne und mit Formulardatei neben der Unit. Mit Formulardatei
 // stellt der Server die Komponenten als Gruppe (data.form) voran; wo Werte des erwarteten Typs vorn stehen, tut er
 // das nicht.
+// Der gemeldete Punkt ("ReportedDot…"): "  test." im Rumpf, darüber im var-Abschnitt eine unfertige Deklaration
+// (Syntaxfehler). Die Vorlage var ersetzt nur den Ausdruck vor dem Punkt, nichts trägt preselect, und Member stehen
+// vor den Vorlagen.
 
 interface
 
@@ -247,6 +250,19 @@ type
     /// Getippten, steht die Gruppe der Komponenten wie bisher vor den passenden Einträgen.</summary>
     [Test]
     procedure RuleTodayFormComponentsLeadWhereThePlaceHasNoValues;
+
+    { Der gemeldete Punkt: "  test." unter einer unfertigen Deklaration im var-Abschnitt }
+
+    /// <summary>Die Vorlage var hinter "  test." ersetzt genau den Ausdruck samt Punkt (Zeichen 2 bis 7 der Zeile),
+    /// nicht den Einzug und nichts davor oder dahinter; ihr Text hat einen Platzhalter für den Namen und die
+    /// Endposition hinter dem Strichpunkt. Sie bringt keine weitere Änderung mit.</summary>
+    [Test]
+    procedure ReportedDotVarTemplateReplacesOnlyTheExpression;
+    /// <summary>Trotz des Syntaxfehlers darüber gilt die Stelle als Anweisung: Kein Eintrag trägt preselect, var
+    /// kommt als Vorlage und nicht als Schlüsselwort. Hat der Ausdruck Member ("edtSearch."), stehen sie vor allen
+    /// Vorlagen.</summary>
+    [Test]
+    procedure ReportedDotNothingIsMarkedForPreselectionAndMembersPrecedeTheTemplates;
   end;
 
 implementation
@@ -262,6 +278,7 @@ const
   // CompletionItemKind des LSP.
   cKindVariable = 6;
   cKindKeyword = 14;
+  cKindSnippet = 15;
   cKindConstant = 21;
   /// <summary>Klasse, Interface, Aufzählung, sonstiger Typ, Typparameter.</summary>
   cTypeKinds: TKindSet = [7, 8, 13, 22, 25];
@@ -1254,6 +1271,70 @@ begin
   mAnswer := Ask(cReportedAssignment + 'ed');
   Assert.AreEqual('frmOrders', FormOf(AnswerItem(mAnswer, 'edtSearch')), AnswerHead(mAnswer, cShown));
   Assert.IsFalse(IsValue(AnswerItem(mAnswer, 'False')), 'False ist bei "ed" kein Wert der Stelle');
+end;
+
+{ Der gemeldete Punkt }
+
+procedure TCompletionTypingSequenceTests.ReportedDotVarTemplateReplacesOnlyTheExpression;
+var
+  mAnswer, mItem: TJSONObject;
+  mLine, mCharacter: Integer;
+begin
+  FServer.Snippets := True;
+  FServer.Rest := cMethodRest;
+  Assert.AreEqual('  test.', TTypingSequenceServer.LineOf(cReportedDot), 'Zeile bis zum Cursor');
+  Assert.IsTrue(Pos(cBreak + '  myint' + cBreak + 'begin' + cBreak, TTypingSequenceServer.TextOf(cReportedDot)) > 0,
+    'die unfertige Deklaration steht über dem Rumpf');
+  TTypingSequenceServer.CursorOf(cReportedDot, mLine, mCharacter);
+  Assert.AreEqual(7, mCharacter, 'Cursor hinter dem Punkt');
+  mAnswer := Ask(cReportedDot, '.');
+  mItem := AnswerItem(mAnswer, 'var');
+  Assert.IsNotNull(mItem, 'Vorlage var; ' + AnswerHead(mAnswer, cShown));
+  Assert.AreEqual(cKindSnippet, mItem.GetValue<Integer>('kind', 0), 'Art Vorlage');
+  Assert.AreEqual('postfix', mItem.GetValue<string>('data.action', ''), 'Postfix-Vorlage');
+  Assert.AreEqual(2, mItem.GetValue<Integer>('insertTextFormat', 0), 'Text mit Platzhaltern');
+  // Der Bereich beginnt am Ausdruck, nicht am Zeilenanfang, und endet am Cursor.
+  Assert.AreEqual(mLine, mItem.GetValue<Integer>('textEdit.range.start.line', -1), 'Anfang: Zeile');
+  Assert.AreEqual(2, mItem.GetValue<Integer>('textEdit.range.start.character', -1), 'Anfang: hinter dem Einzug');
+  Assert.AreEqual(mLine, mItem.GetValue<Integer>('textEdit.range.end.line', -1), 'Ende: Zeile');
+  Assert.AreEqual(7, mItem.GetValue<Integer>('textEdit.range.end.character', -1), 'Ende: am Cursor');
+  Assert.AreEqual('var ${1:Value} := test;$0', mItem.GetValue<string>('textEdit.newText', ''), 'eingesetzter Text');
+  Assert.IsNull(mItem.GetValue('additionalTextEdits'), 'keine weitere Änderung');
+end;
+
+procedure TCompletionTypingSequenceTests.ReportedDotNothingIsMarkedForPreselectionAndMembersPrecedeTheTemplates;
+var
+  mAnswer, mItem: TJSONObject;
+  mIndex, mFirstTemplate: Integer;
+begin
+  FServer.Snippets := True;
+  FServer.Rest := cMethodRest;
+  mAnswer := Ask(cReportedDot, '.');
+  Assert.AreEqual('', Preselected(mAnswer), Where(cReportedDot) + ': ' + AnswerHead(mAnswer, cShown));
+  Assert.AreEqual(cKindSnippet, KindOfLabel(mAnswer, 'var'), 'var ist eine Vorlage; ' + AnswerHead(mAnswer, cShown));
+  // Ein Ausdruck mit Membern: erst alle Member, dann nur noch Vorlagen.
+  mAnswer := Ask(cReportedMemberDot, '.');
+  Assert.AreEqual('', Preselected(mAnswer), Where(cReportedMemberDot) + ': ' + AnswerHead(mAnswer, cShown));
+  Assert.AreEqual(0, AnswerIndexOf(mAnswer, 'Text'), 'der Member Text steht vorn; ' + AnswerHead(mAnswer, cShown));
+  mFirstTemplate := -1;
+  for mIndex := 0 to AnswerCount(mAnswer) - 1 do
+  begin
+    mItem := AnswerItems(mAnswer).Items[mIndex] as TJSONObject;
+    if mItem.GetValue<string>('data.action', '') = 'postfix' then
+    begin
+      if mFirstTemplate < 0 then
+      begin
+        mFirstTemplate := mIndex;
+      end;
+    end
+    else
+    begin
+      Assert.IsTrue(mFirstTemplate < 0, 'kein Member hinter einer Vorlage: ' + AnswerLabel(mAnswer, mIndex) + '; ' +
+        AnswerHead(mAnswer, cShown));
+    end;
+  end;
+  Assert.IsTrue(mFirstTemplate > 0, 'Vorlagen hinter den Membern; ' + AnswerHead(mAnswer, cShown));
+  Assert.IsTrue(AnswerIndexOf(mAnswer, 'var') >= mFirstTemplate, 'var unter den Vorlagen');
 end;
 
 initialization

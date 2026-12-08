@@ -11,9 +11,9 @@
 // Übernehmen "Name(|)" gesetzt, gleicht RequestArguments den Puffer wie der Parameter-Hint im Hauptthread mit dem
 // Server ab und fragt dpcc/callArguments an der Stelle zwischen den Klammern (IDpccCompletionArguments, wartet nie).
 // Die Antwort setzt ArgumentsArrived nur ein, wenn sich seither nichts geändert hat (TDpccArgumentSpot.Check): Die
-// automatische ")" wird zu Platzhaltern, ")" und Endposition dahinter, der Platzhalter-Modus startet mit dem Stand vor
-// dem Übernehmen (ein Strg+Z nach seinem Ende), die Verfolgung der ")" (#430) endet. Sonst still verworfen, der Grund
-// steht im Diagnoselog.
+// automatische ")" wird zu Platzhaltern, ")" und Endposition dahinter, der Platzhalter-Modus startet, die Verfolgung
+// der ")" (#430) endet. Sein Ende schreibt nichts (dpcc.IDE.Completion.Placeholders): Strg+Z nimmt Name, Klammern und
+// Argumente in den Schritten der IDE zurück. Sonst still verworfen, der Grund steht im Diagnoselog.
 // Schritt 4b: Die Sitzung hat die Art Arguments (TDpccPlaceholderKind): Tippen im Platzhalter öffnet die Liste, ein
 // Esc im Hint beendet sie mit. Gleich nach dem Start fordert ReopenSignature den Parameter-Hint erneut an, damit er
 // offen ist und den Parameter des ersten Platzhalters zeigt; Tab lässt ihn über seinen Abgleich (Recheck) folgen.
@@ -75,7 +75,7 @@ type
   public
     destructor Destroy; override;
     /// <summary>Platzhalter-Modus für schon eingesetzten Text, etwa ein ///-Gerüst (#88). ABefore: Puffertext vor
-    /// dem Einsetzen (gemeinsamer Undo-Schritt), AOffset: Anfang des Texts im Puffer (Zeichen), AKind: Art der
+    /// dem Einsetzen (vom Modus nicht mehr genutzt), AOffset: Anfang des Texts im Puffer (Zeichen), AKind: Art der
     /// Sitzung (K2: Arguments nur für vorbelegte Argumente).</summary>
     procedure StartPlaceholders(const AView: IOTAEditView; const ABefore: string; AOffset: Integer;
       const AExpansion: TDpccPlaceholderExpansion; AKind: TDpccPlaceholderKind = TDpccPlaceholderKind.Template);
@@ -891,7 +891,7 @@ begin
   mWriter.Insert(PAnsiChar(UTF8Encode(mExpansion.Text)));
   mWriter := nil;
   // Platzhalter-Modus wie bei Einträgen mit Platzhaltern, erster Platzhalter markiert. ABefore ist der Stand vor dem
-  // Übernehmen: Endet der Modus regulär, nimmt ein Strg+Z Name, Klammern und Argumente zusammen zurück (CollapseUndo).
+  // Übernehmen; der Modus nutzt ihn nicht mehr, sein Ende fasst die Undo-Schritte nicht zusammen.
   // Art Arguments (Schritt 4b): Tippen im Platzhalter öffnet die Liste, Esc im Hint beendet den Modus mit.
   StartPlaceholders(AView, ABefore, TDpccEditorBuffer.CharOffset(mText, ASpot.Line - 1, ASpot.Inside), mExpansion,
     TDpccPlaceholderKind.Arguments);

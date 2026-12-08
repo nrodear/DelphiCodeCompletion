@@ -472,8 +472,9 @@ Derrière la ligne figure « Placeholder 1 / 3 · Tab next · Esc done » (esp
 terminé). dpcc aligne les espaces réservés liés portant le même numéro. Une modification en dehors ou un changement
 de vue met fin au mode.
 
-Si le mode se termine normalement (Échap, Entrée, Tab après le dernier), un Ctrl+Z annule toute l'insertion en une
-seule étape.
+La fin du mode ne modifie pas le texte : Tab après le dernier espace réservé et Entrée placent seulement le curseur
+à la position finale, Échap le laisse où il est. Ctrl+Z annule l'insertion et la saisie selon les étapes d'annulation
+de l'IDE.
 
 ### Préremplir les arguments
 
@@ -497,8 +498,8 @@ ajoutées un espace réservé par paramètre, par exemple `Enregistrer(Client, I
   réservé (par exemple une unité dans `uses`), le mode se termine ; le texte reste.
 - Un seul Échap termine ensemble l'aide aux paramètres et le mode espaces réservés ; le texte reste tel quel. Si la
   liste est ouverte, le premier Échap ne ferme qu'elle.
-- Si le mode se termine par Échap, Entrée ou Tab après le dernier espace réservé, un Ctrl+Z rétablit l'état d'avant
-  l'acceptation.
+- La fin du mode (Échap, Entrée ou Tab après le dernier espace réservé) ne modifie pas le texte. Ctrl+Z annule le
+  nom, les parenthèses et les arguments selon les étapes d'annulation de l'IDE.
 - Vaut dans les modes Plugin et Server.
 
 ## Mode ensemble

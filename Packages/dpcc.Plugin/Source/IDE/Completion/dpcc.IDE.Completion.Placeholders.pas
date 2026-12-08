@@ -18,15 +18,13 @@
 //     die übrigen gepunktet (beide gedämpft); hinter der Zeile gedämpft die Fußzeile
 //     „Platzhalter 1 / 3 · Tab weiter · Esc fertig“.
 //   - Eine Änderung außerhalb, ein Wechsel der Ansicht oder Esc beendet den Modus.
-//   - Ein Undo-Schritt: Endet der Modus regulär (Esc, Enter, Tab nach dem
-//     letzten Platzhalter), nimmt dpcc das Einsetzen, alle Eingaben und
-//     Angleichungen über IOTAEditBuffer.Undo bis zum Stand vor dem Einsetzen
-//     zurück und schreibt das Ergebnis mit einem einzigen Schreiber neu. Ein
-//     Strg+Z danach stellt den Stand vor der Vorlage wieder her. Wird der Stand
-//     vor dem Einsetzen nicht erreicht (z. B. weil die IDE Schritte
-//     zusammengefasst hat), stellt Redo alles wieder her und es bleibt bei
-//     mehreren Schritten. Endet der Modus durch eine Änderung außerhalb, bleibt
-//     die Undo-Liste unberührt.
+//   - Das Ende des Modus schreibt nicht in den Puffer und fasst die Undo-Liste nicht an: Tab nach dem letzten
+//     Platzhalter und Enter setzen nur den Cursor an die Endposition, Esc lässt Cursor und Markierung, wie sie sind.
+//     Der Text bleibt, wie er eingesetzt und getippt wurde; Strg+Z nimmt das Einsetzen, die Eingaben und die
+//     Angleichungen in den Schritten der IDE zurück. Früher nahm dpcc beim regulären Ende alles über
+//     IOTAEditBuffer.Undo zurück und schrieb es als einen Schritt neu. In Delphi 12 ging dabei Text verloren: Nach
+//     Tab am einzigen Platzhalter fehlten das Eingesetzte und das davor Getippte der Zeile. Was ein Undo der IDE
+//     zurücknimmt, legt sie selbst fest (Gruppenweise rückgängig); darauf baut dpcc nicht mehr.
 //   - Art der Sitzung (K2, Schritt 4b, TDpccPlaceholderKind): Start merkt sich, ob die Platzhalter vorbelegte
 //     Argumente sind. Nur dann öffnet Tippen im Platzhalter die Liste (ListOnTyping) und EndArguments beendet die
 //     Sitzung regulär, wenn ein Esc den Parameter-Hint schließt. Vorlagen und alle übrigen Sitzungen bleiben, wie
@@ -73,16 +71,15 @@ type
     // dpcc schreibt gerade selbst (verknüpfte Platzhalter): Benachrichtigungen übergehen.
     FApplying: Boolean;
     FMirrorQueued: Boolean;
-    // Puffertext vor dem Einsetzen, für den gemeinsamen Undo-Schritt.
-    FBefore: string;
     // Art der laufenden Sitzung (K2); ohne Sitzung Template.
     FKind: TDpccPlaceholderKind;
-    procedure CollapseUndo;
     procedure SelectCurrent;
     /// <summary>Rahmen und Fußzeile neu zeichnen lassen.</summary>
     procedure Invalidate;
     procedure MoveTo(AOffset: Integer);
-    procedure Finish(AToEnd: Boolean);
+    /// <summary>Reguläres Ende: AToEnd setzt den Cursor an die Endposition, sonst bleibt er. Schreibt nie in den
+    /// Puffer. AReason: Anlass für das Ablaufprotokoll.</summary>
+    procedure Finish(AToEnd: Boolean; const AReason: string);
     procedure ApplyMirrors;
     function CursorOffset(const AText: string): Integer;
     function EditPos(const AText: string; AOffset: Integer): TOTAEditPos;
@@ -93,8 +90,9 @@ type
   public
     constructor Create;
     destructor Destroy; override;
-    /// <summary>ABefore: Puffertext vor dem Einsetzen, ADocument: Text danach, AOffset: Anfang der Vorlage
-    /// darin. Ohne Platzhalter steht nur der Cursor an der Endposition.</summary>
+    /// <summary>ABefore: Puffertext vor dem Einsetzen (ohne Wirkung, seit das Ende des Modus die Undo-Schritte nicht
+    /// mehr zusammenfasst), ADocument: Text danach, AOffset: Anfang der Vorlage darin. Ohne Platzhalter steht nur der
+    /// Cursor an der Endposition.</summary>
     procedure Start(const AView: IOTAEditView; const ABefore, ADocument: string; AOffset: Integer;
       const AExpansion: TDpccPlaceholderExpansion); overload;
     /// <summary>Wie oben, mit verknüpften Platzhaltern außerhalb der Vorlage (Offsets in ADocument, #473); AKind:
@@ -108,8 +106,8 @@ type
     function Kind: TDpccPlaceholderKind;
     /// <summary>Läuft eine Sitzung mit vorbelegten Argumenten (K2)?</summary>
     function ArgumentsActive: Boolean;
-    /// <summary>Beendet eine laufende Argument-Sitzung wie Esc: an Ort und Stelle, regulär (ein Undo-Schritt).
-    /// Andere Sitzungen bleiben. True, wenn eine Argument-Sitzung endete.</summary>
+    /// <summary>Beendet eine laufende Argument-Sitzung wie Esc: an Ort und Stelle, der Text bleibt. Andere Sitzungen
+    /// bleiben. True, wenn eine Argument-Sitzung endete.</summary>
     function EndArguments: Boolean;
     /// <summary>Aus EditorViewModified.</summary>
     procedure EditorModified(const AView: IOTAEditView);
@@ -122,6 +120,7 @@ uses
   System.Math,
   Vcl.Graphics,
   dpcc.Core.Diagnostics.Guard,
+  dpcc.Core.Diagnostics.Flow,
   dpcc.Core.Lsp.Session,
   dpcc.Core.Style.Color,
   dpcc.Core.Style.Palette,
@@ -258,13 +257,13 @@ begin
   begin
     Exit;
   end;
-  // Wie Esc im Modus (HandleKey): erst ausstehende Angleichungen, dann regulär beenden (CollapseUndo). Ein Fehler
-  // beendet den Modus ohne Zusammenfassen; melden muss ihn der Aufrufer.
+  // Wie Esc im Modus (HandleKey): erst ausstehende Angleichungen, dann regulär beenden. Ein Fehler beendet den Modus;
+  // melden muss ihn der Aufrufer.
   try
     ApplyMirrors;
     if Active then
     begin
-      Finish(False);
+      Finish(False, 'Esc im Parameter-Hint');
     end;
   except
     Stop;
@@ -291,7 +290,6 @@ begin
   end;
   FView := AView;
   FFileName := AView.Buffer.FileName;
-  FBefore := ABefore;
   FKind := AKind;
   FSession := TDpccPlaceholderSession.Create(ADocument, AOffset, AExpansion);
   for mField in ALinked do
@@ -300,7 +298,7 @@ begin
   end;
   if not AExpansion.HasPlaceholders then
   begin
-    Finish(True);
+    Finish(True, 'keine Platzhalter');
     Exit;
   end;
   TDpccKeyHook.Add(FKeys);
@@ -315,7 +313,6 @@ begin
   TDpccKeyHook.Remove(FKeys);
   FreeAndNil(FSession);
   FView := nil;
-  FBefore := '';
   FKind := TDpccPlaceholderKind.Template;
   FMirrorQueued := False;
   // Rahmen und Fußzeile verschwinden.
@@ -385,99 +382,32 @@ begin
   end;
 end;
 
-procedure TDpccEditorPlaceholders.Finish(AToEnd: Boolean);
+procedure TDpccEditorPlaceholders.Finish(AToEnd: Boolean; const AReason: string);
 var
-  mCursor: Integer;
+  mEnd: TOTAEditPos;
+  mText, mCursor: string;
 begin
   if (FSession <> nil) and (FView <> nil) then
   begin
-    mCursor := CursorOffset(FSession.Text);
-    CollapseUndo;
+    // Nur der Cursor bewegt sich. Kein Schreiber, kein Undo und kein Redo: Der Text bleibt, wie er im Puffer steht
+    // (siehe Kopf der Unit).
+    mCursor := 'Cursor bleibt';
     if AToEnd then
     begin
       MoveTo(FSession.FinalOffset);
-    end
-    else
+      mEnd := EditPos(FSession.Text, FSession.FinalOffset);
+      mCursor := Format('Cursor an die Endposition (Zeile %d, Spalte %d)', [Integer(mEnd.Line), Integer(mEnd.Col)]);
+    end;
+    // Ablaufprotokoll (LOG1): Die Zeile belegt, dass das Ende den Text nicht angefasst hat.
+    if TDpccFlow.Enabled and (FView.Buffer <> nil) then
     begin
-      FView.CursorPos := EditPos(FSession.Text, mCursor);
-      FView.Paint;
+      mText := TDpccEditorBuffer.Text(FView.Buffer);
+      TDpccFlow.Step(TDpccFlow.Current(TDpccFlowArea.Completion), TDpccFlowArea.Completion,
+        Format('Platzhalter-Modus beendet (%s): %s; nichts geschrieben, Puffer %d Zeichen, wie in der Sitzung: %s',
+        [AReason, mCursor, Integer(Length(mText)), TDpccFlow.YesNo(mText = FSession.Text)]));
     end;
   end;
   Stop;
-end;
-
-/// <summary>Macht in ABuffer Schritte rückgängig, bis sein Text ATarget ist; AText ist der Text davor. Wird ATarget
-/// nicht erreicht, stellt es alle Schritte wieder her und liefert False.</summary>
-function UndoTo(const ABuffer: IOTAEditBuffer; const AText, ATarget: string): Boolean;
-const
-  // Obergrenze der Undo-Schritte; eine Vorlage braucht selten mehr als ein paar Dutzend.
-  cMaxSteps = 1000;
-var
-  mText: string;
-  mSteps, mIndex: Integer;
-begin
-  mSteps := 0;
-  mText := AText;
-  while (mText <> ATarget) and (mSteps < cMaxSteps) and ABuffer.Undo do
-  begin
-    Inc(mSteps);
-    mText := TDpccEditorBuffer.Text(ABuffer);
-  end;
-  Result := mText = ATarget;
-  if not Result then
-  begin
-    // Stand vor dem Einsetzen nicht erreicht: alles wiederherstellen.
-    for mIndex := 1 to mSteps do
-    begin
-      if not ABuffer.Redo then
-      begin
-        Break;
-      end;
-    end;
-  end;
-end;
-
-procedure TDpccEditorPlaceholders.CollapseUndo;
-var
-  mFinal: string;
-  mPrefix, mSuffix: Integer;
-  mWriter: IOTAEditWriter;
-begin
-  if (FSession = nil) or (FView = nil) or (FView.Buffer = nil) or (FBefore = '') then
-  begin
-    Exit;
-  end;
-  mFinal := TDpccEditorBuffer.Text(FView.Buffer);
-  if mFinal <> FSession.Text then
-  begin
-    Exit;
-  end;
-  FApplying := True;
-  try
-    if not UndoTo(FView.Buffer, mFinal, FBefore) then
-    begin
-      Exit;
-    end;
-    // Gemeinsamer Anfang und gemeinsames Ende; dazwischen ersetzt ein Schreiber.
-    mPrefix := 0;
-    while (mPrefix < Length(FBefore)) and (mPrefix < Length(mFinal)) and (FBefore[mPrefix + 1] = mFinal[mPrefix + 1]) do
-    begin
-      Inc(mPrefix);
-    end;
-    mSuffix := 0;
-    while (mSuffix < Length(FBefore) - mPrefix) and (mSuffix < Length(mFinal) - mPrefix) and
-      (FBefore[Length(FBefore) - mSuffix] = mFinal[Length(mFinal) - mSuffix]) do
-    begin
-      Inc(mSuffix);
-    end;
-    mWriter := FView.Buffer.CreateUndoableWriter;
-    mWriter.CopyTo(ByteOffset(FBefore, mPrefix));
-    mWriter.DeleteTo(ByteOffset(FBefore, Length(FBefore) - mSuffix));
-    mWriter.Insert(PAnsiChar(UTF8Encode(Copy(mFinal, mPrefix + 1, Length(mFinal) - mPrefix - mSuffix))));
-    mWriter := nil;
-  finally
-    FApplying := False;
-  end;
 end;
 
 function TDpccEditorPlaceholders.WantsKey(AKey: Word; AShift: TShiftState): Boolean;
@@ -511,12 +441,12 @@ begin
       end
       else
       begin
-        Finish(True);
+        Finish(True, 'Tab nach dem letzten Platzhalter');
       end;
     VK_RETURN:
-      Finish(True);
+      Finish(True, 'Enter');
     VK_ESCAPE:
-      Finish(False);
+      Finish(False, 'Esc');
   end;
   if Active then
   begin

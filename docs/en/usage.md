@@ -446,8 +446,8 @@ The current placeholder has a solid frame, linked ones a dashed frame, the other
 “Placeholder 1 / 3 · Tab next · Esc done” is shown. dpcc keeps linked placeholders with the same number in sync. A
 change outside or a change of view ends the mode.
 
-If the mode ends normally (Esc, Enter, Tab after the last one), a single Ctrl+Z undoes the whole insertion in one
-step.
+Ending the mode does not change the text: Tab after the last placeholder and Enter only move the cursor to the end
+position, Esc leaves it where it is. Ctrl+Z undoes the insertion and what was typed in the IDE's own undo steps.
 
 ### Prefill arguments
 
@@ -470,8 +470,8 @@ with parameters puts a placeholder for each parameter between the added parenthe
   example a unit in `uses`), the mode ends; the text stays.
 - One Esc ends the parameter hint and the placeholder mode together; the text stays as it is. If the list is open,
   the first Esc only closes the list.
-- If the mode ends with Esc, Enter or Tab after the last placeholder, a single Ctrl+Z restores the state before
-  accepting.
+- Ending the mode (Esc, Enter or Tab after the last placeholder) does not change the text. Ctrl+Z undoes the name,
+  the parentheses and the arguments in the IDE's own undo steps.
 - Applies in the Plugin and Server modes.
 
 ## Set mode

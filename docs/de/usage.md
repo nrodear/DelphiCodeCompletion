@@ -452,8 +452,8 @@ Der aktuelle Platzhalter ist durchgezogen umrahmt, verknüpfte gestrichelt, die 
 steht „Platzhalter 1 / 3 · Tab weiter · Esc fertig“. Verknüpfte Platzhalter mit derselben Nummer gleicht dpcc an.
 Eine Änderung außerhalb oder ein Wechsel der Ansicht beendet den Modus.
 
-Endet der Modus regulär (Esc, Enter, Tab nach dem letzten), macht ein Strg+Z das ganze Einsetzen in einem Schritt
-rückgängig.
+Das Ende des Modus ändert den Text nicht: Tab nach dem letzten Platzhalter und Enter setzen nur den Cursor an die
+Endposition, Esc lässt ihn stehen. Strg+Z nimmt das Einsetzen und die Eingaben in den Schritten der IDE zurück.
 
 ### Argumente vorbelegen
 
@@ -476,8 +476,8 @@ Platzhalter, etwa `Speichern(Kunde, Index)`:
   (etwa eine Unit in `uses`), endet der Modus; der Text bleibt.
 - Ein Esc beendet Parameterhilfe und Platzhalter-Modus zusammen, der Text bleibt, wie er ist. Ist die Liste offen,
   schließt das erste Esc nur sie.
-- Endet der Modus mit Esc, Enter oder Tab nach dem letzten Platzhalter, stellt ein Strg+Z den Stand vor dem
-  Übernehmen her.
+- Das Ende des Modus (Esc, Enter oder Tab nach dem letzten Platzhalter) ändert den Text nicht. Strg+Z nimmt Name,
+  Klammern und Argumente in den Schritten der IDE zurück.
 - Gilt in den Betriebsarten Plugin und Server.
 
 ## Mengenmodus

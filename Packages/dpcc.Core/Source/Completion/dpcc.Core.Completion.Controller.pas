@@ -330,6 +330,9 @@ type
     function MoveByKey(AKey: TDpccNavigationKey; APage: Integer): Boolean;
     function AcceptKey: Boolean;
     function ToggleKey: Boolean;
+    /// <summary>Zeile für OnLog beim Übernehmen von AItem: seine Stelle in der Liste (ohne Überschriften) und ob er
+    /// vorgewählt war oder selbst gewählt wurde (Pfeiltasten, Maus). Ohne Namen aus dem Quelltext.</summary>
+    procedure LogChoice(const AItem: TDpccCompletionItem);
   public
     constructor Create(const AProvider: IDpccCompletionProvider; const AView: IDpccCompletionView);
     destructor Destroy; override;
@@ -1406,11 +1409,35 @@ begin
   begin
     FUsage.Record_(mItem);
   end;
+  LogChoice(mItem);
   Close;
   if Assigned(FOnCommit) then
   begin
     FOnCommit(mItem);
   end;
+end;
+
+procedure TDpccCompletionController.LogChoice(const AItem: TDpccCompletionItem);
+const
+  cKind: array[Boolean] of string = ('Eintrag', 'Postfix-Vorlage');
+  cHow: array[Boolean] of string = ('vorgewählt', 'selbst gewählt (Pfeiltasten oder Maus)');
+var
+  mPosition, mPlace: Integer;
+begin
+  if not Assigned(FOnLog) then
+  begin
+    Exit;
+  end;
+  mPlace := 0;
+  for mPosition := 0 to Min(FSelected, High(FOrder)) do
+  begin
+    if not TDpccRanking.IsHeader(FOrder[mPosition]) then
+    begin
+      Inc(mPlace);
+    end;
+  end;
+  FOnLog(Format('Vervollständigung: übernommen wird %s an Stelle %d von %d, %s', [cKind[AItem.Postfix], mPlace,
+    TDpccRanking.ItemCount(FOrder), cHow[FUserChose]]));
 end;
 
 end.
