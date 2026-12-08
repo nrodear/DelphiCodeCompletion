@@ -83,6 +83,7 @@ uses
   dpcc.Common.Rules.Contract,
   dpcc.Common.Pascal.Contract,
   dpcc.Common.Pascal.TreeCache,
+  dpcc.Common.Pascal.FormatRoutines,
   dpcc.Common.Editing.Contract,
   dpcc.Common.Editing.DocComments,
   dpcc.Common.Lsp.ConditionalSymbols,
@@ -97,6 +98,7 @@ uses
   dpcc.Common.Lsp.Completion.RecordConsts,
   dpcc.Common.Lsp.Completion.Directives,
   dpcc.Common.Lsp.Completion.Lists,
+  dpcc.Common.Lsp.Completion.Strings,
   dpcc.Common.Diagnostics.RequestScope;
 
 /// <summary>Answered, wenn AFound; sonst Next.</summary>
@@ -309,6 +311,32 @@ begin
   begin
     Result := AnswerWith(AAnswer, mItem);
   end;
+end;
+
+/// <summary>Zeichenketten (K6): direkt hinter "%" im Formatstring einer Formatroutine nur die Platzhalter
+/// (TCompletionStrings), in jedem anderen String-Literal nichts statt der allgemeinen Liste. Nach dem Auslöser "%"
+/// außerhalb eines Formatstrings ebenfalls nichts (dort ist "%" der Anfang einer Binärzahl).</summary>
+function StringCase(ARequest: TCompletionRequest; AAnswer: TCompletionAnswer): TCompletionOutcome;
+var
+  mRoutines: TArray<TFormatRoutine>;
+begin
+  Result := TCompletionOutcome.Next;
+  if (ARequest.Trigger <> '%') and not TCompletionStrings.InLiteral(ARequest) then
+  begin
+    Exit;
+  end;
+  Result := TCompletionOutcome.Answered;
+  mRoutines := TCompletionStrings.Routines(AAnswer.Hooks.FormatRoutinesOf(ARequest.Uri));
+  if TCompletionStrings.FormatItems(ARequest, mRoutines, AAnswer.Exclusive) then
+  begin
+    TRequestDiagnostics.Note('ctx', 'formatPlaceholder');
+    TRequestDiagnostics.ResultCount(Length(AAnswer.Exclusive.Items));
+    Exit;
+  end;
+  AAnswer.Exclusive := Default(TCompletionItems);
+  TRequestDiagnostics.Note('ctx', 'stringLiteral');
+  TRequestDiagnostics.ResultCount(0);
+  TRequestDiagnostics.DefaultReason('noCandidates');
 end;
 
 /// <summary>Nach ";" bzw. Zeilenende (#10): Das Plugin fragt dort noch (früher „Freigabe absichern“, #489); seit
@@ -537,6 +565,7 @@ class function TCompletionCases.TreeCases: TArray<TCompletionCase>;
 begin
   Result := nil;
   AddCase(Result, DocParamsCase);
+  AddCase(Result, StringCase);
   AddCase(Result, StatementEndCase);
   AddCase(Result, AnonymousCase);
   AddCase(Result, OpenParenCase);

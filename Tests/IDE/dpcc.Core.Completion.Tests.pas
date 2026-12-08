@@ -147,6 +147,10 @@ type
     procedure EndStaysAtCursorWithoutWordBehind;
     [Test]
     procedure DetectsDataNameStrings;
+    /// <summary>Platzhalter im Formatstring (K6): direkt hinter einem "%" im String-Argument einer Formatroutine.
+    /// </summary>
+    [Test]
+    procedure DetectsFormatStrings;
   end;
 
 implementation
@@ -1055,6 +1059,23 @@ begin
   Assert.IsFalse(TDpccWord.InDataNameString('  ShowMessage(''cu', 17));
   Assert.IsFalse(TDpccWord.InDataNameString('  FieldByName(''cu', 17));
   Assert.IsFalse(TDpccWord.InDataNameString('  // q.FieldByName(''cu', 22));
+end;
+
+procedure TDpccWordTests.DetectsFormatStrings;
+begin
+  Assert.IsTrue(TDpccWord.InFormatString('  S := Format(''%', 16));
+  Assert.IsTrue(TDpccWord.InFormatString('  S := Format(''Wert: %d, Name: %', 32), 'zweiter Platzhalter');
+  Assert.IsTrue(TDpccWord.InFormatString('  raise EImport.CreateFmt(''Zeile %', 34), 'CreateFmt');
+  Assert.IsTrue(TDpccWord.InFormatString('  FmtStr(S, ''a %', 16), 'FmtStr hinter dem ersten Argument');
+  Assert.IsTrue(TDpccWord.InFormatString('  sb.AppendFormat(''%', 20), 'AppendFormat');
+  Assert.IsTrue(TDpccWord.InFormatString('  S := Format(''it''''s %', 22), 'Hochkomma im String');
+  Assert.IsFalse(TDpccWord.InFormatString('  S := Format(''100%%', 20), '%% ist ein Prozentzeichen');
+  Assert.IsFalse(TDpccWord.InFormatString('  S := Format(''%d', 17), 'nicht direkt hinter %');
+  Assert.IsFalse(TDpccWord.InFormatString('  ShowMessage(''%', 16), 'keine Formatroutine');
+  Assert.IsFalse(TDpccWord.InFormatString('  S := Format(''%s'', [Trim(''%', 28), 'innerster Aufruf ist Trim');
+  Assert.IsFalse(TDpccWord.InFormatString('  // Format(''%', 14), 'Kommentar');
+  Assert.IsFalse(TDpccWord.InFormatString('  S := FormatFloat(''%', 21), 'FormatFloat');
+  Assert.IsFalse(TDpccWord.InFormatString('  S := ''%', 9), 'ohne Aufruf');
 end;
 
 procedure TDpccMatchingBudgetTests.TyposAppearUnderDidYouMean;

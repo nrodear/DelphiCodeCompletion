@@ -14,6 +14,7 @@ uses
   dpcc.Common.Configuration.Contract,
   dpcc.Common.Editing.Contract,
   dpcc.Common.Editing.PostfixTemplates,
+  dpcc.Common.Pascal.FormatRoutines,
   dpcc.Common.Lsp.Documentation,
   dpcc.Common.Lsp.ConditionalSymbols,
   dpcc.Common.Lsp.CompletionRequest,
@@ -41,6 +42,8 @@ type
   TCompletionIdeTypesFunc = reference to function: TArray<TIdeTypeEntry>;
   /// <summary>Lädt der Index noch (S1)?</summary>
   TCompletionIndexingFunc = reference to function: Boolean;
+  /// <summary>Formatroutinen für das Dokument AUri (K6): Vorgaben und die des Projekts.</summary>
+  TCompletionFormatRoutinesFunc = reference to function(const AUri: string): TArray<TFormatRoutine>;
 
   /// <summary>Rückrufe und Schalter einer TLspCompletion. Die Felder setzt die Komposition vor der ersten Anfrage;
   /// Namensräume und eigene Postfix-Vorlagen können sich danach ändern und sind gesperrt.</summary>
@@ -80,6 +83,12 @@ type
     IndexingFor: TCompletionIndexingFunc;
     /// <summary>Units nur als .dcu für die uses-Klausel (S3); ohne Zuweisung nur die Units des Index.</summary>
     CompiledUnitsFor: TCompletionCompiledUnitsFunc;
+    /// <summary>Dateien eines Ordners für Dateinamen in {$R}, {$I} und {$L} (K6); ohne Zuweisung von der Platte.
+    /// </summary>
+    ListFiles: TCompletionListFiles;
+    /// <summary>Formatroutinen für die Platzhalter im Formatstring (K6); ohne Zuweisung TFormatRoutines.Defaults.
+    /// Die Vervollständigung ergänzt ShowMessageFmt und Verwandte (TCompletionStrings).</summary>
+    FormatRoutinesFor: TCompletionFormatRoutinesFunc;
     /// <summary>Für Teilergebnisse über $/progress (#616); ohne Zuweisung kommt alles in der Antwort.</summary>
     Notify: TCompletionNotifyProc;
     /// <summary>Zeiten je Anfrage (#616); ohne Zuweisung keine Messung.</summary>
@@ -101,6 +110,9 @@ type
     /// <summary>Postfix-Optionen für AUri über PostfixFor (ohne Zuweisung die Vorgabe), mit Snippets und den
     /// eigenen Vorlagen.</summary>
     function PostfixOf(const AUri: string): TPostfixOptions;
+    /// <summary>Formatroutinen für AUri über FormatRoutinesFor, ohne Zuweisung TFormatRoutines.Defaults (K6).
+    /// </summary>
+    function FormatRoutinesOf(const AUri: string): TArray<TFormatRoutine>;
     property Namespaces: TArray<string> read GetNamespaces write SetNamespaces;
   end;
 
@@ -180,6 +192,18 @@ begin
   end;
   Result.Snippet := SnippetSupport;
   Result.Custom := CustomPostfix;
+end;
+
+function TCompletionHooks.FormatRoutinesOf(const AUri: string): TArray<TFormatRoutine>;
+begin
+  if Assigned(FormatRoutinesFor) then
+  begin
+    Result := FormatRoutinesFor(AUri);
+  end
+  else
+  begin
+    Result := TFormatRoutines.Defaults;
+  end;
 end;
 
 end.

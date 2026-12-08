@@ -27,6 +27,10 @@ uses
   dpcc.Common.Lsp.IdeTypes,
   dpcc.Common.Lsp.CompiledUnits;
 
+const
+  /// <summary>Höchstzahl der Namen, die das Auflisten eines Ordners liefert (TCompletionListFiles, K6).</summary>
+  cMaxListedFiles = 1000;
+
 type
   TCompletionContextKind = (None, Scope, Member, UsesClause);
   /// <summary>Einschränkung der Kandidaten im Gültigkeitsbereich (#31).</summary>
@@ -294,6 +298,11 @@ type
   /// sie noch gesammelt werden oder ohne Projekt.</summary>
   TCompletionCompiledUnitsFunc = reference to function(const AFileName: string): TArray<TCompiledUnit>;
 
+  /// <summary>Dateinamen ohne Pfad in AFolder, die zu AMask ("*.inc") passen, ohne Unterordner (K6); leer, wenn der
+  /// Ordner fehlt. Höchstens cMaxListedFiles Namen. Gefragt wird nur im Server (Hintergrund), nie im Hauptthread
+  /// der IDE.</summary>
+  TCompletionListFiles = reference to function(const AFolder, AMask: string): TArray<string>;
+
   /// <summary>Alles, was die Fälle der Vervollständigung je Anfrage brauchen (4.2 Schritt 4).
   /// Der Aufrufer besitzt das Objekt (try … finally Free); Baum, Resolver und Index gehören ihm nicht.
   /// Einmal berechnete Werte (Zeilen, Index der eigenen Unit) bleiben im Objekt.</summary>
@@ -317,6 +326,7 @@ type
     FIdeTypes: TArray<TIdeTypeEntry>;
     FIndexLoading: Boolean;
     FCompiledUnitsFor: TCompletionCompiledUnitsFunc;
+    FListFiles: TCompletionListFiles;
     procedure SetTree(AValue: TSyntaxTree);
     procedure SetResolver(AValue: TNameResolver);
   public
@@ -339,6 +349,11 @@ type
     /// <summary>Index der eigenen Unit aus dem Baum (Resolver.ExtractedUnit), einmal je Baum und Resolver.
     /// </summary>
     function UnitIndex: TUnitIndex;
+    /// <summary>Dateinamen ohne Pfad in AFolder, die zu AMask passen (K6): über ListFiles, ohne Zuweisung von der
+    /// Platte (DiskFiles).</summary>
+    function FilesIn(const AFolder, AMask: string): TArray<string>;
+    /// <summary>Auflisten auf der Platte, höchstens cMaxListedFiles Namen; leer, wenn der Ordner fehlt.</summary>
+    class function DiskFiles(const AFolder, AMask: string): TArray<string>; static;
     /// <summary>Text des Dokuments.</summary>
     property Text: string read FText;
     property FileName: string read FFileName;
@@ -360,6 +375,9 @@ type
     property IndexLoading: Boolean read FIndexLoading write FIndexLoading;
     /// <summary>Units nur als .dcu für die uses-Klausel (S3); nicht gesetzt: keine.</summary>
     property CompiledUnitsFor: TCompletionCompiledUnitsFunc read FCompiledUnitsFor write FCompiledUnitsFor;
+    /// <summary>Dateien eines Ordners für Dateinamen in Direktiven (K6); nicht gesetzt: von der Platte. Tests
+    /// setzen eine Liste im Speicher.</summary>
+    property ListFiles: TCompletionListFiles read FListFiles write FListFiles;
   end;
 
 /// <summary>Zeilen von AText ohne Zeilenende (getrennt an LF, ein CR davor fällt weg).</summary>
@@ -494,6 +512,39 @@ begin
     FUnitIndexReady := True;
   end;
   Result := FUnitIndex;
+end;
+
+function TCompletionRequest.FilesIn(const AFolder, AMask: string): TArray<string>;
+begin
+  if Assigned(FListFiles) then
+  begin
+    Result := FListFiles(AFolder, AMask);
+  end
+  else
+  begin
+    Result := DiskFiles(AFolder, AMask);
+  end;
+end;
+
+class function TCompletionRequest.DiskFiles(const AFolder, AMask: string): TArray<string>;
+var
+  mSearch: TSearchRec;
+begin
+  Result := nil;
+  if (AFolder = '') or (FindFirst(IncludeTrailingPathDelimiter(AFolder) + AMask, faAnyFile, mSearch) <> 0) then
+  begin
+    Exit;
+  end;
+  try
+    repeat
+      if (mSearch.Attr and faDirectory) = 0 then
+      begin
+        Result := Result + [mSearch.Name];
+      end;
+    until (Length(Result) >= cMaxListedFiles) or (FindNext(mSearch) <> 0);
+  finally
+    FindClose(mSearch);
+  end;
 end;
 
 function TextLines(const AText: string): TArray<string>;

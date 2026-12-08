@@ -19,6 +19,10 @@ type
     /// <summary>Steht der Cursor (ACharacter Zeichen vor ihm) im ersten String-Argument von FieldByName,
     /// FindField oder ParamByName (#461)? Dort öffnet dpcc die Vervollständigung trotz String (#435).</summary>
     class function InDataNameString(const ALine: string; ACharacter: Integer): Boolean; static;
+    /// <summary>Steht der Cursor (ACharacter Zeichen vor ihm) direkt hinter einem "%" im String-Argument von
+    /// Format, CreateFmt, ShowMessageFmt und Verwandten (K6)? Dort öffnet dpcc die Vervollständigung trotz String
+    /// (#435); ob es wirklich der Formatstring ist, entscheidet der Server. "%%" ist ein Prozentzeichen.</summary>
+    class function InFormatString(const ALine: string; ACharacter: Integer): Boolean; static;
   end;
 
 implementation
@@ -60,20 +64,21 @@ begin
   end;
 end;
 
-class function TDpccWord.InDataNameString(const ALine: string; ACharacter: Integer): Boolean;
+/// <summary>Öffnendes Hochkomma (ab 1) des Strings, in dem der Cursor (ACharacter Zeichen vor ihm) steht; '' zählt
+/// als Inhalt. 0 außerhalb eines Strings und hinter "//".</summary>
+function OpenQuoteBefore(const ALine: string; ACharacter: Integer): Integer;
 var
-  mIndex, mOpen: Integer;
+  mIndex: Integer;
 begin
-  // Öffnendes Anführungszeichen des Strings, in dem der Cursor steht; '' zählt als Inhalt.
-  mOpen := 0;
+  Result := 0;
   mIndex := 1;
   while (mIndex <= ACharacter) and (mIndex <= Length(ALine)) do
   begin
     if ALine[mIndex] = '''' then
     begin
-      if mOpen = 0 then
+      if Result = 0 then
       begin
-        mOpen := mIndex;
+        Result := mIndex;
       end
       else if (mIndex < Length(ALine)) and (mIndex < ACharacter) and (ALine[mIndex + 1] = '''') then
       begin
@@ -81,17 +86,46 @@ begin
       end
       else
       begin
-        mOpen := 0;
+        Result := 0;
       end;
     end
-    else if (mOpen = 0) and (ALine[mIndex] = '/') and (mIndex < Length(ALine)) and (ALine[mIndex + 1] = '/') then
+    else if (Result = 0) and (ALine[mIndex] = '/') and (mIndex < Length(ALine)) and (ALine[mIndex + 1] = '/') then
     begin
-      Exit(False);
+      Exit(0);
     end;
     Inc(mIndex);
   end;
+end;
+
+class function TDpccWord.InDataNameString(const ALine: string; ACharacter: Integer): Boolean;
+var
+  mOpen: Integer;
+begin
+  mOpen := OpenQuoteBefore(ALine, ACharacter);
   Result := (mOpen > 0) and TRegEx.IsMatch(Copy(ALine, 1, mOpen - 1),
     '\w\s*\.\s*(FieldByName|FindField|ParamByName)\s*\(\s*$', [roIgnoreCase]);
+end;
+
+class function TDpccWord.InFormatString(const ALine: string; ACharacter: Integer): Boolean;
+var
+  mOpen, mPercents: Integer;
+begin
+  Result := False;
+  mOpen := OpenQuoteBefore(ALine, ACharacter);
+  if (mOpen = 0) or (ACharacter > Length(ALine)) then
+  begin
+    Exit;
+  end;
+  // Direkt vor dem Cursor eine ungerade Zahl "%".
+  mPercents := 0;
+  while (ACharacter - mPercents > mOpen) and (ALine[ACharacter - mPercents] = '%') do
+  begin
+    Inc(mPercents);
+  end;
+  // Der String steht im innersten offenen Aufruf einer Formatroutine (FmtStr: hinter dem ersten Argument).
+  Result := Odd(mPercents) and TRegEx.IsMatch(Copy(ALine, 1, mOpen - 1),
+    '\b(Format|FmtStr|FormatBuf|StrFmt|StrLFmt|WideFormat|WideFmtStr|CreateFmt|CreateFmtHelp|AppendFormat|' +
+    'ShowMessageFmt)\s*\([^()]*$', [roIgnoreCase]);
 end;
 
 end.

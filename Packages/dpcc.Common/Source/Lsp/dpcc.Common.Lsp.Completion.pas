@@ -280,6 +280,8 @@ begin
   mTriggers.Add('$');
   // "/" am Zeilenanfang listet die Schnellbefehle (#293).
   mTriggers.Add('/');
+  // "%" im Formatstring einer Formatroutine listet die Platzhalter (K6); anderswo antwortet der Server leer.
+  mTriggers.Add('%');
   Result := TJSONObject.Create;
   Result.AddPair('triggerCharacters', mTriggers);
   // Details für das Detailpanel von dpcc erst für den gewählten Eintrag (#405, #424).
@@ -374,6 +376,8 @@ begin
     end;
     // Erst die uses-Klausel fragt danach (S3).
     mRequest.CompiledUnitsFor := FHooks.CompiledUnitsFor;
+    // Dateinamen in {$R}, {$I} und {$L} (K6); ohne Zuweisung von der Platte.
+    mRequest.ListFiles := FHooks.ListFiles;
     mTrigger := '';
     if AParams <> nil then
     begin

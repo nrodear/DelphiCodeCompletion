@@ -42,9 +42,6 @@ const
   cFindingNoExpectedTypeAfterCall =
     'Befund: hinter dem Ergebnis eines Aufrufs steht AsString nicht vorn: nach dem Punkt ist Clear vorgewählt, ' +
     'bei As ist es AsFloat';
-  cFindingListInsideLiteral =
-    'Befund: unterhalb der IDE sperrt nichts die Zeichenkette: direkt nach dem Hochkomma zeigt die Liste die ' +
-    'allgemeinen Einträge (in der IDE hält die Code-Insight-Abfrage die Stelle zu)';
   cFindingDestructorOnType =
     'Befund: nach "TStringList." zeigt die Liste neben Create und ClassName auch den Destruktor Destroy';
   cFindingEndNotSelected =
@@ -258,12 +255,7 @@ type
     /// <summary>Erwartung: im String-Literal öffnet keine Liste (Strg+Leertaste, completion.resourceStrings wie
     /// nach der Installation).</summary>
     [Test]
-    [Ignore(cFindingListInsideLiteral)]
     procedure S3NoListInsideTheLiteral;
-    /// <summary>Heute: direkt nach dem Hochkomma zeigt die Liste die allgemeinen Einträge, edtName vorgewählt; mit
-    /// Text im Literal bleibt sie zu, weil kein Eintrag zum Wort vor dem Cursor passt.</summary>
-    [Test]
-    procedure S3TodayTheListOpensRightAfterTheQuote;
     /// <summary>Mit completion.resourceStrings = aus öffnet im Literal hinter "%d Auf" keine Liste (wie mit der
     /// Vorgabe: Kein Eintrag passt zu "Auf").</summary>
     [Test]
@@ -1361,19 +1353,6 @@ begin
   Assert.IsFalse(FView.Shown, Where(cS3InLiteral) + State);
   OpenBody(cS3Inner + '''');
   Assert.IsFalse(FView.Shown, Where(cS3Inner + '''') + State);
-end;
-
-procedure TDpccTypingSituationsTests.S3TodayTheListOpensRightAfterTheQuote;
-const
-  cToday = 'edtName btnLoad qryOrders qryOrdersID Caption ClassName ToString Format IntToStr Trim Count sl';
-begin
-  OpenBody(cS3Inner + '''');
-  Assert.IsTrue(FView.Shown, Where(cS3Inner + '''') + State);
-  Assert.AreEqual(cToday, FView.Names(cShown), State);
-  Assert.AreEqual('edtName', FView.SelectedName, 'vorgewählt');
-  OpenBody(cS3InLiteral);
-  Assert.IsFalse(FView.Shown, Where(cS3InLiteral) + State);
-  Assert.IsTrue(FView.Empty, Where(cS3InLiteral) + 'kein Eintrag passt zu "Auf"; ' + State);
 end;
 
 procedure TDpccTypingSituationsTests.S3NoListInsideTheLiteralWithResourceStringsOff;

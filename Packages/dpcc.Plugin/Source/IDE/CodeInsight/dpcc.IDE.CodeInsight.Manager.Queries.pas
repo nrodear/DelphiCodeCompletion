@@ -2,8 +2,8 @@
 
 // Fragen des Code Insight-Managers an den Editor: Welche Code Insight löst eine Taste aus (Vervollständigung nach
 // ".", Parameterhilfe nach "(", XMLDoc-Tags nach "<" in ///-Zeilen #435, Mengen nach "[" #448, try…finally nach ";"
-// #489, Mitglieder nach "{" in Wertdarstellungen #854, Feldnamen nach ' in FieldByName #461; "." nur mit „Nach dem
-// Punkt automatisch öffnen“, CI-OPT)? Dazu die Stelle eines
+// #489, Mitglieder nach "{" in Wertdarstellungen #854, Feldnamen nach ' in FieldByName #461, Platzhalter nach "%"
+// im Formatstring K6; "." nur mit „Nach dem Punkt automatisch öffnen“, CI-OPT)? Dazu die Stelle eines
 // Symbolhinweises (GetHintText, mit Wert im angehaltenen Debugger #891) und eines Sprungwunschs für Strg+Klick und
 // „Deklaration suchen“ (Auftrag NAV) an der Klickstelle bzw. am Cursor. Gefragt wird der Server im Hintergrund
 // (dpcc.IDE.CodeInsight.Manager, dpcc.Core.Lsp.LateAnswers); hier steht nur, was der Hauptthread dafür vom Editor
@@ -70,6 +70,9 @@ type
     /// <summary>Cursor im Namen von FieldByName('…'), FindField('…') oder ParamByName('…') (#461).
     /// ATypedQuote: Das gerade getippte ' steht vielleicht noch nicht im Puffer.</summary>
     class function InDataNameString(ATypedQuote: Boolean): Boolean; static;
+    /// <summary>Cursor direkt hinter "%" im Formatstring von Format und Verwandten (K6). ATypedPercent: Das gerade
+    /// getippte % steht vielleicht noch nicht im Puffer.</summary>
+    class function InFormatString(ATypedPercent: Boolean): Boolean; static;
     /// <summary>Code Insight zu Taste AChar im Element AElement (atComment, atString …); AGuardPending fragt nach
     /// „Mit try…finally absichern“ (#489).</summary>
     class function InsightType(AChar: Char; AElement: Integer; const AGuardPending: TFunc<Boolean>;
@@ -194,6 +197,28 @@ begin
   end;
 end;
 
+class function TDpccCodeInsightQueries.InFormatString(ATypedPercent: Boolean): Boolean;
+var
+  mView: IOTAEditView;
+  mLine: string;
+  mCharacter: Integer;
+begin
+  Result := False;
+  mView := CurrentEditView;
+  if (mView = nil) or (mView.Buffer = nil) then
+  begin
+    Exit;
+  end;
+  mLine := TDpccEditorBuffer.LineText(mView, mView.CursorPos.Line);
+  mCharacter := TLspSession.ColumnToIndex(mLine, mView.CursorPos.Col, TDpccEditorBuffer.TabStops(mView.Buffer));
+  Result := TDpccWord.InFormatString(mLine, mCharacter);
+  if not Result and ATypedPercent then
+  begin
+    Insert('%', mLine, mCharacter + 1);
+    Result := TDpccWord.InFormatString(mLine, mCharacter + 1);
+  end;
+end;
+
 /// <summary>Auslöser, die nicht vom Text um den Cursor abhängen: #0 Vervollständigung (Strg+Leer), "." nach dem
 /// Punkt, #1 Parameterhilfe (Strg+Umschalt+Leer), "(" und ",", "&lt;" und "[", #2 Browse (Strg+Klick), #3
 /// Symbolhinweis. Mit Zeitgeber: nach der in den Editoroptionen eingestellten Verzögerung.</summary>
@@ -219,7 +244,7 @@ begin
 end;
 
 /// <summary>Auslöser, die vom Text um den Cursor abhängen: ";" hinter einem übernommenen Konstruktor (#489), "{" in
-/// einer Wertdarstellung (#854), ' in FieldByName( (#461). Immer mit Zeitgeber.</summary>
+/// einer Wertdarstellung (#854), ' in FieldByName( (#461), "%" im Formatstring (K6). Immer mit Zeitgeber.</summary>
 function ContextType(AChar: Char; const AGuardPending: TFunc<Boolean>): Boolean;
 begin
   case AChar of
@@ -229,13 +254,16 @@ begin
       Result := TDpccCodeInsightQueries.InDebugDisplayLine;
     '''':
       Result := TDpccCodeInsightQueries.InDataNameString(True);
+    '%':
+      Result := TDpccCodeInsightQueries.InFormatString(True);
   else
     Result := False;
   end;
 end;
 
 /// <summary>Vervollständigung in Kommentar oder String, die trotzdem gilt: XMLDoc-Tags in ///-Zeilen (#435), Feld-
-/// und Parameternamen im String (#461), Platzhalter in Wertdarstellungen (#854); die Einträge kommen vom Server.
+/// und Parameternamen im String (#461), Platzhalter in Wertdarstellungen (#854) und im Formatstring (K6); die Einträge
+/// kommen vom Server.
 /// </summary>
 function KeptInside(AChar: Char; AElement: Integer): Boolean;
 begin
@@ -243,7 +271,8 @@ begin
   begin
     Exit(True);
   end;
-  if (AElement = atString) and TDpccCodeInsightQueries.InDataNameString(AChar = '''') then
+  if (AElement = atString) and (TDpccCodeInsightQueries.InDataNameString(AChar = '''') or
+    TDpccCodeInsightQueries.InFormatString(AChar = '%')) then
   begin
     Exit(True);
   end;
@@ -260,7 +289,7 @@ begin
     AInvoke := itManual;
     Exit(citNone);
   end;
-  if CharInSet(AChar, [';', '{', '''']) and ContextType(AChar, AGuardPending) then
+  if CharInSet(AChar, [';', '{', '''', '%']) and ContextType(AChar, AGuardPending) then
   begin
     Result := citCodeInsight;
     AInvoke := itTimer;

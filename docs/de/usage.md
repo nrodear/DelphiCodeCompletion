@@ -339,6 +339,10 @@ antwortet.
 | an der Namensposition einer Deklaration | Namensvorschläge |
 | nach `{$`, `{$IFDEF ` usw. | Compilerdirektiven und bedingte Symbole |
 | nach `{$I ` bzw. `{$INCLUDE ` | Namen der `.inc`-Dateien aus dem Ordner der Datei (bzw. dem getippten Unterordner) und aus den Ordnern der Include-Dateien, die die Unit schon einbindet |
+| nach `{$R ` bzw. `{$RESOURCE ` | `*.dfm` und `*.res` (in Programm und Package `*.res` zuerst), dann die `.res`-Dateien aus dem Ordner der Datei bzw. dem getippten Unterordner |
+| nach `{$L ` bzw. `{$LINK ` | die `.obj`-Dateien aus dem Ordner der Datei bzw. dem getippten Unterordner |
+| direkt hinter `%` im Formattext von `Format`, `Exception.CreateFmt`, `ShowMessageFmt`, `AppendFormat` u. a. | Platzhalter mit kurzer Beschreibung, die zum Typ des nächsten Arguments passenden zuerst |
+| in einer anderen Zeichenkette | nichts |
 | in einem `///`-Kommentar, dessen Parameter nicht mehr passen | „Parameter abgleichen“ |
 | in der Unit eines Formulars | Komponenten des Formulars als eigene Gruppe „Formular …“ |
 | `Sender.` in einem Ereignisbehandler | Mitglieder des gemeinsamen Typs der Komponenten, denen die Methode im Formular zugewiesen ist |
@@ -422,6 +426,22 @@ Quellen für Feldnamen, in dieser Reihenfolge:
 
 Ohne Formulardatei oder ohne die Datenmenge darin gibt es keine Namen. Für Datenmengen anderer Datenmodule
 (`DM.qryOrders`) sucht dpcc die globale Variable im Index und liest die Formulardatei ihrer Unit.
+
+### Platzhalter und Dateinamen
+
+Direkt hinter `%` im ersten Zeichenkettenargument einer Formatroutine bietet die Liste Platzhalter an (`%s`, `%d`,
+`%.2f`, `%f`, `%n`, `%m`, `%x`, `%u`, `%g`, `%e`, `%p`, `%-10s`, `%0:s`, `%%`). Erkannt wird die Stelle an der
+Routine und am Parameter, nicht an der Zeichenkette: `Format`, `FmtStr`, `FormatBuf`, `StrFmt`, `StrLFmt`,
+`WideFormat`, `WideFmtStr`, `Exception.CreateFmt`, `CreateFmtHelp`, `TStringBuilder.AppendFormat`, `ShowMessageFmt`,
+`String.Format` sowie die Formatroutinen aus den Projekteinstellungen. `FormatFloat` gehört nicht dazu. Steht die
+Argumentliste `[…]` schon da und ist der Typ des passenden Arguments bekannt, kommen die dazu passenden Platzhalter
+zuerst, bei `Currency` `%m`.
+
+Die Liste kommt mit Strg+Leertaste; in Delphi 13 öffnet sie auch das Tippen von `%` an einer solchen Stelle. In
+anderen Zeichenketten bietet dpcc nichts an.
+
+Hinter `{$R `, `{$I ` und `{$L ` (auch in der Langform) zeigt die Liste die passenden Dateien relativ zur Unit. Die
+Ordner liest der Server, nicht die IDE; je Ordner zählen höchstens 1000 Dateien.
 
 ### Postfix-Vorlagen
 

@@ -270,6 +270,8 @@ uses
   dpcc.Common.Lsp.Completion.TypingSequence.Tests in 'Common\Lsp\dpcc.Common.Lsp.Completion.TypingSequence.Tests.pas',
   dpcc.Common.Lsp.Completion.RecordConsts.Fixture in 'Common\Lsp\dpcc.Common.Lsp.Completion.RecordConsts.Fixture.pas',
   dpcc.Common.Lsp.Completion.RecordConsts.Tests in 'Common\Lsp\dpcc.Common.Lsp.Completion.RecordConsts.Tests.pas',
+  dpcc.Common.Lsp.Completion.Strings.Fixture in 'Common\Lsp\dpcc.Common.Lsp.Completion.Strings.Fixture.pas',
+  dpcc.Common.Lsp.Completion.Strings.Tests in 'Common\Lsp\dpcc.Common.Lsp.Completion.Strings.Tests.pas',
   dpcc.Common.Lsp.Completion.TypingSituations.Fixture in 'Common\Lsp\dpcc.Common.Lsp.Completion.TypingSituations.Fixture.pas',
   dpcc.Common.Lsp.Completion.TypingSituations.Tests in 'Common\Lsp\dpcc.Common.Lsp.Completion.TypingSituations.Tests.pas',
   dpcc.Common.Lsp.Completion.TypingSituations2.Fixture in 'Common\Lsp\dpcc.Common.Lsp.Completion.TypingSituations2.Fixture.pas',

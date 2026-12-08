@@ -163,6 +163,7 @@
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.MethodHeads.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.RecordConsts.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Directives.pas"/>
+        <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Strings.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Lists.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Hooks.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Cases.pas"/>

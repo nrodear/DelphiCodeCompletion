@@ -309,6 +309,8 @@
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.TypingSequence.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.RecordConsts.Fixture.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.RecordConsts.Tests.pas"/>
+        <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Strings.Fixture.pas"/>
+        <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Strings.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.TypingSituations.Fixture.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.TypingSituations.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.TypingSituations2.Fixture.pas"/>

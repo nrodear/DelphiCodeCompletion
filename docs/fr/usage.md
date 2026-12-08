@@ -355,6 +355,10 @@ Ce qui apparaît dépend de l'endroit. Le serveur examine les cas dans un ordre 
 | à la position du nom dans une déclaration | suggestions de noms |
 | après `{$`, `{$IFDEF ` etc. | directives de compilation et symboles conditionnels |
 | après `{$I ` ou `{$INCLUDE ` | noms des fichiers `.inc` du dossier du fichier (ou du sous-dossier saisi) et des dossiers des fichiers d'inclusion que l'unité inclut déjà |
+| après `{$R ` ou `{$RESOURCE ` | `*.dfm` et `*.res` (dans les programmes et paquets, `*.res` d'abord), puis les fichiers `.res` du dossier du fichier ou du sous-dossier saisi |
+| après `{$L ` ou `{$LINK ` | les fichiers `.obj` du dossier du fichier ou du sous-dossier saisi |
+| juste après `%` dans le texte de format de `Format`, `Exception.CreateFmt`, `ShowMessageFmt`, `AppendFormat`, etc. | spécificateurs avec une courte description, ceux qui conviennent au type de l'argument suivant d'abord |
+| dans une autre chaîne | rien |
 | dans un commentaire `///` dont les paramètres ne correspondent plus | « Synchronize parameters » (synchroniser les paramètres) |
 | dans l'unité d'une fiche | composants de la fiche, dans un groupe à part « Form … » (fiche …) |
 | `Sender.` dans un gestionnaire d'événement | membres du type commun des composants auxquels la méthode est affectée dans la fiche |
@@ -443,6 +447,22 @@ Sources des noms de champs, dans cet ordre :
 Sans fichier de fiche, ou sans l'ensemble de données dans celui-ci, il n'y a pas de noms. Pour les ensembles de
 données d'autres modules de données (`DM.qryOrders`), dpcc cherche la variable globale dans l'index et lit le fichier
 de fiche de son unité.
+
+### Spécificateurs de format et noms de fichiers
+
+Juste après `%` dans le premier argument chaîne d'une routine de format, la liste propose des spécificateurs (`%s`,
+`%d`, `%.2f`, `%f`, `%n`, `%m`, `%x`, `%u`, `%g`, `%e`, `%p`, `%-10s`, `%0:s`, `%%`). L'endroit est reconnu par la
+routine et le paramètre, pas par la chaîne : `Format`, `FmtStr`, `FormatBuf`, `StrFmt`, `StrLFmt`, `WideFormat`,
+`WideFmtStr`, `Exception.CreateFmt`, `CreateFmtHelp`, `TStringBuilder.AppendFormat`, `ShowMessageFmt`,
+`String.Format` ainsi que les routines de format des paramètres du projet. `FormatFloat` n'en fait pas partie. Si la
+liste d'arguments `[…]` est déjà là et que le type de l'argument correspondant est connu, les spécificateurs qui
+conviennent viennent d'abord, pour `Currency` `%m`.
+
+La liste s'ouvre avec Ctrl+Espace ; dans Delphi 13, taper `%` à un tel endroit l'ouvre aussi. Dans les autres
+chaînes, dpcc ne propose rien.
+
+Après `{$R `, `{$I ` et `{$L ` (aussi sous la forme longue), la liste montre les fichiers correspondants, relatifs à
+l'unité. Le serveur lit les dossiers, pas l'IDE ; au plus 1000 fichiers comptent par dossier.
 
 ### Modèles postfixes
 

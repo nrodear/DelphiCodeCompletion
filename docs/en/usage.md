@@ -337,6 +337,10 @@ What appears depends on the position. The server checks the cases in a fixed ord
 | at the name position of a declaration | name suggestions |
 | after `{$`, `{$IFDEF ` etc. | compiler directives and conditional symbols |
 | after `{$I ` or `{$INCLUDE ` | names of the `.inc` files in the folder of the file (or in the typed subfolder) and in the folders of the include files the unit already includes |
+| after `{$R ` or `{$RESOURCE ` | `*.dfm` and `*.res` (in programs and packages `*.res` first), then the `.res` files in the folder of the file or in the typed subfolder |
+| after `{$L ` or `{$LINK ` | the `.obj` files in the folder of the file or in the typed subfolder |
+| directly after `%` in the format text of `Format`, `Exception.CreateFmt`, `ShowMessageFmt`, `AppendFormat` etc. | placeholders with a short description, those fitting the type of the next argument first |
+| in any other string | nothing |
 | in a `///` comment whose parameters no longer match | “Synchronize parameters” |
 | in the unit of a form | components of the form as a separate group “Form …” |
 | `Sender.` in an event handler | members of the common type of the components to which the method is assigned in the form |
@@ -419,6 +423,22 @@ Sources for field names, in this order:
 
 Without a form file, or without the dataset in it, there are no names. For datasets of other data modules
 (`DM.qryOrders`), dpcc looks up the global variable in the index and reads the form file of its unit.
+
+### Placeholders and file names
+
+Directly after `%` in the first string argument of a format routine, the list offers placeholders (`%s`, `%d`,
+`%.2f`, `%f`, `%n`, `%m`, `%x`, `%u`, `%g`, `%e`, `%p`, `%-10s`, `%0:s`, `%%`). The spot is recognized by the
+routine and the parameter, not by the string: `Format`, `FmtStr`, `FormatBuf`, `StrFmt`, `StrLFmt`, `WideFormat`,
+`WideFmtStr`, `Exception.CreateFmt`, `CreateFmtHelp`, `TStringBuilder.AppendFormat`, `ShowMessageFmt`,
+`String.Format` and the format routines from the project settings. `FormatFloat` is not one of them. If the argument
+list `[…]` is already there and the type of the matching argument is known, the fitting placeholders come first, for
+`Currency` `%m`.
+
+The list comes with Ctrl+Space; in Delphi 13 typing `%` at such a spot opens it as well. In other strings dpcc
+offers nothing.
+
+After `{$R `, `{$I ` and `{$L ` (also in the long form), the list shows the matching files relative to the unit. The
+server reads the folders, not the IDE; at most 1000 files per folder count.
 
 ### Postfix templates
 

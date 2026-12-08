@@ -36,9 +36,6 @@ const
   cFindingNoExpectedTypeAfterCall =
     'Befund: hinter dem Ergebnis eines Aufrufs (qryOrders.FieldByName(…).) kennt der Server den erwarteten Typ ' +
     'der Zuweisung nicht: AsString steht nicht vorn, kein Eintrag trägt data.expected oder data.fits';
-  cFindingLiteralGetsGeneralList =
-    'Befund: im unfertigen String-Literal antwortet der Server mit der allgemeinen Liste (50 Einträge) und dem ' +
-    'Hinweis "Unvollständiger String"; completion.resourceStrings ändert daran nichts';
   cFindingServerOrderCount =
     'Befund: bei "[Co" reiht der Server Cos, Copy und Comp vor die lokale Variable Count (das Plugin stellt ' +
     'Count nach vorn)';
@@ -215,24 +212,14 @@ type
     procedure S3ParameterHelpStaysInsideTheLiteral;
     /// <summary>Erwartung: im String-Literal gibt es keine Vervollständigungsliste, also keine Einträge.</summary>
     [Test]
-    [Ignore(cFindingLiteralGetsGeneralList)]
     procedure S3NoEntriesInsideTheLiteral;
     /// <summary>Erwartung: im String-Literal stehen keine Bezeichner und keine Schlüsselwörter.</summary>
     [Test]
-    [Ignore(cFindingLiteralGetsGeneralList)]
     procedure S3NoIdentifiersOrKeywordsInsideTheLiteral;
-    /// <summary>Heute: im unfertigen Literal die allgemeine Liste, gekürzt auf 50 Einträge, mit dem Hinweis
-    /// "Unvollständiger String".</summary>
-    [Test]
-    procedure S3TodayTheUnfinishedLiteralBringsTheGeneralList;
     /// <summary>Erwartung: mit completion.resourceStrings = aus bringt das Literal keinen einzigen Eintrag.
     /// </summary>
     [Test]
-    [Ignore(cFindingLiteralGetsGeneralList)]
     procedure S3NoEntriesInsideTheLiteralWithResourceStringsOff;
-    /// <summary>Heute: mit completion.resourceStrings = aus dieselbe Liste wie mit der Vorgabe.</summary>
-    [Test]
-    procedure S3TodayTheLiteralListIsTheSameWithResourceStringsOff;
     /// <summary>Gemessen: Auch mit dem Cursor im fertigen Literal der vollständigen Zeile kommt kein Angebot zum
     /// Auslagern als resourcestring, und completion.resourceStrings ändert die Antwort nicht.</summary>
     [Test]
@@ -1353,28 +1340,6 @@ begin
   Check(cS3Inner + '''%d Co');
 end;
 
-procedure TCompletionTypingSituationsTests.S3TodayTheUnfinishedLiteralBringsTheGeneralList;
-const
-  cToday = 'edtName btnLoad qryOrders qryOrdersID Caption ClassName ToString Format IntToStr Trim Count sl';
-  cNotice = 'Unvollständiger String (wie E2052).';
-  cLimit = 50;
-
-  procedure Check(const ATyped: string);
-  var
-    mReply: TJSONObject;
-  begin
-    mReply := AskBody(ATyped);
-    Assert.AreEqual(cLimit, ReplyCount(mReply), WhereBody(ATyped) + ': Zahl der Einträge');
-    Assert.IsTrue(mReply.GetValue<Boolean>('isIncomplete', False), WhereBody(ATyped) + ': gekürzt');
-    Assert.AreEqual(cToday, ReplyNames(mReply, cShown), WhereBody(ATyped));
-    Assert.AreEqual(cNotice, mReply.GetValue<string>('syntaxNotice.message', ''), WhereBody(ATyped) + ': Hinweis');
-  end;
-
-begin
-  Check(cS3Inner + '''');
-  Check(cS3InLiteral);
-end;
-
 procedure TCompletionTypingSituationsTests.S3NoEntriesInsideTheLiteralWithResourceStringsOff;
 var
   mSettings: TCompletionSettings;
@@ -1386,23 +1351,6 @@ begin
   FServer.Settings := mSettings;
   mReply := AskBody(cS3InLiteral);
   Assert.AreEqual(0, ReplyCount(mReply), WhereBody(cS3InLiteral) + ': ' + ReplyHead(mReply, cShown));
-end;
-
-procedure TCompletionTypingSituationsTests.S3TodayTheLiteralListIsTheSameWithResourceStringsOff;
-var
-  mSettings: TCompletionSettings;
-  mReply: TJSONObject;
-  mDefault: string;
-begin
-  mReply := AskBody(cS3InLiteral);
-  mDefault := ReplyNames(mReply, MaxInt);
-  Assert.AreEqual('', FirstLabelContaining(mReply, 'resourcestring'), 'kein Angebot zum Auslagern');
-  mSettings := TCompletionSettings.Default;
-  mSettings.ResourceStrings := False;
-  FServer.Settings := mSettings;
-  mReply := AskBody(cS3InLiteral);
-  Assert.IsTrue(ReplyCount(mReply) > 0, WhereBody(cS3InLiteral) + ': weiter Einträge');
-  Assert.AreEqual(mDefault, ReplyNames(mReply, MaxInt), 'dieselbe Liste wie mit der Vorgabe');
 end;
 
 procedure TCompletionTypingSituationsTests.S3MeasuredNoResourceStringOfferInTheFinishedLiteral;

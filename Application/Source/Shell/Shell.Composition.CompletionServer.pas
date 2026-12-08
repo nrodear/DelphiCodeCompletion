@@ -837,6 +837,8 @@ begin
       Channel.Logger.Info(AText);
     end;
   Completion.Completion.Hooks.CompiledUnitsFor := CompiledUnitsFor;
+  // K6: Platzhalter im Formatstring mit denselben Formatroutinen wie die Parameterhilfe.
+  Completion.Completion.Hooks.FormatRoutinesFor := FormatRoutinesFor;
   // S1: Solange der Index lädt, aus nicht eingebundenen Units nur Treffer am Namens- oder Wortanfang (wie bei
   // Definition.Indexing).
   Completion.Completion.Hooks.IndexingFor :=

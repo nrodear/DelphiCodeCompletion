@@ -118,6 +118,7 @@ contains
   dpcc.Common.Lsp.Completion.MethodHeads in 'Source\Lsp\dpcc.Common.Lsp.Completion.MethodHeads.pas',
   dpcc.Common.Lsp.Completion.RecordConsts in 'Source\Lsp\dpcc.Common.Lsp.Completion.RecordConsts.pas',
   dpcc.Common.Lsp.Completion.Directives in 'Source\Lsp\dpcc.Common.Lsp.Completion.Directives.pas',
+  dpcc.Common.Lsp.Completion.Strings in 'Source\Lsp\dpcc.Common.Lsp.Completion.Strings.pas',
   dpcc.Common.Lsp.Completion.Lists in 'Source\Lsp\dpcc.Common.Lsp.Completion.Lists.pas',
   dpcc.Common.Lsp.Completion.Hooks in 'Source\Lsp\dpcc.Common.Lsp.Completion.Hooks.pas',
   dpcc.Common.Lsp.Completion.Cases in 'Source\Lsp\dpcc.Common.Lsp.Completion.Cases.pas',
