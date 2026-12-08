@@ -74,6 +74,12 @@ type
     Line: Integer;
     WordStart: Integer;
     Opened: TDpccEditorWindowState;
+    /// <summary>Text der Zeile beim Öffnen bzw. beim letzten Abgleich (Recheck), für
+    /// TDpccCloseRules.TrailingBlanks.</summary>
+    LineText: string;
+    /// <summary>Leerraum, den der Editor am Zeilenende vor dem Wortanfang entfernt hat ('' ohne); das Übernehmen
+    /// setzt ihn wieder vor den Eintrag.</summary>
+    Lost: string;
   end;
 
   /// <summary>Commit über ein Zeichen (#429): Ende des Worts (-1 ohne) und Bytes des stehen bleibenden Zeichens.

@@ -17,6 +17,15 @@
 // Die Editor-Units lesen den Zustand (Application.Active, GetFocus, TopRow …)
 // und fragen hier, ob und warum geschlossen wird. Esc und Übernahme regeln
 // der Controller der Vervollständigung und die Tastenreihenfolge (#410).
+//
+// Leerraum am Zeilenende (TDpccCloseRules.TrailingBlanks): Der Editor nimmt Leerzeichen und Tabs am Ende der Zeile
+// von sich aus aus dem Puffer (Editoroption „Leerzeichen am Zeilenende beibehalten“ aus). Stand die Liste hinter
+// solchem Leerraum offen ("  test := " + Strg+Leer), endet die Zeile danach vor dem Wortanfang, und der Cursor zählt
+// als „vor dem Wortanfang“, obwohl niemand ihn bewegt hat. Dann bleibt die Liste offen: Der Wortanfang rückt auf das
+// Zeilenende, das Weggefallene ist gemerkt und kommt beim Übernehmen wieder vor den Eintrag. Schreibt der Editor den
+// Leerraum selbst zurück (Tippen hinter dem Zeilenende), rückt der Wortanfang wieder dahinter. Es zählt nur der Text
+// der Zeile, nicht die Spalte des Cursors: Ob er nach dem Kürzen hinter dem Zeilenende stehen bleibt oder mitwandert,
+// ändert nichts.
 
 interface
 
@@ -28,6 +37,15 @@ uses
 type
   TDpccCloseReason = (None, Inactive, FocusLost, OtherFile, Resized, Scrolled, OutOfView, OtherLine, BeforeWord,
     NonIdentifier);
+
+  /// <summary>Was TDpccCloseRules.TrailingBlanks am Wortanfang der offenen Liste getan hat.</summary>
+  TDpccWordShift = (
+    /// <summary>Nichts.</summary>
+    None,
+    /// <summary>Leerraum am Zeilenende ist weggefallen: Wortanfang auf das Zeilenende gezogen.</summary>
+    Pulled,
+    /// <summary>Der weggefallene Leerraum steht wieder da: Wortanfang wieder dahinter.</summary>
+    Restored);
 
   /// <summary>Was die Editor-Units beim Öffnen und bei jeder Prüfung ablesen.</summary>
   TDpccEditorWindowState = record
@@ -77,6 +95,18 @@ type
     /// </summary>
     class function PopupWord(ALineSame: Boolean; const ALineText: string; AWordStart, ACharacter: Integer;
       out AIndex: Integer): TDpccCloseReason; static;
+    /// <summary>Leerraum am Zeilenende vor dem Wort der offenen Liste nachführen (siehe Kopf), vor PopupWord und nur
+    /// in der Zeile der Liste. ABefore: Zeile beim letzten Abgleich (beim Öffnen die Zeile des Öffnens), ANow: Zeile
+    /// jetzt, ACharacter: Cursor jetzt (0-basiert, höchstens Length(ANow)), AWordStart: Wortanfang (0-basiert), ALost:
+    /// bisher weggefallener Leerraum ('' ohne).
+    /// Pulled: ANow endet vor AWordStart, ist der Anfang von ABefore, der Cursor steht am Zeilenende, und alles, was
+    /// ABefore dahinter hatte, waren Leerzeichen oder Tabs. AWordStart wird Length(ANow), ALost bekommt den Leerraum
+    /// bis zum alten Wortanfang vorangestellt.
+    /// Restored: ALost steht in ANow wieder ab AWordStart und der Cursor an seinem Ende oder dahinter. AWordStart
+    /// rückt hinter ihn, ALost wird ''.
+    /// Sonst None und nichts geändert: Bewegter Cursor und gelöschter Text schließen weiter über PopupWord.</summary>
+    class function TrailingBlanks(const ABefore, ANow: string; ACharacter: Integer; var AWordStart: Integer;
+      var ALost: string): TDpccWordShift; static;
     /// <summary>Verzögertes Öffnen der Liste (ARG-046): Nach der Wartezeit öffnet sie nur, wenn das Fenster
     /// unverändert ist und seit dem Auslösen an ACharacterAtStart nur Bezeichnerzeichen getippt wurden.</summary>
     class function DelayedOpen(const AOpened, ANow: TDpccEditorWindowState; ALineSame: Boolean;
@@ -203,6 +233,44 @@ begin
     end;
   end;
   Result := TDpccCloseReason.None;
+end;
+
+class function TDpccCloseRules.TrailingBlanks(const ABefore, ANow: string; ACharacter: Integer;
+  var AWordStart: Integer; var ALost: string): TDpccWordShift;
+var
+  mLength, mIndex: Integer;
+begin
+  Result := TDpccWordShift.None;
+  mLength := Length(ANow);
+  // Wieder da: Der Editor (Tippen hinter dem Zeilenende) oder der Nutzer hat den Leerraum zurückgeschrieben.
+  if (ALost <> '') and (ACharacter >= AWordStart + Length(ALost)) and
+    (Copy(ANow, AWordStart + 1, Length(ALost)) = ALost) then
+  begin
+    Inc(AWordStart, Length(ALost));
+    ALost := '';
+    Exit(TDpccWordShift.Restored);
+  end;
+  // Weggefallen: Die Zeile endet jetzt vor dem Wortanfang, der Cursor steht an ihrem Ende ...
+  if (AWordStart < 0) or (mLength >= AWordStart) or (ACharacter <> mLength) or (AWordStart > Length(ABefore)) then
+  begin
+    Exit;
+  end;
+  // ... sie ist der Anfang der Zeile von vorhin ...
+  if Copy(ABefore, 1, mLength) <> ANow then
+  begin
+    Exit;
+  end;
+  // ... und dahinter stand nichts als Leerraum (sonst wurde Text gelöscht).
+  for mIndex := mLength + 1 to Length(ABefore) do
+  begin
+    if not CharInSet(ABefore[mIndex], [' ', #9]) then
+    begin
+      Exit;
+    end;
+  end;
+  ALost := Copy(ABefore, mLength + 1, AWordStart - mLength) + ALost;
+  AWordStart := mLength;
+  Result := TDpccWordShift.Pulled;
 end;
 
 class function TDpccCloseRules.DelayedOpen(const AOpened, ANow: TDpccEditorWindowState; ALineSame: Boolean;

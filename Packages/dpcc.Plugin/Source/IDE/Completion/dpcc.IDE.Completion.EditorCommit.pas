@@ -42,6 +42,11 @@ type
     /// <summary>Setzt den Text mit Platzhaltern von AItem statt des Worts bis AEnd (0-basiert) ein.</summary>
     procedure CommitPlaceholders(const AView: IOTAEditView; const AItem: TDpccCompletionItem; const AText,
       ALineText: string; ALine, AEnd: Integer);
+    /// <summary>Leerraum, den der Editor am Zeilenende vor dem Wort der Liste entfernt hat (FOpen.Lost,
+    /// TDpccCloseRules.TrailingBlanks): Das Übernehmen in Zeile ALine (ab 1) setzt ihn wieder vor den Eintrag. ''
+    /// ohne solchen Leerraum oder wenn der Bereich des Eintrags (textEdit) in einer anderen Zeile oder vor dem
+    /// Wortanfang beginnt: Dann lag der Leerraum im ersetzten Bereich.</summary>
+    function LostBlanks(const AItem: TDpccCompletionItem; ALine: Integer): string;
     /// <summary>Befehl des Eintrags nach dem Übernehmen (#473): workspace/executeCommand; die Änderungen des
     /// Servers kommen danach über workspace/applyEdit.</summary>
     procedure RunCommand(const AItem: TDpccCompletionItem);
@@ -247,6 +252,8 @@ begin
   begin
     NewText := NewText + '(' + cCaretMarker + ')';
   end;
+  // Leerraum, den der Editor am Zeilenende vor dem Wort entfernt hat: wieder vor den Eintrag ("test := True").
+  NewText := Owner.LostBlanks(Item, Cursor.Line) + NewText;
   // "$0" im Einfügetext (XMLDoc-Tags, #435, Klammern): dort steht der Cursor danach.
   CaretMarker := Pos(cCaretMarker, NewText);
   if CaretMarker > 0 then
@@ -499,7 +506,9 @@ begin
   begin
     if FCommitChar.WordEnd < 0 then
     begin
-      mRun.NewText := '';
+      // Am Zeilenende entfernter Leerraum vor dem Wort kommt zurück; die Vorlage steht dann dahinter.
+      mRun.NewText := LostBlanks(AItem, mRun.Cursor.Line);
+      FOpen.Lost := '';
       mRun.CaretMarker := 0;
       mRun.Write;
       if mRun.CursorByte >= 0 then
@@ -537,6 +546,16 @@ begin
   WatchGuard(mRun.View, AItem, mRun.LineText);
   RunCommand(AItem);
   ActiveChanged;
+end;
+
+function TDpccEditorCompletionCommit.LostBlanks(const AItem: TDpccCompletionItem; ALine: Integer): string;
+begin
+  Result := FOpen.Lost;
+  if (Result <> '') and AItem.HasTextEdit and ((AItem.TextEdit.StartLine <> ALine - 1) or
+    (AItem.TextEdit.StartCharacter < FOpen.WordStart)) then
+  begin
+    Result := '';
+  end;
 end;
 
 procedure TDpccEditorCompletionCommit.WatchAutoParen(const AView: IOTAEditView);
@@ -629,13 +648,22 @@ var
   mExpansion: TDpccPlaceholderExpansion;
   mEdits: TList<TPendingEdit>;
   mWordStart: Integer;
+  mLost, mLineText: string;
 begin
   mRun := Default(TPlaceholderRun);
   mRun.Item := AItem;
   mRun.Text := AText;
+  // Leerraum, den der Editor am Zeilenende vor dem Wort entfernt hat: wieder vor den Text; die Einrückung zählt mit
+  // ihm (er kann die ganze Einrückung der Zeile gewesen sein).
+  mLost := LostBlanks(AItem, ALine);
+  mLineText := ALineText;
+  if mLost <> '' then
+  begin
+    Insert(mLost, mLineText, FOpen.WordStart + 1);
+  end;
   // Zeilenumbrüche wie im Puffer, Einrückung wie die aktuelle Zeile.
   mRun.LineBreak := TTextLines.LineBreakOf(AText);
-  mExpansion := TDpccPlaceholderText.Expand(AItem.PlaceholderText, TTextLines.IndentOf(ALineText),
+  mExpansion := TDpccPlaceholderText.Expand(mLost + AItem.PlaceholderText, TTextLines.IndentOf(mLineText),
     mRun.LineBreak);
   // Eintrag des Servers (#51): ab dem Anfang seines Bereichs; sonst das getippte Wort.
   mWordStart := FOpen.WordStart;

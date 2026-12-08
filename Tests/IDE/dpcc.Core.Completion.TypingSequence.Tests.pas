@@ -18,8 +18,12 @@
 // Die Liste zeigt die Gruppe der Komponenten vor allem anderen; an einer Stelle mit Werten des erwarteten Typs
 // schickt der Server deshalb keine Gruppe.
 // Nicht hier prüfbar, weil es den Editor der IDE braucht: der Tastendruck selbst (Enter, Tab, Strg+Leertaste), das
-// Einsetzen in den Text, der Einzug der IDE nach Enter und das Fenster der Liste. Vom Schließen der Liste ist nur
-// die Regel prüfbar (TDpccCloseRules.PopupWord), nicht, was der Editor mit Zeile und Cursor tut.
+// Einsetzen in den Text, der Einzug der IDE nach Enter und das Fenster der Liste. Vom Schließen der Liste sind nur
+// die Regeln prüfbar (TDpccCloseRules.TrailingBlanks und PopupWord, in der Reihenfolge von Recheck des Plugins),
+// nicht, was der Editor mit Zeile und Cursor tut.
+// Das kurz aufgehende Fenster ("ReportedFlicker…"): Die Liste ist hinter "  test := " geöffnet, und der Editor nimmt
+// das Leerzeichen am Zeilenende aus dem Puffer. Die Liste bleibt offen, der Wortanfang rückt auf das Zeilenende, und
+// das Übernehmen setzt den Leerraum wieder davor. Zurückgehen und gelöschter Text schließen weiter.
 
 interface
 
@@ -243,12 +247,41 @@ type
     /// Getippten, steht die Gruppe der Komponenten vor allem anderen, auch vor der passenden Zielvariable.</summary>
     [Test]
     procedure RuleTodayFormComponentsLeadWhereThePlaceHasNoValues;
-    /// <summary>Heute, Verdachtsfall zum kurz aufgehenden Fenster: Die Liste ist hinter "  test := " geöffnet
-    /// (Wortanfang hinter dem Leerzeichen). Fehlt das Leerzeichen am Zeilenende danach, liegt der Cursor für die
-    /// Regel vor dem Wortanfang, und sie schließt. Ist die Liste direkt hinter ":=" geöffnet und es kommen
-    /// Leerzeichen und Buchstabe dazu, schließt sie wegen des Leerzeichens.</summary>
+
+    { Das kurz aufgehende Fenster: Leerraum am Zeilenende verschwindet unter der offenen Liste }
+
+    /// <summary>Die Liste ist hinter "  test := " geöffnet (Wortanfang hinter dem Leerzeichen). Fehlt das
+    /// Leerzeichen am Zeilenende danach, bleibt sie offen: Der Wortanfang rückt auf das Zeilenende, das Präfix
+    /// bleibt leer, das Leerzeichen ist gemerkt und steht beim Übernehmen wieder vor dem Eintrag. Gleich, ob der
+    /// Cursor in Spalte 11 hinter dem Zeilenende bleibt oder in Spalte 10 steht; auch die nächsten Abgleiche
+    /// ändern nichts mehr.</summary>
     [Test]
-    procedure ReportedFlickerTodayTheListClosesWhenTheBlankBehindTheAssignmentChanges;
+    procedure ReportedFlickerTheListStaysOpenWhenTheBlankBehindTheAssignmentVanishes;
+    /// <summary>Danach weitergetippt: Schreibt der Editor beim Tippen hinter dem Zeilenende das Leerzeichen zurück
+    /// ("  test := T"), rückt der Wortanfang wieder dahinter und das Übernehmen setzt kein zweites. Steht der
+    /// Buchstabe direkt hinter ":=", filtert die Liste ab dort und das Übernehmen bringt das Leerzeichen zurück.
+    /// Beide Male "  test := True" mit genau einem Leerzeichen.</summary>
+    [Test]
+    procedure ReportedFlickerTypingOnKeepsTheListAndOneBlank;
+    /// <summary>Gegenfall: Der Cursor geht wirklich zurück (Zeile unverändert, oder ohne Leerzeichen und vor dem
+    /// Zeilenende). Die Liste schließt wie bisher mit „Cursor vor dem Wortanfang“; eine andere Zeile schließt mit
+    /// „andere Zeile“.</summary>
+    [Test]
+    procedure ReportedFlickerMovingBackStillCloses;
+    /// <summary>Gegenfall: Es fehlt mehr als Leerraum (das "=" gelöscht, das getippte Wort samt Leerzeichen
+    /// gelöscht, Text hinter dem Cursor entfernt, Zeile geändert). Die Liste schließt wie bisher.</summary>
+    [Test]
+    procedure ReportedFlickerDeletedTextStillCloses;
+    /// <summary>Dasselbe mit Tabs: Einzug mit Tab und Tab hinter ":=" (Spalte und Zeichen fallen auseinander),
+    /// mehrere Zeichen Leerraum, und eine Zeile, die nur aus Einzug bestand. Der gemerkte Leerraum ist genau der
+    /// entfernte.</summary>
+    [Test]
+    procedure ReportedFlickerWithTabsTheListStaysOpenToo;
+    /// <summary>Unverändert: Ist die Liste direkt hinter ":=" geöffnet (kein Leerraum weggefallen), schließt ein
+    /// getipptes Leerzeichen sie, auch zusammen mit einem Buchstaben. Ebenso ein zweites Leerzeichen, das hinter
+    /// dem zurückgeschriebenen steht.</summary>
+    [Test]
+    procedure ReportedFlickerABlankTypedBehindTheWordStartStillCloses;
   end;
 
 implementation
@@ -261,6 +294,7 @@ uses
   dpcc.Core.Editor.CloseRules,
   dpcc.Core.Editor.TabStops,
   dpcc.Core.Completion.AutoOpen,
+  dpcc.Core.Completion.Word,
   dpcc.Core.Completion.Matching,
   dpcc.Core.Completion.Ranking,
   dpcc.Core.Completion.Providers.Server,
@@ -1094,41 +1128,282 @@ begin
   Assert.AreEqual('edtSearch', FView.Names(1), State);
 end;
 
-procedure TDpccTypingSequenceTests.ReportedFlickerTodayTheListClosesWhenTheBlankBehindTheAssignmentChanges;
+{ Das kurz aufgehende Fenster }
+
 const
-  cOpened = '  test := ';
-  cWithoutBlank = '  test :=';
-  cWithLetter = '  test := t';
-  // Editorspalte hinter dem Leerzeichen nach ":=" (1-basiert).
-  cColumn = 11;
-var
-  mTabs: TDpccTabStops;
-  mWordStart, mCharacter, mIndex: Integer;
+  // Die gemeldete Zeile: geöffnet hinter dem Leerzeichen nach ":=" (Editorspalte 11, Zeichen 10); kurz danach fehlt
+  // das Leerzeichen im Puffer.
+  cFlickerOpened = '  test := ';
+  cFlickerStripped = '  test :=';
+  cFlickerColumn = 11;
+
+type
+  /// <summary>Wort einer offenen Liste, wie das Plugin es führt (TDpccEditorCompletion.Recheck ohne Editor): Zeile
+  /// beim letzten Abgleich, Wortanfang und am Zeilenende weggefallener Leerraum.</summary>
+  TOpenWord = record
+    Tabs: TDpccTabStops;
+    LineText: string;
+    WordStart: Integer;
+    Lost: string;
+    /// <summary>Cursor (0-basiert), Verschiebung des Wortanfangs und Stelle des störenden Zeichens beim letzten
+    /// Abgleich.</summary>
+    Character: Integer;
+    Shift: TDpccWordShift;
+    Index: Integer;
+    /// <summary>Strg+Leertaste in ALineText an Editorspalte AColumn (ab 1): Wortanfang wie beim Öffnen.</summary>
+    class function OpenAt(const ALineText: string; AColumn: Integer): TOpenWord; static;
+    /// <summary>Abgleich mit der Zeile und der Spalte jetzt, in der Reihenfolge von Recheck: erst der Leerraum am
+    /// Zeilenende, dann die Regel fürs Schließen. None: Die Liste bleibt offen.</summary>
+    function Check(const ALineText: string; AColumn: Integer): TDpccCloseReason;
+    /// <summary>Präfix, mit dem die Liste nach dem letzten Abgleich filtert.</summary>
+    function Prefix: string;
+    /// <summary>Zeile nach dem Übernehmen von AName: das Wort ab dem Wortanfang ersetzt, der weggefallene Leerraum
+    /// davor. Das Einsetzen selbst (TCommitRun im Plugin) braucht den Editor; hier zählt, dass Wortanfang und
+    /// gemerkter Leerraum zusammen diesen Text ergeben.</summary>
+    function Committed(const AName: string): string;
+  end;
+
+class function TOpenWord.OpenAt(const ALineText: string; AColumn: Integer): TOpenWord;
 begin
-  mTabs := Default(TDpccTabStops);
+  Result := Default(TOpenWord);
+  Result.Tabs := TDpccTabStops.Uniform(TDpccTabStops.cDefaultWidth);
+  Result.LineText := ALineText;
+  Result.Character := Result.Tabs.ColumnToIndex(ALineText, AColumn);
+  Result.WordStart := TDpccWord.StartBefore(ALineText, Result.Character);
+end;
+
+function TOpenWord.Check(const ALineText: string; AColumn: Integer): TDpccCloseReason;
+begin
+  Character := Tabs.ColumnToIndex(ALineText, AColumn);
+  Shift := TDpccCloseRules.TrailingBlanks(LineText, ALineText, Character, WordStart, Lost);
+  Result := TDpccCloseRules.PopupWord(True, ALineText, WordStart, Character, Index);
+  if Result = TDpccCloseReason.None then
+  begin
+    LineText := ALineText;
+  end;
+end;
+
+function TOpenWord.Prefix: string;
+begin
+  Result := Copy(LineText, WordStart + 1, Character - WordStart);
+end;
+
+function TOpenWord.Committed(const AName: string): string;
+begin
+  Result := Copy(LineText, 1, WordStart) + Lost + AName +
+    Copy(LineText, TDpccWord.EndAfter(LineText, Character) + 1, MaxInt);
+end;
+
+procedure TDpccTypingSequenceTests.ReportedFlickerTheListStaysOpenWhenTheBlankBehindTheAssignmentVanishes;
+var
+  mWord: TOpenWord;
+  mColumn: Integer;
+begin
   // Geöffnet hinter dem Leerzeichen: Wortanfang und Cursor an Zeichen 10. Unverändert bleibt die Liste offen.
-  mWordStart := mTabs.ColumnToIndex(cOpened, cColumn);
-  Assert.AreEqual(10, mWordStart, 'Wortanfang beim Öffnen');
-  Assert.IsTrue(TDpccCloseRules.PopupWord(True, cOpened, mWordStart, mTabs.ColumnToIndex(cOpened, cColumn),
-    mIndex) = TDpccCloseReason.None, 'unveränderte Zeile');
-  // Dieselbe Zeile ohne das Leerzeichen am Ende: Die Spalte des Cursors liegt hinter dem Zeilenende und zählt
-  // höchstens bis zur Länge der Zeile, also vor dem Wortanfang. Gleich, ob der Cursor in Spalte 11 bleibt oder in
-  // Spalte 10 steht.
-  mCharacter := mTabs.ColumnToIndex(cWithoutBlank, cColumn);
-  Assert.AreEqual(9, mCharacter, 'Cursor hinter dem Zeilenende');
-  Assert.IsTrue(TDpccCloseRules.PopupWord(True, cWithoutBlank, mWordStart, mCharacter, mIndex) =
-    TDpccCloseReason.BeforeWord, 'schließt: Cursor vor dem Wortanfang');
-  Assert.IsTrue(TDpccCloseRules.PopupWord(True, cWithoutBlank, mWordStart,
-    mTabs.ColumnToIndex(cWithoutBlank, cColumn - 1), mIndex) = TDpccCloseReason.BeforeWord, 'ebenso in Spalte 10');
+  mWord := TOpenWord.OpenAt(cFlickerOpened, cFlickerColumn);
+  Assert.AreEqual(10, mWord.WordStart, 'Wortanfang beim Öffnen');
+  Assert.IsTrue(mWord.Check(cFlickerOpened, cFlickerColumn) = TDpccCloseReason.None, 'unveränderte Zeile');
+  Assert.IsTrue(mWord.Shift = TDpccWordShift.None, 'unveränderte Zeile: nichts nachgeführt');
+  Assert.AreEqual('  test := True', mWord.Committed('True'), 'Übernehmen ohne Kürzung');
+  // Dieselbe Zeile ohne das Leerzeichen am Ende. Die Spalte des Cursors zählt höchstens bis zur Länge der Zeile:
+  // Zeichen 9, gleich, ob er in Spalte 11 hinter dem Zeilenende bleibt oder in Spalte 10 steht.
+  for mColumn := cFlickerColumn - 1 to cFlickerColumn do
+  begin
+    mWord := TOpenWord.OpenAt(cFlickerOpened, cFlickerColumn);
+    Assert.IsTrue(mWord.Check(cFlickerStripped, mColumn) = TDpccCloseReason.None,
+      Format('bleibt offen (Cursor in Spalte %d)', [mColumn]));
+    Assert.AreEqual(9, mWord.Character, 'Cursor am Zeilenende');
+    Assert.IsTrue(mWord.Shift = TDpccWordShift.Pulled, 'Wortanfang nachgezogen');
+    Assert.AreEqual(9, mWord.WordStart, 'Wortanfang am Zeilenende');
+    Assert.AreEqual(' ', mWord.Lost, 'das Leerzeichen ist gemerkt');
+    Assert.AreEqual('', mWord.Prefix, 'Präfix bleibt leer: keine neue Anfrage, die laufende Antwort gilt');
+    // Die nächsten Abgleiche (Zeitgeber alle 50 ms) finden nichts mehr zu tun.
+    Assert.IsTrue(mWord.Check(cFlickerStripped, mColumn) = TDpccCloseReason.None, 'bleibt offen beim nächsten Mal');
+    Assert.IsTrue(mWord.Shift = TDpccWordShift.None, 'nur einmal nachgezogen');
+    Assert.AreEqual(9, mWord.WordStart);
+    Assert.AreEqual(' ', mWord.Lost);
+    // Übernehmen: das Leerzeichen kommt zurück, genau eines.
+    Assert.AreEqual('  test := True', mWord.Committed('True'), 'Übernehmen setzt das Leerzeichen wieder davor');
+  end;
+end;
+
+procedure TDpccTypingSequenceTests.ReportedFlickerTypingOnKeepsTheListAndOneBlank;
+const
+  cRefilled = '  test := T';
+  cDirect = '  test :=T';
+var
+  mWord: TOpenWord;
+begin
+  // Cursor hinter dem Zeilenende, ein Buchstabe getippt: Der Editor füllt die Lücke, das Leerzeichen steht wieder.
+  mWord := TOpenWord.OpenAt(cFlickerOpened, cFlickerColumn);
+  Assert.IsTrue(mWord.Check(cFlickerStripped, cFlickerColumn) = TDpccCloseReason.None, 'gekürzt: bleibt offen');
+  Assert.IsTrue(mWord.Check(cRefilled, cFlickerColumn + 1) = TDpccCloseReason.None, 'weitergetippt: bleibt offen');
+  Assert.IsTrue(mWord.Shift = TDpccWordShift.Restored, 'Wortanfang wieder hinter dem Leerzeichen');
+  Assert.AreEqual(10, mWord.WordStart);
+  Assert.AreEqual('', mWord.Lost, 'nichts mehr gemerkt');
+  Assert.AreEqual('T', mWord.Prefix);
+  Assert.AreEqual('  test := True', mWord.Committed('True'), 'ein Leerzeichen, kein zweites');
+  // Das Leerzeichen kommt allein zurück (erst die Lücke, dann der Buchstabe): ebenso.
+  mWord := TOpenWord.OpenAt(cFlickerOpened, cFlickerColumn);
+  Assert.IsTrue(mWord.Check(cFlickerStripped, cFlickerColumn) = TDpccCloseReason.None);
+  Assert.IsTrue(mWord.Check(cFlickerOpened, cFlickerColumn) = TDpccCloseReason.None, 'Leerzeichen wieder da');
+  Assert.IsTrue(mWord.Shift = TDpccWordShift.Restored);
+  Assert.IsTrue(mWord.Check(cRefilled, cFlickerColumn + 1) = TDpccCloseReason.None, 'dann der Buchstabe');
+  Assert.AreEqual('T', mWord.Prefix);
+  Assert.AreEqual('  test := True', mWord.Committed('True'));
+  // Der Cursor ist mit ans Zeilenende gewandert, der Buchstabe steht direkt hinter ":=": Die Liste filtert ab dort.
+  mWord := TOpenWord.OpenAt(cFlickerOpened, cFlickerColumn);
+  Assert.IsTrue(mWord.Check(cFlickerStripped, cFlickerColumn - 1) = TDpccCloseReason.None);
+  Assert.IsTrue(mWord.Check(cDirect, cFlickerColumn) = TDpccCloseReason.None, 'Buchstabe direkt hinter ":="');
+  Assert.IsTrue(mWord.Shift = TDpccWordShift.None);
+  Assert.AreEqual(9, mWord.WordStart);
+  Assert.AreEqual('T', mWord.Prefix);
+  Assert.AreEqual('  test := True', mWord.Committed('True'), 'das gemerkte Leerzeichen kommt zurück');
+end;
+
+procedure TDpccTypingSequenceTests.ReportedFlickerMovingBackStillCloses;
+var
+  mWord: TOpenWord;
+  mIndex: Integer;
+begin
+  // Zeile unverändert, Cursor eine Spalte zurück: vor dem Wortanfang.
+  mWord := TOpenWord.OpenAt(cFlickerOpened, cFlickerColumn);
+  Assert.IsTrue(mWord.Check(cFlickerOpened, cFlickerColumn - 1) = TDpccCloseReason.BeforeWord, 'eine Spalte zurück');
+  Assert.IsTrue(mWord.Shift = TDpccWordShift.None, 'nichts nachgeführt');
+  Assert.AreEqual(10, mWord.WordStart, 'Wortanfang unverändert');
   Assert.AreEqual('Cursor vor dem Wortanfang', TDpccCloseRules.Name(TDpccCloseReason.BeforeWord));
-  // Geöffnet direkt hinter ":=" (Wortanfang 9): Kommen Leerzeichen und Buchstabe dazu, steht zwischen Wortanfang
-  // und Cursor ein Leerzeichen, und die Liste schließt deswegen.
-  mWordStart := mTabs.ColumnToIndex(cWithoutBlank, cColumn);
-  mCharacter := mTabs.ColumnToIndex(cWithLetter, cColumn + 1);
-  Assert.AreEqual(11, mCharacter, 'Cursor hinter dem Buchstaben');
-  Assert.IsTrue(TDpccCloseRules.PopupWord(True, cWithLetter, mWordStart, mCharacter, mIndex) =
-    TDpccCloseReason.NonIdentifier, 'schließt: Zeichen, das kein Bezeichner ist');
-  Assert.AreEqual(' ', string(cWithLetter[mIndex]), 'das Leerzeichen hinter ":="');
+  // An den Zeilenanfang.
+  mWord := TOpenWord.OpenAt(cFlickerOpened, cFlickerColumn);
+  Assert.IsTrue(mWord.Check(cFlickerOpened, 1) = TDpccCloseReason.BeforeWord, 'Zeilenanfang');
+  // Leerzeichen weg und der Cursor steht vor dem Zeilenende: Er wurde bewegt.
+  mWord := TOpenWord.OpenAt(cFlickerOpened, cFlickerColumn);
+  Assert.IsTrue(mWord.Check(cFlickerStripped, cFlickerColumn - 2) = TDpccCloseReason.BeforeWord,
+    'gekürzt und zurückgegangen');
+  Assert.IsTrue(mWord.Shift = TDpccWordShift.None);
+  // Nach dem Nachziehen zurück: vor dem neuen Wortanfang.
+  mWord := TOpenWord.OpenAt(cFlickerOpened, cFlickerColumn);
+  Assert.IsTrue(mWord.Check(cFlickerStripped, cFlickerColumn) = TDpccCloseReason.None);
+  Assert.IsTrue(mWord.Check(cFlickerStripped, cFlickerColumn - 2) = TDpccCloseReason.BeforeWord,
+    'nach dem Nachziehen zurückgegangen');
+  // Andere Zeile: Dort fragt Recheck die Regel für den Leerraum gar nicht.
+  Assert.IsTrue(TDpccCloseRules.PopupWord(False, '', 10, 0, mIndex) = TDpccCloseReason.OtherLine, 'andere Zeile');
+end;
+
+procedure TDpccTypingSequenceTests.ReportedFlickerDeletedTextStillCloses;
+const
+  cWithWord = '  test := Tr';
+  cWithRest = '  test := ; // x';
+var
+  mWord: TOpenWord;
+begin
+  // Rücktaste über Leerzeichen und "=": Es fehlt mehr als Leerraum.
+  mWord := TOpenWord.OpenAt(cFlickerOpened, cFlickerColumn);
+  Assert.IsTrue(mWord.Check('  test :', 9) = TDpccCloseReason.BeforeWord, '"=" gelöscht');
+  Assert.IsTrue(mWord.Shift = TDpccWordShift.None, 'nichts nachgeführt');
+  Assert.AreEqual(10, mWord.WordStart);
+  Assert.AreEqual('', mWord.Lost);
+  // Das getippte Wort und das Leerzeichen davor gelöscht.
+  mWord := TOpenWord.OpenAt(cWithWord, Length(cWithWord) + 1);
+  Assert.AreEqual(10, mWord.WordStart);
+  Assert.IsTrue(mWord.Check(cFlickerStripped, cFlickerColumn - 1) = TDpccCloseReason.BeforeWord, 'Wort gelöscht');
+  Assert.IsTrue(mWord.Shift = TDpccWordShift.None);
+  // Hinter dem Cursor stand Text; jetzt endet die Zeile vor dem Wortanfang.
+  mWord := TOpenWord.OpenAt(cWithRest, cFlickerColumn);
+  Assert.AreEqual(10, mWord.WordStart);
+  Assert.IsTrue(mWord.Check(cFlickerStripped, cFlickerColumn) = TDpccCloseReason.BeforeWord, 'Rest der Zeile gelöscht');
+  // Die Zeile ist kürzer, aber eine andere (Zeile gelöscht, die nächste rückt nach).
+  mWord := TOpenWord.OpenAt(cFlickerOpened, cFlickerColumn);
+  Assert.IsTrue(mWord.Check('  best :=', cFlickerColumn) = TDpccCloseReason.BeforeWord, 'anderer Text');
+  mWord := TOpenWord.OpenAt(cFlickerOpened, cFlickerColumn);
+  Assert.IsTrue(mWord.Check('', cFlickerColumn) = TDpccCloseReason.BeforeWord, 'leere Zeile statt der Zuweisung');
+  // Nach dem Nachziehen weiter gelöscht: schließt.
+  mWord := TOpenWord.OpenAt(cFlickerOpened, cFlickerColumn);
+  Assert.IsTrue(mWord.Check(cFlickerStripped, cFlickerColumn) = TDpccCloseReason.None);
+  Assert.IsTrue(mWord.Check('  test :', 9) = TDpccCloseReason.BeforeWord, 'nach dem Nachziehen "=" gelöscht');
+end;
+
+procedure TDpccTypingSequenceTests.ReportedFlickerWithTabsTheListStaysOpenToo;
+const
+  cTabOpened = #9'test :='#9;
+  cTabStripped = #9'test :=';
+  cMixedOpened = '  test :='#9' ';
+  cIndentOnly = '    ';
+var
+  mWord: TOpenWord;
+  mTabs: TDpccTabStops;
+  mColumn: Integer;
+begin
+  mTabs := TDpccTabStops.Uniform(TDpccTabStops.cDefaultWidth);
+  // Einzug mit Tab, Tab hinter ":=": Der Cursor steht in Spalte 17, das ist Zeichen 9.
+  mColumn := mTabs.IndexToColumn(cTabOpened, Length(cTabOpened));
+  Assert.AreEqual(17, mColumn, 'Spalte hinter dem zweiten Tab');
+  mWord := TOpenWord.OpenAt(cTabOpened, mColumn);
+  Assert.AreEqual(9, mWord.WordStart, 'Wortanfang hinter dem Tab');
+  Assert.IsTrue(mWord.Check(cTabStripped, mColumn) = TDpccCloseReason.None, 'Tab am Zeilenende weg: bleibt offen');
+  Assert.IsTrue(mWord.Shift = TDpccWordShift.Pulled);
+  Assert.AreEqual(8, mWord.WordStart);
+  Assert.AreEqual(#9, mWord.Lost, 'der Tab ist gemerkt');
+  Assert.AreEqual(#9'test :='#9'True', mWord.Committed('True'), 'Übernehmen setzt den Tab wieder davor');
+  // Der Tab steht wieder, ein Buchstabe dahinter.
+  Assert.IsTrue(mWord.Check(cTabOpened + 'T', mColumn + 1) = TDpccCloseReason.None, 'weitergetippt');
+  Assert.IsTrue(mWord.Shift = TDpccWordShift.Restored);
+  Assert.AreEqual(9, mWord.WordStart);
+  Assert.AreEqual(#9'test :='#9'True', mWord.Committed('True'));
+  // Zurückgehen in der Zeile mit Tabs schließt weiter: Spalte 16 ist das Zeichen vor dem zweiten Tab.
+  mWord := TOpenWord.OpenAt(cTabOpened, mColumn);
+  Assert.IsTrue(mWord.Check(cTabOpened, mTabs.IndexToColumn(cTabOpened, 8)) = TDpccCloseReason.BeforeWord,
+    'vor den Tab zurück');
+  // Tab und Leerzeichen hinter ":=": beides fällt weg, beides ist gemerkt.
+  mColumn := mTabs.IndexToColumn(cMixedOpened, Length(cMixedOpened));
+  mWord := TOpenWord.OpenAt(cMixedOpened, mColumn);
+  Assert.AreEqual(11, mWord.WordStart);
+  Assert.IsTrue(mWord.Check(cFlickerStripped, mColumn) = TDpccCloseReason.None, 'Tab und Leerzeichen weg');
+  Assert.AreEqual(9, mWord.WordStart);
+  Assert.AreEqual(#9' ', mWord.Lost);
+  Assert.AreEqual(cMixedOpened + 'True', mWord.Committed('True'));
+  // In zwei Schritten weggefallen: erst das Leerzeichen, dann der Tab.
+  mWord := TOpenWord.OpenAt(cMixedOpened, mColumn);
+  Assert.IsTrue(mWord.Check('  test :='#9, mColumn) = TDpccCloseReason.None, 'erst das Leerzeichen');
+  Assert.AreEqual(' ', mWord.Lost);
+  Assert.IsTrue(mWord.Check(cFlickerStripped, mColumn) = TDpccCloseReason.None, 'dann der Tab');
+  Assert.AreEqual(#9' ', mWord.Lost, 'in der Reihenfolge der Zeile');
+  Assert.AreEqual(cMixedOpened + 'True', mWord.Committed('True'));
+  // Die Zeile bestand nur aus Einzug (vier Leerzeichen, Liste dahinter geöffnet) und ist jetzt leer.
+  mWord := TOpenWord.OpenAt(cIndentOnly, Length(cIndentOnly) + 1);
+  Assert.AreEqual(4, mWord.WordStart);
+  Assert.IsTrue(mWord.Check('', Length(cIndentOnly) + 1) = TDpccCloseReason.None, 'Einzug weg: bleibt offen');
+  Assert.AreEqual(0, mWord.WordStart);
+  Assert.AreEqual(cIndentOnly, mWord.Lost);
+  Assert.AreEqual('    True', mWord.Committed('True'), 'der Eintrag steht wieder im Einzug');
+end;
+
+procedure TDpccTypingSequenceTests.ReportedFlickerABlankTypedBehindTheWordStartStillCloses;
+const
+  cWithLetter = '  test := t';
+var
+  mWord: TOpenWord;
+begin
+  // Geöffnet direkt hinter ":=" (Wortanfang 9), nichts weggefallen: Ein Leerzeichen schließt.
+  mWord := TOpenWord.OpenAt(cFlickerStripped, cFlickerColumn - 1);
+  Assert.AreEqual(9, mWord.WordStart);
+  Assert.IsTrue(mWord.Check(cFlickerOpened, cFlickerColumn) = TDpccCloseReason.NonIdentifier, 'Leerzeichen getippt');
+  Assert.IsTrue(mWord.Shift = TDpccWordShift.None, 'kein Leerraum gemerkt, nichts nachgeführt');
+  Assert.AreEqual(' ', string(cFlickerOpened[mWord.Index]), 'das Leerzeichen hinter ":="');
+  // Ebenso Leerzeichen und Buchstabe auf einmal (Cursor stand hinter dem Zeilenende).
+  mWord := TOpenWord.OpenAt(cFlickerStripped, cFlickerColumn);
+  Assert.AreEqual(9, mWord.WordStart);
+  Assert.IsTrue(mWord.Check(cWithLetter, cFlickerColumn + 1) = TDpccCloseReason.NonIdentifier,
+    'Leerzeichen und Buchstabe');
+  Assert.AreEqual(11, mWord.Character, 'Cursor hinter dem Buchstaben');
+  Assert.AreEqual(' ', string(cWithLetter[mWord.Index]));
+  // Leerraum weggefallen, dann hinter dem Zeilenende ein Leerzeichen getippt: Das erste ist das zurückgeschriebene,
+  // das zweite ist getippt und schließt.
+  mWord := TOpenWord.OpenAt(cFlickerOpened, cFlickerColumn);
+  Assert.IsTrue(mWord.Check(cFlickerStripped, cFlickerColumn) = TDpccCloseReason.None);
+  Assert.IsTrue(mWord.Check(cFlickerOpened + ' ', cFlickerColumn + 1) = TDpccCloseReason.NonIdentifier,
+    'zweites Leerzeichen');
+  Assert.IsTrue(mWord.Shift = TDpccWordShift.Restored);
+  Assert.AreEqual(11, mWord.Index, 'das zweite Leerzeichen');
 end;
 
 initialization

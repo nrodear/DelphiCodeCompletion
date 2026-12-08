@@ -7,7 +7,13 @@
 //   - Weitertippen: EditorViewModified und ein Zeitgeber (für Cursorbewegungen)
 //     lesen die aktuelle Zeile und filtern neu.
 //   - Schließen (#414): Cursor verlässt das Wort oder die Zeile, Editor verliert
-//     den Fokus, IDE wird inaktiv, Editor scrollt, Ansicht wechselt.
+//     den Fokus, IDE wird inaktiv, Editor scrollt, Ansicht wechselt. Die Zeile im Protokoll nennt beim Verlassen des
+//     Worts Spalte, Zeichen, Wortanfang und Zeilenlänge.
+//   - Leerraum am Zeilenende: Nimmt der Editor Leerzeichen oder Tabs vor dem Wortanfang aus der Zeile
+//     ("  test := " + Strg+Leer, kurz danach fehlt das letzte Leerzeichen im Puffer), bleibt die Liste offen
+//     (TDpccCloseRules.TrailingBlanks in Recheck): Der Wortanfang rückt auf das Zeilenende, die laufende Anfrage
+//     bleibt gültig (kein neues Präfix, keine neue Anfrage), und das Übernehmen setzt den Leerraum wieder vor den
+//     Eintrag (FOpen.Lost, dpcc.IDE.Completion.EditorCommit).
 //   - Tasten: Nur solange das Popup offen ist, nimmt es über den gemeinsamen
 //     Tastatur-Hook (dpcc.IDE.Foundation.KeyHook) ↑ ↓ Bild↑ Bild↓ Pos1 Ende Enter Tab Esc
 //     ohne Umschalt/Strg/Alt entgegen; sonst gehen alle Tasten an den Editor.
@@ -85,8 +91,12 @@ type
     /// <summary>IDE inaktiv, anderes Fenster im Fokus, gescrollt, Größe geändert (#414): schließt; True dann.
     /// </summary>
     function WindowLeft: Boolean;
-    /// <summary>Cursor hat das Wort verlassen: übernehmen über ein Commit-Zeichen (#429) oder schließen.</summary>
-    procedure LeaveWord(AReason: TDpccCloseReason; const ALineText: string; AIndex, ACharacter: Integer);
+    /// <summary>Cursor hat das Wort verlassen: übernehmen über ein Commit-Zeichen (#429) oder schließen. AColumn:
+    /// Spalte des Cursors im Editor (fürs Protokoll).</summary>
+    procedure LeaveWord(AReason: TDpccCloseReason; const ALineText: string; AIndex, ACharacter, AColumn: Integer);
+    /// <summary>Leerraum am Zeilenende vor dem Wortanfang nachführen (TDpccCloseRules.TrailingBlanks) und die
+    /// Zeile fürs Protokoll schreiben. Nur in der Zeile der Liste.</summary>
+    procedure FollowBlanks(const ALineText: string; ACharacter, AColumn: Integer);
     /// <summary>Neues Präfix: lokal weiterfiltern, bei Bedarf im Hintergrund neu fragen.</summary>
     procedure Refilter(const ALineText: string; ALine, ACharacter: Integer);
     procedure TimerTick(Sender: TObject);
@@ -840,11 +850,22 @@ begin
 end;
 
 procedure TDpccEditorCompletion.LeaveWord(AReason: TDpccCloseReason; const ALineText: string; AIndex,
-  ACharacter: Integer);
+  ACharacter, AColumn: Integer);
+var
+  mPlace: string;
 begin
+  // Stelle fürs Protokoll, ohne Text der Zeile: Spalte wie im Editor (ab 1), Zeichen und Wortanfang 0-basiert.
+  // Steht die Spalte hinter dem Zeilenende, ist das Zeichen auf die Zeilenlänge begrenzt.
+  mPlace := Format(' (Spalte %d, Zeichen %d, Wortanfang %d, Zeilenlänge %d)', [AColumn, ACharacter, FOpen.WordStart,
+    Integer(Length(ALineText))]);
+  // Andere Zeile: Recheck liest deren Text nicht; es zählen die Zeilen.
+  if (AReason = TDpccCloseReason.OtherLine) and (FOpen.View <> nil) then
+  begin
+    mPlace := Format(' (Zeile %d statt %d, Spalte %d)', [FOpen.View.CursorPos.Line, FOpen.Line, AColumn]);
+  end;
   if AReason <> TDpccCloseReason.NonIdentifier then
   begin
-    Log('Vervollständigung geschlossen: ' + TDpccCloseRules.Name(AReason));
+    Log('Vervollständigung geschlossen: ' + TDpccCloseRules.Name(AReason) + mPlace);
     Close;
     Exit;
   end;
@@ -862,8 +883,25 @@ begin
     ActiveChanged;
     Exit;
   end;
-  Log(Format('Vervollständigung geschlossen: Zeichen #%d getippt', [Ord(ALineText[AIndex])]));
+  Log(Format('Vervollständigung geschlossen: Zeichen #%d getippt', [Ord(ALineText[AIndex])]) + mPlace);
   Close;
+end;
+
+procedure TDpccEditorCompletion.FollowBlanks(const ALineText: string; ACharacter, AColumn: Integer);
+var
+  mWordStart: Integer;
+begin
+  mWordStart := FOpen.WordStart;
+  case TDpccCloseRules.TrailingBlanks(FOpen.LineText, ALineText, ACharacter, FOpen.WordStart, FOpen.Lost) of
+    TDpccWordShift.Pulled:
+      Log(Format('Vervollständigung: Leerraum am Zeilenende entfernt (gemerkt %d Zeichen), Liste bleibt offen; ' +
+        'Wortanfang von %d auf %d (Spalte %d, Zeichen %d, Zeilenlänge %d)', [Integer(Length(FOpen.Lost)), mWordStart,
+        FOpen.WordStart, AColumn, ACharacter, Integer(Length(ALineText))]));
+    TDpccWordShift.Restored:
+      Log(Format('Vervollständigung: Leerraum am Zeilenende steht wieder; Wortanfang von %d auf %d (Spalte %d, ' +
+        'Zeichen %d, Zeilenlänge %d)', [mWordStart, FOpen.WordStart, AColumn, ACharacter,
+        Integer(Length(ALineText))]));
+  end;
 end;
 
 procedure TDpccEditorCompletion.Refilter(const ALineText: string; ALine, ACharacter: Integer);
@@ -908,14 +946,18 @@ begin
   begin
     mLineText := TDpccEditorBuffer.LineText(FOpen.View, mCursor.Line);
     mCharacter := TLspSession.ColumnToIndex(mLineText, mCursor.Col, TDpccEditorBuffer.TabStops(FOpen.View.Buffer));
+    // Hat der Editor nur Leerraum am Zeilenende vor dem Wortanfang entfernt, ist das kein „vor dem Wortanfang“.
+    FollowBlanks(mLineText, mCharacter, mCursor.Col);
   end;
   // Andere Zeile, Cursor vor dem Wortanfang oder ein Zeichen, das kein Bezeichner ist: Wort verlassen.
   mReason := TDpccCloseRules.PopupWord(mCursor.Line = FOpen.Line, mLineText, FOpen.WordStart, mCharacter, mIndex);
   if mReason <> TDpccCloseReason.None then
   begin
-    LeaveWord(mReason, mLineText, mIndex, mCharacter);
+    LeaveWord(mReason, mLineText, mIndex, mCharacter, mCursor.Col);
     Exit;
   end;
+  // Stand der Zeile für den nächsten Abgleich.
+  FOpen.LineText := mLineText;
   Refilter(mLineText, mCursor.Line, mCharacter);
   ActiveChanged;
 end;

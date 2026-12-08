@@ -31,9 +31,10 @@ type
     function CaretRect(out AWindow: HWND; out ARect: TRect): Boolean;
     /// <summary>Einstellungen der Liste in Popup und Ablauf übernehmen (vor jedem Öffnen).</summary>
     procedure ApplyOptions;
-    /// <summary>Popup am Wortanfang verankern (ACaret: Caret-Rechteck) und die offene Stelle merken.</summary>
+    /// <summary>Popup am Wortanfang verankern (ACaret: Caret-Rechteck) und die offene Stelle merken; ALineText:
+    /// Zeile beim Öffnen.</summary>
     procedure Anchor(const AView: IOTAEditView; AWindow: HWND; ACaret: TRect; ALine, AWordStart: Integer;
-      const APrefix: string);
+      const ALineText, APrefix: string);
     /// <summary>Verzögertes Öffnen vormerken (ARG-046); DelayTimerTick ruft Invoke mit ASource wieder auf.</summary>
     procedure StartDelay(const AView: IOTAEditView; ALine, ACharacter: Integer; AWindow: HWND;
       ASource: TDpccCompletionSource);
@@ -228,7 +229,7 @@ begin
 end;
 
 procedure TDpccEditorCompletionOpen.Anchor(const AView: IOTAEditView; AWindow: HWND; ACaret: TRect; ALine,
-  AWordStart: Integer; const APrefix: string);
+  AWordStart: Integer; const ALineText, APrefix: string);
 begin
   // Das Popup beginnt am Wortanfang, nicht am Caret.
   FPopup.Canvas.Font := FPopup.Font;
@@ -239,6 +240,9 @@ begin
   FOpen.Line := ALine;
   FOpen.WordStart := AWordStart;
   FOpen.Opened := WindowState(AView, AWindow, AWindow);
+  // Für den Abgleich des Leerraums am Zeilenende (TDpccCloseRules.TrailingBlanks).
+  FOpen.LineText := ALineText;
+  FOpen.Lost := '';
 end;
 
 function TDpccEditorCompletionOpen.Invoke(const AView: IOTAEditView): Boolean;
@@ -338,14 +342,15 @@ begin
   FCall.Opened := False;
   ApplyStyle(mAnchor);
   ApplyOptions;
-  Anchor(AView, mWindow, mAnchor, mCursor.Line, mWordStart, mContext.Prefix);
+  Anchor(AView, mWindow, mAnchor, mCursor.Line, mWordStart, mLineText, mContext.Prefix);
   // Ohne Datei- und Bezeichnernamen: Das Diagnoselog soll weitergegeben werden können (#647). Seit LOG1 als Zeile der
-  // Kette; das Ergebnis schreibt der Controller (Completed).
+  // Kette; das Ergebnis schreibt der Controller (Completed). Spalte und Zeilenlänge zeigen, ob der Cursor hinter dem
+  // Zeilenende steht (Spalte größer als die Zeile lang ist; das Zeichen ist dann auf die Zeilenlänge begrenzt).
   if TDpccFlow.Enabled then
   begin
-    TDpccFlow.Step(mFlow, TDpccFlowArea.Completion, Format('Anfrage (%s%s): Zeile %d, Zeichen %d, Präfix %d Zeichen',
-      [ExtractFileExt(mContext.FileName), cSourceNames[ASource], mContext.Line + 1, mContext.Character,
-      Length(mContext.Prefix)]));
+    TDpccFlow.Step(mFlow, TDpccFlowArea.Completion, Format('Anfrage (%s%s): Zeile %d, Zeichen %d, Präfix %d Zeichen' +
+      ', Spalte %d, Zeilenlänge %d', [ExtractFileExt(mContext.FileName), cSourceNames[ASource], mContext.Line + 1,
+      mContext.Character, Integer(Length(mContext.Prefix)), Integer(mCursor.Col), Integer(Length(mLineText))]));
   end;
   // Code-Vorlagen der IDE (T3): Einstellung vor der Anfrage, nie ein Lesen in der Anfrage.
   PrepareTemplates;
