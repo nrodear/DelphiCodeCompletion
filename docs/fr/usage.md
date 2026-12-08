@@ -224,6 +224,11 @@ Pendant la saisie, dpcc filtre lui-même la liste existante, sans nouvelle requ�
 4. sous-chaîne,
 5. sous-séquence.
 
+Là où une déclaration commence (sous un en-tête de routine, après le `;` d'une déclaration, après `implementation`),
+aucun identificateur existant n'est valable. Un mot-clé de la position dont le nom commence par la saisie y passe donc
+avant tous les autres résultats et est présélectionné : `v` sélectionne `var`, `b` et `be` sélectionnent `begin`. Cela
+ne vaut pas directement après `var`, `const` et `type`, où suit un nom.
+
 S'y ajoutent, selon les réglages :
 
 - Les **favoris** passent avant tous les autres s'ils correspondent à la saisie.
@@ -247,6 +252,11 @@ S'y ajoutent, selon les réglages :
   `and` (`if X = 1 and |`), pour des surcharges aux types différents pour un ensemble ou un tableau en argument,
   pour Variant, les propriétés par défaut et après des expressions comme `F(X)[`. Dans les conditions, dpcc ne
   propose pas de conversions.
+
+  Directement après `:=`, les valeurs du type attendu sont tout en haut, même sans lettre saisie : pour une
+  énumération ses valeurs, pour Boolean `False` et `True` (avec une lettre, la valeur qui commence ainsi : `t`
+  sélectionne `True`). La variable cible de l'affectation reste dans la liste, mais vient après les autres entrées
+  qui conviennent.
 - **Membres hérités** : sans début saisi, les membres propres viennent d'abord, puis un groupe
   « Inherited from … » (hérité de …) par ancêtre.
 - **Mode de liste** : au choix, dans les listes des membres après « . », les entrées sans correspondance restent

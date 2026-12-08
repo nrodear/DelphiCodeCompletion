@@ -23,6 +23,14 @@ type
     /// eingebundenen Units, auch wenn deren Schreibweise genauer passt; darin weiter die Schreibweise.</summary>
     [Test]
     procedure ValidEntriesBeforeImportsAtSameStart;
+    /// <summary>Schlüsselwort am Anfang einer Deklaration (Preselect): vor allen anderen Treffern, auch vor dem
+    /// Eintrag, der genau so heißt wie das Getippte; nur solange sein Name mit dem Getippten beginnt.</summary>
+    [Test]
+    procedure PreselectedKeywordLeadsWhileItStartsWithTheTypedText;
+    /// <summary>Zielvariable einer Zuweisung (AssignTarget): hinter den übrigen passenden Einträgen, vor den nicht
+    /// passenden; ganz getippt als genauer Treffer wieder vorn.</summary>
+    [Test]
+    procedure AssignTargetFollowsTheOtherFittingEntries;
     [Test]
     procedure ServerGroupHeaderAndActionLast;
     /// <summary>Code-Vorlagen der IDE (T3): bei gleichem Namensanfang hinter Schlüsselwörtern und Symbolen ohne
@@ -445,6 +453,54 @@ begin
   // Ohne Importe entscheidet weiter die Schreibweise.
   Items := [Used('Pred', 0, 5, TDpccItemKind.Function_), Used('printf', 1, 5, TDpccItemKind.Function_)];
   Assert.AreEqual('printf,Pred', Names(Items, TDpccRanking.Order(Items, 'pr', TDpccRankOptions.Defaults)));
+end;
+
+procedure TDpccRankingTests.PreselectedKeywordLeadsWhileItStartsWithTheTypedText;
+var
+  Items: TDpccCompletionItems;
+begin
+  // "b" am Anfang einer Deklaration: das halb getippte Wort als Variable, ein Aufzählungswert, das Schlüsselwort.
+  Items := [Used('b', 0, 1, TDpccItemKind.Variable), Used('bmCash', 1, 5, TDpccItemKind.EnumMember),
+    Used('begin', 2, 0, TDpccItemKind.Keyword), Used('give', 3, 5, TDpccItemKind.Function_)];
+  // Ohne Preselect (Anfang einer Anweisung): der genaue Treffer vorn, begin nicht.
+  Assert.IsTrue(Names(Items, TDpccRanking.Order(Items, 'b', TDpccRankOptions.Defaults)).StartsWith('b,'),
+    Names(Items, TDpccRanking.Order(Items, 'b', TDpccRankOptions.Defaults)));
+  Items[2].Preselect := True;
+  Assert.AreEqual('begin,b,bmCash', Names(Items, TDpccRanking.Order(Items, 'b', TDpccRankOptions.Defaults)));
+  Assert.IsTrue(Names(Items, TDpccRanking.Order(Items, 'be', TDpccRankOptions.Defaults)).StartsWith('begin'),
+    Names(Items, TDpccRanking.Order(Items, 'be', TDpccRankOptions.Defaults)));
+  // Das Getippte steht nur mitten im Schlüsselwort: kein Vorrang vor dem Namensanfang.
+  Assert.IsTrue(Names(Items, TDpccRanking.Order(Items, 'gi', TDpccRankOptions.Defaults)).StartsWith('give,begin'),
+    Names(Items, TDpccRanking.Order(Items, 'gi', TDpccRankOptions.Defaults)));
+end;
+
+procedure TDpccRankingTests.AssignTargetFollowsTheOtherFittingEntries;
+
+  function Typed(const AName: string; ARank, AScope: Integer; AFits: Boolean): TDpccCompletionItem;
+  begin
+    Result := Used(AName, ARank, AScope, TDpccItemKind.Variable);
+    Result.ExpectedType := 'Boolean';
+    Result.Fits := AFits;
+  end;
+
+var
+  Items: TDpccCompletionItems;
+begin
+  // "test := |": die lokale Variable selbst, ein Feld, ein Wert des Typs, ein Feld, das nicht passt.
+  Items := [Typed('test', 0, 1, True), Typed('TestMode', 1, 3, True), Typed('True', 2, 5, True),
+    Typed('Tag', 3, 3, False)];
+  Items[2].Ordinal := 2;
+  // Ohne Markierung steht der nähere Bereich vorn.
+  Assert.AreEqual('#,True,test,TestMode,#,Tag', Names(Items, TDpccRanking.Order(Items, 't',
+    TDpccRankOptions.Defaults)));
+  Items[0].AssignTarget := True;
+  Assert.AreEqual('#,True,TestMode,test,#,Tag', Names(Items, TDpccRanking.Order(Items, 't',
+    TDpccRankOptions.Defaults)));
+  Assert.AreEqual('#,True,TestMode,test,#,Tag', Names(Items, TDpccRanking.Order(Items, '',
+    TDpccRankOptions.Defaults)));
+  // Ganz getippt: der genaue Treffer vor dem Namensanfang.
+  Assert.IsTrue(Names(Items, TDpccRanking.Order(Items, 'test', TDpccRankOptions.Defaults)).StartsWith(
+    '#,test,TestMode'), Names(Items, TDpccRanking.Order(Items, 'test', TDpccRankOptions.Defaults)));
 end;
 
 function Template(const AName: string): TDpccCompletionItem;

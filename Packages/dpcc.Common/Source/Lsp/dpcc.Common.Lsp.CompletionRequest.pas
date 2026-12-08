@@ -73,6 +73,11 @@ type
     Place: TCompletionPlace;
     /// <summary>Bei Scope: genauere Stelle für die Schlüsselwörter (#31), z. B. hinter einem Routinenkopf.</summary>
     Spot: TCompletionSpot;
+    /// <summary>Bei Scope: Hier beginnt eine Deklaration (Place Declaration, davor endet eine mit ";" oder beginnt
+    /// der Teil mit implementation bzw. interface). Ein vorhandener Bezeichner gilt dort nicht, nur ein neuer Name
+    /// oder ein Schlüsselwort der Stelle; passende Schlüsselwörter tragen deshalb Preselect. Nicht direkt hinter
+    /// var, const und type: Dort muss ein Name folgen.</summary>
+    DeclarationStart: Boolean;
     /// <summary>Typargument nach "TFoo&lt;" (#450): Position des Typnamens und aktiver Typparameter (0-basiert).
     /// Collect löscht Generic wieder, wenn der Name kein generischer Typ ist.</summary>
     Generic: Boolean;
@@ -126,6 +131,14 @@ type
     Expected: string;
     /// <summary>Eintrag passt zu Expected.</summary>
     Fits: Boolean;
+    /// <summary>Zielvariable der Zuweisung, deren rechte Seite hier beginnt ("Fertig := |" bietet auch Fertig an),
+    /// wenn der erwartete Typ eigene Werte hat (Aufzählung, Boolean): steht hinter den übrigen passenden Einträgen
+    /// (data.target). False bei anderen Einträgen und sobald ihr Name ganz getippt ist.</summary>
+    AssignTarget: Boolean;
+    /// <summary>An der Stelle vorzuwählen (LSP preselect): Schlüsselwort am Anfang einer Deklaration
+    /// (TCompletionContext.DeclarationStart), dessen Name mit dem Getippten beginnt. dpcc stellt es vor die
+    /// Bezeichner, die dort nur daneben stehen.</summary>
+    Preselect: Boolean;
     /// <summary>Bedingung der Deklaration ("WIN64", "platform"); '' = immer (#476).</summary>
     Condition: string;
     /// <summary>Feld im varianten Teil eines Records: Marken seines Zweigs ("0", "1 › 0", #846); '' = keiner.

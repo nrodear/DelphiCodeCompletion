@@ -238,7 +238,8 @@ type
     /// <summary>Mitglieder von Helpern für ATypes (Typ und Vorfahren, nächster zuerst) aus nicht eingebundenen
     /// Units (#456) mit uses-Eintrag, hinter den übrigen Mitgliedern.</summary>
     procedure AddHelpersFromOtherUnits(const ATypes: TArray<TResolvedSymbol>);
-    /// <summary>Schlüsselwörter (#31) mit PenaltyKeyword.</summary>
+    /// <summary>Schlüsselwörter (#31) mit PenaltyKeyword; am Anfang einer Deklaration (DeclarationStart des
+    /// Kontexts) tragen die, deren Name mit dem Getippten beginnt, Preselect.</summary>
     procedure AddKeywords(const AWords: TArray<string>);
     /// <summary>Namen des eigenen Bereichs, die gleichnamige Deklarationen aus uses verdecken (#488): vor dem
     /// Senden der ersten Stufe vermerken, die zweite bringt diese Namen nicht mehr.</summary>
@@ -2805,10 +2806,21 @@ end;
 procedure TCompletionCollector.AddKeywords(const AWords: TArray<string>);
 var
   mWord: string;
+  mLead: Boolean;
+  mScored: TScoredItem;
 begin
+  // Am Anfang einer Deklaration gilt kein vorhandener Bezeichner: Ein Schlüsselwort, das mit dem Getippten beginnt,
+  // ist dort vorzuwählen ("v" vor dem Rumpf meint var, nicht eine Konstante auf V).
+  mLead := FContext.DeclarationStart and (FContext.Filter = TCompletionFilter.Any) and (FContext.Prefix <> '');
   for mWord in AWords do
   begin
-    Add(mWord, '', cKindKeyword, cPenaltyKeyword, Default(TResolvedSymbol));
+    if Add(mWord, '', cKindKeyword, cPenaltyKeyword, Default(TResolvedSymbol)) and mLead and
+      mWord.StartsWith(FContext.Prefix, True) then
+    begin
+      mScored := FList[FList.Count - 1];
+      mScored.Item.Preselect := True;
+      FList[FList.Count - 1] := mScored;
+    end;
   end;
 end;
 

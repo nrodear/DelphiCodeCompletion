@@ -17,6 +17,14 @@
 //   - Werte einer erwarteten Aufzählung (#448) stehen in der passenden Gruppe
 //     zuerst, ohne Präfix in Deklarationsreihenfolge (Ordinal), auch vor
 //     Gelerntem.
+//     False und True nach ":=" zu einem Boolean zählen wie solche Werte.
+//   - Zielvariable einer Zuweisung (AssignTarget, "Fertig := |" bietet auch Fertig an): bei gleicher Treffergüte
+//     hinter den übrigen passenden Einträgen; sie bleibt in der Liste, und ganz getippt steht sie als genauer
+//     Treffer wieder vorn.
+//   - Am Anfang einer Deklaration (Preselect vom Server) gilt kein vorhandener Bezeichner: Ein Schlüsselwort, dessen
+//     Name mit dem Getippten beginnt, steht vor allen anderen Treffern seiner Gruppe und ist damit vorgewählt
+//     ("v" vor dem Rumpf wählt var, "b" und "be" wählen begin), auch vor einem Eintrag, der genau so heißt wie das
+//     Getippte.
 //   - Angeheftete Einträge („Alle Werte einfügen“, #449) passen immer. Ohne
 //     Präfix stehen sie ganz oben; mit Präfix hinter den Treffern, damit Enter
 //     nach "skC" den Wert übernimmt und nicht alle Zweige.
@@ -465,6 +473,7 @@ type
     function CompareKind(A, B: Integer): Integer;
     function CompareGroup(A, B: Integer): Integer;
     function CompareGrouped(A, B: Integer): Integer;
+    function LeadRank(AIndex: Integer): Integer;
     function CompareScored(A, B: Integer): Integer;
     function Compare(A, B: Integer): Integer;
     function NeedsHeader(const AItem, APrevious: TDpccCompletionItem; AIsFirst: Boolean;
@@ -607,7 +616,12 @@ end;
 /// Gelerntes zuerst.</summary>
 function TRanker.CompareGrouped(A, B: Integer): Integer;
 begin
-  Result := ScopeRank(FItems[A]) - ScopeRank(FItems[B]);
+  // Die Zielvariable der Zuweisung hinter den übrigen passenden Einträgen.
+  Result := Ord(FItems[A].AssignTarget) - Ord(FItems[B].AssignTarget);
+  if Result = 0 then
+  begin
+    Result := ScopeRank(FItems[A]) - ScopeRank(FItems[B]);
+  end;
   if Result = 0 then
   begin
     Result := FItems[A].Depth - FItems[B].Depth;
@@ -657,13 +671,34 @@ begin
   end;
 end;
 
-/// <summary>Güte (Stufe), dann Gültigkeit ohne Zutun vor Code-Vorlagen der IDE vor Einträgen aus nicht
-/// eingebundenen Units, dann die Schreibweise, dann Bereich (#488), dann Gelerntes (#418).</summary>
+/// <summary>0 für ein Schlüsselwort am Anfang einer Deklaration (Preselect), dessen Name mit dem Getippten beginnt:
+/// Dort gilt kein vorhandener Bezeichner, es steht vor allen anderen Treffern. 1 sonst.</summary>
+function TRanker.LeadRank(AIndex: Integer): Integer;
+begin
+  Result := 1;
+  if FItems[AIndex].Preselect and not FNoPattern and
+    (MatchTier(FScores[AIndex]) >= TDpccCompletionMatcher.cScorePrefix) then
+  begin
+    Result := 0;
+  end;
+end;
+
+/// <summary>Vorzuwählendes Schlüsselwort (LeadRank), dann Güte (Stufe), darin die Zielvariable der Zuweisung
+/// zuletzt, dann Gültigkeit ohne Zutun vor Code-Vorlagen der IDE vor Einträgen aus nicht eingebundenen Units, dann
+/// die Schreibweise, dann Bereich (#488), dann Gelerntes (#418).</summary>
 function TRanker.CompareScored(A, B: Integer): Integer;
 begin
+  Result := LeadRank(A) - LeadRank(B);
   // Bei gleichem Namensanfang schlägt die Gültigkeit (lokal, eingebunden, Schlüsselwort der Stelle) die Feinheit
   // der Schreibweise: "pr" bringt Pred aus System vor printf aus einer nicht eingebundenen Unit.
-  Result := MatchTier(FScores[B]) - MatchTier(FScores[A]);
+  if Result = 0 then
+  begin
+    Result := MatchTier(FScores[B]) - MatchTier(FScores[A]);
+  end;
+  if Result = 0 then
+  begin
+    Result := Ord(FItems[A].AssignTarget) - Ord(FItems[B].AssignTarget);
+  end;
   if Result = 0 then
   begin
     Result := ValidityTier(FItems[A]) - ValidityTier(FItems[B]);

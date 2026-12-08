@@ -211,6 +211,11 @@ Beim Weitertippen filtert dpcc die vorhandene Liste selbst, ohne neue Anfrage. R
 4. Teilstring,
 5. Teilfolge.
 
+Wo eine Deklaration beginnt (unter einem Routinenkopf, nach dem `;` einer Deklaration, nach `implementation`), gilt
+kein vorhandener Bezeichner. Ein Schlüsselwort der Stelle, dessen Name mit dem Getippten beginnt, steht dort deshalb
+vor allen anderen Treffern und ist vorgewählt: `v` wählt `var`, `b` und `be` wählen `begin`. Direkt hinter `var`,
+`const` und `type` gilt das nicht, dort folgt ein Name.
+
 Dazu kommen, je nach Einstellung:
 
 - **Favoriten** stehen vor allen anderen, wenn sie zum Getippten passen.
@@ -233,6 +238,10 @@ Dazu kommen, je nach Einstellung:
   Wo der Typ unklar ist, gilt keiner und die Liste bleibt ungruppiert: nach einem Vergleich vor `and`
   (`if X = 1 and |`), bei Überladungen mit verschiedenen Typen für eine Menge oder ein Array im Argument, bei
   Variant, Default-Properties und hinter Ausdrücken wie `F(X)[`. In Bedingungen bietet dpcc keine Umwandlungen an.
+
+  Direkt nach `:=` stehen die Werte des erwarteten Typs ganz oben, schon ohne getippten Buchstaben: bei einer
+  Aufzählung ihre Werte, bei Boolean `False` und `True` (mit Buchstaben der Wert, der so beginnt: `t` wählt `True`).
+  Die Zielvariable der Zuweisung bleibt in der Liste, steht aber hinter den übrigen passenden Einträgen.
 - **Geerbte Member**: Ohne getippten Anfang stehen die eigenen Member zuerst, dann je Vorfahr eine Gruppe
   „Geerbt von …“.
 - **Listenmodus**: Wahlweise bleiben in Mitgliederlisten nach „.“ beim Tippen auch Einträge ohne Treffer sichtbar.

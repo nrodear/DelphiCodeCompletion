@@ -10,6 +10,10 @@
 // entfernen und das [Ignore] der Erwartung löschen.
 // Die Reihenfolge hier ist die des Servers. Was der Entwickler in der IDE sieht, ordnet das Plugin neu; das prüft
 // dpcc.Core.Completion.TypingSequence.Tests.
+// Zwei Regeln gelten über die Abfolge hinaus und haben eigene Tests ("Rule…"): Am Anfang einer Deklaration trägt
+// das Schlüsselwort, das mit dem Getippten beginnt, preselect (das Plugin stellt es nach vorn); direkt nach ":="
+// stehen die Werte des erwarteten Typs vorn (Aufzählung, Boolean) und die Zielvariable hinter den übrigen passenden
+// Einträgen.
 
 interface
 
@@ -33,10 +37,11 @@ const
   cFindingLocalOrder =
     'Befund: bei "t" im Rumpf reiht der Server das geerbte Feld Tag vor die lokale Variable test (das Plugin ' +
     'stellt test nach vorn)';
-  cFindingTrueOrder =
-    'Befund: bei "t" nach ":=" steht die Variable test selbst vor True';
-  cFindingTrueFalseWithoutLetter =
-    'Befund: nach ":= " ohne Buchstaben fehlen True und False; eingebaute Namen kommen erst mit einem Buchstaben';
+
+  // Getippter Text für die Regeln über die Abfolge hinaus: zwei lokale Variablen einer Aufzählung bzw. Integer und
+  // die Zuweisung an die zuerst deklarierte, bis hinter ":= ".
+  cTypedEnumAssignment = 'var' + cBreak + '  mode, style: TextStyle;' + cBreak + 'begin' + cBreak + '  mode := ';
+  cTypedIntegerAssignment = 'var' + cBreak + '  count, other: Integer;' + cBreak + 'begin' + cBreak + '  count := ';
 
 type
   [TestFixture]
@@ -171,27 +176,46 @@ type
     /// <summary>Bei tr steht True vorn; bei f entsprechend False.</summary>
     [Test]
     procedure Step9TrueLeadsForTr;
-    /// <summary>Erwartung: True steht schon bei t vorn.</summary>
-    [Test]
-    [Ignore(cFindingTrueOrder)]
-    procedure Step9TrueLeadsForT;
-    /// <summary>Heute: bei t steht die Variable test selbst vor True.</summary>
-    [Test]
-    procedure Step9TodayAssignedVariablePrecedesTrueForT;
-    /// <summary>Erwartung: nach ":= " ohne Buchstaben stehen True und False vorn.</summary>
-    [Test]
-    [Ignore(cFindingTrueFalseWithoutLetter)]
-    procedure Step9TrueAndFalseLeadWithoutALetter;
-    /// <summary>Heute: ohne Buchstaben fehlen True und False, vorn stehen die passenden Namen des Projekts.
+    /// <summary>True steht schon bei t vorn; die Variable test selbst steht hinter den übrigen passenden Einträgen.
     /// </summary>
     [Test]
-    procedure Step9TodayTrueAndFalseMissingWithoutALetter;
+    procedure Step9TrueLeadsForT;
+    /// <summary>Nach ":=" und ":= " ohne Buchstaben stehen False und True vorn.</summary>
+    [Test]
+    procedure Step9TrueAndFalseLeadWithoutALetter;
 
     { Schritt 10: Semikolon }
 
     /// <summary>Das Semikolon am Ende bringt als Auslöser keine Einträge.</summary>
     [Test]
     procedure Step10SemicolonBringsNoEntries;
+
+    { Regel 1 über die Abfolge hinaus: Schlüsselwort am Anfang einer Deklaration }
+
+    /// <summary>Am Anfang einer Deklaration (unter dem Kopf, nach dem var-Abschnitt) trägt das Schlüsselwort, das
+    /// mit dem Getippten beginnt, preselect: var, begin, procedure, const, type. Bezeichner tragen es nie.</summary>
+    [Test]
+    procedure RuleKeywordAtADeclarationStartIsMarkedForPreselection;
+    /// <summary>Kein preselect, wo ein Name folgen muss (direkt hinter var) und wo Bezeichner gelten (im Rumpf, auch
+    /// nach einer Anweisung): Dort bleibt die lokale Variable vor to, try und then.</summary>
+    [Test]
+    procedure RuleNoPreselectionBehindVarAndInTheBody;
+
+    { Regel 2 über die Abfolge hinaus: Werte des erwarteten Typs nach ":=" }
+
+    /// <summary>Aufzählung: die Werte vorn, die Zielvariable als data.target hinter der anderen passenden Variable.
+    /// </summary>
+    [Test]
+    procedure RuleEnumValuesLeadAndTheTargetFollows;
+    /// <summary>Integer hat keine eigenen Werte: kein True oder False ohne Buchstaben, kein data.target, die
+    /// Zielvariable bleibt vor der später deklarierten.</summary>
+    [Test]
+    procedure RuleIntegerAssignmentStaysAsItWas;
+    /// <summary>Boolean: False und True kommen als Werte nur, wenn ihr Name mit dem Getippten beginnt; bei "e"
+    /// bleiben sie gewöhnliche Einträge. Ist die Zielvariable ganz getippt, steht sie vorn. Ein zusammengesetztes
+    /// Ziel ("Self.TestMode := ") bekommt die Werte, aber kein data.target.</summary>
+    [Test]
+    procedure RuleBooleanValuesOnlyByTheirStartAndTheTargetWhenTypedInFull;
   end;
 
 implementation
@@ -262,6 +286,55 @@ begin
     (TJSONObject(AItem.GetValue('data')).GetValue('fits') is TJSONTrue);
 end;
 
+/// <summary>Der Eintrag ist die Zielvariable der Zuweisung (data.target = true).</summary>
+function IsTarget(AItem: TJSONObject): Boolean;
+begin
+  Result := (AItem <> nil) and (AItem.GetValue('data') is TJSONObject) and
+    (TJSONObject(AItem.GetValue('data')).GetValue('target') is TJSONTrue);
+end;
+
+/// <summary>Der Eintrag ist ein Wert des erwarteten Typs (data.ordinal gesetzt).</summary>
+function IsValue(AItem: TJSONObject): Boolean;
+begin
+  Result := (AItem <> nil) and (AItem.GetValue<Integer>('data.ordinal', 0) > 0);
+end;
+
+/// <summary>Der Eintrag ist zur Vorwahl bestimmt (preselect = true).</summary>
+function IsPreselected(AItem: TJSONObject): Boolean;
+begin
+  Result := (AItem <> nil) and (AItem.GetValue('preselect') is TJSONTrue);
+end;
+
+/// <summary>labels der Einträge mit preselect, durch Leerzeichen getrennt; '' ohne.</summary>
+function Preselected(AAnswer: TJSONObject): string;
+var
+  mIndex: Integer;
+begin
+  Result := '';
+  for mIndex := 0 to AnswerCount(AAnswer) - 1 do
+  begin
+    if IsPreselected(AnswerItems(AAnswer).Items[mIndex] as TJSONObject) then
+    begin
+      Result := Trim(Result + ' ' + AnswerLabel(AAnswer, mIndex));
+    end;
+  end;
+end;
+
+/// <summary>Stelle des letzten Eintrags, der zum erwarteten Typ passt; -1 ohne.</summary>
+function LastFitting(AAnswer: TJSONObject): Integer;
+var
+  mIndex: Integer;
+begin
+  Result := -1;
+  for mIndex := 0 to AnswerCount(AAnswer) - 1 do
+  begin
+    if Fits(AnswerItems(AAnswer).Items[mIndex] as TJSONObject) then
+    begin
+      Result := mIndex;
+    end;
+  end;
+end;
+
 /// <summary>Der getippte Stand als Text für Meldungen: die Zeile des Cursors.</summary>
 function Where(const ATyped: string): string; overload;
 begin
@@ -287,6 +360,10 @@ begin
     end;
     Ask(cTypingStages[TTypingStage.Semicolon], ';');
     Ask(cTypingStages[TTypingStage.SectionEnd], #10);
+    Ask(cTypedEnumAssignment);
+    Ask(cTypedIntegerAssignment);
+    Preselected(FAnswer);
+    LastFitting(FAnswer);
     Where(TTypingStage.Done);
     Head(FAnswer, cShown);
     AnswerHead(FAnswer, cShown);
@@ -779,41 +856,35 @@ var
   mAnswer: TJSONObject;
 begin
   mAnswer := Ask(TTypingStage.ValueT);
-  Assert.AreEqual('True', AnswerLabel(mAnswer, 0), AnswerHead(mAnswer, cShown));
-end;
-
-procedure TCompletionTypingSequenceTests.Step9TodayAssignedVariablePrecedesTrueForT;
-var
-  mAnswer: TJSONObject;
-begin
-  mAnswer := Ask(TTypingStage.ValueT);
-  Assert.AreEqual('test True TestMode', Head(mAnswer, 3), AnswerHead(mAnswer, cShown));
+  Assert.AreEqual('True TestMode', Head(mAnswer, 2), AnswerHead(mAnswer, cShown));
+  // Die Zielvariable bleibt in der Liste: als letzter passender Eintrag, vor allem, was nicht passt.
+  Assert.IsTrue(IsTarget(AnswerItem(mAnswer, 'test')), 'test ist als Ziel markiert');
+  Assert.AreEqual(LastFitting(mAnswer), AnswerIndexOf(mAnswer, 'test'), AnswerHead(mAnswer, cShown));
+  Assert.IsTrue(AnswerIndexOf(mAnswer, 'test') < AnswerIndexOf(mAnswer, 'Tag'), 'vor dem nicht passenden Tag');
+  Assert.IsFalse(IsTarget(AnswerItem(mAnswer, 'TestMode')), 'TestMode ist kein Ziel');
 end;
 
 procedure TCompletionTypingSequenceTests.Step9TrueAndFalseLeadWithoutALetter;
-var
-  mAnswer: TJSONObject;
-  mHead: string;
-begin
-  mAnswer := Ask(TTypingStage.AfterAssign);
-  mHead := Head(mAnswer, 2);
-  Assert.IsTrue((mHead = 'True False') or (mHead = 'False True'), AnswerHead(mAnswer, cShown));
-end;
-
-procedure TCompletionTypingSequenceTests.Step9TodayTrueAndFalseMissingWithoutALetter;
 const
   cStages: array[0..1] of TTypingStage = (TTypingStage.AssignSign, TTypingStage.AfterAssign);
 var
   mStage: TTypingStage;
   mAnswer: TJSONObject;
+  mHead: string;
 begin
   for mStage in cStages do
   begin
     mAnswer := Ask(mStage);
-    Assert.AreEqual(-1, AnswerIndexOf(mAnswer, 'True'), Where(mStage) + ': True');
-    Assert.AreEqual(-1, AnswerIndexOf(mAnswer, 'False'), Where(mStage) + ': False');
-    Assert.AreEqual('test TestMode TraceEnabled TestOrder', Head(mAnswer, 4),
+    mHead := Head(mAnswer, 2);
+    Assert.IsTrue((mHead = 'True False') or (mHead = 'False True'), Where(mStage) + ': ' + AnswerHead(mAnswer, cShown));
+    Assert.IsTrue(Fits(AnswerItem(mAnswer, 'True')) and Fits(AnswerItem(mAnswer, 'False')), Where(mStage) + ': passen');
+    // Dahinter die passenden Namen des Projekts wie bisher, die Zielvariable als letzter von ihnen.
+    Assert.AreEqual('TestMode TraceEnabled TestOrder', Head(mAnswer, 5).Substring(Length(mHead) + 1),
       Where(mStage) + ': ' + AnswerHead(mAnswer, cShown));
+    Assert.AreEqual(LastFitting(mAnswer), AnswerIndexOf(mAnswer, 'test'), Where(mStage) + ': test');
+    // Nur die Werte des erwarteten Typs kommen ohne Buchstaben dazu, keine anderen eingebauten Namen.
+    Assert.AreEqual(-1, AnswerIndexOf(mAnswer, 'Assigned'), Where(mStage) + ': Assigned');
+    Assert.AreEqual(-1, AnswerIndexOf(mAnswer, 'Integer'), Where(mStage) + ': Integer');
   end;
 end;
 
@@ -825,6 +896,147 @@ var
 begin
   mAnswer := Ask(cTypingStages[TTypingStage.Done], ';');
   Assert.AreEqual(0, AnswerCount(mAnswer), AnswerHead(mAnswer, cShown));
+end;
+
+{ Regel 1 }
+
+procedure TCompletionTypingSequenceTests.RuleKeywordAtADeclarationStartIsMarkedForPreselection;
+
+  procedure Marks(const ATyped, AKeyword: string);
+  var
+    mAnswer: TJSONObject;
+    mIndex: Integer;
+  begin
+    mAnswer := Ask(ATyped);
+    Assert.IsTrue(IsPreselected(AnswerItem(mAnswer, AKeyword)),
+      Where(ATyped) + ': ' + AKeyword + ' mit preselect; ' + AnswerHead(mAnswer, cShown));
+    // Nur Schlüsselwörter, und nur die, deren Name mit dem Getippten beginnt.
+    for mIndex := 0 to AnswerCount(mAnswer) - 1 do
+    begin
+      if IsPreselected(AnswerItems(mAnswer).Items[mIndex] as TJSONObject) then
+      begin
+        Assert.AreEqual(cKindKeyword, AnswerKind(mAnswer, mIndex), Where(ATyped) + ': ' + AnswerLabel(mAnswer, mIndex));
+        Assert.IsTrue(AnswerLabel(mAnswer, mIndex).StartsWith(TTypingSequenceServer.LineOf(ATyped), True),
+          Where(ATyped) + ': ' + AnswerLabel(mAnswer, mIndex));
+      end;
+    end;
+  end;
+
+begin
+  // Zwischen Kopf und Rumpf.
+  Marks('v', 'var');
+  Marks('va', 'var');
+  Marks('p', 'procedure');
+  Marks('c', 'const');
+  Marks('ty', 'type');
+  Marks('b', 'begin');
+  // Nach dem var-Abschnitt, hinter dem ";" der letzten Deklaration.
+  Marks(cTypedSection + 'b', 'begin');
+  Marks(cTypedSection + 'be', 'begin');
+  Marks(cTypedSection + 'c', 'const');
+  // Bezeichner daneben bleiben unmarkiert in der Liste.
+  Assert.AreEqual('var', Preselected(Ask('v')));
+  Assert.IsTrue(AnswerIndexOf(FAnswer, 'vkReturn') >= 0, 'vkReturn bleibt; ' + AnswerHead(FAnswer, cShown));
+  Assert.AreEqual('begin', Preselected(Ask(cTypedSection + 'b')));
+end;
+
+procedure TCompletionTypingSequenceTests.RuleNoPreselectionBehindVarAndInTheBody;
+const
+  cNextStatement = cTypedAssignment + 'true;' + cBreak + ' ';
+var
+  mAnswer: TJSONObject;
+begin
+  // Direkt hinter var muss ein Name folgen: type wird angeboten, aber nicht vorgewählt.
+  mAnswer := Ask(TTypingStage.NameT);
+  Assert.AreEqual('', Preselected(mAnswer), Where(TTypingStage.NameT));
+  Assert.AreEqual(cKindKeyword, KindOfLabel(mAnswer, 'type'), AnswerHead(mAnswer, cShown));
+  // Im Rumpf gelten Bezeichner: kein preselect, die lokale Variable vor den Schlüsselwörtern mit t.
+  mAnswer := Ask(TTypingStage.LocalT);
+  Assert.AreEqual('', Preselected(mAnswer), Where(TTypingStage.LocalT));
+  Assert.IsTrue(AnswerIndexOf(mAnswer, 'test') < AnswerIndexOf(mAnswer, 'try'), 'test vor try');
+  Assert.IsTrue(AnswerIndexOf(mAnswer, 'test') < AnswerIndexOf(mAnswer, 'to'), 'test vor to');
+  Assert.IsTrue(AnswerIndexOf(mAnswer, 'test') < AnswerIndexOf(mAnswer, 'then'), 'test vor then');
+  // Auch hinter dem ";" einer Anweisung: Die Stelle ist eine Anweisung, keine Deklaration.
+  mAnswer := Ask(cNextStatement + 't');
+  Assert.AreEqual('', Preselected(mAnswer), Where(cNextStatement + 't'));
+  Assert.AreEqual(cKindKeyword, KindOfLabel(mAnswer, 'try'), AnswerHead(mAnswer, cShown));
+  Assert.IsTrue(AnswerIndexOf(mAnswer, 'test') < AnswerIndexOf(mAnswer, 'try'), 'test vor try');
+  mAnswer := Ask(cNextStatement + 'b');
+  Assert.AreEqual('', Preselected(mAnswer), Where(cNextStatement + 'b'));
+  Assert.AreEqual(cKindKeyword, KindOfLabel(mAnswer, 'begin'), AnswerHead(mAnswer, cShown));
+end;
+
+{ Regel 2 }
+
+procedure TCompletionTypingSequenceTests.RuleEnumValuesLeadAndTheTargetFollows;
+var
+  mAnswer: TJSONObject;
+begin
+  // Ohne Buchstaben: die Werte in Deklarationsreihenfolge, dann die andere Variable des Typs, dann das Ziel.
+  mAnswer := Ask(cTypedEnumAssignment);
+  Assert.AreEqual('tsPlain tsBold style mode', Head(mAnswer, 4), AnswerHead(mAnswer, cShown));
+  Assert.IsTrue(IsTarget(AnswerItem(mAnswer, 'mode')), 'mode ist als Ziel markiert');
+  Assert.IsFalse(IsTarget(AnswerItem(mAnswer, 'style')), 'style ist kein Ziel');
+  Assert.AreEqual(LastFitting(mAnswer), AnswerIndexOf(mAnswer, 'mode'), AnswerHead(mAnswer, cShown));
+  Assert.AreEqual(-1, AnswerIndexOf(mAnswer, 'True'), 'kein True bei einer Aufzählung');
+  // Mit Buchstaben ebenso.
+  mAnswer := Ask(cTypedEnumAssignment + 't');
+  Assert.AreEqual('tsPlain tsBold', Head(mAnswer, 2), AnswerHead(mAnswer, cShown));
+  mAnswer := Ask(cTypedEnumAssignment + 'm');
+  Assert.IsTrue(IsTarget(AnswerItem(mAnswer, 'mode')), 'mode bei "m"; ' + AnswerHead(mAnswer, cShown));
+  // Ganz getippt ist es ein gewöhnlicher Eintrag.
+  mAnswer := Ask(cTypedEnumAssignment + 'mode');
+  Assert.IsNotNull(AnswerItem(mAnswer, 'mode'), AnswerHead(mAnswer, cShown));
+  Assert.IsFalse(IsTarget(AnswerItem(mAnswer, 'mode')), 'ganz getippt kein Ziel');
+end;
+
+procedure TCompletionTypingSequenceTests.RuleIntegerAssignmentStaysAsItWas;
+var
+  mAnswer: TJSONObject;
+  mIndex: Integer;
+begin
+  mAnswer := Ask(cTypedIntegerAssignment);
+  Assert.AreEqual('count other', Head(mAnswer, 2), AnswerHead(mAnswer, cShown));
+  Assert.IsTrue(Fits(AnswerItem(mAnswer, 'count')) and Fits(AnswerItem(mAnswer, 'BusyCount')), 'Integer passt');
+  Assert.AreEqual(-1, AnswerIndexOf(mAnswer, 'True'), 'kein True');
+  Assert.AreEqual(-1, AnswerIndexOf(mAnswer, 'False'), 'kein False');
+  for mIndex := 0 to AnswerCount(mAnswer) - 1 do
+  begin
+    Assert.IsFalse(IsTarget(AnswerItems(mAnswer).Items[mIndex] as TJSONObject), AnswerLabel(mAnswer, mIndex));
+    Assert.IsFalse(IsValue(AnswerItems(mAnswer).Items[mIndex] as TJSONObject), AnswerLabel(mAnswer, mIndex));
+  end;
+  // Mit Buchstaben: True kommt wie jeder eingebaute Name, passt nicht zu Integer und ist kein Wert der Stelle.
+  mAnswer := Ask(cTypedIntegerAssignment + 't');
+  Assert.IsNotNull(AnswerItem(mAnswer, 'True'), AnswerHead(mAnswer, cShown));
+  Assert.IsFalse(Fits(AnswerItem(mAnswer, 'True')), 'True passt nicht zu Integer');
+  Assert.IsFalse(IsValue(AnswerItem(mAnswer, 'True')), 'True ist kein Wert der Stelle');
+  Assert.IsTrue(AnswerIndexOf(mAnswer, 'Tag') < AnswerIndexOf(mAnswer, 'True'), 'das passende Tag vor True');
+end;
+
+procedure TCompletionTypingSequenceTests.RuleBooleanValuesOnlyByTheirStartAndTheTargetWhenTypedInFull;
+var
+  mAnswer: TJSONObject;
+begin
+  // "f": nur False als Wert; True beginnt nicht so.
+  mAnswer := Ask(cTypedAssignment + 'f');
+  Assert.IsTrue(IsValue(AnswerItem(mAnswer, 'False')), AnswerHead(mAnswer, cShown));
+  // "e" steht in True und False nur mittendrin: gewöhnliche Einträge, nicht vorn.
+  mAnswer := Ask(cTypedAssignment + 'e');
+  Assert.IsNotNull(AnswerItem(mAnswer, 'True'), AnswerHead(mAnswer, cShown));
+  Assert.IsFalse(IsValue(AnswerItem(mAnswer, 'True')), 'True bei "e"');
+  Assert.IsFalse(IsValue(AnswerItem(mAnswer, 'False')), 'False bei "e"');
+  // Die Zielvariable ganz getippt: vorn, ohne Markierung.
+  mAnswer := Ask(cTypedAssignment + 'test');
+  Assert.AreEqual('test', AnswerLabel(mAnswer, 0), AnswerHead(mAnswer, cShown));
+  Assert.IsFalse(IsTarget(AnswerItem(mAnswer, 'test')), 'ganz getippt kein Ziel');
+  // Zusammengesetztes Ziel: die Werte vorn, das Feld bleibt, wo es steht.
+  mAnswer := Ask(cTypedBody + 'Self.TestMode := ');
+  Assert.AreEqual('False True', Head(mAnswer, 2), AnswerHead(mAnswer, cShown));
+  Assert.IsNotNull(AnswerItem(mAnswer, 'TestMode'), AnswerHead(mAnswer, cShown));
+  Assert.IsFalse(IsTarget(AnswerItem(mAnswer, 'TestMode')), 'kein Ziel bei Self.TestMode');
+  // In einer Bedingung ist Boolean erwartet, aber es ist keine Zuweisung: keine Werte vorab.
+  mAnswer := Ask(cTypedBody + 'if ');
+  Assert.AreEqual(-1, AnswerIndexOf(mAnswer, 'True'), 'kein True nach if; ' + AnswerHead(mAnswer, cShown));
 end;
 
 initialization

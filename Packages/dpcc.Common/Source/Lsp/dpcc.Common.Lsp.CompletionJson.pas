@@ -58,6 +58,11 @@ begin
   end;
   AData.AddPair('expected', AItem.Expected);
   AData.AddPair('fits', TJSONBool.Create(AItem.Fits));
+  // Zielvariable der Zuweisung: Das Plugin stellt sie hinter die übrigen passenden Einträge.
+  if AItem.AssignTarget then
+  begin
+    AData.AddPair('target', TJSONBool.Create(True));
+  end;
 end;
 
 procedure WriteAction(const AItem: TCompletionItem; AData: TJSONObject);
@@ -667,6 +672,11 @@ begin
   AddCommandJson(Result, AItem);
   // Reihenfolge wie geliefert: beste Punktzahl, dann nächster Gültigkeitsbereich.
   Result.AddPair('sortText', Format('%.5d', [ASort]));
+  // Schlüsselwort am Anfang einer Deklaration: vorzuwählen, vor den Bezeichnern daneben.
+  if AItem.Preselect then
+  begin
+    Result.AddPair('preselect', TJSONBool.Create(True));
+  end;
   AddDataJson(Result, AItem);
 end;
 

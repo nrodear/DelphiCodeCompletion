@@ -313,6 +313,8 @@ begin
   AResult.HasParameters := AData.GetValue('parameters') is TJSONTrue;
   AResult.ExpectedType := AData.GetValue<string>('expected', '');
   AResult.Fits := AData.GetValue('fits') is TJSONTrue;
+  // Zielvariable der Zuweisung: hinter den übrigen passenden Einträgen.
+  AResult.AssignTarget := AData.GetValue('target') is TJSONTrue;
 end;
 
 /// <summary>Einträge, die Code erzeugen: Aktionen, Postfix-Vorlagen, Aufzählungen und Mengen, case, Interface,
@@ -582,6 +584,8 @@ begin
   // Wort, damit VS Code sie nicht verwirft. dpcc filtert selbst gegen den Namen (#409);
   // sonst passt jeder Eintrag genau (in der IDE: "mylist" zeigte ERROR_TOO_MANY_LINKS).
   Result.Rank := ARank;
+  // Schlüsselwort am Anfang einer Deklaration (LSP preselect): Die Rangfolge stellt es vor die Bezeichner.
+  Result.Preselect := AItem.GetValue('preselect') is TJSONTrue;
   ReadDocumentation(AItem, Result);
   ReadTags(AItem, Result);
   if AItem.GetValue('data') is TJSONObject then

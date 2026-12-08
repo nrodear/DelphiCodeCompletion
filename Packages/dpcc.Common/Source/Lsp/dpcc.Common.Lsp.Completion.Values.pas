@@ -37,6 +37,14 @@ type
     /// Elementtyps mit SetOf, SetChecked und SetRange; ASetMode ist dann True. False ohne Aufzählungstyp.</summary>
     class function EnumItems(ARequest: TCompletionRequest; out AItems: TArray<TCompletionItem>;
       out ASetMode: Boolean): Boolean; static;
+    /// <summary>Werte des erwarteten Typs, die vor der übrigen Liste stehen: wie EnumItems, dazu direkt nach ":=" zu
+    /// einem Boolean False und True wie die Werte einer Aufzählung, schon ohne Eingabe; mit Eingabe nur der Wert,
+    /// dessen Name damit beginnt ("t" bringt True; "e" keinen, Enabled bleibt vorn). ATarget ist nach ":=" mit
+    /// solchen Werten der Name der Zielvariablen ("Fertig := |" bietet auch Fertig selbst an): Die Liste stellt sie
+    /// hinter die übrigen passenden Einträge. '' bei einem zusammengesetzten Ziel ("Self.Fertig := ") und wenn das
+    /// Getippte schon ihr ganzer Name ist. False ohne solchen Typ.</summary>
+    class function ExpectedValues(ARequest: TCompletionRequest; out AItems: TArray<TCompletionItem>;
+      out ASetMode: Boolean; out ATarget: string): Boolean; static;
     /// <summary>„case vervollständigen“ (#50): Werte der Aufzählung, über die die case-Anweisung verzweigt, deren
     /// "of" vor APosition endet; APrefix ist "TAlign." bei {$SCOPEDENUMS ON}. False ohne Aufzählungstyp.</summary>
     class function CaseValues(const ALookup: TEnumLookup; const APosition: TTextPosition;
@@ -478,11 +486,11 @@ begin
   end;
 end;
 
-/// <summary>Werte des erwarteten Aufzählungstyps, am Anfang eines case-Zweigs zuerst die fehlenden Zweige.</summary>
-function ValueItems(ARequest: TCompletionRequest; out AItems: TArray<TCompletionItem>): Boolean;
+/// <summary>Werte des erwarteten Aufzählungstyps AExpected, am Anfang eines case-Zweigs zuerst die fehlenden
+/// Zweige.</summary>
+function ValueItems(ARequest: TCompletionRequest; const AContext: TCompletionContext; const AExpected: string;
+  out AItems: TArray<TCompletionItem>): Boolean;
 var
-  mContext: TCompletionContext;
-  mExpected: string;
   mEnum: TEnumType;
   mIndex: Integer;
   mItem: TCompletionItem;
@@ -490,15 +498,7 @@ var
 begin
   AItems := nil;
   mLookup := TEnumLookup.FromRequest(ARequest);
-  // Werte: nur ohne Punkt davor ("TAlign." zeigt die Mitglieder selbst).
-  mContext := TCompletionContexts.Analyze(ARequest.Tree, ARequest.Position);
-  mExpected := '';
-  if mContext.Kind = TCompletionContextKind.Scope then
-  begin
-    mExpected := TCompletionContexts.ExpectedType(ARequest.Resolver, ARequest.Tree, ARequest.FileName,
-      ARequest.Position);
-  end;
-  Result := (mExpected <> '') and EnumOf(mLookup, TypeAt(mLookup, mContext.Offset, mExpected), False, mEnum);
+  Result := (AExpected <> '') and EnumOf(mLookup, TypeAt(mLookup, AContext.Offset, AExpected), False, mEnum);
   if not Result then
   begin
     Exit;
@@ -506,31 +506,102 @@ begin
   // Am Anfang eines case-Zweigs (#449): fehlende Zweige auf einmal, als erster Eintrag.
   if CaseItem(mEnum, ARequest.Text, ARequest.Tree.Tokens, ARequest.Position, mItem) then
   begin
-    mItem.Expected := mExpected;
+    mItem.Expected := AExpected;
     AItems := AItems + [mItem];
   end;
   for mIndex := 0 to High(mEnum.Values) do
   begin
-    if MatchScore(mEnum.Values[mIndex], mContext.Prefix, ARequest.Matching) <> TFuzzyMatch.cNoMatch then
+    if MatchScore(mEnum.Values[mIndex], AContext.Prefix, ARequest.Matching) <> TFuzzyMatch.cNoMatch then
     begin
       mItem := EnumItem(mEnum, mIndex);
-      mItem.Expected := mExpected;
+      mItem.Expected := AExpected;
       AItems := AItems + [mItem];
     end;
   end;
 end;
 
-{ Alle Felder zuweisen }
+const
+  /// <summary>Die Werte von Boolean in Deklarationsreihenfolge ("type Boolean = (False, True)").</summary>
+  cBooleanValues: array[0..1] of string = ('False', 'True');
 
-{ TCompletionValues }
+/// <summary>False und True für einen erwarteten Wahrheitswert AExpected (Boolean, ByteBool, WordBool, LongBool) wie
+/// die Werte einer Aufzählung: mit Ordinal, sonst wie die Liste sie aus System bringt. Mit Eingabe nur der Wert,
+/// dessen Name damit beginnt; True auch dann, wenn keiner passt (der Typ hat eigene Werte).</summary>
+function BooleanItems(const AContext: TCompletionContext; const AExpected: string;
+  out AItems: TArray<TCompletionItem>): Boolean;
+var
+  mIndex: Integer;
+  mItem: TCompletionItem;
+begin
+  AItems := nil;
+  Result := TypeFamily(PlainType(AExpected)) = TTypeFamily.Boolean_;
+  if not Result then
+  begin
+    Exit;
+  end;
+  for mIndex := 0 to High(cBooleanValues) do
+  begin
+    if (AContext.Prefix = '') or cBooleanValues[mIndex].StartsWith(AContext.Prefix, True) then
+    begin
+      mItem := Default(TCompletionItem);
+      mItem.Name := cBooleanValues[mIndex];
+      mItem.Kind := cKindConstant;
+      mItem.Detail := 'System';
+      mItem.UnitName := 'System';
+      // Bereich „andere Unit“ (TCompletionItem.Scope), wie alles aus System.
+      mItem.Scope := 5;
+      mItem.Ordinal := mIndex + 1;
+      mItem.Expected := AExpected;
+      mItem.Fits := True;
+      AItems := AItems + [mItem];
+    end;
+  end;
+end;
 
-class function TCompletionValues.EnumItems(ARequest: TCompletionRequest; out AItems: TArray<TCompletionItem>;
-  out ASetMode: Boolean): Boolean;
+/// <summary>Werte des erwarteten Typs ohne Mengenkonstruktor: die der Aufzählung, mit AWithBoolean direkt nach ":="
+/// auch False und True; ATarget wie bei TCompletionValues.ExpectedValues.</summary>
+function ScalarItems(ARequest: TCompletionRequest; AWithBoolean: Boolean; out AItems: TArray<TCompletionItem>;
+  out ATarget: string): Boolean;
+var
+  mContext: TCompletionContext;
+  mExpected: string;
+  mNames: TArray<string>;
+  mAssigned: Boolean;
+begin
+  AItems := nil;
+  ATarget := '';
+  // Werte: nur ohne Punkt davor ("TAlign." zeigt die Mitglieder selbst).
+  mContext := TCompletionContexts.Analyze(ARequest.Tree, ARequest.Position);
+  if mContext.Kind <> TCompletionContextKind.Scope then
+  begin
+    Exit(False);
+  end;
+  mExpected := TCompletionContexts.ExpectedType(ARequest.Resolver, ARequest.Tree, ARequest.FileName,
+    ARequest.Position);
+  if mExpected = '' then
+  begin
+    Exit(False);
+  end;
+  mAssigned := TCompletionContexts.AssignmentTarget(ARequest.Tree, ARequest.Position, mNames);
+  Result := ValueItems(ARequest, mContext, mExpected, AItems) or
+    (AWithBoolean and mAssigned and BooleanItems(mContext, mExpected, AItems));
+  // Ein einfacher Name als Ziel; ist er schon ganz getippt, bleibt er, wo er steht.
+  if Result and mAssigned and (Length(mNames) = 1) and not SameText(mNames[0], mContext.Prefix) then
+  begin
+    ATarget := mNames[0];
+  end;
+end;
+
+/// <summary>Werte im Mengenkonstruktor (ASetMode) bzw. des erwarteten Typs; AWithBoolean und ATarget wie bei
+/// ScalarItems.</summary>
+function ValuesAt(ARequest: TCompletionRequest; AWithBoolean: Boolean; out AItems: TArray<TCompletionItem>;
+  out ASetMode: Boolean; out ATarget: string): Boolean;
 var
   mSlot: TEnumSetSlot;
 begin
   AItems := nil;
   ASetMode := False;
+  ATarget := '';
   if ARequest.Tree = nil then
   begin
     Exit(False);
@@ -543,8 +614,26 @@ begin
   end
   else
   begin
-    Result := ValueItems(ARequest, AItems);
+    Result := ScalarItems(ARequest, AWithBoolean, AItems, ATarget);
   end;
+end;
+
+{ Alle Felder zuweisen }
+
+{ TCompletionValues }
+
+class function TCompletionValues.EnumItems(ARequest: TCompletionRequest; out AItems: TArray<TCompletionItem>;
+  out ASetMode: Boolean): Boolean;
+var
+  mTarget: string;
+begin
+  Result := ValuesAt(ARequest, False, AItems, ASetMode, mTarget);
+end;
+
+class function TCompletionValues.ExpectedValues(ARequest: TCompletionRequest; out AItems: TArray<TCompletionItem>;
+  out ASetMode: Boolean; out ATarget: string): Boolean;
+begin
+  Result := ValuesAt(ARequest, True, AItems, ASetMode, ATarget);
 end;
 
 class function TCompletionValues.CaseValues(const ALookup: TEnumLookup; const APosition: TTextPosition;

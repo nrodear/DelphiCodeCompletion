@@ -210,6 +210,11 @@ While you keep typing, dpcc filters the existing list itself, without a new requ
 4. substring,
 5. subsequence.
 
+Where a declaration starts (below a routine header, after the `;` of a declaration, after `implementation`), no
+existing identifier is valid. A keyword of the position whose name starts with what you typed therefore comes before
+all other matches there and is preselected: `v` selects `var`, `b` and `be` select `begin`. This does not apply
+directly after `var`, `const` and `type`, where a name follows.
+
 Depending on the settings, in addition:
 
 - **Favorites** come before all others if they match what you typed.
@@ -232,6 +237,10 @@ Depending on the settings, in addition:
   Where the type is unclear, none applies and the list stays ungrouped: after a comparison before `and`
   (`if X = 1 and |`), for overloads with different types for a set or array in the argument, for Variant, default
   properties and after expressions such as `F(X)[`. In conditions dpcc offers no conversions.
+
+  Directly after `:=` the values of the expected type are at the very top, even without a typed letter: for an
+  enumeration its values, for Boolean `False` and `True` (with a letter the value that starts with it: `t` selects
+  `True`). The target variable of the assignment stays in the list but comes after the other matching entries.
 - **Inherited members**: Without a typed prefix, the class's own members come first, then one group “Inherited from
   …” per ancestor.
 - **List mode**: Optionally, entries without a match stay visible while typing in member lists after “.”. If there

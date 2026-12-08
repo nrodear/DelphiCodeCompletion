@@ -31,6 +31,12 @@ type
     /// Kandidaten ohne Typargumente vergleicht.</summary>
     class function ExpectedFullType(AResolver: TNameResolver; ATree: TSyntaxTree; const AFileName: string;
       const APosition: TTextPosition): string; static;
+    /// <summary>Beginnt an APosition die rechte Seite einer Zuweisung ("Ziel := |", "Ziel := Anf|", auch vor einer
+    /// Kette "Ziel := A.B.Anf|")? ANames ist dann die Kette links vom ":=" (['Ziel'], ['Self', 'FZiel']); nil, wenn
+    /// dort kein Name steht ("A[I] := "). False hinter einem Operator oder einer Klammer ("Ziel := not |").
+    /// </summary>
+    class function AssignmentTarget(ATree: TSyntaxTree; const APosition: TTextPosition;
+      out ANames: TArray<string>): Boolean; static;
     /// <summary>Schlüsselwörter für APlace (#31), klein geschrieben.</summary>
     class function Keywords(APlace: TCompletionPlace): TArray<string>; overload; static;
     /// <summary>Wie oben mit der genaueren Stelle ASpot: am Anfang einer Anweisung, im Klassenkopf und hinter
@@ -937,6 +943,15 @@ begin
   end;
 end;
 
+/// <summary>Beginnt hinter dem Token ALast an APlace eine Deklaration (TCompletionContext.DeclarationStart)? Hinter
+/// dem ";" der vorigen (auch des Routinenkopfs, eines Parameters oder des var-Abschnitts) und hinter implementation
+/// bzw. interface; nicht direkt hinter var, const und type, wo ein Name folgen muss.</summary>
+function DeclarationStartAt(const ATokens: TArray<TPascalToken>; ALast: Integer; APlace: TCompletionPlace): Boolean;
+begin
+  Result := (APlace = TCompletionPlace.Declaration) and (ALast >= 0) and (ATokens[ALast].IsSymbol(';') or
+    ATokens[ALast].IsKeyword('implementation') or ATokens[ALast].IsKeyword('interface'));
+end;
+
 /// <summary>Kontexte ohne Typauflösung im Gültigkeitsbereich (#31, #450, #465, #483).</summary>
 procedure SetScope(ATree: TSyntaxTree; ALast: Integer; var AContext: TCompletionContext);
 var
@@ -948,6 +963,7 @@ begin
   AContext.Kind := TCompletionContextKind.Scope;
   AContext.Place := PlaceAt(ATree.Root, AContext.Offset);
   AContext.Spot := SpotAt(ATree, ALast, AContext.Place, AContext.Offset);
+  AContext.DeclarationStart := DeclarationStartAt(mTokens, ALast, AContext.Place);
   if (ALast >= 0) and mTokens[ALast].IsKeyword('inherited') then
   begin
     AContext.Filter := TCompletionFilter.InheritedCall;
@@ -1797,6 +1813,25 @@ class function TCompletionContexts.ExpectedFullType(AResolver: TNameResolver; AT
   const AFileName: string; const APosition: TTextPosition): string;
 begin
   Result := ExpectedTypeOf(AResolver, ATree, AFileName, APosition, True);
+end;
+
+class function TCompletionContexts.AssignmentTarget(ATree: TSyntaxTree; const APosition: TTextPosition;
+  out ANames: TArray<string>): Boolean;
+var
+  mIndex: Integer;
+begin
+  ANames := nil;
+  Result := False;
+  if ATree = nil then
+  begin
+    Exit;
+  end;
+  mIndex := AssignmentBefore(ATree.Tokens, APosition);
+  Result := mIndex >= 0;
+  if Result then
+  begin
+    ANames := TargetNames(ATree.Tokens, mIndex);
+  end;
 end;
 
 /// <summary>Hängt die Wörter AWords an AList an, die dort noch fehlen.</summary>

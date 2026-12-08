@@ -11,6 +11,9 @@
 // Zwischenstand.
 // Erwartungen des Entwicklers, die dpcc heute nicht erfüllt, bleiben als Test stehen und sind mit
 // [Ignore('Befund: …')] stillgelegt; ein aktiver Test "…Today…" hält daneben fest, was heute geschieht.
+// Zwei Regeln gelten über die Abfolge hinaus und haben eigene Tests ("Rule…"): Am Anfang einer Deklaration ist das
+// Schlüsselwort vorgewählt, das mit dem Getippten beginnt; direkt nach ":=" stehen die Werte des erwarteten Typs
+// vorn (Aufzählung, Boolean) und die Zielvariable hinter den übrigen passenden Einträgen.
 // Nicht hier prüfbar, weil es den Editor der IDE braucht: der Tastendruck selbst (Enter, Tab, Strg+Leertaste), das
 // Einsetzen in den Text, der Einzug der IDE nach Enter und das Fenster der Liste.
 
@@ -26,19 +29,14 @@ const
   cFindingNewNameOpens =
     'Befund: mit eingeschaltetem Öffnen beim Tippen geht die Liste auch beim Namen einer neuen Variable im ' +
     'var-Abschnitt auf; die Regel sieht nur das Wort, nicht die Stelle';
-  cFindingKeywordNotPreselected =
-    'Befund: zwischen Kopf und Rumpf ist bei "v" nicht das Schlüsselwort var vorgewählt, sondern die Konstante ' +
-    'vkReturn einer eingebundenen Unit';
-  cFindingBeginNotPreselected =
-    'Befund: nach dem var-Abschnitt ist bei b und be nicht begin vorgewählt, sondern das getippte Wort selbst ' +
-    'als Variable';
-  cFindingTrueNotPreselected =
-    'Befund: bei "t" nach ":=" ist die Variable test selbst vorgewählt, True steht dahinter';
-  cFindingTrueFalseWithoutLetter =
-    'Befund: nach ":= " ohne Buchstaben fehlen True und False in der Liste';
   cFindingSemicolonFixesCase =
     'Befund: bei offener Liste übernimmt ";" den gewählten Eintrag in dessen Schreibweise; aus dem getippten ' +
     '"true" wird "True"';
+
+  // Getippter Text für die Regeln über die Abfolge hinaus: zwei lokale Variablen einer Aufzählung bzw. Integer und
+  // die Zuweisung an die zuerst deklarierte, bis hinter ":= ".
+  cTypedEnumAssignment = 'var' + cBreak + '  mode, style: TextStyle;' + cBreak + 'begin' + cBreak + '  mode := ';
+  cTypedIntegerAssignment = 'var' + cBreak + '  count, other: Integer;' + cBreak + 'begin' + cBreak + '  count := ';
 
 type
   /// <summary>Merkt sich, was die Liste zuletzt gezeigt hat.</summary>
@@ -90,6 +88,10 @@ type
     /// <summary>Text, den Übernehmen des vorgewählten Eintrags anstelle des getippten Worts einsetzt.</summary>
     function AcceptedText(const ATyped: string): string;
     function State: string;
+    /// <summary>Stelle von AName in der Anzeigereihenfolge ohne Überschriften, ab 0; -1 ohne.</summary>
+    function PositionOf(const AName: string): Integer;
+    /// <summary>Der vorgewählte Eintrag ist ein Schlüsselwort.</summary>
+    function KeywordSelected: Boolean;
   public
     /// <summary>Erste Benutzung ungemessen vorwegnehmen.</summary>
     [SetupFixture]
@@ -119,13 +121,9 @@ type
     /// <summary>Ab va steht var vorn und ist vorgewählt.</summary>
     [Test]
     procedure Step1VarIsPreselectedFromTheSecondLetter;
-    /// <summary>Erwartung: das Schlüsselwort ist schon bei v vorgewählt.</summary>
+    /// <summary>Das Schlüsselwort ist schon bei v vorgewählt; die Bezeichner mit v stehen dahinter.</summary>
     [Test]
-    [Ignore(cFindingKeywordNotPreselected)]
     procedure Step1VarIsPreselectedForV;
-    /// <summary>Heute: bei v ist die Konstante vkReturn vorgewählt, var steht an zweiter Stelle.</summary>
-    [Test]
-    procedure Step1TodayConstantIsPreselectedForV;
 
     { Schritt 2: der Name einer neuen Variable im var-Abschnitt }
 
@@ -159,14 +157,10 @@ type
     /// <summary>Ausgeschrieben steht begin vorn und ist vorgewählt.</summary>
     [Test]
     procedure Step6BeginIsPreselectedWhenTypedInFull;
-    /// <summary>Erwartung: begin ist schon bei b und be vorgewählt.</summary>
+    /// <summary>begin ist schon bei b und be vorgewählt; das getippte Wort selbst als Variable steht dahinter.
+    /// </summary>
     [Test]
-    [Ignore(cFindingBeginNotPreselected)]
     procedure Step6BeginIsPreselectedForBAndBe;
-    /// <summary>Heute: bei b und be ist das getippte Wort selbst als Variable vorgewählt; begin steht bei be an
-    /// zweiter, bei b an sechster Stelle.</summary>
-    [Test]
-    procedure Step6TodayTypedWordItselfIsPreselected;
 
     { Schritt 7: t, te im Rumpf }
 
@@ -185,21 +179,13 @@ type
     /// <summary>Bei tr steht True vorn und ist vorgewählt.</summary>
     [Test]
     procedure Step9TrueIsPreselectedForTr;
-    /// <summary>Erwartung: True ist schon bei t vorgewählt.</summary>
+    /// <summary>True ist schon bei t vorgewählt; die Variable test selbst steht hinter den übrigen passenden
+    /// Einträgen mit t.</summary>
     [Test]
-    [Ignore(cFindingTrueNotPreselected)]
     procedure Step9TrueIsPreselectedForT;
-    /// <summary>Heute: bei t stehen die eigenen Boolean-Namen vor True.</summary>
+    /// <summary>Ohne Buchstaben stehen False und True vorn, dahinter die passenden Namen des Projekts.</summary>
     [Test]
-    procedure Step9TodayOwnNamesPrecedeTrueForT;
-    /// <summary>Erwartung: ohne Buchstaben stehen True und False vorn.</summary>
-    [Test]
-    [Ignore(cFindingTrueFalseWithoutLetter)]
     procedure Step9TrueAndFalseLeadWithoutALetter;
-    /// <summary>Heute: ohne Buchstaben fehlen True und False, vorn stehen die passenden Namen des Projekts.
-    /// </summary>
-    [Test]
-    procedure Step9TodayTrueAndFalseMissingWithoutALetter;
 
     { Schritt 10: Semikolon }
 
@@ -214,6 +200,30 @@ type
     /// <summary>Heute: bei offener Liste übernimmt ";" den Eintrag True in dessen Schreibweise.</summary>
     [Test]
     procedure Step10TodaySemicolonAcceptsTheListedSpelling;
+
+    { Regel 1 über die Abfolge hinaus: Schlüsselwort am Anfang einer Deklaration }
+
+    /// <summary>Auch andere Schlüsselwörter sind am Anfang einer Deklaration vorgewählt: procedure, type,
+    /// destructor und const unter dem Kopf, procedure nach dem var-Abschnitt.</summary>
+    [Test]
+    procedure RuleOtherKeywordsArePreselectedAtADeclarationStart;
+    /// <summary>Im Rumpf bleibt es bei den Bezeichnern, auch nach einer Anweisung: Bei t ist die lokale Variable
+    /// vorgewählt, nicht to, try oder then.</summary>
+    [Test]
+    procedure RuleInTheBodyTheLocalStaysBeforeTheKeywords;
+
+    { Regel 2 über die Abfolge hinaus: Werte des erwarteten Typs nach ":=" }
+
+    /// <summary>Aufzählung: die Werte vorn in Deklarationsreihenfolge, die Zielvariable hinter der anderen
+    /// passenden Variable.</summary>
+    [Test]
+    procedure RuleEnumValuesLeadAndTheTargetFollows;
+    /// <summary>Integer hat keine eigenen Werte: Die Liste bleibt, wie sie war, die Zielvariable vorn.</summary>
+    [Test]
+    procedure RuleIntegerAssignmentStaysAsItWas;
+    /// <summary>Ist die Zielvariable ganz getippt, steht sie als genauer Treffer wieder vorn.</summary>
+    [Test]
+    procedure RuleTargetLeadsAgainWhenTypedInFull;
   end;
 
 implementation
@@ -366,6 +376,10 @@ begin
       FController.CanCommitOnCharacter;
     end;
     Open(TTypingStage.NameTest, True);
+    Open(cTypedEnumAssignment);
+    Open(cTypedIntegerAssignment);
+    PositionOf('mode');
+    KeywordSelected;
     Open(TTypingStage.TypeBoo);
     FController.HandleKey(TDpccNavigationKey.Accept);
     OpensWhenTyped(cTypingStages[TTypingStage.Done], 1);
@@ -480,6 +494,37 @@ begin
     BoolToStr(FController.Passive, True), FView.Names(cShown)]);
 end;
 
+function TDpccTypingSequenceTests.PositionOf(const AName: string): Integer;
+var
+  mPosition: Integer;
+begin
+  Result := -1;
+  if FView = nil then
+  begin
+    Exit;
+  end;
+  for mPosition := 0 to High(FView.Order) do
+  begin
+    if TDpccRanking.IsHeader(FView.Order[mPosition]) then
+    begin
+      Continue;
+    end;
+    Inc(Result);
+    if FView.Items[FView.Order[mPosition]].Name = AName then
+    begin
+      Exit;
+    end;
+  end;
+  Result := -1;
+end;
+
+function TDpccTypingSequenceTests.KeywordSelected: Boolean;
+var
+  mItem: TDpccCompletionItem;
+begin
+  Result := (FController <> nil) and FController.SelectedItem(mItem) and (mItem.Kind = TDpccItemKind.Keyword);
+end;
+
 procedure TDpccTypingSequenceTests.InstalledStateKeywordsOnTypingNeverOpens;
 begin
   Assert.IsTrue(TDpccPluginSettings.Defaults.ShowKeywords, 'Plugin: Schlüsselwörter anbieten');
@@ -578,14 +623,9 @@ end;
 procedure TDpccTypingSequenceTests.Step1VarIsPreselectedForV;
 begin
   Open(TTypingStage.KeywordV);
+  Assert.AreEqual('var vkReturn Val Variant', FView.Names(4), State);
   Assert.AreEqual('var', FView.SelectedName, State);
-end;
-
-procedure TDpccTypingSequenceTests.Step1TodayConstantIsPreselectedForV;
-begin
-  Open(TTypingStage.KeywordV);
-  Assert.AreEqual('vkReturn var Val Variant', FView.Names(4), State);
-  Assert.AreEqual('vkReturn', FView.SelectedName, State);
+  Assert.IsTrue(AcceptedText(cTypingStages[TTypingStage.KeywordV]) = 'var', 'Übernehmen ergibt var; ' + State);
 end;
 
 { Schritt 2 }
@@ -706,17 +746,13 @@ begin
   begin
     Open(mStage);
     Assert.AreEqual('begin', FView.SelectedName, State);
+    Assert.IsTrue(AcceptedText(cTypingStages[mStage]) = 'begin', 'Übernehmen ergibt begin; ' + State);
   end;
-end;
-
-procedure TDpccTypingSequenceTests.Step6TodayTypedWordItselfIsPreselected;
-begin
+  // Das getippte Wort selbst (als Variable gelesen) und die Bezeichner bleiben dahinter in der Liste.
   Open(TTypingStage.BeginB);
-  Assert.AreEqual('b bmCash bmCard btnRefresh btnRefreshClick begin', FView.Names(6), State);
-  Assert.AreEqual('b', FView.SelectedName, State);
+  Assert.AreEqual('begin b bmCash bmCard btnRefresh btnRefreshClick', FView.Names(6), State);
   Open(TTypingStage.BeginBe);
-  Assert.AreEqual('be begin BeginBatch', FView.Names(3), State);
-  Assert.AreEqual('be', FView.SelectedName, State);
+  Assert.AreEqual('begin be BeginBatch', FView.Names(3), State);
 end;
 
 { Schritt 7 }
@@ -792,14 +828,14 @@ end;
 procedure TDpccTypingSequenceTests.Step9TrueIsPreselectedForT;
 begin
   Open(TTypingStage.ValueT);
+  Assert.AreEqual('True TestMode', FView.Names(2), State);
   Assert.AreEqual('True', FView.SelectedName, State);
-end;
-
-procedure TDpccTypingSequenceTests.Step9TodayOwnNamesPrecedeTrueForT;
-begin
-  Open(TTypingStage.ValueT);
-  Assert.AreEqual('test TestMode True', FView.Names(3), State);
-  Assert.AreEqual('test', FView.SelectedName, State);
+  Assert.IsTrue(AcceptedText(cTypingStages[TTypingStage.ValueT]) = 'True', 'Übernehmen ergibt True; ' + State);
+  // Die Zielvariable bleibt in der Liste: hinter den übrigen passenden Namen mit t, vor dem nicht passenden Tag.
+  Assert.IsTrue(PositionOf('test') > PositionOf('TestMode'), 'test hinter TestMode; ' + State);
+  Assert.IsTrue(PositionOf('test') > PositionOf('TraceEnabled'), 'test hinter TraceEnabled; ' + State);
+  Assert.IsTrue(PositionOf('test') > PositionOf('TestOrder'), 'test hinter TestOrder; ' + State);
+  Assert.IsTrue((PositionOf('Tag') < 0) or (PositionOf('test') < PositionOf('Tag')), 'test vor Tag; ' + State);
 end;
 
 procedure TDpccTypingSequenceTests.Step9TrueAndFalseLeadWithoutALetter;
@@ -809,17 +845,10 @@ begin
   Open(TTypingStage.AfterAssign);
   mHead := FView.Names(2);
   Assert.IsTrue((mHead = 'True False') or (mHead = 'False True'), State);
-end;
-
-procedure TDpccTypingSequenceTests.Step9TodayTrueAndFalseMissingWithoutALetter;
-var
-  mNames: string;
-begin
-  Open(TTypingStage.AfterAssign);
-  mNames := ' ' + FView.Names(MaxInt) + ' ';
-  Assert.IsFalse(mNames.Contains(' True '), State);
-  Assert.IsFalse(mNames.Contains(' False '), State);
-  Assert.AreEqual('test TestMode TraceEnabled TestOrder', FView.Names(4), State);
+  // Dahinter die passenden Namen des Projekts wie bisher, die Zielvariable als letzter von ihnen.
+  Assert.AreEqual('TestMode TraceEnabled TestOrder', FView.Names(5).Substring(Length(mHead) + 1), State);
+  Assert.IsTrue(PositionOf('test') > PositionOf('TestOrder'), 'test hinter TestOrder; ' + State);
+  Assert.IsTrue(PositionOf('test') < PositionOf('Sender'), 'test vor dem nicht passenden Sender; ' + State);
 end;
 
 { Schritt 10 }
@@ -864,6 +893,93 @@ begin
   Assert.AreEqual('True', FView.SelectedName, State);
   Assert.IsTrue(FController.CanCommitOnCharacter, '";" übernimmt den gewählten Eintrag');
   Assert.IsTrue(AcceptedText(cTypingStages[TTypingStage.ValueTrue]) = 'True', 'aus "true" wird "True"; ' + State);
+end;
+
+{ Regel 1 }
+
+procedure TDpccTypingSequenceTests.RuleOtherKeywordsArePreselectedAtADeclarationStart;
+begin
+  Open('p');
+  Assert.AreEqual('procedure', FView.SelectedName, State);
+  Open('ty');
+  Assert.AreEqual('type', FView.SelectedName, State);
+  Open('d');
+  Assert.AreEqual('destructor', FView.SelectedName, State);
+  // Mehrere Schlüsselwörter mit dem Anfang (const, constructor, class; type, threadvar): eines von ihnen, kein
+  // Bezeichner.
+  Open('c');
+  Assert.IsTrue(KeywordSelected, State);
+  Open('co');
+  Assert.IsTrue(KeywordSelected, State);
+  Open('t');
+  Assert.IsTrue(KeywordSelected, State);
+  // Ausgeschrieben das Wort selbst.
+  Open('const');
+  Assert.AreEqual('const', FView.SelectedName, State);
+  // Nach dem var-Abschnitt ebenso.
+  Open(cTypedSection + 'co');
+  Assert.IsTrue(KeywordSelected, State);
+  Open(cTypedSection + 'p');
+  Assert.AreEqual('procedure', FView.SelectedName, State);
+end;
+
+procedure TDpccTypingSequenceTests.RuleInTheBodyTheLocalStaysBeforeTheKeywords;
+const
+  cNextStatement = cTypedAssignment + 'true;' + cBreak + ' ';
+begin
+  Open(cNextStatement + 't');
+  Assert.AreEqual('test', FView.Names(1), State);
+  Assert.AreEqual('test', FView.SelectedName, State);
+  Assert.IsTrue(PositionOf('try') > PositionOf('test'), 'try hinter test; ' + State);
+  Open(cNextStatement + 'te');
+  Assert.AreEqual('test', FView.SelectedName, State);
+  // "b" im Rumpf: begin ist ein Schlüsselwort der Stelle, aber nicht vor die Bezeichner gestellt.
+  Open(cNextStatement + 'b');
+  Assert.IsTrue(PositionOf('begin') > 0, 'begin nicht vorn; ' + State);
+  Assert.IsFalse(KeywordSelected, State);
+end;
+
+{ Regel 2 }
+
+procedure TDpccTypingSequenceTests.RuleEnumValuesLeadAndTheTargetFollows;
+begin
+  Open(cTypedEnumAssignment);
+  Assert.AreEqual('tsPlain tsBold style mode', FView.Names(4), State);
+  Assert.AreEqual('tsPlain', FView.SelectedName, State);
+  // Mit Buchstaben: die Werte weiter vorn.
+  Open(cTypedEnumAssignment + 't');
+  Assert.AreEqual('tsPlain tsBold', FView.Names(2), State);
+  // "m": Nur die Zielvariable beginnt so; sie ist dann der erste Eintrag.
+  Open(cTypedEnumAssignment + 'm');
+  Assert.AreEqual('mode', FView.Names(1), State);
+end;
+
+procedure TDpccTypingSequenceTests.RuleIntegerAssignmentStaysAsItWas;
+var
+  mNames: string;
+begin
+  Open(cTypedIntegerAssignment);
+  Assert.AreEqual('count other', FView.Names(2), State);
+  mNames := ' ' + FView.Names(MaxInt) + ' ';
+  Assert.IsFalse(mNames.Contains(' True '), State);
+  Assert.IsFalse(mNames.Contains(' False '), State);
+  // Mit Buchstaben: das passende Feld vor True, das zu Integer nicht passt.
+  Open(cTypedIntegerAssignment + 't');
+  Assert.AreEqual('Tag', FView.Names(1), State);
+  Assert.IsTrue(PositionOf('True') > PositionOf('Tag'), 'True hinter Tag; ' + State);
+end;
+
+procedure TDpccTypingSequenceTests.RuleTargetLeadsAgainWhenTypedInFull;
+begin
+  Open(cTypedAssignment + 'test');
+  Assert.AreEqual('test', FView.Names(1), State);
+  // "f": False vorn; "e": kein Wert der Stelle beginnt so, vorn bleibt ein Name des Projekts.
+  Open(cTypedAssignment + 'f');
+  Assert.AreEqual('False', FView.Names(1), State);
+  Assert.AreEqual('False', FView.SelectedName, State);
+  Open(cTypedAssignment + 'e');
+  Assert.AreNotEqual('True', FView.Names(1), State);
+  Assert.AreNotEqual('False', FView.Names(1), State);
 end;
 
 initialization

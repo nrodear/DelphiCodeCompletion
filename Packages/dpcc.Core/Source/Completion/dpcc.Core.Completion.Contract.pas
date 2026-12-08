@@ -177,6 +177,14 @@ type
     ExpectedType: string;
     /// <summary>Eintrag passt zu ExpectedType.</summary>
     Fits: Boolean;
+    /// <summary>Zielvariable der Zuweisung, deren rechte Seite hier beginnt ("Fertig := |", Server data.target), wenn
+    /// der erwartete Typ eigene Werte hat (Aufzählung, Boolean): Bei gleicher Treffergüte steht sie hinter den
+    /// übrigen passenden Einträgen, sie bleibt aber in der Liste.</summary>
+    AssignTarget: Boolean;
+    /// <summary>Vom Server zur Vorwahl bestimmt (LSP preselect): Schlüsselwort am Anfang einer Deklaration, wo kein
+    /// vorhandener Bezeichner gilt ("v" vor dem Rumpf meint var). Beginnt sein Name mit dem Getippten, steht es
+    /// vor allen anderen Treffern und ist damit vorgewählt.</summary>
+    Preselect: Boolean;
     /// <summary>Eintrag erzeugt Code („Neue Methode …“, #444): in Akzentfarbe, immer zuletzt.</summary>
     IsAction: Boolean;
     /// <summary>Postfix-Vorlage des Servers (#188): steht hinter allen Mitgliedern, Marke „Postfix“; gefiltert wird

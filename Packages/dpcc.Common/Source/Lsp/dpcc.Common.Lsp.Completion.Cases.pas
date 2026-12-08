@@ -29,6 +29,10 @@ type
   public
     Hints: TArray<TCompletionItem>;
     Prefetched: TArray<TCompletionItem>;
+    /// <summary>Zielvariable der Zuweisung, wenn Prefetched die Werte ihres Typs bringt
+    /// (TCompletionValues.ExpectedValues): Die allgemeine Liste stellt sie hinter die übrigen passenden Einträge.
+    /// '' sonst.</summary>
+    Target: string;
     Body: TArray<TCompletionItem>;
     Tail: TArray<TCompletionItem>;
     Incomplete: Boolean;
@@ -167,6 +171,50 @@ begin
   end;
 end;
 
+/// <summary>AItems mit der Zielvariablen ATarget der Zuweisung hinter den übrigen passenden Einträgen (Fits) und
+/// als AssignTarget markiert: "Fertig := |" erwartet einen Wert, selten die Variable selbst. Sie bleibt in der
+/// Liste. Ohne ATarget und ohne passenden Eintrag dieses Namens unverändert.</summary>
+function WithTargetLast(const AItems: TArray<TCompletionItem>; const ATarget: string): TArray<TCompletionItem>;
+var
+  mIndex, mFound, mLast: Integer;
+  mItem: TCompletionItem;
+begin
+  Result := AItems;
+  if ATarget = '' then
+  begin
+    Exit;
+  end;
+  mFound := -1;
+  mLast := -1;
+  for mIndex := 0 to High(AItems) do
+  begin
+    if not AItems[mIndex].Fits then
+    begin
+      Continue;
+    end;
+    mLast := mIndex;
+    // Der Eintrag selbst, nicht seine Umwandlung (#490) oder eine gleichnamige Variante (#475).
+    if (mFound < 0) and SameText(AItems[mIndex].Name, ATarget) and (AItems[mIndex].Conversion = '') and
+      (AItems[mIndex].SameNameOf = '') and (AItems[mIndex].Action = '') then
+    begin
+      mFound := mIndex;
+    end;
+  end;
+  // Mit gleichnamigen Varianten direkt dahinter (#475) bleibt der Eintrag bei ihnen.
+  if (mFound < 0) or ((mFound < High(AItems)) and (AItems[mFound + 1].SameNameOf <> '')) then
+  begin
+    Exit;
+  end;
+  Result := Copy(AItems);
+  mItem := Result[mFound];
+  mItem.AssignTarget := True;
+  for mIndex := mFound to mLast - 1 do
+  begin
+    Result[mIndex] := Result[mIndex + 1];
+  end;
+  Result[mLast] := mItem;
+end;
+
 /// <summary>„Parameter abgleichen“ (#88) als Eintrag, wenn der Cursor in einem ///-Block über einer Routine
 /// steht, deren Signatur nicht mehr zum Block passt: An der Cursorstelle ändert sich nichts, fehlende
 /// &lt;param&gt; und markierte überzählige kommen als Zusatzänderungen.</summary>
@@ -212,8 +260,8 @@ begin
       mItems: TArray<TCompletionItem>;
     begin
       AAnswer.Cancellation.ThrowIfCancellationRequested;
-      // Die vorab bestimmten Einträge kamen schon (#448).
-      mItems := WithoutNames(AItems, AAnswer.Prefetched);
+      // Die vorab bestimmten Einträge kamen schon (#448); die Zielvariable der Zuweisung hinter die passenden.
+      mItems := WithTargetLast(WithoutNames(AItems, AAnswer.Prefetched), AAnswer.Target);
       if Length(mItems) > 0 then
       begin
         SendProgress(AAnswer, mItems);
@@ -369,17 +417,19 @@ begin
 end;
 
 /// <summary>Aufzählungen und Mengen (#448): im Mengenkonstruktor nur dessen Werte; sonst die Werte des erwarteten
-/// Aufzählungstyps vorab und vor der übrigen Liste. dpcc fragt bei "[" mit triggerCharacter: ohne Menge nichts.
-/// </summary>
+/// Aufzählungstyps vorab und vor der übrigen Liste, direkt nach ":=" zu einem Boolean ebenso False und True. dpcc
+/// fragt bei "[" mit triggerCharacter: ohne Menge nichts.</summary>
 function EnumCase(ARequest: TCompletionRequest; AAnswer: TCompletionAnswer): TCompletionOutcome;
 var
   mItems: TArray<TCompletionItem>;
   mSetMode: Boolean;
+  mTarget: string;
 begin
   Result := TCompletionOutcome.Next;
-  if TCompletionValues.EnumItems(ARequest, mItems, mSetMode) then
+  if TCompletionValues.ExpectedValues(ARequest, mItems, mSetMode, mTarget) then
   begin
     AAnswer.Prefetched := mItems;
+    AAnswer.Target := mTarget;
   end;
   if mSetMode or (ARequest.Trigger = '[') then
   begin
@@ -430,15 +480,16 @@ begin
   Result := AnsweredIf(TCompletionCases.SenderItems(ARequest, AAnswer.Forms, AAnswer.Exclusive));
 end;
 
-/// <summary>Die allgemeine Liste ohne die vorab bestimmten Namen; Schlüsselwörter abschaltbar (#31,
-/// completion.keywords).</summary>
+/// <summary>Die allgemeine Liste ohne die vorab bestimmten Namen, die Zielvariable einer Zuweisung hinter den
+/// übrigen passenden Einträgen (TCompletionAnswer.Target); Schlüsselwörter abschaltbar (#31, completion.keywords).
+/// </summary>
 function ListCase(ARequest: TCompletionRequest; AAnswer: TCompletionAnswer): TCompletionOutcome;
 var
   mCollected: TCompletionItems;
 begin
   Result := TCompletionOutcome.Next;
   mCollected := TCompletionLists.Collect(ARequest, AAnswer.Postfix, AAnswer.Partial);
-  AAnswer.Body := WithoutNames(mCollected.Items, AAnswer.Prefetched);
+  AAnswer.Body := WithTargetLast(WithoutNames(mCollected.Items, AAnswer.Prefetched), AAnswer.Target);
   if not ARequest.Settings.Keywords then
   begin
     AAnswer.Body := WithoutKeywords(AAnswer.Body);
