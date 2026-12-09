@@ -104,6 +104,7 @@ uses
   dpcc.Common.Lsp.Completion.Directives,
   dpcc.Common.Lsp.Completion.Lists,
   dpcc.Common.Lsp.Completion.Strings,
+  dpcc.Common.Lsp.Completion.FieldAccessors,
   dpcc.Common.Diagnostics.RequestScope;
 
 /// <summary>Answered, wenn AFound; sonst Next.</summary>
@@ -636,7 +637,8 @@ end;
 /// <summary>Die allgemeine Liste ohne die vorab bestimmten Namen, die Zielvariable einer Zuweisung hinter den
 /// übrigen passenden Einträgen (TCompletionAnswer.Target); Komponenten des Formulars als markierte Felder, die nur
 /// über den Typ passenden und die nur in der Formulardatei stehenden am Ende (#455); Schlüsselwörter abschaltbar
-/// (#31, completion.keywords).</summary>
+/// (#31, completion.keywords); hinter FieldByName('Preis'). die As…-Eigenschaft zur Feldart vorn
+/// (TCompletionFieldAccessors).</summary>
 function ListCase(ARequest: TCompletionRequest; AAnswer: TCompletionAnswer): TCompletionOutcome;
 var
   mCollected: TCompletionItems;
@@ -650,6 +652,8 @@ begin
   begin
     AAnswer.Body := WithoutKeywords(AAnswer.Body);
   end;
+  // Hinter FieldByName('Preis'). die As…-Eigenschaft zur Feldart vorn bzw. hinter den passenden Einträgen.
+  AAnswer.Body := TCompletionFieldAccessors.Order(ARequest, AAnswer.Body);
   AAnswer.Incomplete := mCollected.Incomplete;
 end;
 

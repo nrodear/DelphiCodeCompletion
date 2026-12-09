@@ -21,6 +21,8 @@
 //   - Zielvariable einer Zuweisung (AssignTarget, "Fertig := |" bietet auch Fertig an): bei gleicher Treffergüte
 //     hinter den übrigen passenden Einträgen; sie bleibt in der Liste, und ganz getippt steht sie als genauer
 //     Treffer wieder vorn.
+//   - As…-Eigenschaft zur Feldart hinter FieldByName('Preis'). (FieldKind vom Server): vorn in ihrer Gruppe, ohne
+//     Präfix und bei gleicher Treffergüte; die Gruppe des erwarteten Typs bleibt davor.
 //   - Gebräuchliche Grundtypen an Typ-Stellen (CommonType vom Server: Integer, string, Boolean …): bei gleicher
 //     Treffergüte und Gültigkeit vor den übrigen Einträgen, untereinander nach dem Rang der Tabelle; Gelerntes steht
 //     davor. Wie die Reihenfolge des Servers (TCompletionCommonTypes); ohne solchen Eintrag gilt nichts davon.
@@ -501,6 +503,7 @@ type
     function CompareGroup(A, B: Integer): Integer;
     function CompareGrouped(A, B: Integer): Integer;
     function LeadRank(AIndex: Integer): Integer;
+    function FieldKindRank(AIndex: Integer): Integer;
     function CommonRank(AIndex: Integer): Integer;
     function CompareScored(A, B: Integer): Integer;
     function Compare(A, B: Integer): Integer;
@@ -662,8 +665,13 @@ end;
 /// Gelerntes zuerst.</summary>
 function TRanker.CompareGrouped(A, B: Integer): Integer;
 begin
+  // As…-Eigenschaft zur Feldart (FieldByName('Preis').) vorn in ihrer Gruppe.
+  Result := FieldKindRank(A) - FieldKindRank(B);
   // Die Zielvariable der Zuweisung hinter den übrigen passenden Einträgen.
-  Result := Ord(FItems[A].AssignTarget) - Ord(FItems[B].AssignTarget);
+  if Result = 0 then
+  begin
+    Result := Ord(FItems[A].AssignTarget) - Ord(FItems[B].AssignTarget);
+  end;
   // An Typ-Stellen die gebräuchlichen Grundtypen zuerst (CommonRank).
   if Result = 0 then
   begin
@@ -734,6 +742,14 @@ begin
   end;
 end;
 
+/// <summary>0 für die As…-Eigenschaft zur Feldart hinter FieldByName('Preis'). (FieldKind vom Server), 1 sonst: Sie
+/// steht vorn in ihrer Gruppe, ohne Präfix und bei gleicher Treffergüte; die Gruppe des erwarteten Typs bleibt
+/// davor.</summary>
+function TRanker.FieldKindRank(AIndex: Integer): Integer;
+begin
+  Result := Ord(FItems[AIndex].FieldKind = '');
+end;
+
 const
   /// <summary>CommonRank der übrigen Einträge an einer Typ-Stelle: hinter allen Rängen der Tabelle.</summary>
   cCommonRankOther = 1000;
@@ -766,6 +782,11 @@ begin
   // Bei gleichem Namensanfang schlägt die Gültigkeit (lokal, eingebunden, Schlüsselwort der Stelle) die Feinheit
   // der Schreibweise: "pr" bringt Pred aus System vor printf aus einer nicht eingebundenen Unit.
   Result := MatchTier(FScores[B]) - MatchTier(FScores[A]);
+  // As…-Eigenschaft zur Feldart (FieldByName('Preis').) vor gleich guten Treffern.
+  if Result = 0 then
+  begin
+    Result := FieldKindRank(A) - FieldKindRank(B);
+  end;
   if Result = 0 then
   begin
     Result := Ord(FItems[A].AssignTarget) - Ord(FItems[B].AssignTarget);

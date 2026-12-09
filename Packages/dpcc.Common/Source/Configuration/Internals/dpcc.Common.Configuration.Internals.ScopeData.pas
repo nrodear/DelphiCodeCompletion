@@ -8,12 +8,14 @@
 // bekannt, damit ein alter Wert in settings.json ohne Meldung stehen bleiben darf (er wirkt nicht mehr).
 // Seit S1 von Hand: completion.autoUses (global; das Plugin legt „Unit automatisch in uses eintragen“ dort ab).
 // Seit T6 von Hand: completion.exclude (global; das Plugin legt die Ausschlussliste der Optionsseite dort ab).
+// Von Hand: completion.fieldNameRoutines (global; eigene Ankerstellen für Feld- und Parameternamen, nur in der Datei).
+// Von Hand: completion.schemaFiles (global; Schemadateien für FieldByName bei "select *", nur in settings.json).
 
 interface
 
 const
   /// <summary>Schlüssel für alle Projekte (settings.json).</summary>
-  cGlobalSettingPaths: array[0..75] of string = (
+  cGlobalSettingPaths: array[0..77] of string = (
     'delphiVersion',
     'language',
     'rules',
@@ -41,8 +43,10 @@ const
     'completion.sameNameInsert',
     'completion.showFmxUnits',
     'completion.chainProposals',
+    'completion.schemaFiles',
     'completion.nameSuggestions',
     'completion.exclude',
+    'completion.fieldNameRoutines',
     'usesCommand',
     'completeBlocks',
     'metrics',

@@ -15,7 +15,8 @@ uses
   dpcc.Common.Lsp.Documentation,
   dpcc.Common.Lsp.HoverTypes,
   dpcc.Common.Lsp.PublishedMembers,
-  dpcc.Common.Lsp.Hover.UnitContents;
+  dpcc.Common.Lsp.Hover.UnitContents,
+  dpcc.Common.Lsp.Hover.FormValues;
 
 type
   /// <summary>Womit der Hover sucht: Namensauflösung, Index und Lesen anderer Dateien (darf nil sein).</summary>
@@ -53,6 +54,9 @@ type
     Deprecation: string;
     /// <summary>In der Formulardatei gesetzte Werte eines Komponentenfelds (#126); sonst ''.</summary>
     FormValues: string;
+    /// <summary>Block „Formular“ mit den Datenwerten aus der Formulardatei (Komponente bzw. Name in
+    /// FieldByName/ParamByName); leer ohne. Ist er gefüllt, bleibt FormValues leer.</summary>
+    Form: THoverFormBlock;
     /// <summary>Konstruktoren der Attributklasse auf einem Attribut (#119); sonst ''.</summary>
     Constructors: string;
     /// <summary>Art für Badge und Kopfzeile (#588), siehe TLspHoverTypes.KindOf; '' wenn unbekannt.</summary>
@@ -149,7 +153,7 @@ begin
   begin
     AObject.AddPair('documentationText', StripMarkdown(AInfo.Documentation));
   end;
-  if AInfo.UnitContents.IsEmpty then
+  if AInfo.UnitContents.IsEmpty and AInfo.Form.IsEmpty then
   begin
     Exit;
   end;
@@ -160,7 +164,12 @@ begin
     AObject.AddPair('documentation', mDocumentation);
   end;
   // Inhalt der Unit (#1921) als eigene Abschnitte.
-  AInfo.UnitContents.AddSections(TJSONArray(mDocumentation.GetValue('sections')));
+  if not AInfo.UnitContents.IsEmpty then
+  begin
+    AInfo.UnitContents.AddSections(TJSONArray(mDocumentation.GetValue('sections')));
+  end;
+  // Werte aus der Formulardatei als Zeilen unter der Überschrift FORMULAR.
+  AInfo.Form.AddSections(TJSONArray(mDocumentation.GetValue('sections')));
 end;
 
 /// <summary>Fundort der Deklaration, wenn bekannt.</summary>
@@ -295,6 +304,10 @@ begin
   begin
     Result := Result + #10#10 + '---' + #10#10 + FormValues;
   end;
+  if not Form.IsEmpty then
+  begin
+    Result := Result + #10#10 + '---' + #10#10 + Form.ToMarkdown;
+  end;
   if Constructors <> '' then
   begin
     Result := Result + #10#10 + '```pascal' + #10 + Constructors + #10 + '```';
@@ -335,6 +348,10 @@ begin
   if Messages <> '' then
   begin
     Result := Result + #10#10 + StripMarkdown(Messages);
+  end;
+  if not Form.IsEmpty then
+  begin
+    Result := Result + #10#10 + Form.ToPlainText;
   end;
 end;
 

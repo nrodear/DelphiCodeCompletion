@@ -63,7 +63,10 @@ type
     /// <summary>Cursor im ersten Argument von FieldByName, FindField oder ParamByName an einer Datenmenge der
     /// Unit (#461): die Namen aus der Formulardatei (persistente Felder, Spalten der SQL-Anweisung,
     /// Platzhalter, Params). Jeder Eintrag ersetzt den ganzen String-Inhalt. True auch ohne Namen, denn im
-    /// String gibt es sonst nichts vorzuschlagen.</summary>
+    /// String gibt es sonst nichts vorzuschlagen. Dazu die weiteren Stellen aus dpcc.Common.Editing.DataNameSites
+    /// (FieldValues, DS['…'], Locate, Lookup, DataField und Verwandte, FindComponent, FindChildControl, eigene
+    /// Routinen aus completion.fieldNameRoutines): nur mit gefundener Datenmenge bzw. gefundenem Formular, in Listen
+    /// mit ";" ersetzt ein Eintrag nur das Stück am Cursor, schon genannte Namen fehlen.</summary>
     class function DataNameItems(ARequest: TCompletionRequest; out AItems: TCompletionItems): Boolean; static;
   end;
 
@@ -84,6 +87,8 @@ uses
   dpcc.Common.Dfm.Parser,
   dpcc.Common.Dfm.FormFiles,
   dpcc.Common.Editing.DataFieldNames,
+  dpcc.Common.Editing.DataNameSites,
+  dpcc.Common.Editing.SqlSchema,
   dpcc.Common.Lsp.FuzzyMatch,
   dpcc.Common.Lsp.CompletionCollector,
   dpcc.Common.Lsp.Completion.Context,
@@ -641,22 +646,29 @@ begin
   end;
 end;
 
-/// <summary>Eintrag für den Namen AName aus der Formulardatei.</summary>
-function DataNameItem(const ACall: TDataNameCall; const AName: TDataName; const ARange: TTextRange;
-  const ASource: string): TCompletionItem;
+/// <summary>Eintrag für den Namen AName aus der Formulardatei; ADataSet: Datenmenge der Namen ('' bei Komponenten).
+/// </summary>
+function DataNameItem(const ACall: TDataNameCall; const ADataSet: string; const AName: TDataName;
+  const ARange: TTextRange; const ASource: string): TCompletionItem;
 begin
   Result := Default(TCompletionItem);
   Result.Name := AName.Name;
   Result.Detail := AName.TypeName;
+  // Spalte aus completion.schemaFiles: Tabelle und Typ, z. B. „Spalte von KUNDE: VARCHAR(40)“.
+  if (Result.Detail = '') and (AName.Table <> '') then
+  begin
+    Result.Detail := TSqlSchemaColumn.Describe(AName.Table, AName.SqlType);
+  end;
   Result.Kind := cKindField;
   if ACall.Kind = TDataNameKind.Param then
   begin
     Result.Kind := cKindVariable;
   end;
-  // Schreibweise wie in der Quelle; ersetzt den ganzen Inhalt zwischen den Anführungszeichen.
+  // Schreibweise wie in der Quelle; ersetzt den Inhalt zwischen den Anführungszeichen bzw. in einer Liste mit ";"
+  // nur das Stück am Cursor.
   Result.HasTextEdit := True;
   Result.TextEdit := TRuleEdit.Create(ARange, StringReplace(AName.Name, '''', '''''', [rfReplaceAll]));
-  Result.DataSet := ACall.DisplayName;
+  Result.DataSet := ADataSet;
   Result.DataSource := ASource;
 end;
 
@@ -664,35 +676,47 @@ class function TCompletionForms.DataNameItems(ARequest: TCompletionRequest; out 
 var
   mLines: TArray<string>;
   mCall: TDataNameCall;
-  mSql, mSource: string;
-  mNames: TArray<TDataName>;
+  mAnswer: TDataNameAnswer;
+  mSource: string;
   mName: TDataName;
-  mFound: Boolean;
   mRange: TTextRange;
+  mLookup: TDataLookupSource;
 begin
   AItems := Default(TCompletionItems);
   mLines := ARequest.Lines;
   if (ARequest.Position.Line < 0) or (ARequest.Position.Line > High(mLines)) or
-    not TDataFieldNames.CallAt(mLines[ARequest.Position.Line], ARequest.Position.Character, mCall) then
+    not TDataFieldNames.CallAt(mLines[ARequest.Position.Line], ARequest.Position.Character,
+    ARequest.Settings.FieldNameRoutines, mCall) then
   begin
     Exit(False);
   end;
-  Result := True;
+  // FieldByName und Verwandte: im String nur diese Namen, auch keine. Die weiteren Stellen (DS['…'], Locate,
+  // DataField, FindComponent, eigene Routinen) gelten nur, wenn die Kette in einer Formulardatei steht; sonst ist es
+  // ein String wie jeder andere (dpcc.Common.Editing.DataNameSites).
+  Result := TDataNameSites.IsClassic(mCall);
   if not Assigned(ARequest.ReadText) then
   begin
     Exit;
   end;
-  // Nur aus der Formulardatei: Ohne Designer-Informationen kein geratener Vorschlag.
-  mNames := TDataFieldNames.Lookup(TDataLookupSource.Create(ARequest.Text, ARequest.FileName, ARequest.Index,
+  // Aus der Formulardatei und aus SQL im Quelltext der Routine: Ohne beides kein geratener Vorschlag.
+  mLookup := TDataLookupSource.Create(ARequest.Text, ARequest.FileName, ARequest.Index,
     function(const AName: string; out AContent: string): Boolean
     begin
       Result := ARequest.ReadText(AName, AContent);
-    end), mCall, mSql, mFound);
-  mSource := TDataFieldNames.ShortSql(mSql);
-  mRange := TTextRange.Create(ARequest.Position.Line, mCall.ContentStart, ARequest.Position.Line, mCall.ContentEnd);
-  for mName in mNames do
+    end).WithCursor(ARequest.Position.Line, ARequest.Position.Character);
+  // Bei "select *" die Spalten aus completion.schemaFiles, sobald das Schema geladen ist.
+  mLookup.SchemaFor := ARequest.SqlSchemaFor;
+  mAnswer := TDataNameSites.Answer(mLookup, mCall);
+  if not mAnswer.Found and not Result then
   begin
-    AItems.Items := AItems.Items + [DataNameItem(mCall, mName, mRange, mSource)];
+    Exit;
+  end;
+  Result := True;
+  mSource := TDataFieldNames.ShortSql(mAnswer.Sql);
+  mRange := TTextRange.Create(ARequest.Position.Line, mCall.ItemStart, ARequest.Position.Line, mCall.ItemEnd);
+  for mName in mAnswer.Names do
+  begin
+    AItems.Items := AItems.Items + [DataNameItem(mCall, mAnswer.DataSet, mName, mRange, mSource)];
   end;
 end;
 

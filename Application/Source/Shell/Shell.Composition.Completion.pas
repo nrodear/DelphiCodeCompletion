@@ -52,6 +52,8 @@ type
     Log: TCompletionLogProc;
     /// <summary>Typen aus den Packages der IDE (dpcc/ideTypes).</summary>
     IdeTypesFor: TCompletionIdeTypesFunc;
+    /// <summary>Wurzel für relative Pfade in completion.schemaFiles (Projektordner, sonst Arbeitsbereich).</summary>
+    SchemaRootFor: TCompletionFolderFunc;
   end;
 
   /// <summary>Vervollständigung im Editor und in den Debug-Dialogen.</summary>
@@ -105,6 +107,7 @@ begin
   FCompletion.Hooks.ReadText := FServices.ReadText;
   FCompletion.Hooks.Notify := FServices.Notify;
   FCompletion.Hooks.Log := FServices.Log;
+  FCompletion.Hooks.SchemaRootFor := FServices.SchemaRootFor;
 end;
 
 destructor TShellCompletion.Destroy;

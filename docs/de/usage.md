@@ -398,7 +398,13 @@ antwortet.
 | in einem `///`-Kommentar nach `<` und `</`, in `name="…"` und `cref="…"` | XMLDoc-Tags, Parameternamen und Verweise (siehe unten) |
 | in der Unit eines Formulars | Komponenten des Formulars wie gewöhnliche Felder der Klasse, mit der Marke „Formular …“: vorn nur, wenn ihr Name mit dem Getippten beginnt, nie vor Schlüsselwörtern, Werten des erwarteten Typs oder Exception-Klassen; ab zwei Buchstaben auch über ihren Typ („button“ findet `btnSave: TButton`), dann hinter den Namenstreffern |
 | `Sender.` in einem Ereignisbehandler | Mitglieder des gemeinsamen Typs der Komponenten, denen die Methode im Formular zugewiesen ist |
-| in `FieldByName('…')`, `FindField('…')`, `ParamByName('…')` | Feld- bzw. Parameternamen der Datenmenge |
+| in `FieldByName('…')`, `FindField('…')`, `ParamByName('…')`, `FindParam('…')` (auch hinter `.Fields` bzw. `.Params`) | Feld- bzw. Parameternamen der Datenmenge, auch aus SQL im Quelltext der Routine; bei `select *` mit `completion.schemaFiles` auch die Spalten der Tabellen aus `FROM`/`JOIN`, Detail etwa „Spalte von KUNDE: VARCHAR(40)“ (siehe [FieldByName und Formulare](#fieldbyname-und-formulare)) |
+| hinter `FieldByName('…').`, `FindField('…').`, `ParamByName('…').` | Mitglieder des Feldes bzw. Parameters; die `As…`-Eigenschaft zur Feldart vorgewählt (siehe [FieldByName und Formulare](#fieldbyname-und-formulare)) |
+| in `DS.FieldValues['…']`, der Kurzform `DS['…']` und `DS.ParamValues['…']`, wenn `DS` eine Datenmenge des Formulars ist | Feld- bzw. Parameternamen der Datenmenge; bei der Kurzform nur mit Strg+Leertaste |
+| im ersten Argument von `DS.Locate('…', …)`, im ersten und dritten von `DS.Lookup('…', …, '…')` | Feldnamen; in Listen mit „;“ nur für das Stück am Cursor, ohne die schon genannten |
+| rechts von `X.DataField :=`, `X.IndexFieldNames :=`, `X.MasterFields :=`, `X.KeyFields :=`, `X.LookupKeyFields :=`, `X.LookupResultField :=`, `X.KeyField :=`, `X.ListField :=` | Feldnamen der Datenmenge, zu der die Kette in der Formulardatei führt (siehe [FieldByName und Formulare](#fieldbyname-und-formulare)) |
+| in `FindComponent('…')` bzw. `FindChildControl('…')` | Komponenten des Formulars bzw. die direkten Steuerelemente |
+| im Namensargument eigener Hilfsroutinen aus `completion.fieldNameRoutines` | Feld- bzw. Parameternamen der Datenmenge |
 | Name in mehreren Units deklariert | die Variante, die der Compiler wählt, zuerst mit „aktiv“, die übrigen mit ihrer Unit |
 
 ### Ausdrücke vor dem Punkt
@@ -483,11 +489,132 @@ Senden laufen im Hintergrund; ein unverändertes Formular wird gar nicht erst um
 Quellen für Feldnamen, in dieser Reihenfolge:
 
 1. persistente Felder der Datenmenge,
-2. Spalten der SQL-Anweisung aus `SQL.Strings` bzw. `CommandText` (Aliasnamen gelten; bei `*` keine Spalten),
+2. Spalten der SQL-Anweisung: aus dem Quelltext der Routine (siehe unten), sonst aus `SQL.Strings` bzw. `CommandText`
+   (Aliasnamen gelten; bei `*` Spalten nur über Schema-Dateien, siehe unten),
 3. für `ParamByName`: die `:Platzhalter` der Anweisung und die Einträge der Params-Sammlung.
 
-Ohne Formulardatei oder ohne die Datenmenge darin gibt es keine Namen. Für Datenmengen anderer Datenmodule
-(`DM.qryOrders`) sucht dpcc die globale Variable im Index und liest die Formulardatei ihrer Unit.
+Steht das SQL im Quelltext, gilt es auch: Weist dieselbe Routine der Datenmenge vor der Schreibmarke einen Text zu
+(`Q.SQL.Text := '…'`, `Q.SQL.Add('…')` in Reihenfolge, `Q.SQL.Clear` beginnt neu, `Q.CommandText := '…'`, bei FireDAC
+`Q.Open('select …')` und `Q.ExecSQL('…')`), nimmt dpcc Spalten und `:Platzhalter` aus der letzten dieser
+Zuweisungen. Dieser Text geht dem SQL aus der Formulardatei vor, denn er ersetzt es zur Laufzeit; persistente Felder
+bleiben erste Quelle. So bekommen auch zur Laufzeit erzeugte Datenmengen (`Q := TFDQuery.Create(nil)`) Namen. Die
+Herkunft zeigt der Eintrag wie beim SQL aus der Formulardatei.
+
+- Literale über mehrere Zeilen mit `+`, `#13#10` oder `sLineBreak` werden zusammengesetzt, einfache
+  Zeichenketten-Konstanten der Unit eingesetzt.
+- Ein anderes Stück (Variable, `Format(…)`, Funktionsaufruf) ist unbekannt und erscheint in der Herkunft als „…“.
+  Spalten gibt es dann nur, wenn die Spaltenliste bis `from` vollständig aus Literalen besteht; Platzhalter gelten
+  aus den bekannten Stücken. Im Zweifel zeigt dpcc keine Namen statt falscher.
+- dpcc liest nur die eigene Routine, nicht über Aufrufe hinweg, und nur bis 100 000 Zeichen vor der Schreibmarke.
+  `with Q do` wertet es nicht aus. Bei Verzweigungen gilt die Zuweisung, die im Text zuletzt steht.
+
+Ohne Formulardatei mit der Datenmenge und ohne SQL im Quelltext gibt es keine Namen. Für Datenmengen anderer
+Datenmodule (`DM.qryOrders`) sucht dpcc die globale Variable im Index und liest die Formulardatei ihrer Unit.
+
+**Schema aus Dateien.** Steht in der SQL-Anweisung der Datenmenge ein Stern (`select * from KUNDE`,
+`select k.*, a.NR from KUNDE k join AUFTRAG a …`), kennt dpcc die Spalten zunächst nicht. Mit der Einstellung
+`completion.schemaFiles` in `%APPDATA%\dpcc\settings.json` (siehe
+[Einstellungen](settings.md#fest-eingestellte-werte)) nennen Sie SQL-Skripte mit `CREATE TABLE`; dpcc liest sie ohne
+Datenbankverbindung und schlägt dann die Spalten der Tabellen aus `FROM` bzw. `JOIN` vor – an der Stelle des Sterns,
+bei mehreren Tabellen in deren Reihenfolge. Am Eintrag steht die Herkunft, z. B. „Spalte von KUNDE: VARCHAR(40)“.
+Gelesen werden `CREATE TABLE [IF NOT EXISTS] [schema.]name (…)`, `ALTER TABLE name ADD [COLUMN] …` und
+`CREATE VIEW name (spalten) AS …` (nur mit Spaltenliste) in den Dialekten von Firebird/InterBase, SQL Server,
+MySQL/MariaDB, PostgreSQL, SQLite und Oracle; Constraints, Indizes und Unverstandenes werden übersprungen.
+Kommt eine Tabelle des Sterns im Schema nicht vor (auch eine Unterabfrage), bleibt es beim Bisherigen: keine Spalten
+aus dem Stern, die ausdrücklich genannten Spalten schon. Persistente Felder der Formulardatei bleiben erste Quelle.
+dpcc lädt die Dateien im Hintergrund beim ersten Bedarf und danach nur geänderte (Änderungszeit, Größe); bis dahin
+verhält es sich wie ohne Einstellung. Grenzen: 4 MB je Datei, 200 Dateien, 3 Sekunden je Ladelauf.
+
+```json
+{
+  "completion": {
+    "schemaFiles": ["db/schema/*.sql", "C:/Daten/Firma/kunden.sql"]
+  }
+}
+```
+
+Dieselben Namen kommen an weiteren Stellen, mit Strg+Leertaste und (Delphi 13) nach dem Tippen von „'“:
+
+- `DS.FieldValues['…']` und die Kurzform `DS['…']` (Feldnamen), `DS.ParamValues['…']` (Parameternamen) und
+  `FindParam('…')` bzw. `Params.FindParam('…')`. Die Kurzform gilt nur, wenn `DS` eine Datenmenge des Formulars
+  ist; in anderen Zeichenketten mit `[` bietet dpcc nichts an. Bei der Kurzform öffnet „'“ die Liste nicht von
+  selbst, denn ob `DS` eine Datenmenge ist (und nicht etwa `Dict['…']`), weiß das Plugin an der Stelle nicht; dort
+  genügt Strg+Leertaste.
+- `DS.Locate('…', …)` im ersten Argument, `DS.Lookup('…', …, '…')` im ersten und dritten. Beide nehmen Listen mit
+  „;“ (`'Land;Ort'`): Hinter jedem „;“ kommt die Liste wieder, ein Eintrag ersetzt nur das Stück zwischen den „;“,
+  und schon genannte Felder fehlen.
+- Zuweisungen an Eigenschaften eines benannten Objekts. dpcc folgt dabei der Kette in der Formulardatei:
+
+  | Zuweisung | Felder von |
+  |---|---|
+  | `X.DataField := '…'` | `X.DataSource` → `DataSet` |
+  | `X.KeyField := '…'`, `X.ListField := '…'` (Liste) | `X.ListSource` → `DataSet` (Lookup-Steuerelemente) |
+  | `X.IndexFieldNames := '…'` (Liste) | `X` selbst |
+  | `X.MasterFields := '…'` (Liste) | `X.MasterSource` → `DataSet` (Master-Datenmenge) |
+  | `X.KeyFields := '…'` (Liste) | der Datenmenge, zu der das persistente Feld `X` gehört |
+  | `X.LookupKeyFields := '…'` (Liste), `X.LookupResultField := '…'` | `X.LookupDataSet` |
+
+  Steht ein Glied der Kette nicht in der Formulardatei (etwa `DataSource` erst zur Laufzeit gesetzt), kommen keine
+  Namen. Verweise auf ein anderes Datenmodul (`DataSet = DM.qryOrders`) löst dpcc wie bei `DM.qryOrders` über den
+  Index auf.
+- `FindComponent('…')`: die Komponenten des Formulars, das an der Stelle Besitzer ist (ohne Objekt bzw. `Self` das
+  eigene, `frmMain.FindComponent` das Formular `frmMain`), ohne die Inhalte eingebetteter Frames.
+  `FindChildControl('…')`: die direkten Steuerelemente von `X` bzw. des Formulars; nicht-visuelle Komponenten fehlen.
+- Gespeicherte Prozeduren (`TFDStoredProc`, `TADOStoredProc`, `TSQLStoredProc`): `ParamByName` bringt die Einträge
+  der Params-Sammlung aus der Formulardatei.
+- Eigene Hilfsroutinen wie `GetStr(DS, 'Name')` oder `DS.Str('Name')` stellt man in `%APPDATA%\dpcc\settings.json`
+  ein (nicht auf der Seite dpcc):
+
+      "completion": {
+        "fieldNameRoutines": [
+          { "name": "GetStr", "nameIndex": 1, "dataSetIndex": 0 },
+          { "name": "TDataSetHelper.Str", "nameIndex": 0 },
+          { "name": "SetParam", "nameIndex": 1, "dataSetIndex": 0, "kind": "param" }
+        ]
+      }
+
+  `name` ist der Name der Routine (mit Punkt eine Methode; erkannt wird der Aufruf am letzten Teil), `nameIndex` das
+  Argument mit dem Namen (ab 0), `dataSetIndex` das Argument mit der Datenmenge (ab 0; ohne: das Objekt vor dem
+  Punkt), `kind` `"field"` (Vorgabe) oder `"param"`. Ungültige Einträge übergeht dpcc ohne Meldung. Vorgabe: leer.
+
+Hinter dem Aufruf, also bei `qryOrders.FieldByName('Preis').`, wählt dpcc die `As…`-Eigenschaft vor, die zur
+Feldart passt. Die Feldart kommt aus dem persistenten Feld in der Formulardatei (`TCurrencyField` → `AsCurrency`),
+bei `ParamByName` aus `DataType` der Params-Sammlung (`ftInteger` → `AsInteger`). Das gilt ebenso für `FindField`,
+`Fields.FieldByName` und Datenmengen anderer Datenmodule; der Name im Literal wird ohne Rücksicht auf Groß- und
+Kleinschreibung verglichen. Das Detail des Eintrags nennt den Grund, etwa „Feld Preis: TCurrencyField“.
+
+| Feldart | vorgewählt |
+| --- | --- |
+| `TStringField`, `TWideStringField`, `TMemoField`, `TWideMemoField` | `AsString` |
+| `TIntegerField`, `TSmallintField`, `TWordField`, `TShortintField`, `TByteField`, `TAutoIncField` | `AsInteger` |
+| `TLargeintField` / `TLongWordField` | `AsLargeInt` / `AsLongWord` |
+| `TFloatField` / `TSingleField` / `TExtendedField` | `AsFloat` / `AsSingle` / `AsExtended` |
+| `TCurrencyField`, `TBCDField` / `TFMTBCDField` | `AsCurrency` / `AsBCD` |
+| `TDateField`, `TTimeField`, `TDateTimeField` / `TSQLTimeStampField` | `AsDateTime` / `AsSQLTimeStamp` |
+| `TBooleanField` | `AsBoolean` |
+| `TBlobField`, `TGraphicField`, `TBytesField`, `TVarBytesField` | `AsBytes` |
+| `TGuidField` / `TVariantField` | `AsGuid` / `AsVariant` |
+
+Bei Parametern gelten die Eigenschaften von `TParam`: `ftBCD` → `AsBCD`, `ftFMTBcd` → `AsFMTBCD`, `ftDate` →
+`AsDate`, `ftTime` → `AsTime`, `ftSmallint` → `AsSmallInt`, `ftMemo` → `AsMemo`, `ftBlob` → `AsBlob`; die übrigen
+wie oben. Gibt es die Eigenschaft in der Liste nicht, nimmt dpcc den Ersatz (`AsSingle` fehlt → `AsFloat`,
+`AsDate` fehlt → `AsDateTime`) oder lässt die Liste, wie sie ist.
+
+Spalten aus den Schema-Dateien bekommen ihre Feldart aus dem Typtext: Zeichen-Typen → `AsString`, ganzzahlige →
+`AsInteger` bzw. `AsLargeInt`, `DATE`/`TIME`/`TIMESTAMP` → `AsDateTime`, `BOOLEAN`/`BIT` → `AsBoolean`,
+`FLOAT`/`DOUBLE`/`REAL` → `AsFloat`, `NUMERIC`/`DECIMAL` → `AsCurrency` bei höchstens 4 Nachkommastellen, sonst
+`AsFloat`; bei unbekannten Typen wählt dpcc nichts vor. Das gilt auch für SQL aus dem Quelltext der Routine.
+
+Erwartet die Stelle einen Typ (`I := qryOrders.FieldByName('Preis').`), bleiben die dazu passenden Einträge vorn;
+die Eigenschaft zur Feldart steht direkt dahinter und ist nicht vorgewählt. Passt sie selbst, steht sie am Anfang
+der passenden.
+
+Die Feldart kennt dpcc nur aus persistenten Feldern, aus der Params-Sammlung und aus dem Typ einer Spalte in den
+Schema-Dateien. Steht der Name sonst nur als Spalte in der SQL-Anweisung oder steht statt des Literals eine Variable,
+eine Konstante oder ein zusammengesetzter Ausdruck, bleibt die Liste unverändert.
+
+Woher ein Name aus der Formulardatei stammt, zeigt der Hover über dem Namen im String (siehe
+[Formularwerte](#formularwerte)).
 
 ### Platzhalter und Dateinamen
 
@@ -749,6 +876,7 @@ Inhalt, von oben nach unten (leere Abschnitte entfallen):
 | Kopfzeile | Art und Signatur, auch mehrzeilig vollständig |
 | Herkunft, Fundort | Art in Worten, Bibliothek, Herkunft; Datei und Zeile |
 | Wert, Veraltung | Wert einer Konstante, auch aus einfachen Ausdrücken; `deprecated`, `platform`, `experimental`; nicht aktiver Zweig |
+| Formular | bei Komponenten des Formulars bzw. eines Datenmoduls die Werte aus der Formulardatei (siehe [Formularwerte](#formularwerte)) |
 | XMLDoc | Zusammenfassung, Parameter, Rückgabe, Ausnahmen, Hinweise, Beispiel, Siehe auch; `<inheritdoc/>` wird aufgelöst; ohne `///` der normale Kommentar (siehe unten) |
 | published-Mitglieder | bei Komponentenklassen Properties und Ereignisse samt geerbter |
 | Vererbung | Vererbungskette bzw. Zieltyp einer Klassenreferenz |
@@ -786,6 +914,30 @@ Strg+Klick erreichbar.
   Bedingung.
 
 Kommentare stehen nicht im Index; der Hover liest sie bei Bedarf aus der einen Datei der Deklaration.
+
+### Formularwerte
+
+Über einer Komponente des Formulars (`qryOrders`, `dsOrders`, `edName`) zeigt der Hover unter der Deklaration einen
+Block **Formular** mit dem, was die Formulardatei über ihre Daten sagt; die Überschrift verweist auf die Zeile in
+der Formulardatei:
+
+| Komponente | Werte |
+|---|---|
+| Datenmenge | Klasse (wenn sie von der deklarierten abweicht), SQL-Text umbrochen vor `from`, `where`, `and` … (höchstens 8 Zeilen), Zahl der persistenten Felder und der Parameter, `Connection`/`Database`, `MasterSource` |
+| `TDataSource` | `DataSet` |
+| Datensensitive Controls | `DataSource` mit der Datenmenge dahinter (`dsOrders → qryOrders`), `DataField`; bei Lookup-Controls `ListSource`, `KeyField`, `ListField` |
+| Andere Komponenten | `Caption`, `Text`, `Hint` |
+
+Für Komponenten anderer Datenmodule (`DM.qryOrders`) liest dpcc die Formulardatei der Unit des Datenmoduls. Ohne
+Formulardatei oder ohne die Komponente darin bleibt der Hover wie bisher; hat die Komponente keinen der genannten
+Werte, zeigt er wie bisher alle Properties aus der Formulardatei.
+
+Über dem Namen an den Stellen, die die Datenmenge selbst nennen (`FieldByName('Preis')`, `FindField('…')`,
+`ParamByName('…')`, `FindParam('…')`, `FieldValues['…']`, `Locate`, `Lookup` …), nennt der Hover seine Herkunft:
+„Persistentes Feld `qryOrdersPreis: TCurrencyField` von `qryOrders`“, „Spalte der SQL-Anweisung von `qryOrders`“
+(mit der Anweisung), „Platzhalter `:ID` der Anweisung von `qryOrders`“ oder „Eintrag der Params-Sammlung von
+`qryOrders` (ftInteger)“. Kennt die Formulardatei den Namen nicht, erscheint dort kein Hover. An
+`DataField := '…'`, `FindComponent('…')` und verwandten Stellen bleibt der Hover wie bisher.
 
 ### Werte beim Debuggen
 

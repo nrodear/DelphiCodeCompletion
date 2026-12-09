@@ -142,6 +142,16 @@ begin
   end;
 end;
 
+/// <summary>As…-Eigenschaft zur Feldart (TCompletionFieldAccessors): Das Plugin stellt sie vorn in ihre Gruppe.
+/// </summary>
+procedure WriteFieldKind(const AItem: TCompletionItem; AData: TJSONObject);
+begin
+  if AItem.FieldKind <> '' then
+  begin
+    AData.AddPair('fieldKind', AItem.FieldKind);
+  end;
+end;
+
 /// <summary>Gebräuchlicher Grundtyp an einer Typ-Stelle: Rang in der Tabelle (TCompletionCommonTypes).</summary>
 procedure WriteCommonType(const AItem: TCompletionItem; AData: TJSONObject);
 begin
@@ -564,13 +574,13 @@ end;
 const
   /// <summary>Reihenfolge der Felder unter data; das Plugin liest nach Namen, die Golden-Tests nach Text.
   /// </summary>
-  cDataWriters: array[0..40] of TItemDataWriter = (WriteSource, WriteExpected, WriteAction, WriteContainer,
+  cDataWriters: array[0..41] of TItemDataWriter = (WriteSource, WriteExpected, WriteAction, WriteContainer,
     WriteDepth, WriteHelper, WriteParameters, WriteCondition, WriteVariant, WriteUnavailable, WriteScope, WriteOrdinal,
     WriteSetOf, WriteLinked, WritePinned, WriteCount, WriteUnknown, WriteBatch, WriteHint, WriteForm, WriteByType,
       WriteSender,
     WriteConversion, WriteAssignments, WriteDataSet, WriteGuard, WriteUnit, WriteHides, WriteOverloads, WriteTypeArg,
     WriteBindings, WriteUses, WriteInherited, WriteSameName, WriteAttribute,
-    WriteMethodRef, WriteWith, WriteException, WriteHidden, WriteCommonType, WriteChain);
+    WriteMethodRef, WriteWith, WriteException, WriteHidden, WriteCommonType, WriteChain, WriteFieldKind);
 
 function NeedsData(const AItem: TCompletionItem): Boolean;
 begin
@@ -583,7 +593,7 @@ begin
     (AItem.InheritedMatch <> '') or
     (Length(AItem.InheritedAbstract) > 0) or (Length(AItem.SameNameUnits) > 0) or AItem.Attribute or
     (AItem.MethodRef <> '') or (AItem.ExceptionGroup <> '') or (AItem.Unreachable <> '') or (AItem.Hidden <> '') or
-    (AItem.CommonType > 0) or AItem.Chain;
+    (AItem.CommonType > 0) or AItem.Chain or (AItem.FieldKind <> '');
 end;
 
 function EditToJson(const AEdit: TRuleEdit): TJSONObject;

@@ -12,6 +12,8 @@
 // - completion.chainProposals (K7, true/false): „Ketten zum erwarteten Typ vorschlagen“, gelesen und geschrieben;
 //   der Server bringt damit auf Stufe 2 der Liste die Kettenvorschläge;
 // - hints.xmlDocMaxLines: nur gelesen; über settings.json einstellbar, dpcc schreibt den Wert nicht.
+// Nicht umgeleitet, weil keine Option der Seite: completion.fieldNameRoutines (Liste von Objekten; das Plugin liest
+// sie selbst über dpcc.Core.Settings.FieldNameRoutines) und completion.schemaFiles (liest nur der Server).
 // TDpccRoutedSettingsStore leitet diese Namen in den Text von settings.json um, alle übrigen in die Registry. Steht
 // ein umgeleiteter Wert noch nicht in der Datei, gilt ein alter Registry-Wert (aus der Zeit vor der Umleitung), sonst
 // die Vorgabe. Eine kaputte Datei wird nicht angefasst; ein geschriebener Wert geht dann für diese Sitzung in die

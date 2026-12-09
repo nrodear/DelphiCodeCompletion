@@ -5,7 +5,8 @@
 // bei jeder Änderung im Editor und noch einmal vor der Anfrage.
 // - Strg+Leertaste (Key) fragt immer, bei jeder Länge des Worts, auch bei offener Liste: wie bisher.
 // - Auslösezeichen (Trigger: "." und "[" von der IDE, "(" hinter einem Namen, ";" bzw. Enter hinter einem
-//   übernommenen Konstruktor, "{" in einer Wertdarstellung, "'" in FieldByName, "<" in XMLDoc) behalten ihre
+//   übernommenen Konstruktor, "{" in einer Wertdarstellung, "'" in FieldByName und an den weiteren Stellen für
+//   Feld-, Parameter- und Komponentennamen (TDpccWord.InDataNameString), "<" in XMLDoc) behalten ihre
 //   eigenen Regeln und fragen wie bisher. Ausnahme seit CI-OPT: „.“ öffnet nur mit „Nach dem Punkt automatisch
 //   öffnen“ (TriggerAllowed; die IDE-Schicht meldet sonst bei GetCodeInsightType('.') keine Code Insight).
 // - Tippen (Typing) eines Bezeichners ohne Punkt davor öffnet die Liste erst, wenn das Wort vor dem Cursor

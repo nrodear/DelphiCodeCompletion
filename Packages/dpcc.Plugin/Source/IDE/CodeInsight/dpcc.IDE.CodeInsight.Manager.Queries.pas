@@ -70,9 +70,11 @@ type
     class function InXmlDocValue: Boolean; static;
     /// <summary>Cursorzeile ist eine Wertdarstellung (// dpcc-debug:, [DpccDebugDisplay], #854).</summary>
     class function InDebugDisplayLine: Boolean; static;
-    /// <summary>Cursor im Namen von FieldByName('…'), FindField('…') oder ParamByName('…') (#461).
-    /// ATypedQuote: Das gerade getippte ' steht vielleicht noch nicht im Puffer.</summary>
-    class function InDataNameString(ATypedQuote: Boolean): Boolean; static;
+    /// <summary>Cursor im Namen von FieldByName('…'), FindField('…') oder ParamByName('…') (#461) bzw. an einer
+    /// der weiteren Stellen (FieldValues, Locate, DataField, FindComponent, completion.fieldNameRoutines).
+    /// ATypedQuote: Das gerade getippte ' steht vielleicht noch nicht im Puffer. Ohne AShortForm zählt die Kurzform
+    /// DS['…'] nicht (TDpccWord.OpensOnQuote: ' öffnet dort nicht von selbst).</summary>
+    class function InDataNameString(ATypedQuote: Boolean; AShortForm: Boolean = True): Boolean; static;
     /// <summary>Cursor direkt hinter "%" im Formatstring von Format und Verwandten (K6). ATypedPercent: Das gerade
     /// getippte % steht vielleicht noch nicht im Puffer.</summary>
     class function InFormatString(ATypedPercent: Boolean): Boolean; static;
@@ -129,6 +131,8 @@ uses
   dpcc.Core.Hover.DebugValue,
   dpcc.Core.Completion.Word,
   dpcc.Core.Completion.AutoOpen,
+  dpcc.Core.Settings.FieldNameRoutines,
+  dpcc.Common.Configuration.FieldNameRoutines,
   dpcc.Core.Lsp.IdeMembers,
   dpcc.Core.Editor.TabStops,
   dpcc.IDE.Foundation.Settings,
@@ -201,11 +205,12 @@ begin
     or TDebugDisplayText.AttributeChildren(mLine, mNames);
 end;
 
-class function TDpccCodeInsightQueries.InDataNameString(ATypedQuote: Boolean): Boolean;
+class function TDpccCodeInsightQueries.InDataNameString(ATypedQuote, AShortForm: Boolean): Boolean;
 var
   mView: IOTAEditView;
   mLine: string;
   mCharacter: Integer;
+  mRoutines: TArray<TFieldNameRoutine>;
 begin
   Result := False;
   mView := CurrentEditView;
@@ -215,11 +220,27 @@ begin
   end;
   mLine := TDpccEditorBuffer.LineText(mView, mView.CursorPos.Line);
   mCharacter := TLspSession.ColumnToIndex(mLine, mView.CursorPos.Col, TDpccEditorBuffer.TabStops(mView.Buffer));
-  Result := TDpccWord.InDataNameString(mLine, mCharacter);
+  // Mit den eigenen Hilfsroutinen aus completion.fieldNameRoutines (settings.json), wie der Server.
+  mRoutines := TDpccFieldNameRoutinesFile.Current;
+  if AShortForm then
+  begin
+    Result := TDpccWord.InDataNameString(mLine, mCharacter, mRoutines);
+  end
+  else
+  begin
+    Result := TDpccWord.OpensOnQuote(mLine, mCharacter, mRoutines);
+  end;
   if not Result and ATypedQuote then
   begin
     Insert('''', mLine, mCharacter + 1);
-    Result := TDpccWord.InDataNameString(mLine, mCharacter + 1);
+    if AShortForm then
+    begin
+      Result := TDpccWord.InDataNameString(mLine, mCharacter + 1, mRoutines);
+    end
+    else
+    begin
+      Result := TDpccWord.OpensOnQuote(mLine, mCharacter + 1, mRoutines);
+    end;
   end;
 end;
 
@@ -280,7 +301,8 @@ begin
     '{':
       Result := TDpccCodeInsightQueries.InDebugDisplayLine;
     '''':
-      Result := TDpccCodeInsightQueries.InDataNameString(True);
+      // Kurzform DS['…'] nicht von selbst: Ob DS eine Datenmenge ist, weiß erst der Server.
+      Result := TDpccCodeInsightQueries.InDataNameString(True, False);
     '%':
       Result := TDpccCodeInsightQueries.InFormatString(True);
     '"':

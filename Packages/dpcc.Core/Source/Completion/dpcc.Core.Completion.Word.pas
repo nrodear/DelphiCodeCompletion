@@ -7,6 +7,9 @@
 
 interface
 
+uses
+  dpcc.Common.Configuration.FieldNameRoutines;
+
 type
   TDpccWord = class
   public
@@ -18,7 +21,19 @@ type
     class function EndAfter(const ALine: string; ACharacter: Integer): Integer; static;
     /// <summary>Steht der Cursor (ACharacter Zeichen vor ihm) im ersten String-Argument von FieldByName,
     /// FindField oder ParamByName (#461)? Dort öffnet dpcc die Vervollständigung trotz String (#435).</summary>
-    class function InDataNameString(const ALine: string; ACharacter: Integer): Boolean; static;
+    class function InDataNameString(const ALine: string; ACharacter: Integer): Boolean; overload; static;
+    /// <summary>Wie oben, dazu die weiteren Stellen, die auch der Server kennt (TDataFieldNames.CallAt): FindParam,
+    /// DS.FieldValues['…'], DS['…'], Locate, Lookup, X.DataField := '…' und Verwandte, FindComponent,
+    /// FindChildControl und die eigenen Hilfsroutinen ARoutines (completion.fieldNameRoutines). Ob dort Namen
+    /// kommen, entscheidet der Server.</summary>
+    class function InDataNameString(const ALine: string; ACharacter: Integer;
+      const ARoutines: TArray<TFieldNameRoutine>): Boolean; overload; static;
+    /// <summary>Öffnet ein getipptes "'" hier die Liste von selbst? Wie InDataNameString mit ARoutines, aber ohne
+    /// die Kurzform DS['…']: Das Plugin weiß nicht, ob DS eine Datenmenge ist (Dict['…'], Strings['…']), und ein
+    /// leeres Fenster soll dort nicht aufgehen. Strg+Leertaste fragt an der Kurzform wie an den anderen
+    /// Stellen.</summary>
+    class function OpensOnQuote(const ALine: string; ACharacter: Integer;
+      const ARoutines: TArray<TFieldNameRoutine>): Boolean; static;
     /// <summary>Steht der Cursor (ACharacter Zeichen vor ihm) direkt hinter einem "%" im String-Argument von
     /// Format, CreateFmt, ShowMessageFmt und Verwandten (K6)? Dort öffnet dpcc die Vervollständigung trotz String
     /// (#435); ob es wirklich der Formatstring ist, entscheidet der Server. "%%" ist ein Prozentzeichen.</summary>
@@ -29,7 +44,8 @@ implementation
 
 uses
   System.SysUtils,
-  System.RegularExpressions;
+  System.RegularExpressions,
+  dpcc.Common.Editing.DataFieldNames;
 
 { TDpccWord }
 
@@ -98,12 +114,38 @@ begin
 end;
 
 class function TDpccWord.InDataNameString(const ALine: string; ACharacter: Integer): Boolean;
+begin
+  Result := InDataNameString(ALine, ACharacter, nil);
+end;
+
+class function TDpccWord.InDataNameString(const ALine: string; ACharacter: Integer;
+  const ARoutines: TArray<TFieldNameRoutine>): Boolean;
 var
   mOpen: Integer;
+  mCall: TDataNameCall;
 begin
   mOpen := OpenQuoteBefore(ALine, ACharacter);
   Result := (mOpen > 0) and TRegEx.IsMatch(Copy(ALine, 1, mOpen - 1),
     '\w\s*\.\s*(FieldByName|FindField|ParamByName)\s*\(\s*$', [roIgnoreCase]);
+  // Weitere Stellen wie im Server (dpcc.Common.Editing.DataNameSites).
+  if not Result and (mOpen > 0) then
+  begin
+    Result := TDataFieldNames.CallAt(ALine, ACharacter, ARoutines, mCall);
+  end;
+end;
+
+class function TDpccWord.OpensOnQuote(const ALine: string; ACharacter: Integer;
+  const ARoutines: TArray<TFieldNameRoutine>): Boolean;
+var
+  mCall: TDataNameCall;
+begin
+  Result := InDataNameString(ALine, ACharacter, ARoutines);
+  // Kurzform DS['…']: einzige Stelle ohne Methode (dpcc.Common.Editing.DataNameSites).
+  if Result and TDataFieldNames.CallAt(ALine, ACharacter, ARoutines, mCall) and (mCall.Method = '') and
+    (mCall.Kind = TDataNameKind.Field) and (mCall.Via = TDataNameVia.DataSet) then
+  begin
+    Result := False;
+  end;
 end;
 
 class function TDpccWord.InFormatString(const ALine: string; ACharacter: Integer): Boolean;

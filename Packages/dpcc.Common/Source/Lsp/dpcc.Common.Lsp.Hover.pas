@@ -19,6 +19,8 @@
 // Rückbau R3 (Frage 17): keine Begründungen (Rationale), keine Hinweise zu
 // Feld- und Parameternamen von Datenmengen (DataSet/SQL), kein „neu zugewiesen“,
 // keine Doku-Links (DocWiki, Microsoft). Der Hover zeigt Signatur, Unit und XMLDoc.
+// Feld- und Parameternamen in FieldByName/ParamByName zeigt er wieder, aber nur mit ihrer Herkunft aus der
+// Formulardatei (dpcc.Common.Lsp.Hover.FormValues), ohne Hinweis bei unbekannten Namen.
 //
 // Über einem Unit-Namen (#1921) kommt der Inhalt der Unit dazu, ausgewählt nach
 // hints.unitContents (dpcc.Common.Lsp.Hover.UnitContents).

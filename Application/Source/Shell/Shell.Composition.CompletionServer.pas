@@ -80,6 +80,9 @@ type
     /// <summary>Units nur als .dcu für die uses-Klausel (S3): aus Suchpfaden des Projekts und Bibliothekspfad der
     /// Plattform; nil ohne Projekt oder solange CompiledUnits sammelt.</summary>
     function CompiledUnitsFor(const AFileName: string): TArray<TCompiledUnit>;
+    /// <summary>Wurzel für relative Pfade in completion.schemaFiles: Ordner des Projekts zur Datei, sonst Wurzel ihres
+    /// Arbeitsbereichs; '' ohne Arbeitsbereich.</summary>
+    function SchemaRootFor(const AUri: string): string;
     procedure Initialized;
   public
     /// <summary>Logger, Transport und Anonymisierer.</summary>
@@ -699,6 +702,28 @@ begin
   end;
 end;
 
+function TShellCompletionServerParts.SchemaRootFor(const AUri: string): string;
+var
+  mWorkspace: TShellWorkspace;
+  mProject: TProjectInfo;
+begin
+  Result := '';
+  System.TMonitor.Enter(Core.Workspaces.Lock);
+  try
+    mWorkspace := Core.Workspaces.Pick(TDocumentUris.ToPath(AUri));
+    if mWorkspace <> nil then
+    begin
+      Result := mWorkspace.Root;
+      if mWorkspace.State.Project(mProject) and (mProject.FileName <> '') then
+      begin
+        Result := ExtractFileDir(mProject.FileName);
+      end;
+    end;
+  finally
+    System.TMonitor.Exit(Core.Workspaces.Lock);
+  end;
+end;
+
 function TShellCompletionServerParts.CompiledUnitsFor(const AFileName: string): TArray<TCompiledUnit>;
 var
   mWorkspace: TShellWorkspace;
@@ -769,6 +794,7 @@ begin
     begin
       Channel.Logger.Debug(AText);
     end;
+  Result.SchemaRootFor := SchemaRootFor;
 end;
 
 function TShellCompletionServerParts.PrewarmServices: TShellPrewarmServices;

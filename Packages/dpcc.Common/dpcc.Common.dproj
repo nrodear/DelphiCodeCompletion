@@ -167,6 +167,7 @@
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Strings.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Lists.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Chains.pas"/>
+        <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.FieldAccessors.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Hooks.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Cases.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.CompletionEnums.pas"/>
@@ -216,6 +217,10 @@
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.DocComments.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.SqlText.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.DataFieldNames.pas"/>
+        <DCCReference Include="Source\Editing\dpcc.Common.Editing.DataNameSites.pas"/>
+        <DCCReference Include="Source\Editing\dpcc.Common.Editing.SqlInCode.pas"/>
+        <DCCReference Include="Source\Editing\dpcc.Common.Editing.SqlSchema.pas"/>
+        <DCCReference Include="Source\Editing\dpcc.Common.Editing.SqlSchemaFiles.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.GuardFree.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.ClassMembers.pas"/>
         <DCCReference Include="Source\Rules\dpcc.Common.Rules.LibrarySources.pas"/>
@@ -254,6 +259,7 @@
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Hover.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Hover.Info.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Hover.Lookup.pas"/>
+        <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Hover.FormValues.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Hover.UnitContents.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.HoverTypes.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Documentation.pas"/>
@@ -274,6 +280,7 @@
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.WorkDoneProgress.pas"/>
         <DCCReference Include="Source\Configuration\dpcc.Common.Configuration.Contract.pas"/>
         <DCCReference Include="Source\Configuration\dpcc.Common.Configuration.CompletionExclusion.pas"/>
+        <DCCReference Include="Source\Configuration\dpcc.Common.Configuration.FieldNameRoutines.pas"/>
         <DCCReference Include="Source\Configuration\Internals\dpcc.Common.Configuration.Internals.JsonTree.pas"/>
         <DCCReference Include="Source\Configuration\dpcc.Common.Configuration.Parser.pas"/>
         <DCCReference Include="Source\Configuration\Internals\dpcc.Common.Configuration.Internals.ScopeData.pas"/>

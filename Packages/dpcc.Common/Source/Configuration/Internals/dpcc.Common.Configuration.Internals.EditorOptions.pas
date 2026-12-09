@@ -20,6 +20,7 @@ uses
   System.StrUtils,
   dpcc.Common.Configuration.Contract,
   dpcc.Common.Configuration.CompletionExclusion,
+  dpcc.Common.Configuration.FieldNameRoutines,
   dpcc.Common.Configuration.Internals.JsonTree,
   dpcc.Common.Localization.Texts;
 
@@ -32,7 +33,7 @@ type
     MemberOrderMustBeAList, ExitKeywordsMustBeAList, AllowedAreFuzzyAndPrefix, AllowedArePrivateProtectedAnd,
     AllowedAreAsAndCast, AllowedArePrivateAndProtected, AllowedArePrefixAndUses, AllowedAreOffHelperAnd,
     AllowedAreFreeAndFreeAndNil, ExpectedIsAUnitName, UnknownEntryInMemberOrder, UnitContentsMustBeOffTypes,
-    ExcludeMustBeAList);
+    ExcludeMustBeAList, SchemaFilesMustBeAList);
 
 const
   cTexts: array[TEditorOptionsText] of TDpccText = (
@@ -63,7 +64,9 @@ const
     (De: '"unitContents" muss "off", "types", "usedFirst" oder "all" sein';
      En: '"unitContents" must be "off", "types", "usedFirst" or "all"'),
     (De: '"completion.exclude" muss eine Liste von Mustern oder ein durch ";" getrennter Text sein';
-     En: '"completion.exclude" must be a list of patterns or a text separated by ";"'));
+     En: '"completion.exclude" must be a list of patterns or a text separated by ";"'),
+    (De: '"completion.schemaFiles" muss eine Liste von Pfaden bzw. Mustern oder ein durch ";" getrennter Text sein';
+     En: '"completion.schemaFiles" must be a list of paths or patterns or a text separated by ";"'));
 
 {$SCOPEDENUMS OFF}
 
@@ -584,12 +587,114 @@ begin
   ASettings.Completion.Exclude := TCompletionExclusion.Compile(mItems);
 end;
 
+/// <summary>Ganze Zahl in ANode; False bei anderem Typ oder Bruch.</summary>
+function NodeInteger(ANode: TJsonNode; out AValue: Integer): Boolean;
+begin
+  Result := (ANode.Kind = TJsonKind.Number) and TryStrToInt(ANode.Value, AValue);
+end;
+
+/// <summary>Ein Eintrag von completion.fieldNameRoutines; False bei ungültigem Eintrag.</summary>
+function FieldNameRoutine(ANode: TJsonNode; out ARoutine: TFieldNameRoutine): Boolean;
+var
+  mIndex, mNameIndex, mDataSetIndex: Integer;
+  mName, mKind, mKey: string;
+  mValid: Boolean;
+begin
+  ARoutine := Default(TFieldNameRoutine);
+  if ANode.Kind <> TJsonKind.Object_ then
+  begin
+    Exit(False);
+  end;
+  mName := '';
+  mKind := '';
+  mNameIndex := -1;
+  mDataSetIndex := TFieldNameRoutines.cObjectBeforeDot;
+  mValid := True;
+  for mIndex := 0 to ANode.Count - 1 do
+  begin
+    mKey := ANode.Keys[mIndex];
+    if SameText(mKey, TFieldNameRoutines.cNameKey) then
+    begin
+      mValid := mValid and (ANode[mIndex].Kind = TJsonKind.String_);
+      mName := ANode[mIndex].Value;
+    end
+    else if SameText(mKey, TFieldNameRoutines.cNameIndexKey) then
+    begin
+      mValid := mValid and NodeInteger(ANode[mIndex], mNameIndex);
+    end
+    else if SameText(mKey, TFieldNameRoutines.cDataSetIndexKey) then
+    begin
+      mValid := mValid and NodeInteger(ANode[mIndex], mDataSetIndex);
+    end
+    else if SameText(mKey, TFieldNameRoutines.cKindKey) then
+    begin
+      mValid := mValid and (ANode[mIndex].Kind = TJsonKind.String_);
+      mKind := ANode[mIndex].Value;
+    end;
+  end;
+  Result := mValid and TFieldNameRoutines.TryCreate(mName, mNameIndex, mDataSetIndex, mKind, ARoutine);
+end;
+
+/// <summary>completion.fieldNameRoutines: Liste eigener Ankerstellen für Feld- und Parameternamen
+/// (dpcc.Common.Configuration.FieldNameRoutines). Ungültige Einträge und ein Wert, der keine Liste ist, entfallen still
+/// (ohne Meldung).</summary>
+procedure ReadFieldNameRoutines(AReader: TConfigurationReader; AValue: TJsonNode; const AKey: string;
+  var ASettings: TServerSettings);
+var
+  mItem: Integer;
+  mRoutine: TFieldNameRoutine;
+  mRoutines: TArray<TFieldNameRoutine>;
+begin
+  if AValue.Kind <> TJsonKind.Array_ then
+  begin
+    Exit;
+  end;
+  mRoutines := nil;
+  for mItem := 0 to AValue.Count - 1 do
+  begin
+    if (Length(mRoutines) < TFieldNameRoutines.cMaxEntries) and FieldNameRoutine(AValue[mItem], mRoutine) then
+    begin
+      mRoutines := mRoutines + [mRoutine];
+    end;
+  end;
+  ASettings.Completion.FieldNameRoutines := mRoutines;
+end;
+
+/// <summary>completion.schemaFiles: Liste von Pfaden bzw. Mustern oder ein Text mit ";" dazwischen; Leerraum am
+/// Rand und leere Einträge entfallen. Aufgelöst wird erst beim Laden (gegen den Projektordner).</summary>
+procedure ReadSchemaFiles(AReader: TConfigurationReader; AValue: TJsonNode; const AKey: string;
+  var ASettings: TServerSettings);
+var
+  mItems: TArray<string>;
+  mItem: string;
+begin
+  if AValue.Kind = TJsonKind.String_ then
+  begin
+    mItems := TCompletionExclusion.Split(AValue.Value);
+  end
+  else if not AReader.ExpectStrings(AValue, 'completion.schemaFiles',
+    cTexts[TEditorOptionsText.SchemaFilesMustBeAList].Text, mItems) then
+  begin
+    Exit;
+  end;
+  ASettings.Completion.SchemaFiles := nil;
+  for mItem in mItems do
+  begin
+    if Trim(mItem) <> '' then
+    begin
+      ASettings.Completion.SchemaFiles := ASettings.Completion.SchemaFiles + [Trim(mItem)];
+    end;
+  end;
+end;
+
 const
-  cCompletionMembers: array[0..8] of TMemberOption = ((Key: 'matching'; Read: ReadMatching),
+  cCompletionMembers: array[0..10] of TMemberOption = ((Key: 'matching'; Read: ReadMatching),
     (Key: 'interfaceSection'; Read: ReadInterfaceSection), (Key: 'senderCast'; Read: ReadSenderCast),
     (Key: 'accessorSection'; Read: ReadAccessorSection), (Key: 'sameNameInsert'; Read: ReadSameNameInsert),
     (Key: 'typeConversion'; Read: ReadTypeConversion), (Key: 'resourceStringUnit'; Read: ReadResourceStringUnit),
-    (Key: 'freeStyle'; Read: ReadFreeStyle), (Key: 'exclude'; Read: ReadExclude));
+    (Key: 'freeStyle'; Read: ReadFreeStyle), (Key: 'exclude'; Read: ReadExclude),
+    (Key: 'fieldNameRoutines'; Read: ReadFieldNameRoutines),
+    (Key: 'schemaFiles'; Read: ReadSchemaFiles));
 
 function CompletionFlags(var ACompletion: TCompletionSettings): TArray<TFlagOption>;
 begin

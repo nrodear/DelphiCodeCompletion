@@ -395,7 +395,13 @@ What appears depends on the position. The server checks the cases in a fixed ord
 | in a `///` comment after `<` and `</`, in `name="…"` and `cref="…"` | XMLDoc tags, parameter names and references (see below) |
 | in the unit of a form | components of the form like ordinary fields of the class, marked “form …”: at the top only when their name starts with what you typed, never ahead of keywords, values of the expected type or exception classes; from two letters on also by their type (“button” finds `btnSave: TButton`), then behind the name matches |
 | `Sender.` in an event handler | members of the common type of the components to which the method is assigned in the form |
-| in `FieldByName('…')`, `FindField('…')`, `ParamByName('…')` | field or parameter names of the dataset |
+| in `FieldByName('…')`, `FindField('…')`, `ParamByName('…')`, `FindParam('…')` (also after `.Fields` or `.Params`) | field or parameter names of the dataset, also from SQL in the source code of the routine; with `select *` and `completion.schemaFiles` also the columns of the tables from `FROM`/`JOIN`, detail e.g. “Column of CUSTOMER: VARCHAR(40)” (see [FieldByName and forms](#fieldbyname-and-forms)) |
+| after `FieldByName('…').`, `FindField('…').`, `ParamByName('…').` | members of the field or parameter; the `As…` property for the field kind preselected (see [FieldByName and forms](#fieldbyname-and-forms)) |
+| in `DS.FieldValues['…']`, the short form `DS['…']` and `DS.ParamValues['…']`, if `DS` is a dataset of the form | field or parameter names of the dataset; for the short form only with Ctrl+Space |
+| in the first argument of `DS.Locate('…', …)`, in the first and third of `DS.Lookup('…', …, '…')` | field names; in lists with “;” only for the piece at the cursor, without those already named |
+| right of `X.DataField :=`, `X.IndexFieldNames :=`, `X.MasterFields :=`, `X.KeyFields :=`, `X.LookupKeyFields :=`, `X.LookupResultField :=`, `X.KeyField :=`, `X.ListField :=` | field names of the dataset the chain in the form file leads to (see [FieldByName and forms](#fieldbyname-and-forms)) |
+| in `FindComponent('…')` or `FindChildControl('…')` | components of the form or its direct controls |
+| in the name argument of your own helper routines from `completion.fieldNameRoutines` | field or parameter names of the dataset |
 | name declared in several units | the variant that the compiler chooses first, with “active”, the others with their unit |
 
 ### Expressions before the dot
@@ -479,11 +485,134 @@ background; an unchanged form is not converted at all.
 Sources for field names, in this order:
 
 1. persistent fields of the dataset,
-2. columns of the SQL statement from `SQL.Strings` or `CommandText` (aliases apply; with `*` no columns),
+2. columns of the SQL statement: from the source code of the routine (see below), otherwise from `SQL.Strings` or
+   `CommandText` (aliases apply; with `*` columns only through schema files, see below),
 3. for `ParamByName`: the `:placeholders` of the statement and the entries of the Params collection.
 
-Without a form file, or without the dataset in it, there are no names. For datasets of other data modules
-(`DM.qryOrders`), dpcc looks up the global variable in the index and reads the form file of its unit.
+SQL in the source code counts as well: if the same routine assigns a text to the dataset before the cursor
+(`Q.SQL.Text := '…'`, `Q.SQL.Add('…')` in order, `Q.SQL.Clear` starts over, `Q.CommandText := '…'`, with FireDAC
+`Q.Open('select …')` and `Q.ExecSQL('…')`), dpcc takes columns and `:placeholders` from the last of these
+assignments. This text takes precedence over the SQL from the form file, because it replaces it at run time;
+persistent fields stay the first source. This way datasets created at run time (`Q := TFDQuery.Create(nil)`) get
+names too. The entry shows the origin as it does for SQL from the form file.
+
+- Literals spread over several lines with `+`, `#13#10` or `sLineBreak` are joined; simple string constants of the
+  unit are inserted.
+- Any other piece (variable, `Format(…)`, function call) is unknown and shows as “…” in the origin. Columns are then
+  offered only if the column list up to `from` consists entirely of literals; placeholders count from the known
+  pieces. When in doubt, dpcc shows no names rather than wrong ones.
+- dpcc reads only the routine itself, not across calls, and only up to 100,000 characters before the cursor. It does
+  not evaluate `with Q do`. With branches, the assignment that comes last in the text applies.
+
+Without a form file containing the dataset and without SQL in the source code there are no names. For datasets of
+other data modules (`DM.qryOrders`), dpcc looks up the global variable in the index and reads the form file of its
+unit.
+
+**Schema from files.** When the dataset's SQL statement contains a star (`select * from CUSTOMER`,
+`select c.*, o.NO from CUSTOMER c join ORDERS o …`), dpcc does not know the columns at first. With the setting
+`completion.schemaFiles` in `%APPDATA%\dpcc\settings.json` (see [Settings](settings.md#fixed-values)) you name SQL
+scripts containing `CREATE TABLE`; dpcc reads them without a database connection and then suggests the columns of the
+tables from `FROM` or `JOIN` – at the position of the star, for several tables in their order. The entry shows where
+it comes from, e.g. “Column of CUSTOMER: VARCHAR(40)”. dpcc reads `CREATE TABLE [IF NOT EXISTS] [schema.]name (…)`,
+`ALTER TABLE name ADD [COLUMN] …` and `CREATE VIEW name (columns) AS …` (only with a column list) in the dialects of
+Firebird/InterBase, SQL Server, MySQL/MariaDB, PostgreSQL, SQLite and Oracle; constraints, indexes and anything it
+does not understand are skipped. If a table of the star is not in the schema (including a subquery), nothing changes:
+no columns from the star, but the explicitly named columns stay. Persistent fields of the form file remain the first
+source. dpcc loads the files in the background when they are first needed and afterwards only changed ones
+(modification time, size); until then it behaves as without the setting. Limits: 4 MB per file, 200 files, 3 seconds
+per load.
+
+```json
+{
+  "completion": {
+    "schemaFiles": ["db/schema/*.sql", "C:/Data/Company/customers.sql"]
+  }
+}
+```
+
+The same names come at further places, with Ctrl+Space and (Delphi 13) after typing “'”:
+
+- `DS.FieldValues['…']` and the short form `DS['…']` (field names), `DS.ParamValues['…']` (parameter names) and
+  `FindParam('…')` or `Params.FindParam('…')`. The short form only applies if `DS` is a dataset of the form; in other
+  strings with `[` dpcc offers nothing. With the short form, “'” does not open the list by itself, because at that
+  point the plugin does not know whether `DS` is a dataset (and not, say, `Dict['…']`); Ctrl+Space is enough there.
+- `DS.Locate('…', …)` in the first argument, `DS.Lookup('…', …, '…')` in the first and third. Both take lists with
+  “;” (`'Country;City'`): after each “;” the list comes again, an entry replaces only the piece between the “;”, and
+  fields already named are left out.
+- Assignments to properties of a named object. dpcc follows the chain in the form file:
+
+  | Assignment | Fields of |
+  |---|---|
+  | `X.DataField := '…'` | `X.DataSource` → `DataSet` |
+  | `X.KeyField := '…'`, `X.ListField := '…'` (list) | `X.ListSource` → `DataSet` (lookup controls) |
+  | `X.IndexFieldNames := '…'` (list) | `X` itself |
+  | `X.MasterFields := '…'` (list) | `X.MasterSource` → `DataSet` (master dataset) |
+  | `X.KeyFields := '…'` (list) | the dataset the persistent field `X` belongs to |
+  | `X.LookupKeyFields := '…'` (list), `X.LookupResultField := '…'` | `X.LookupDataSet` |
+
+  If a link of the chain is not in the form file (for example `DataSource` set only at run time), no names come.
+  References to another data module (`DataSet = DM.qryOrders`) are resolved through the index, as with
+  `DM.qryOrders`.
+- `FindComponent('…')`: the components of the form that owns the place (without an object or with `Self` the own one,
+  `frmMain.FindComponent` the form `frmMain`), without the contents of embedded frames. `FindChildControl('…')`: the
+  direct controls of `X` or of the form; non-visual components are left out.
+- Stored procedures (`TFDStoredProc`, `TADOStoredProc`, `TSQLStoredProc`): `ParamByName` brings the entries of the
+  Params collection from the form file.
+- Your own helper routines such as `GetStr(DS, 'Name')` or `DS.Str('Name')` are set in
+  `%APPDATA%\dpcc\settings.json` (not on the dpcc page):
+
+      "completion": {
+        "fieldNameRoutines": [
+          { "name": "GetStr", "nameIndex": 1, "dataSetIndex": 0 },
+          { "name": "TDataSetHelper.Str", "nameIndex": 0 },
+          { "name": "SetParam", "nameIndex": 1, "dataSetIndex": 0, "kind": "param" }
+        ]
+      }
+
+  `name` is the name of the routine (with a dot a method; the call is recognized by the last part), `nameIndex` the
+  argument holding the name (from 0), `dataSetIndex` the argument holding the dataset (from 0; without it: the object
+  before the dot), `kind` `"field"` (default) or `"param"`. dpcc skips invalid entries without a message. Default:
+  empty.
+
+After the call, i.e. at `qryOrders.FieldByName('Preis').`, dpcc preselects the `As…` property that matches the field
+kind. The field kind comes from the persistent field in the form file (`TCurrencyField` → `AsCurrency`), for
+`ParamByName` from `DataType` of the Params collection (`ftInteger` → `AsInteger`). This also applies to
+`FindField`, `Fields.FieldByName` and datasets of other data modules; the name in the literal is compared
+case-insensitively. The entry's detail names the reason, e.g. “Feld Preis: TCurrencyField” (this text is German in
+every language).
+
+| Field kind | preselected |
+| --- | --- |
+| `TStringField`, `TWideStringField`, `TMemoField`, `TWideMemoField` | `AsString` |
+| `TIntegerField`, `TSmallintField`, `TWordField`, `TShortintField`, `TByteField`, `TAutoIncField` | `AsInteger` |
+| `TLargeintField` / `TLongWordField` | `AsLargeInt` / `AsLongWord` |
+| `TFloatField` / `TSingleField` / `TExtendedField` | `AsFloat` / `AsSingle` / `AsExtended` |
+| `TCurrencyField`, `TBCDField` / `TFMTBCDField` | `AsCurrency` / `AsBCD` |
+| `TDateField`, `TTimeField`, `TDateTimeField` / `TSQLTimeStampField` | `AsDateTime` / `AsSQLTimeStamp` |
+| `TBooleanField` | `AsBoolean` |
+| `TBlobField`, `TGraphicField`, `TBytesField`, `TVarBytesField` | `AsBytes` |
+| `TGuidField` / `TVariantField` | `AsGuid` / `AsVariant` |
+
+For parameters the properties of `TParam` apply: `ftBCD` → `AsBCD`, `ftFMTBcd` → `AsFMTBCD`, `ftDate` → `AsDate`,
+`ftTime` → `AsTime`, `ftSmallint` → `AsSmallInt`, `ftMemo` → `AsMemo`, `ftBlob` → `AsBlob`; the others as above. If
+the property is not in the list, dpcc takes the substitute (`AsSingle` missing → `AsFloat`, `AsDate` missing →
+`AsDateTime`) or leaves the list as it is.
+
+Columns from the schema files get their field kind from the type text: character types → `AsString`, integer types →
+`AsInteger` or `AsLargeInt`, `DATE`/`TIME`/`TIMESTAMP` → `AsDateTime`, `BOOLEAN`/`BIT` → `AsBoolean`,
+`FLOAT`/`DOUBLE`/`REAL` → `AsFloat`, `NUMERIC`/`DECIMAL` → `AsCurrency` with at most 4 decimal places, otherwise
+`AsFloat`; for unknown types dpcc preselects nothing. This also applies to SQL in the source code of the routine.
+
+If the place expects a type (`I := qryOrders.FieldByName('Preis').`), the entries matching it stay first; the
+property for the field kind follows directly after them and is not preselected. If it matches itself, it comes first
+among the matching ones.
+
+dpcc knows the field kind only from persistent fields, from the Params collection and from the type of a column in the
+schema files. If the name is otherwise only a column of the SQL statement, or a variable, a constant or a compound
+expression stands instead of the literal, the list stays unchanged.
+
+The hover over the name in the string shows where a name from the form file comes from (see
+[Form values](#form-values)).
 
 ### Placeholders and file names
 
@@ -742,6 +871,7 @@ Contents, from top to bottom (empty sections are omitted):
 | Header | kind and signature, complete even across several lines |
 | Origin, location | kind in words, library, origin; file and line |
 | Value, deprecation | value of a constant, also of simple expressions; `deprecated`, `platform`, `experimental`; inactive branch |
+| Form | for components of the form or of a data module, the values from the form file (see [Form values](#form-values)) |
 | XMLDoc | summary, parameters, return value, exceptions, remarks, example, see also; `<inheritdoc/>` is resolved; without `///`, the plain comment (see below) |
 | Published members | for component classes, properties and events including inherited ones |
 | Inheritance | inheritance chain, or target type of a class reference |
@@ -779,6 +909,29 @@ Ctrl+click.
   (`{$IFDEF …}`), the hover shows its header and comment from the file with the note “Inactive” and the condition.
 
 Comments are not stored in the index; the hover reads them on demand from the one file of the declaration.
+
+### Form values
+
+Over a component of the form (`qryOrders`, `dsOrders`, `edName`), the hover shows a **Form** block below the
+declaration with what the form file says about its data; the heading links to the line in the form file:
+
+| Component | Values |
+|---|---|
+| Dataset | class (if it differs from the declared one), SQL text wrapped before `from`, `where`, `and` … (at most 8 lines), number of persistent fields and parameters, `Connection`/`Database`, `MasterSource` |
+| `TDataSource` | `DataSet` |
+| Data-aware controls | `DataSource` with the dataset behind it (`dsOrders → qryOrders`), `DataField`; for lookup controls `ListSource`, `KeyField`, `ListField` |
+| Other components | `Caption`, `Text`, `Hint` |
+
+For components of other data modules (`DM.qryOrders`), dpcc reads the form file of the data module's unit. Without a
+form file, or without the component in it, the hover stays as before; if the component has none of these values,
+it shows all properties from the form file as before.
+
+Over the name at places that name the dataset itself (`FieldByName('Price')`, `FindField('…')`,
+`ParamByName('…')`, `FindParam('…')`, `FieldValues['…']`, `Locate`, `Lookup` …), the hover names its origin:
+“Persistent field `qryOrdersPrice: TCurrencyField` of `qryOrders`”, “Column of the SQL statement of `qryOrders`”
+(with the statement), “Placeholder `:ID` in the statement of `qryOrders`” or “Entry of the Params collection of
+`qryOrders` (ftInteger)”. If the form file does not know the name, no hover appears there. At `DataField := '…'`,
+`FindComponent('…')` and related places the hover stays as before.
 
 ### Values while debugging
 

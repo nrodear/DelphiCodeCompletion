@@ -416,7 +416,13 @@ Ce qui apparaît dépend de l'endroit. Le serveur examine les cas dans un ordre 
 | dans un commentaire `///` après `<` et `</`, dans `name="…"` et `cref="…"` | balises XMLDoc, noms de paramètres et renvois (voir ci-dessous) |
 | dans l'unité d'une fiche | composants de la fiche comme des champs ordinaires de la classe, avec la marque « form … » (fiche …) : en tête seulement si leur nom commence par la saisie, jamais devant les mots-clés, les valeurs du type attendu ou les classes d'exception ; dès deux lettres aussi par leur type (« button » trouve `btnSave: TButton`), alors derrière les correspondances de nom |
 | `Sender.` dans un gestionnaire d'événement | membres du type commun des composants auxquels la méthode est affectée dans la fiche |
-| dans `FieldByName('…')`, `FindField('…')`, `ParamByName('…')` | noms de champs ou de paramètres de l'ensemble de données |
+| dans `FieldByName('…')`, `FindField('…')`, `ParamByName('…')`, `FindParam('…')` (aussi après `.Fields` ou `.Params`) | noms de champs ou de paramètres de l'ensemble de données, aussi depuis le SQL du code source de la routine ; avec `select *` et `completion.schemaFiles`, aussi les colonnes des tables de `FROM`/`JOIN`, détail par exemple « Column of CLIENT: VARCHAR(40) » (voir [FieldByName et fiches](#fieldbyname-et-fiches)) |
+| après `FieldByName('…').`, `FindField('…').`, `ParamByName('…').` | membres du champ ou du paramètre ; la propriété `As…` adaptée au type de champ est présélectionnée (voir [FieldByName et fiches](#fieldbyname-et-fiches)) |
+| dans `DS.FieldValues['…']`, la forme courte `DS['…']` et `DS.ParamValues['…']`, si `DS` est un ensemble de données de la fiche | noms de champs ou de paramètres de l'ensemble de données ; pour la forme courte, seulement avec Ctrl+Espace |
+| dans le premier argument de `DS.Locate('…', …)`, dans le premier et le troisième de `DS.Lookup('…', …, '…')` | noms de champs ; dans les listes avec « ; » seulement pour le morceau au curseur, sans ceux déjà nommés |
+| à droite de `X.DataField :=`, `X.IndexFieldNames :=`, `X.MasterFields :=`, `X.KeyFields :=`, `X.LookupKeyFields :=`, `X.LookupResultField :=`, `X.KeyField :=`, `X.ListField :=` | noms de champs de l'ensemble de données auquel mène la chaîne dans le fichier de fiche (voir [FieldByName et fiches](#fieldbyname-et-fiches)) |
+| dans `FindComponent('…')` ou `FindChildControl('…')` | composants de la fiche ou ses contrôles directs |
+| dans l'argument de nom de vos propres routines d'aide de `completion.fieldNameRoutines` | noms de champs ou de paramètres de l'ensemble de données |
 | nom déclaré dans plusieurs unités | la variante que choisit le compilateur d'abord, avec « active », les autres avec leur unité |
 
 ### Expressions avant le point
@@ -504,13 +510,141 @@ conversion en texte et l'envoi se font en arrière-plan ; une fiche inchangée n
 Sources des noms de champs, dans cet ordre :
 
 1. champs persistants de l'ensemble de données,
-2. colonnes de l'instruction SQL de `SQL.Strings` ou de `CommandText` (les alias comptent ; avec `*`, pas de
-   colonnes),
+2. colonnes de l'instruction SQL : du code source de la routine (voir plus bas), sinon de `SQL.Strings` ou de
+   `CommandText` (les alias comptent ; avec `*`, des colonnes seulement par les fichiers de
+   schéma, voir plus bas),
 3. pour `ParamByName` : les espaces réservés `:nom` de l'instruction et les entrées de la collection Params.
 
-Sans fichier de fiche, ou sans l'ensemble de données dans celui-ci, il n'y a pas de noms. Pour les ensembles de
-données d'autres modules de données (`DM.qryOrders`), dpcc cherche la variable globale dans l'index et lit le fichier
-de fiche de son unité.
+Le SQL écrit dans le code source compte aussi : si la même routine affecte un texte à l'ensemble de données avant le
+curseur (`Q.SQL.Text := '…'`, `Q.SQL.Add('…')` dans l'ordre, `Q.SQL.Clear` recommence, `Q.CommandText := '…'`, avec
+FireDAC `Q.Open('select …')` et `Q.ExecSQL('…')`), dpcc prend les colonnes et les espaces réservés `:nom` de la
+dernière de ces affectations. Ce texte l'emporte sur le SQL du fichier de fiche, car il le remplace à l'exécution ;
+les champs persistants restent la première source. Ainsi, les ensembles de données créés à l'exécution
+(`Q := TFDQuery.Create(nil)`) ont eux aussi des noms. L'entrée indique la provenance comme pour le SQL du fichier de
+fiche.
+
+- Les littéraux répartis sur plusieurs lignes avec `+`, `#13#10` ou `sLineBreak` sont assemblés ; les constantes
+  chaînes simples de l'unité sont insérées.
+- Tout autre morceau (variable, `Format(…)`, appel de fonction) est inconnu et apparaît comme « … » dans la
+  provenance. Il n'y a alors de colonnes que si la liste des colonnes jusqu'à `from` ne se compose que de littéraux ;
+  les espaces réservés valent pour les morceaux connus. Dans le doute, dpcc n'affiche aucun nom plutôt que des noms
+  faux.
+- dpcc ne lit que la routine elle-même, pas à travers les appels, et seulement jusqu'à 100 000 caractères avant le
+  curseur. Il n'évalue pas `with Q do`. En cas de branches, c'est l'affectation placée en dernier dans le texte qui
+  vaut.
+
+Sans fichier de fiche contenant l'ensemble de données et sans SQL dans le code source, il n'y a pas de noms. Pour les
+ensembles de données d'autres modules de données (`DM.qryOrders`), dpcc cherche la variable globale dans l'index et
+lit le fichier de fiche de son unité.
+
+**Schéma à partir de fichiers.** Lorsque l'instruction SQL de l'ensemble de données contient une étoile
+(`select * from CLIENT`, `select c.*, cmd.NO from CLIENT c join COMMANDE cmd …`), dpcc ne connaît pas d'abord les
+colonnes. Avec le paramètre `completion.schemaFiles` dans `%APPDATA%\dpcc\settings.json` (voir
+[Paramètres](settings.md#valeurs-fixes)), vous indiquez des scripts SQL contenant `CREATE TABLE` ; dpcc les lit sans
+connexion à la base de données et propose alors les colonnes des tables de `FROM` ou `JOIN` – à la place de l'étoile,
+et pour plusieurs tables dans leur ordre. L'entrée indique son origine, par exemple « Column of CLIENT: VARCHAR(40) »
+(texte du serveur en anglais ou en allemand). dpcc lit `CREATE TABLE [IF NOT EXISTS] [schéma.]nom (…)`,
+`ALTER TABLE nom ADD [COLUMN] …` et `CREATE VIEW nom (colonnes) AS …` (uniquement avec une liste de colonnes) dans
+les dialectes Firebird/InterBase, SQL Server, MySQL/MariaDB, PostgreSQL, SQLite et Oracle ; les contraintes, les index
+et ce qu'il ne comprend pas sont ignorés. Si une table de l'étoile n'est pas dans le schéma (y compris une
+sous-requête), rien ne change : aucune colonne issue de l'étoile, mais les colonnes nommées explicitement restent.
+Les champs persistants du fichier de fiche restent la première source. dpcc charge les fichiers en arrière-plan au
+premier besoin, puis seulement ceux qui ont changé (date de modification, taille) ; jusque-là, il se comporte comme
+sans ce paramètre. Limites : 4 Mo par fichier, 200 fichiers, 3 secondes par chargement.
+
+```json
+{
+  "completion": {
+    "schemaFiles": ["db/schema/*.sql", "C:/Donnees/Societe/clients.sql"]
+  }
+}
+```
+
+Les mêmes noms viennent à d'autres endroits, avec Ctrl+Espace et (Delphi 13) après la frappe de « ' » :
+
+- `DS.FieldValues['…']` et la forme courte `DS['…']` (noms de champs), `DS.ParamValues['…']` (noms de paramètres)
+  ainsi que `FindParam('…')` ou `Params.FindParam('…')`. La forme courte ne vaut que si `DS` est un ensemble de
+  données de la fiche ; dans les autres chaînes avec `[`, dpcc ne propose rien. Pour la forme courte, « ' » n'ouvre
+  pas la liste de lui-même, car à cet endroit le plugin ne sait pas si `DS` est un ensemble de données (et non, par
+  exemple, `Dict['…']`) ; Ctrl+Espace suffit.
+- `DS.Locate('…', …)` dans le premier argument, `DS.Lookup('…', …, '…')` dans le premier et le troisième. Les deux
+  acceptent des listes avec « ; » (`'Pays;Ville'`) : après chaque « ; » la liste revient, une entrée ne remplace que
+  le morceau entre les « ; », et les champs déjà nommés n'apparaissent plus.
+- Affectations aux propriétés d'un objet nommé. dpcc suit la chaîne dans le fichier de fiche :
+
+  | Affectation | Champs de |
+  |---|---|
+  | `X.DataField := '…'` | `X.DataSource` → `DataSet` |
+  | `X.KeyField := '…'`, `X.ListField := '…'` (liste) | `X.ListSource` → `DataSet` (contrôles de référence) |
+  | `X.IndexFieldNames := '…'` (liste) | `X` lui-même |
+  | `X.MasterFields := '…'` (liste) | `X.MasterSource` → `DataSet` (ensemble de données maître) |
+  | `X.KeyFields := '…'` (liste) | l'ensemble de données auquel appartient le champ persistant `X` |
+  | `X.LookupKeyFields := '…'` (liste), `X.LookupResultField := '…'` | `X.LookupDataSet` |
+
+  Si un maillon de la chaîne ne figure pas dans le fichier de fiche (par exemple `DataSource` affecté seulement à
+  l'exécution), aucun nom ne vient. Les références à un autre module de données (`DataSet = DM.qryOrders`) sont
+  résolues par l'index, comme pour `DM.qryOrders`.
+- `FindComponent('…')` : les composants de la fiche propriétaire à cet endroit (sans objet ou avec `Self` la fiche
+  elle-même, `frmMain.FindComponent` la fiche `frmMain`), sans le contenu des cadres incorporés.
+  `FindChildControl('…')` : les contrôles directs de `X` ou de la fiche ; les composants non visuels n'y figurent pas.
+- Procédures stockées (`TFDStoredProc`, `TADOStoredProc`, `TSQLStoredProc`) : `ParamByName` apporte les entrées de la
+  collection Params du fichier de fiche.
+- Vos propres routines d'aide comme `GetStr(DS, 'Name')` ou `DS.Str('Name')` se règlent dans
+  `%APPDATA%\dpcc\settings.json` (pas sur la page dpcc) :
+
+      "completion": {
+        "fieldNameRoutines": [
+          { "name": "GetStr", "nameIndex": 1, "dataSetIndex": 0 },
+          { "name": "TDataSetHelper.Str", "nameIndex": 0 },
+          { "name": "SetParam", "nameIndex": 1, "dataSetIndex": 0, "kind": "param" }
+        ]
+      }
+
+  `name` est le nom de la routine (avec un point, une méthode ; l'appel est reconnu à la dernière partie),
+  `nameIndex` l'argument qui contient le nom (à partir de 0), `dataSetIndex` l'argument qui contient l'ensemble de
+  données (à partir de 0 ; sans lui : l'objet avant le point), `kind` `"field"` (par défaut) ou `"param"`. dpcc ignore
+  les entrées non valides sans message. Par défaut : vide.
+
+Après l'appel, donc à `qryOrders.FieldByName('Preis').`, dpcc présélectionne la propriété `As…` qui correspond au
+type de champ. Le type de champ vient du champ persistant dans le fichier de fiche (`TCurrencyField` →
+`AsCurrency`), pour `ParamByName` de `DataType` dans la collection Params (`ftInteger` → `AsInteger`). Cela vaut
+aussi pour `FindField`, `Fields.FieldByName` et les ensembles de données d'autres modules de données ; le nom dans le
+littéral est comparé sans tenir compte de la casse. Le détail de l'entrée en donne la raison, par exemple « Feld
+Preis: TCurrencyField » (ce texte est en allemand dans toutes les langues).
+
+| Type de champ | présélectionné |
+| --- | --- |
+| `TStringField`, `TWideStringField`, `TMemoField`, `TWideMemoField` | `AsString` |
+| `TIntegerField`, `TSmallintField`, `TWordField`, `TShortintField`, `TByteField`, `TAutoIncField` | `AsInteger` |
+| `TLargeintField` / `TLongWordField` | `AsLargeInt` / `AsLongWord` |
+| `TFloatField` / `TSingleField` / `TExtendedField` | `AsFloat` / `AsSingle` / `AsExtended` |
+| `TCurrencyField`, `TBCDField` / `TFMTBCDField` | `AsCurrency` / `AsBCD` |
+| `TDateField`, `TTimeField`, `TDateTimeField` / `TSQLTimeStampField` | `AsDateTime` / `AsSQLTimeStamp` |
+| `TBooleanField` | `AsBoolean` |
+| `TBlobField`, `TGraphicField`, `TBytesField`, `TVarBytesField` | `AsBytes` |
+| `TGuidField` / `TVariantField` | `AsGuid` / `AsVariant` |
+
+Pour les paramètres, ce sont les propriétés de `TParam` qui comptent : `ftBCD` → `AsBCD`, `ftFMTBcd` → `AsFMTBCD`,
+`ftDate` → `AsDate`, `ftTime` → `AsTime`, `ftSmallint` → `AsSmallInt`, `ftMemo` → `AsMemo`, `ftBlob` → `AsBlob` ;
+les autres comme ci-dessus. Si la propriété ne figure pas dans la liste, dpcc prend le remplacement (`AsSingle`
+absent → `AsFloat`, `AsDate` absent → `AsDateTime`) ou laisse la liste telle quelle.
+
+Les colonnes des fichiers de schéma reçoivent leur type de champ d'après le texte de leur type : types caractères →
+`AsString`, types entiers → `AsInteger` ou `AsLargeInt`, `DATE`/`TIME`/`TIMESTAMP` → `AsDateTime`,
+`BOOLEAN`/`BIT` → `AsBoolean`, `FLOAT`/`DOUBLE`/`REAL` → `AsFloat`, `NUMERIC`/`DECIMAL` → `AsCurrency` avec 4
+décimales au plus, sinon `AsFloat` ; pour les types inconnus, dpcc ne présélectionne rien. Cela vaut aussi pour le
+SQL du code source de la routine.
+
+Si l'emplacement attend un type (`I := qryOrders.FieldByName('Preis').`), les entrées qui lui correspondent restent
+en tête ; la propriété adaptée au type de champ suit directement et n'est pas présélectionnée. Si elle correspond
+elle-même, elle vient en premier parmi celles qui correspondent.
+
+dpcc ne connaît le type de champ que par les champs persistants, la collection Params et le type d'une colonne dans
+les fichiers de schéma. Si le nom n'est par ailleurs qu'une colonne de l'instruction SQL, ou si une variable, une
+constante ou une expression composée remplace le littéral, la liste reste inchangée.
+
+Le survol du nom dans la chaîne indique d'où vient un nom du fichier de fiche (voir
+[Valeurs de la fiche](#valeurs-de-la-fiche)).
 
 ### Spécificateurs de format et noms de fichiers
 
@@ -786,6 +920,7 @@ Contenu, de haut en bas (les sections vides sont omises) :
 | Ligne d'en-tête | nature et signature, complète même sur plusieurs lignes |
 | Origine, emplacement | nature en toutes lettres, bibliothèque, origine ; fichier et ligne |
 | Valeur, obsolescence | valeur d'une constante, aussi d'expressions simples ; `deprecated`, `platform`, `experimental` ; branche inactive |
+| Fiche | pour les composants de la fiche ou d'un module de données, les valeurs du fichier de fiche (voir [Valeurs de la fiche](#valeurs-de-la-fiche)) |
 | XMLDoc | résumé, paramètres, valeur de retour, exceptions, remarques, exemple, voir aussi ; `<inheritdoc/>` est résolu ; sans `///`, le commentaire normal (voir ci-dessous) |
 | Membres published | pour les classes de composants, propriétés et événements, y compris hérités |
 | Héritage | chaîne d'héritage ou type cible d'une référence de classe |
@@ -829,6 +964,30 @@ recouvre reste accessible par Ctrl+clic.
 
 dpcc n'enregistre pas les commentaires dans l'index ; le survol les lit au besoin dans le seul fichier de la
 déclaration.
+
+### Valeurs de la fiche
+
+Sur un composant de la fiche (`qryOrders`, `dsOrders`, `edName`), le survol affiche sous la déclaration un bloc
+**Fiche** avec ce que le fichier de fiche dit de ses données ; le titre renvoie à la ligne dans le fichier de fiche :
+
+| Composant | Valeurs |
+|---|---|
+| Ensemble de données | classe (si elle diffère de celle déclarée), texte SQL coupé avant `from`, `where`, `and` … (8 lignes au plus), nombre de champs persistants et de paramètres, `Connection`/`Database`, `MasterSource` |
+| `TDataSource` | `DataSet` |
+| Contrôles orientés données | `DataSource` avec l'ensemble de données derrière (`dsOrders → qryOrders`), `DataField` ; pour les contrôles de référence `ListSource`, `KeyField`, `ListField` |
+| Autres composants | `Caption`, `Text`, `Hint` |
+
+Pour les composants d'autres modules de données (`DM.qryOrders`), dpcc lit le fichier de fiche de l'unité du module
+de données. Sans fichier de fiche, ou sans le composant dans celui-ci, le survol reste comme avant ; si le composant
+n'a aucune de ces valeurs, il affiche comme avant toutes les propriétés du fichier de fiche.
+
+Sur le nom aux endroits qui nomment l'ensemble de données lui-même (`FieldByName('Prix')`, `FindField('…')`,
+`ParamByName('…')`, `FindParam('…')`, `FieldValues['…']`, `Locate`, `Lookup` …), le survol indique son origine :
+champ persistant (`qryOrdersPrix: TCurrencyField` de `qryOrders`), colonne de l'instruction SQL de `qryOrders`
+(avec l'instruction), espace réservé `:ID` de l'instruction de `qryOrders` ou entrée de la collection Params de
+`qryOrders` (ftInteger). Si le fichier de fiche ne connaît pas le nom, aucun survol n'apparaît à cet endroit. Sur
+`DataField := '…'`, `FindComponent('…')` et les endroits apparentés, le survol reste comme avant. Les textes du
+survol eux-mêmes sont en allemand ou en anglais, selon la langue du serveur.
 
 ### Valeurs pendant le débogage
 

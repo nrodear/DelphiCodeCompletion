@@ -20,7 +20,9 @@ Ausführliche Dokumentation: [docs/de/index.md](docs/de/index.md).
 - **Hover**: Tooltip über einem Bezeichner mit Deklaration, Fundort und XMLDoc-Kommentar; beim Debuggen
   zusätzlich der Wert der Variablen.
 - **FieldByName-Vervollständigung**: Feldnamen in `FieldByName('…')` und Komponenten aus den Formularen (DFM)
-  des Projekts.
+  des Projekts; ebenso in `FieldValues`, `Locate`, `Lookup`, `DataField := '…'`, `FindComponent` und eigenen
+  Hilfsroutinen, mit SQL aus dem Quelltext, Spalten aus Schema-Dateien bei `select *` und vorgewählter
+  `As…`-Eigenschaft zur Feldart.
 
 dpcc läuft je Delphi-Version in einer von drei Betriebsarten (**Tools › Optionen › Drittanbieter › dpcc**). In der
 Betriebsart Plugin kommen auch die Liste nach „.“ und die Parameterhilfe bei „(“ und „,“ von dpcc; sein

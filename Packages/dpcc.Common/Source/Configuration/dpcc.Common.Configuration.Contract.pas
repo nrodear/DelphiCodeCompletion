@@ -20,7 +20,8 @@ interface
 uses
   System.SysUtils,
   dpcc.Common.Documents.Contract,
-  dpcc.Common.Configuration.CompletionExclusion;
+  dpcc.Common.Configuration.CompletionExclusion,
+  dpcc.Common.Configuration.FieldNameRoutines;
 
 const
   /// <summary>Eingebaute Regelprofile (#146).</summary>
@@ -461,10 +462,18 @@ type
     /// <summary>Kettenvorschläge auf Stufe 2 der Liste (K7, completion.chainProposals): Wo ein Typ erwartet wird,
     /// auch Ketten wie Customer.Address.City, deren Ergebnis passt. Aus: Stufe 2 ohne Ketten.</summary>
     ChainProposals: Boolean;
+    /// <summary>Schemadateien (completion.schemaFiles): SQL-Skripte mit CREATE TABLE …, deren Spalten FieldByName
+    /// bei "select *" vorschlägt. Pfade oder Muster mit * und ? im Dateinamen, relativ zum Projektordner (sonst zur
+    /// Wurzel des Arbeitsbereichs) oder absolut. Vorgabe leer: kein Schema.</summary>
+    SchemaFiles: TArray<string>;
     /// <summary>Ausschlussliste (completion.exclude, T6): Units und Symbole, die nur über einen neuen uses-Eintrag
     /// erreichbar wären, erscheinen nicht und bekommen keinen; schon eingebundene Units und Mitglieder nach "." gelten
     /// weiter. Beim Lesen übersetzt; Vorgabe leer.</summary>
     Exclude: TCompletionExclusion;
+    /// <summary>Eigene Ankerstellen für Feld- und Parameternamen (completion.fieldNameRoutines): Hilfsroutinen wie
+    /// GetStr(DS, 'Name') oder DS.Str('Name'), in deren Zeichenkette die Namen der Datenmenge kommen wie in
+    /// FieldByName. Ungültige Einträge entfallen beim Lesen still; Vorgabe leer.</summary>
+    FieldNameRoutines: TArray<TFieldNameRoutine>;
     class function Default: TCompletionSettings; static;
   end;
 
@@ -1436,7 +1445,9 @@ begin
   Result.SameNameInsert := TCompletionSameNameInsert.Prefix;
   Result.ShowFmxUnits := False;
   Result.ChainProposals := True;
+  Result.SchemaFiles := nil;
   Result.Exclude := TCompletionExclusion.Compile(nil);
+  Result.FieldNameRoutines := nil;
 end;
 
 { TServerSettings }

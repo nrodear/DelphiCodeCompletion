@@ -44,6 +44,8 @@ type
   TCompletionIndexingFunc = reference to function: Boolean;
   /// <summary>Formatroutinen für das Dokument AUri (K6): Vorgaben und die des Projekts.</summary>
   TCompletionFormatRoutinesFunc = reference to function(const AUri: string): TArray<TFormatRoutine>;
+  /// <summary>Ordner zum Dokument AUri, gegen den relative Pfade gelten (completion.schemaFiles); '' ohne.</summary>
+  TCompletionFolderFunc = reference to function(const AUri: string): string;
 
   /// <summary>Rückrufe und Schalter einer TLspCompletion. Die Felder setzt die Komposition vor der ersten Anfrage;
   /// Namensräume und eigene Postfix-Vorlagen können sich danach ändern und sind gesperrt.</summary>
@@ -89,6 +91,9 @@ type
     /// <summary>Formatroutinen für die Platzhalter im Formatstring (K6); ohne Zuweisung TFormatRoutines.Defaults.
     /// Die Vervollständigung ergänzt ShowMessageFmt und Verwandte (TCompletionStrings).</summary>
     FormatRoutinesFor: TCompletionFormatRoutinesFunc;
+    /// <summary>Wurzel für relative Pfade in completion.schemaFiles: Projektordner, sonst Wurzel des Arbeitsbereichs;
+    /// ohne Zuweisung bzw. bei '' der Arbeitsordner des Servers.</summary>
+    SchemaRootFor: TCompletionFolderFunc;
     /// <summary>Für Teilergebnisse über $/progress (#616); ohne Zuweisung kommt alles in der Antwort.</summary>
     Notify: TCompletionNotifyProc;
     /// <summary>Zeiten je Anfrage (#616); ohne Zuweisung keine Messung.</summary>

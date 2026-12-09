@@ -280,6 +280,10 @@ type
     /// <summary>Gebräuchlicher Grundtyp an einer Typ-Stelle (Server data.commonType): Rang in dessen Tabelle ab 1
     /// (Integer, string, Boolean …); 0 sonst. Bei gleicher Treffergüte steht er vor den übrigen Einträgen.</summary>
     CommonType: Integer;
+    /// <summary>As…-Eigenschaft zur Feldart hinter FieldByName('Preis'). (Server data.fieldKind): Herkunft der
+    /// Feldart ("TCurrencyField"), '' sonst. Steht vorn in ihrer Gruppe, mit Präfix vor gleich guten Treffern.
+    /// </summary>
+    FieldKind: string;
     /// <summary>Attribut nach "[" (#465): Name ohne Endung Attribute, Badge "at".</summary>
     Attribute: Boolean;
     /// <summary>Gerüst einer anonymen Methode (#468): erwarteter Methodenreferenztyp, als Tag gezeigt; '' sonst.

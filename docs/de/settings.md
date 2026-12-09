@@ -240,6 +240,21 @@ Diese Optionen stehen nicht mehr auf der Seite. Sie gelten fest mit ihrer bisher
   Seite, aber weiter über `hints.xmlDocMaxLines` in `%APPDATA%\dpcc\settings.json` einstellbar; der Server liest die
   Datei selbst.
 
+Nur in `%APPDATA%\dpcc\settings.json` einstellbar, nie auf der Seite und nicht in der Registry; dpcc schreibt diese
+Schlüssel nie:
+
+- **Eigene Hilfsroutinen für Feld- und Parameternamen: leer** (`completion.fieldNameRoutines`). Liste von Einträgen
+  `{ "name": "GetStr", "nameIndex": 1, "dataSetIndex": 0 }`: `name` ist die Routine (mit Punkt eine Methode),
+  `nameIndex` das Argument mit dem Namen, `dataSetIndex` das mit der Datenmenge (beide ab 0; ohne `dataSetIndex` das
+  Objekt vor dem Punkt), `kind` `"field"` (Vorgabe) oder `"param"`. Im Namensargument bietet die Liste dann Feld- bzw.
+  Parameternamen an. Ungültige Einträge übergeht dpcc ohne Meldung. Siehe
+  [Bedienung](usage.md#fieldbyname-und-formulare).
+- **Schema-Dateien für `select *`: leer** (`completion.schemaFiles`). SQL-Skripte mit `CREATE TABLE …` als Schema
+  für `FieldByName` u. a. bei `select *`. Pfade oder Muster mit `*` und `?` im Dateinamen, relativ zum Projektordner
+  (ohne Projekt zur Wurzel des Arbeitsbereichs) oder absolut; `/` oder `\` (in JSON als `\\`). Auch ein Text mit `;`
+  dazwischen. Bei gleichem Tabellennamen gewinnt die zuletzt gelistete Datei. Wirkt nach dem Speichern von
+  `settings.json` ohne Neustart. Siehe [Bedienung](usage.md#fieldbyname-und-formulare).
+
 ## Nach dem Update
 
 - Die frühere Aufteilung in **Allgemein**, **Vervollständigung**, **Einfügen** und **Hints** gibt es nicht mehr,
@@ -330,7 +345,7 @@ Diese Optionen stehen nicht mehr auf der Seite. Sie gelten fest mit ihrer bisher
 | Ort | Inhalt |
 |---|---|
 | `HKCU\Software\dpcc\IdePlugin` | alle Optionen der Seite außer `index.extraSourceFolders`, `completion.keywords`, `completion.autoUses`, `completion.exclude` und `completion.chainProposals`, darunter `OpenAfterDot` („Nach dem Punkt automatisch öffnen“). Dazu die Merker der einmaligen Übernahme aus der IDE (`IdeAdopted OpenAfterDot`, `IdeAdopted CompletionKeywords`, `IdeAdopted 37.0 IdeFeatures`, DWORD 1; siehe [Nach dem Update](#nach-dem-update)) und die Merker `IdeAdopted <Version> TooltipMarkers` und `IdeAdopted <Version> ServerProcess` (DWORD 1; siehe [Merker und Rückweg](#merker-und-rückweg)); OK schreibt sie nicht. Schalter und Zahlen als DWORD (Schalter 0/1), Auswahlen als Text (`CompletionListMode`: `filter`, `all`, `rest`; `PopupLook`: `intense`, `subtle`, `plain`; die Betriebsart je Version als `OperatingMode 23.0` bzw. `OperatingMode 37.0`: `off`, `plugin`, `server`). Der frühere Hauptschalter `Enabled` (DWORD, für alle Versionen gemeinsam) wird nur noch gelesen, siehe unten. Dazu die Merker für die IDE-Schalter (unten) und `PathOverrideBackup` von `Tools\IdePath.ps1`. Nur gelesen, nie geschrieben: der Support-Schalter `LogNames` (siehe [Fehlersuche](troubleshooting.md)) und `FpuGuard` (DWORD, Gleitkomma-Schutz in Delphi 12: 1 = an, 0 = aus, fehlt = an; die Umgebungsvariable `DPCC_FPUGUARD` hat Vorrang; siehe [Fehlersuche](troubleshooting.md#gleitkomma-schutz-delphi-12)). `Diagnose` („Ablauf protokollieren (Log)“) gehört seit dieser Fassung zu den Werten der Seite; OK schreibt ihn als 0 oder 1, ein von Hand gesetzter Wert gilt weiter. Alte Werte der fest eingestellten und der entfernten Optionen bleiben liegen, wirken aber nicht; dpcc schreibt sie nicht mehr. |
-| `%APPDATA%\dpcc\settings.json` | `index.extraSourceFolders`, `completion.keywords`, `completion.autoUses`, `completion.exclude` und `completion.chainProposals` (alle von der Seite) und `hints.xmlDocMaxLines` (nur in der Datei einstellbar). Fehlt `completion.keywords` in der Datei, gilt ein Registry-Wert `CompletionKeywords`, sonst an. Fehlt `completion.autoUses`, überträgt dpcc beim Start einen Registry-Wert `AutoUses` einmal in die Datei (siehe [Nach dem Update](#nach-dem-update)); ohne ihn gilt an. Der Sprachserver von dpcc (der eingebaute wie `dpcc.LspServer.exe`) liest die Datei selbst. dpcc liest `hints.xmlDocMaxLines` nur und schreibt den Schlüssel nie; fehlt er in der Datei, gilt ein Registry-Wert `XmlDocMaxLines` einer älteren Version, sonst 0. Andere Schlüssel der Datei fasst dpcc nicht an. Ein alter Wert `hints.xmlDocExpand` bzw. `hints.xmlDocFull` bleibt ohne Wirkung. |
+| `%APPDATA%\dpcc\settings.json` | `index.extraSourceFolders`, `completion.keywords`, `completion.autoUses`, `completion.exclude` und `completion.chainProposals` (alle von der Seite) und `hints.xmlDocMaxLines`, `completion.fieldNameRoutines`, `completion.schemaFiles` (nur in der Datei einstellbar, siehe [Fest eingestellte Werte](#fest-eingestellte-werte)). Fehlt `completion.keywords` in der Datei, gilt ein Registry-Wert `CompletionKeywords`, sonst an. Fehlt `completion.autoUses`, überträgt dpcc beim Start einen Registry-Wert `AutoUses` einmal in die Datei (siehe [Nach dem Update](#nach-dem-update)); ohne ihn gilt an. Der Sprachserver von dpcc (der eingebaute wie `dpcc.LspServer.exe`) liest die Datei selbst. dpcc liest `hints.xmlDocMaxLines`, `completion.fieldNameRoutines` und `completion.schemaFiles` nur und schreibt die Schlüssel nie; fehlt `hints.xmlDocMaxLines` in der Datei, gilt ein Registry-Wert `XmlDocMaxLines` einer älteren Version, sonst 0. Andere Schlüssel der Datei fasst dpcc nicht an. Ein alter Wert `hints.xmlDocExpand` bzw. `hints.xmlDocFull` bleibt ohne Wirkung. |
 | `%APPDATA%\dpcc\settings-history.json` | nur aus älteren Versionen: frühere Stände der Einstellungen. dpcc schreibt und liest die Datei nicht mehr; sie kann gelöscht werden. |
 | `%APPDATA%\dpcc\usage.json` | Verlauf der lernenden Gewichtung. Der Ort folgt derselben Regel wie `settings.json` (Umgebungsvariable `APPDATA`); fehlt sie, hält dpcc den Verlauf nur im Speicher. |
 | `%APPDATA%\dpcc\favorites.json` | angeheftete Favoriten |

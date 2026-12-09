@@ -433,6 +433,8 @@ begin
   AResult.HiddenKinds := AData.GetValue<string>('hiddenKinds', '');
   // Gebräuchlicher Grundtyp an einer Typ-Stelle: die Rangfolge stellt ihn vor gleich gute Treffer.
   AResult.CommonType := AData.GetValue<Integer>('commonType', 0);
+  // As…-Eigenschaft zur Feldart hinter FieldByName('Preis').: vorn in ihrer Gruppe.
+  AResult.FieldKind := AData.GetValue<string>('fieldKind', '');
   AResult.Attribute := AData.GetValue('attribute') is TJSONTrue;
   AResult.MethodRef := AData.GetValue<string>('methodRef', '');
   AResult.ExceptionGroup := AData.GetValue<string>('exceptionGroup', '');

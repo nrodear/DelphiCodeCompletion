@@ -9,24 +9,47 @@
 // FieldName), Spalten der SQL-Anweisung aus SQL.Strings bzw. CommandText
 // (Aliasnamen gelten, bei * keine Spalten, solange es keinen Schema-Cache gibt,
 // #462); für ParamByName die :Platzhalter der Anweisung und die Einträge der
-// Params-, Parameters- bzw. ParamData-Sammlung. Ohne Formulardatei oder ohne
-// Datenmenge darin gibt es keine Namen: Zur Laufzeit erzeugte Datenmengen
-// bekommen keinen geratenen Vorschlag.
+// Params-, Parameters- bzw. ParamData-Sammlung. SQL im Quelltext der Routine
+// vor der Schreibmarke (TSqlInCode) geht dem SQL der Formulardatei vor und ist
+// für zur Laufzeit erzeugte Datenmengen die einzige Quelle; ohne beides gibt es
+// keine Namen, keinen geratenen Vorschlag.
 //
 // Datenmengen anderer Datenmodule ("DM.qryOrders"): Die globale Variable DM
 // wird im Index gesucht; die Formulardatei ihrer Unit liefert die Namen. In der
 // eigenen Unit gilt "frmOrders.qryOrders", wenn frmOrders das Wurzelobjekt der
 // eigenen Formulardatei ist.
+//
+// Weitere Stellen (FieldValues, DS['…'], Locate, Lookup, DataField und andere
+// Eigenschaften, FindComponent, FindChildControl, eigene Hilfsroutinen aus
+// completion.fieldNameRoutines) erkennt CallAt über
+// dpcc.Common.Editing.DataNameSites; dort steht auch der Weg über die
+// Eigenschaften der Formulardatei zur Datenmenge.
+// Feldart (TDataFieldKind): Klasse des persistenten Feldes bzw. DataType des
+// Parameters; Spalten der Anweisung und Platzhalter bleiben ohne. Hinter
+// FieldByName('Preis'). (MemberCallAt) wählt die Liste danach die passende
+// As…-Eigenschaft vor (dpcc.Common.Lsp.Completion.FieldAccessors).
+// Schema aus Dateien (completion.schemaFiles): Enthält die SELECT-Liste einen Stern, liefert
+// dpcc.Common.Editing.SqlSchema seine Spalten samt Tabelle und Typ (TDataName.Table, SqlType), sobald das Schema
+// geladen ist; die übrigen Einträge der Liste bleiben, wie sie sind.
 
 interface
 
 uses
   System.SysUtils,
-  dpcc.Common.Index.Contract;
+  dpcc.Common.Index.Contract,
+  dpcc.Common.Configuration.FieldNameRoutines,
+  dpcc.Common.Editing.SqlSchema;
 
 type
   {$SCOPEDENUMS ON}
-  TDataNameKind = (Field, Param);
+  /// <summary>Feld-, Parameter- bzw. Komponentenname (FindComponent, FindChildControl).</summary>
+  TDataNameKind = (Field, Param, Component);
+  /// <summary>Woher die Datenmenge kommt: DataSet ist die Datenmenge selbst; sonst über Eigenschaften der
+  /// Formulardatei: X.DataSource → DataSet (DataField), X.ListSource → DataSet (KeyField, ListField),
+  /// X.MasterSource → DataSet (MasterFields), X.LookupDataSet (LookupKeyFields, LookupResultField), die Datenmenge, zu
+  /// der das Feld X gehört (KeyFields); bei Komponenten alle des Formulars (Components) bzw. die direkten
+  /// Steuerelemente von X (Children).</summary>
+  TDataNameVia = (DataSet, DataSource, ListSource, MasterSource, LookupDataSet, FieldOwner, Components, Children);
   {$SCOPEDENUMS OFF}
 
   /// <summary>Aufruf wie qryOrders.FieldByName('cu|') mit dem Cursor im String-Literal.</summary>
@@ -45,17 +68,64 @@ type
     ContentEnd: Integer;
     /// <summary>Inhalt des Literals, '' als ' gelesen.</summary>
     Content: string;
+    /// <summary>Weg zur Datenmenge (DataSet: DataSet ist die Datenmenge). Bei Via &lt;&gt; DataSet ist DataSet das
+    /// Objekt X, an dem der Weg beginnt (Steuerelement, Feld, Detail-Datenmenge), bei Komponenten das Objekt, dessen
+    /// Steuerelemente gelten ('' = das Formular).</summary>
+    Via: TDataNameVia;
+    /// <summary>Der Inhalt ist eine Liste mit ";" (Locate, Lookup, IndexFieldNames, MasterFields, KeyFields,
+    /// LookupKeyFields, ListField).</summary>
+    List: Boolean;
+    /// <summary>Stück am Cursor, das ein Eintrag ersetzt (Spalten wie ContentStart/ContentEnd); ohne Liste der ganze
+    /// Inhalt, in einer Liste das Stück zwischen den ";" ohne Leerraum am Rand.</summary>
+    ItemStart: Integer;
+    ItemEnd: Integer;
+    /// <summary>Text des Stücks am Cursor.</summary>
+    Item: string;
+    /// <summary>In der Liste schon genannte Namen (ohne das Stück am Cursor, ohne Zusatz wie ":D"); werden nicht
+    /// noch einmal angeboten.</summary>
+    Taken: TArray<string>;
     /// <summary>"DM.qryOrders" bzw. "qryOrders" für Anzeige und Hinweis.</summary>
     function DisplayName: string;
   end;
 
   TDataTextReader = reference to function(const AFileName: string; out AText: string): Boolean;
 
+  /// <summary>Feldart eines Feld- oder Parameternamens, unabhängig von der Quelle: persistentes Feld der
+  /// Formulardatei (Klasse "TCurrencyField"), Params-Sammlung (DataType "ftCurrency"), später auch Spaltentypen aus
+  /// Schema-Dateien. Hinter FieldByName('Preis'). wählt dpcc danach die passende As…-Eigenschaft vor.</summary>
+  TDataFieldKind = record
+    /// <summary>Name des TFieldType ("ftCurrency"); '' unbekannt.</summary>
+    FieldType: string;
+    /// <summary>Herkunft für den Hinweis in der Liste: Klasse des Feldes ("TCurrencyField"), DataType des Parameters
+    /// ("ftCurrency") oder der Spaltentyp einer anderen Quelle; '' unbekannt.</summary>
+    Origin: string;
+    /// <summary>Feldart mit TFieldType AFieldType ("ftInteger", ohne Groß-/Kleinschreibung) und Herkunft AOrigin;
+    /// unbekannt, wenn dpcc AFieldType nicht kennt. Für weitere Quellen (Schema-Dateien).</summary>
+    class function Create(const AFieldType, AOrigin: string): TDataFieldKind; static;
+    /// <summary>Feldart zur Klasse eines persistenten Feldes ("TCurrencyField"); unbekannt bei anderen Klassen.
+    /// </summary>
+    class function FromFieldClass(const AClassName: string): TDataFieldKind; static;
+    /// <summary>Feldart zum DataType eines Parameters ("ftCurrency"); unbekannt bei ftUnknown und anderen.</summary>
+    class function FromParamType(const ADataType: string): TDataFieldKind; static;
+    function Known: Boolean;
+    /// <summary>Passende As…-Eigenschaften, die beste zuerst, danach Ersatz, falls es die erste an der Stelle nicht
+    /// gibt (AsSingle, dann AsFloat). Felder (TField) und Parameter (TParam) unterscheiden sich: ftBCD ist bei
+    /// TBCDField AsCurrency, bei TParam AsBCD. Leer bei unbekannter Feldart.</summary>
+    function Accessors(AKind: TDataNameKind): TArray<string>;
+  end;
+
   TDataName = record
     /// <summary>Schreibweise wie in der Quelle.</summary>
     Name: string;
     /// <summary>Feld- oder Parametertyp ("Integer", "String"); '' wenn unbekannt.</summary>
     TypeName: string;
+    /// <summary>Feldart (persistentes Feld, DataType eines Parameters); unbekannt bei Spalten der SQL-Anweisung und
+    /// Platzhaltern.</summary>
+    FieldKind: TDataFieldKind;
+    /// <summary>Tabelle aus completion.schemaFiles bei Spalten aus einem Stern ("select *"); '' sonst.</summary>
+    Table: string;
+    /// <summary>Typ der Spalte wie im Schema ("VARCHAR(40)"); '' ohne Schema.</summary>
+    SqlType: string;
   end;
 
   /// <summary>Unit, in der der Aufruf steht, mit Index und Lesefunktion für die Suche nach Formulardateien.</summary>
@@ -66,8 +136,15 @@ type
     /// <summary>nil ohne Index.</summary>
     Index: ISymbolIndex;
     ReadText: TDataTextReader;
+    /// <summary>Schreibmarke (0-basiert) für SQL im Quelltext der Routine; -1 ohne (nur die Formulardatei).</summary>
+    Line: Integer;
+    Character: Integer;
+    /// <summary>Schema für Sterne in der SELECT-Liste (completion.schemaFiles); nil: bei * keine Spalten.</summary>
+    SchemaFor: TSqlSchemaFunc;
     class function Create(const AText, AFileName: string; const AIndex: ISymbolIndex;
       const AReadText: TDataTextReader): TDataLookupSource; static;
+    /// <summary>Kopie mit der Schreibmarke ALine, ACharacter.</summary>
+    function WithCursor(ALine, ACharacter: Integer): TDataLookupSource;
   end;
 
   TDataFieldNames = class
@@ -75,14 +152,24 @@ type
     /// <summary>Steht der Cursor (ACharacter Zeichen vor ihm, 0-basiert) im ersten Argument von FieldByName,
     /// FindField oder ParamByName an einer Datenmenge? "DM.qryOrders" setzt Owner; längere Ketten und ein
     /// fehlender Name vor dem Punkt liefern False.</summary>
-    class function CallAt(const ALine: string; ACharacter: Integer; out ACall: TDataNameCall): Boolean; static;
+    class function CallAt(const ALine: string; ACharacter: Integer; out ACall: TDataNameCall): Boolean; overload;
+      static;
+    /// <summary>Wie oben, dazu FindParam und die weiteren Stellen aus dpcc.Common.Editing.DataNameSites, auch die
+    /// eigenen Hilfsroutinen ARoutines (completion.fieldNameRoutines). Setzt ItemStart, ItemEnd, Item und Taken.
+    /// </summary>
+    class function CallAt(const ALine: string; ACharacter: Integer; const ARoutines: TArray<TFieldNameRoutine>;
+      out ACall: TDataNameCall): Boolean; overload; static;
     /// <summary>Spaltennamen der ersten SELECT-Liste in ASql: Aliasname, sonst der letzte Teil von
     /// "T.Spalte"; Ausdrücke ohne Alias entfallen. AStar: Die Liste enthält * oder T.*.</summary>
     class function SelectColumns(const ASql: string; out AStar: Boolean): TArray<string>; static;
     /// <summary>Namen für ADataSet aus der Formulardatei, ohne Doppelte. ASql ist die SQL-Anweisung der
     /// Datenmenge ('' ohne). AFound: Die Datenmenge steht in der Formulardatei.</summary>
     class function FromForm(const AFormText, ADataSet: string; AKind: TDataNameKind; out ASql: string;
-      out AFound: Boolean): TArray<TDataName>; static;
+      out AFound: Boolean): TArray<TDataName>; overload; static;
+    /// <summary>Wie oben; ASchemaFor liefert bei * in der SELECT-Liste das Schema (completion.schemaFiles), dessen
+    /// Spalten an der Stelle des Sterns stehen. nil bzw. ein nil-Schema: bei * keine Spalten.</summary>
+    class function FromForm(const AFormText, ADataSet: string; AKind: TDataNameKind; const ASchemaFor: TSqlSchemaFunc;
+      out ASql: string; out AFound: Boolean): TArray<TDataName>; overload; static;
     /// <summary>ASql in einer Zeile mit einfachen Leerzeichen, nach AMaxLength Zeichen mit "…" gekürzt.</summary>
     class function ShortSql(const ASql: string; AMaxLength: Integer): string; overload; static;
     /// <summary>Wie oben mit AMaxLength = 60.</summary>
@@ -91,9 +178,20 @@ type
     class function Contains(const ANames: TArray<TDataName>; const AName: string): Boolean; static;
     /// <summary>Namen für ACall in der Unit ASource: ohne Owner aus der eigenen Formulardatei; mit Owner aus
     /// der eigenen, wenn ihr Wurzelobjekt so heißt, sonst aus der Formulardatei der Unit, die die globale
-    /// Variable Owner deklariert (über den Index der Quelle).</summary>
+    /// Variable Owner deklariert (über den Index der Quelle). Mit Schreibmarke gilt SQL aus dem Quelltext der
+    /// Routine statt SQL.Strings bzw. CommandText, auch ohne Formulardatei (AFound, ASql dann von dort).</summary>
     class function Lookup(const ASource: TDataLookupSource; const ACall: TDataNameCall; out ASql: string;
       out AFound: Boolean): TArray<TDataName>; static;
+    /// <summary>Steht der Cursor (ACharacter Zeichen vor ihm, 0-basiert) hinter dem Ergebnis eines solchen Aufrufs,
+    /// "qryOrders.FieldByName('Preis').", auch mit getipptem Anfang ("….AsC")? ACall wie bei CallAt, Content ist
+    /// der Name im Literal; ContentStart und ContentEnd bezeichnen das Literal. Nur ein einzelnes String-Literal
+    /// gilt: Variable, Konstante oder zusammengesetzter Ausdruck liefern False, ebenso ein Kommentar.</summary>
+    class function MemberCallAt(const ALine: string; ACharacter: Integer; out ACall: TDataNameCall): Boolean;
+      static;
+    /// <summary>Feldart zum Namen AName (ohne Groß-/Kleinschreibung) in ANames, gleich aus welcher Quelle; False,
+    /// wenn der Name fehlt oder seine Feldart unbekannt ist.</summary>
+    class function FieldKindOf(const ANames: TArray<TDataName>; const AName: string;
+      out AKind: TDataFieldKind): Boolean; static;
   end;
 
 implementation
@@ -103,6 +201,8 @@ uses
   System.RegularExpressions,
   dpcc.Common.Editing.StringLiterals,
   dpcc.Common.Editing.SqlText,
+  dpcc.Common.Editing.DataNameSites,
+  dpcc.Common.Editing.SqlInCode,
   dpcc.Common.Dfm.Contract,
   dpcc.Common.Dfm.Parser,
   dpcc.Common.Dfm.FormFiles;
@@ -113,6 +213,157 @@ begin
   if Owner <> '' then
   begin
     Result := Owner + '.' + DataSet;
+  end;
+end;
+
+type
+  /// <summary>Feldart: TFieldType, Klasse des Feldes in Data.DB ('' ohne eigene Klasse) und die As…-Eigenschaften
+  /// für TField bzw. TParam, durch Kommas getrennt, die beste zuerst.</summary>
+  TFieldKindRow = record
+    FieldType: string;
+    FieldClass: string;
+    FieldAccessors: string;
+    ParamAccessors: string;
+  end;
+
+const
+  /// <summary>Feldarten aus Data.DB. Ohne As…-Eigenschaft und daher nicht aufgeführt: TADTField, TArrayField,
+  /// TDataSetField, TReferenceField, TInterfaceField, TIDispatchField, TAggregateField.</summary>
+  cFieldKindRows: array[0..36] of TFieldKindRow = (
+    (FieldType: 'ftString'; FieldClass: 'TStringField'; FieldAccessors: 'AsString'; ParamAccessors: 'AsString'),
+    (FieldType: 'ftFixedChar'; FieldClass: ''; FieldAccessors: 'AsString'; ParamAccessors: 'AsString'),
+    (FieldType: 'ftWideString'; FieldClass: 'TWideStringField'; FieldAccessors: 'AsString';
+      ParamAccessors: 'AsWideString,AsString'),
+    (FieldType: 'ftFixedWideChar'; FieldClass: ''; FieldAccessors: 'AsString';
+      ParamAccessors: 'AsWideString,AsString'),
+    (FieldType: 'ftMemo'; FieldClass: 'TMemoField'; FieldAccessors: 'AsString'; ParamAccessors: 'AsMemo,AsString'),
+    (FieldType: 'ftWideMemo'; FieldClass: 'TWideMemoField'; FieldAccessors: 'AsString';
+      ParamAccessors: 'AsWideMemo,AsMemo,AsString'),
+    (FieldType: 'ftFmtMemo'; FieldClass: ''; FieldAccessors: 'AsString'; ParamAccessors: 'AsMemo,AsString'),
+    (FieldType: 'ftOraClob'; FieldClass: ''; FieldAccessors: 'AsString'; ParamAccessors: 'AsMemo,AsString'),
+    (FieldType: 'ftInteger'; FieldClass: 'TIntegerField'; FieldAccessors: 'AsInteger'; ParamAccessors: 'AsInteger'),
+    (FieldType: 'ftSmallint'; FieldClass: 'TSmallintField'; FieldAccessors: 'AsInteger';
+      ParamAccessors: 'AsSmallInt,AsInteger'),
+    (FieldType: 'ftWord'; FieldClass: 'TWordField'; FieldAccessors: 'AsInteger'; ParamAccessors: 'AsWord,AsInteger'),
+    (FieldType: 'ftShortint'; FieldClass: 'TShortintField'; FieldAccessors: 'AsInteger';
+      ParamAccessors: 'AsShortInt,AsInteger'),
+    (FieldType: 'ftByte'; FieldClass: 'TByteField'; FieldAccessors: 'AsInteger'; ParamAccessors: 'AsByte,AsInteger'),
+    (FieldType: 'ftAutoInc'; FieldClass: 'TAutoIncField'; FieldAccessors: 'AsInteger'; ParamAccessors: 'AsInteger'),
+    (FieldType: 'ftLargeint'; FieldClass: 'TLargeintField'; FieldAccessors: 'AsLargeInt';
+      ParamAccessors: 'AsLargeInt'),
+    (FieldType: 'ftLongWord'; FieldClass: 'TLongWordField'; FieldAccessors: 'AsLongWord';
+      ParamAccessors: 'AsLongWord'),
+    (FieldType: 'ftFloat'; FieldClass: 'TFloatField'; FieldAccessors: 'AsFloat'; ParamAccessors: 'AsFloat'),
+    (FieldType: 'ftSingle'; FieldClass: 'TSingleField'; FieldAccessors: 'AsSingle,AsFloat';
+      ParamAccessors: 'AsSingle,AsFloat'),
+    (FieldType: 'ftExtended'; FieldClass: 'TExtendedField'; FieldAccessors: 'AsExtended,AsFloat';
+      ParamAccessors: 'AsExtended,AsFloat'),
+    (FieldType: 'ftCurrency'; FieldClass: 'TCurrencyField'; FieldAccessors: 'AsCurrency';
+      ParamAccessors: 'AsCurrency'),
+    (FieldType: 'ftBCD'; FieldClass: 'TBCDField'; FieldAccessors: 'AsCurrency'; ParamAccessors: 'AsBCD,AsCurrency'),
+    (FieldType: 'ftFMTBcd'; FieldClass: 'TFMTBCDField'; FieldAccessors: 'AsBCD'; ParamAccessors: 'AsFMTBCD,AsBCD'),
+    (FieldType: 'ftDate'; FieldClass: 'TDateField'; FieldAccessors: 'AsDateTime';
+      ParamAccessors: 'AsDate,AsDateTime'),
+    (FieldType: 'ftTime'; FieldClass: 'TTimeField'; FieldAccessors: 'AsDateTime';
+      ParamAccessors: 'AsTime,AsDateTime'),
+    (FieldType: 'ftDateTime'; FieldClass: 'TDateTimeField'; FieldAccessors: 'AsDateTime';
+      ParamAccessors: 'AsDateTime'),
+    (FieldType: 'ftTimeStamp'; FieldClass: 'TSQLTimeStampField'; FieldAccessors: 'AsSQLTimeStamp,AsDateTime';
+      ParamAccessors: 'AsSQLTimeStamp,AsDateTime'),
+    (FieldType: 'ftTimeStampOffset'; FieldClass: 'TSQLTimeStampOffsetField';
+      FieldAccessors: 'AsSQLTimeStampOffset,AsSQLTimeStamp'; ParamAccessors: 'AsSQLTimeStampOffset,AsSQLTimeStamp'),
+    (FieldType: 'ftBoolean'; FieldClass: 'TBooleanField'; FieldAccessors: 'AsBoolean'; ParamAccessors: 'AsBoolean'),
+    (FieldType: 'ftBlob'; FieldClass: 'TBlobField'; FieldAccessors: 'AsBytes'; ParamAccessors: 'AsBlob,AsBytes'),
+    (FieldType: 'ftGraphic'; FieldClass: 'TGraphicField'; FieldAccessors: 'AsBytes';
+      ParamAccessors: 'AsBlob,AsBytes'),
+    (FieldType: 'ftTypedBinary'; FieldClass: ''; FieldAccessors: 'AsBytes'; ParamAccessors: 'AsBlob,AsBytes'),
+    (FieldType: 'ftOraBlob'; FieldClass: ''; FieldAccessors: 'AsBytes'; ParamAccessors: 'AsBlob,AsBytes'),
+    (FieldType: 'ftBytes'; FieldClass: 'TBytesField'; FieldAccessors: 'AsBytes'; ParamAccessors: 'AsBytes'),
+    (FieldType: 'ftVarBytes'; FieldClass: 'TVarBytesField'; FieldAccessors: 'AsBytes'; ParamAccessors: 'AsBytes'),
+    (FieldType: 'ftGuid'; FieldClass: 'TGuidField'; FieldAccessors: 'AsGuid,AsString';
+      ParamAccessors: 'AsGuid,AsString'),
+    (FieldType: 'ftVariant'; FieldClass: 'TVariantField'; FieldAccessors: 'AsVariant'; ParamAccessors: 'AsVariant'),
+    // FireDAC: eigene Klasse für ftAutoInc.
+    (FieldType: 'ftAutoInc'; FieldClass: 'TFDAutoIncField'; FieldAccessors: 'AsInteger'; ParamAccessors: 'AsInteger')
+  );
+
+/// <summary>Zeile zum TFieldType AFieldType (ohne Groß-/Kleinschreibung); -1 ohne.</summary>
+function FieldKindRowOf(const AFieldType: string): Integer;
+var
+  mIndex: Integer;
+begin
+  Result := -1;
+  if AFieldType = '' then
+  begin
+    Exit;
+  end;
+  for mIndex := Low(cFieldKindRows) to High(cFieldKindRows) do
+  begin
+    if SameText(cFieldKindRows[mIndex].FieldType, AFieldType) then
+    begin
+      Exit(mIndex);
+    end;
+  end;
+end;
+
+{ TDataFieldKind }
+
+class function TDataFieldKind.Create(const AFieldType, AOrigin: string): TDataFieldKind;
+var
+  mRow: Integer;
+begin
+  Result := Default(TDataFieldKind);
+  mRow := FieldKindRowOf(AFieldType);
+  if mRow >= 0 then
+  begin
+    Result.FieldType := cFieldKindRows[mRow].FieldType;
+    Result.Origin := AOrigin;
+  end;
+end;
+
+class function TDataFieldKind.FromFieldClass(const AClassName: string): TDataFieldKind;
+var
+  mRow: TFieldKindRow;
+begin
+  Result := Default(TDataFieldKind);
+  for mRow in cFieldKindRows do
+  begin
+    if (mRow.FieldClass <> '') and SameText(mRow.FieldClass, AClassName) then
+    begin
+      Result.FieldType := mRow.FieldType;
+      Result.Origin := AClassName;
+      Exit;
+    end;
+  end;
+end;
+
+class function TDataFieldKind.FromParamType(const ADataType: string): TDataFieldKind;
+begin
+  Result := Create(ADataType, ADataType);
+end;
+
+function TDataFieldKind.Known: Boolean;
+begin
+  Result := FieldType <> '';
+end;
+
+function TDataFieldKind.Accessors(AKind: TDataNameKind): TArray<string>;
+var
+  mRow: Integer;
+begin
+  Result := nil;
+  mRow := FieldKindRowOf(FieldType);
+  if mRow < 0 then
+  begin
+    Exit;
+  end;
+  if AKind = TDataNameKind.Param then
+  begin
+    Result := cFieldKindRows[mRow].ParamAccessors.Split([',']);
+  end
+  else
+  begin
+    Result := cFieldKindRows[mRow].FieldAccessors.Split([',']);
   end;
 end;
 
@@ -472,31 +723,48 @@ end;
 { TDataFieldNames }
 
 class function TDataFieldNames.CallAt(const ALine: string; ACharacter: Integer; out ACall: TDataNameCall): Boolean;
+begin
+  Result := CallAt(ALine, ACharacter, nil, ACall);
+end;
+
+class function TDataFieldNames.CallAt(const ALine: string; ACharacter: Integer;
+  const ARoutines: TArray<TFieldNameRoutine>; out ACall: TDataNameCall): Boolean;
 var
   mOpen, mClose: Integer;
   mMatch: TMatch;
 begin
   ACall := Default(TDataNameCall);
-  Result := LiteralAt(ALine, ACharacter, mOpen, mClose);
+  if not LiteralAt(ALine, ACharacter, mOpen, mClose) then
+  begin
+    Exit(False);
+  end;
+  mMatch := TRegEx.Match(Copy(ALine, 1, mOpen - 1),
+    '(?:^|[^\w.])((?:\w+\s*\.\s*)*\w+)\s*\.\s*(FieldByName|FindField|ParamByName|FindParam)\s*\(\s*$', [roIgnoreCase]);
+  Result := mMatch.Success and SplitDataSet(mMatch.Groups[1].Value, ACall.Owner, ACall.DataSet);
   if Result then
   begin
-    mMatch := TRegEx.Match(Copy(ALine, 1, mOpen - 1),
-      '(?:^|[^\w.])((?:\w+\s*\.\s*)*\w+)\s*\.\s*(FieldByName|FindField|ParamByName)\s*\(\s*$', [roIgnoreCase]);
-    Result := mMatch.Success and SplitDataSet(mMatch.Groups[1].Value, ACall.Owner, ACall.DataSet);
+    ACall.Method := mMatch.Groups[2].Value;
+    ACall.Kind := TDataNameKind.Field;
+    if SameText(ACall.Method, 'ParamByName') or SameText(ACall.Method, 'FindParam') then
+    begin
+      ACall.Kind := TDataNameKind.Param;
+    end;
+  end
+  else
+  begin
+    // Weitere Stellen: FieldValues, DS['…'], Locate, Lookup, Eigenschaften, FindComponent, eigene Routinen.
+    ACall := Default(TDataNameCall);
+    Result := TDataNameSites.Recognize(ALine, mOpen, mClose, ARoutines, ACall);
   end;
   if not Result then
   begin
+    ACall := Default(TDataNameCall);
     Exit;
-  end;
-  ACall.Method := mMatch.Groups[2].Value;
-  ACall.Kind := TDataNameKind.Field;
-  if SameText(ACall.Method, 'ParamByName') then
-  begin
-    ACall.Kind := TDataNameKind.Param;
   end;
   ACall.ContentStart := mOpen;
   ACall.ContentEnd := mClose - 1;
   ACall.Content := StringReplace(Copy(ALine, mOpen + 1, mClose - mOpen - 1), '''''', '''', [rfReplaceAll]);
+  TDataNameSites.Narrow(ALine, ACharacter, ACall);
 end;
 
 /// <summary>TOP n, FIRST n, SKIP n: Wort vor einer Anzahl.</summary>
@@ -638,29 +906,42 @@ begin
   Result := False;
 end;
 
-procedure Add(var ANames: TArray<TDataName>; const AName, ATypeName: string);
+/// <summary>Nimmt AItem in ANames auf; steht der Name schon darin, ergänzt es nur fehlenden Typ und fehlende
+/// Feldart (die erste Quelle gewinnt).</summary>
+procedure AddName(var ANames: TArray<TDataName>; const AItem: TDataName);
 var
   mIndex: Integer;
-  mItem: TDataName;
 begin
-  if AName = '' then
+  if AItem.Name = '' then
   begin
     Exit;
   end;
   for mIndex := 0 to High(ANames) do
   begin
-    if SameText(ANames[mIndex].Name, AName) then
+    if SameText(ANames[mIndex].Name, AItem.Name) then
     begin
       if ANames[mIndex].TypeName = '' then
       begin
-        ANames[mIndex].TypeName := ATypeName;
+        ANames[mIndex].TypeName := AItem.TypeName;
+      end;
+      if not ANames[mIndex].FieldKind.Known then
+      begin
+        ANames[mIndex].FieldKind := AItem.FieldKind;
       end;
       Exit;
     end;
   end;
+  ANames := ANames + [AItem];
+end;
+
+procedure Add(var ANames: TArray<TDataName>; const AName, ATypeName: string);
+var
+  mItem: TDataName;
+begin
+  mItem := Default(TDataName);
   mItem.Name := AName;
   mItem.TypeName := ATypeName;
-  ANames := ANames + [mItem];
+  AddName(ANames, mItem);
 end;
 
 /// <summary>TIntegerField → Integer, TWideStringField → WideString.</summary>
@@ -704,6 +985,7 @@ begin
     PropertyText(AItem, 'DataType', mDataType);
     AParam.Name := mName;
     AParam.TypeName := ParamTypeName(mDataType);
+    AParam.FieldKind := TDataFieldKind.FromParamType(mDataType);
   end;
 end;
 
@@ -712,7 +994,7 @@ end;
 procedure CollectChildren(ADataSet: TDfmObject; AKind: TDataNameKind; var AFields, AParams: TArray<TDataName>);
 var
   mChild: TDfmObject;
-  mParam: TDataName;
+  mParam, mField: TDataName;
   mName: string;
 begin
   for mChild in ADataSet.Children do
@@ -721,27 +1003,138 @@ begin
     begin
       if ParamItem(mChild, mParam) then
       begin
-        Add(AParams, mParam.Name, mParam.TypeName);
+        AddName(AParams, mParam);
       end;
     end
     else if (AKind = TDataNameKind.Field) and PropertyText(mChild, 'FieldName', mName) then
     begin
-      Add(AFields, mName, FieldTypeName(mChild.TypeName));
+      mField := Default(TDataName);
+      mField.Name := mName;
+      mField.TypeName := FieldTypeName(mChild.TypeName);
+      mField.FieldKind := TDataFieldKind.FromFieldClass(mChild.TypeName);
+      AddName(AFields, mField);
+    end;
+  end;
+end;
+
+/// <summary>Spaltennamen eines Eintrags der SELECT-Liste ohne Stern, wie SelectColumns sie liefert.</summary>
+function SelectItemNames(const AItem: string): TArray<string>;
+var
+  mStar: Boolean;
+begin
+  Result := TDataFieldNames.SelectColumns('select ' + AItem, mStar);
+end;
+
+/// <summary>Feldart zum Typtext einer Schema-Spalte ("VARCHAR(40)", "NUMERIC(18,2)"), vorsichtig: Zeichen-Typen
+/// ftString, ganzzahlige ftInteger bzw. ftLargeint, DATE/TIME/TIMESTAMP ftDateTime, BOOLEAN/BIT ftBoolean,
+/// FLOAT/DOUBLE/REAL ftFloat, NUMERIC/DECIMAL ftCurrency bei höchstens 4 Nachkommastellen, sonst ftFloat; Unbekanntes
+/// bleibt ohne Feldart.</summary>
+function SchemaFieldKind(const ATypeText: string): TDataFieldKind;
+var
+  mBase, mFieldType: string;
+  mEnd, mComma, mScale: Integer;
+begin
+  mEnd := 1;
+  while (mEnd <= Length(ATypeText)) and CharInSet(ATypeText[mEnd], ['A'..'Z', 'a'..'z', '0'..'9', '_']) do
+  begin
+    Inc(mEnd);
+  end;
+  mBase := UpperCase(Copy(ATypeText, 1, mEnd - 1));
+  mFieldType := '';
+  if MatchStr(mBase, ['CHAR', 'VARCHAR', 'VARCHAR2', 'NCHAR', 'NVARCHAR', 'NVARCHAR2', 'CHARACTER', 'TEXT',
+    'NTEXT', 'STRING']) then
+  begin
+    mFieldType := 'ftString';
+  end
+  else if MatchStr(mBase, ['INT', 'INTEGER', 'SMALLINT', 'TINYINT', 'MEDIUMINT', 'INT2', 'INT4', 'SERIAL',
+    'SMALLSERIAL']) then
+  begin
+    mFieldType := 'ftInteger';
+  end
+  else if MatchStr(mBase, ['BIGINT', 'INT8', 'BIGSERIAL']) then
+  begin
+    mFieldType := 'ftLargeint';
+  end
+  else if MatchStr(mBase, ['DATE', 'TIME', 'TIMESTAMP', 'DATETIME', 'DATETIME2', 'SMALLDATETIME']) then
+  begin
+    mFieldType := 'ftDateTime';
+  end
+  else if MatchStr(mBase, ['BOOLEAN', 'BOOL', 'BIT']) then
+  begin
+    mFieldType := 'ftBoolean';
+  end
+  else if MatchStr(mBase, ['FLOAT', 'DOUBLE', 'REAL', 'FLOAT4', 'FLOAT8']) then
+  begin
+    mFieldType := 'ftFloat';
+  end
+  else if MatchStr(mBase, ['NUMERIC', 'DECIMAL', 'DEC']) then
+  begin
+    // Nachkommastellen hinter dem Komma in "(18,2)"; ohne Angabe 0.
+    mComma := Pos(',', ATypeText);
+    mScale := 0;
+    if mComma > 0 then
+    begin
+      mScale := StrToIntDef(Trim(Copy(ATypeText, mComma + 1, Pos(')', ATypeText + ')') - mComma - 1)), 99);
+    end;
+    mFieldType := IfThen(mScale <= 4, 'ftCurrency', 'ftFloat');
+  end;
+  Result := Default(TDataFieldKind);
+  if mFieldType <> '' then
+  begin
+    Result := TDataFieldKind.Create(mFieldType, ATypeText);
+  end;
+end;
+
+/// <summary>Spalten einer SELECT-Liste mit Stern aus dem Schema (Tabelle und Typ am Namen, ein schon vorhandener
+/// Name behält seinen Typ); False ohne Schema, dann gilt SelectColumns wie bisher.</summary>
+function AddSchemaColumns(const ASql: string; const ASchemaFor: TSqlSchemaFunc; var ANames: TArray<TDataName>): Boolean;
+var
+  mColumns: TArray<TSqlSchemaColumn>;
+  mColumn: TSqlSchemaColumn;
+  mIndex: Integer;
+begin
+  Result := Assigned(ASchemaFor) and TSqlSchemaSelect.Columns(ASql, ASchemaFor(), SelectItemNames, mColumns);
+  if not Result then
+  begin
+    Exit;
+  end;
+  for mColumn in mColumns do
+  begin
+    Add(ANames, mColumn.Name, '');
+    for mIndex := 0 to High(ANames) do
+    begin
+      if SameText(ANames[mIndex].Name, mColumn.Name) and (ANames[mIndex].Table = '') then
+      begin
+        ANames[mIndex].Table := mColumn.Table;
+        ANames[mIndex].SqlType := mColumn.TypeText;
+        // Feldart aus dem Typtext (As…-Eigenschaft hinter FieldByName), wenn noch keine bekannt ist.
+        if not ANames[mIndex].FieldKind.Known then
+        begin
+          ANames[mIndex].FieldKind := SchemaFieldKind(mColumn.TypeText);
+        end;
+      end;
     end;
   end;
 end;
 
 /// <summary>Spalten bzw. :Platzhalter der Anweisung und danach die Parameter der Sammlungen.</summary>
 procedure AddSqlNames(const ASql: string; AKind: TDataNameKind; const AParams: TArray<TDataName>;
-  var ANames: TArray<TDataName>);
+  const ASchemaFor: TSqlSchemaFunc; var ANames: TArray<TDataName>);
 var
   mName: string;
   mStar: Boolean;
   mParam: TDataName;
+  mColumns: TArray<string>;
 begin
   if AKind = TDataNameKind.Field then
   begin
-    for mName in TDataFieldNames.SelectColumns(ASql, mStar) do
+    mColumns := TDataFieldNames.SelectColumns(ASql, mStar);
+    // Stern: Spalten aus dem Schema, sonst wie bisher keine Spalten aus dem Stern.
+    if mStar and AddSchemaColumns(ASql, ASchemaFor, ANames) then
+    begin
+      Exit;
+    end;
+    for mName in mColumns do
     begin
       Add(ANames, mName, '');
     end;
@@ -753,12 +1146,50 @@ begin
   end;
   for mParam in AParams do
   begin
-    Add(ANames, mParam.Name, mParam.TypeName);
+    AddName(ANames, mParam);
   end;
 end;
 
-class function TDataFieldNames.FromForm(const AFormText, ADataSet: string; AKind: TDataNameKind; out ASql: string;
-  out AFound: Boolean): TArray<TDataName>;
+/// <summary>Spalten bzw. :Platzhalter aus SQL im Quelltext. Die Params-Sammlung der Formulardatei entsteht zur
+/// Laufzeit neu; sie liefert nur noch den Typ der Platzhalter, die der neue Text hat.</summary>
+procedure AddCodeNames(const ACode: TCodeSql; AKind: TDataNameKind; const AFormParams: TArray<TDataName>;
+  const ASchemaFor: TSqlSchemaFunc; var ANames: TArray<TDataName>);
+var
+  mParam: TDataName;
+begin
+  if AKind = TDataNameKind.Field then
+  begin
+    AddSqlNames(ACode.ColumnSql, AKind, nil, ASchemaFor, ANames);
+    Exit;
+  end;
+  AddSqlNames(ACode.ParamSql, AKind, nil, ASchemaFor, ANames);
+  for mParam in AFormParams do
+  begin
+    if TDataFieldNames.Contains(ANames, mParam.Name) then
+    begin
+      Add(ANames, mParam.Name, mParam.TypeName);
+    end;
+  end;
+end;
+
+/// <summary>Namen allein aus SQL im Quelltext (Datenmenge ohne Formulardatei); AFound = ACode.Found.</summary>
+function CodeNames(const ACode: TCodeSql; AKind: TDataNameKind; const ASchemaFor: TSqlSchemaFunc;
+  out ASql: string; out AFound: Boolean): TArray<TDataName>;
+begin
+  Result := nil;
+  ASql := '';
+  AFound := ACode.Found;
+  if AFound then
+  begin
+    ASql := ACode.Text;
+    AddCodeNames(ACode, AKind, nil, ASchemaFor, Result);
+  end;
+end;
+
+/// <summary>Wie TDataFieldNames.FromForm; mit ACode.Found gilt das SQL aus dem Quelltext statt SQL.Strings bzw.
+/// CommandText, persistente Felder bleiben erste Quelle.</summary>
+function FormNames(const AFormText, ADataSet: string; AKind: TDataNameKind; const ACode: TCodeSql;
+  const ASchemaFor: TSqlSchemaFunc; out ASql: string; out AFound: Boolean): TArray<TDataName>;
 var
   mDocument: TDfmDocument;
   mDataSet: TDfmObject;
@@ -783,10 +1214,27 @@ begin
   finally
     mDocument.Free;
   end;
-  if AFound then
+  if AFound and ACode.Found then
   begin
-    AddSqlNames(ASql, AKind, mParams, Result);
+    ASql := ACode.Text;
+    AddCodeNames(ACode, AKind, mParams, ASchemaFor, Result);
+  end
+  else if AFound then
+  begin
+    AddSqlNames(ASql, AKind, mParams, ASchemaFor, Result);
   end;
+end;
+
+class function TDataFieldNames.FromForm(const AFormText, ADataSet: string; AKind: TDataNameKind;
+  const ASchemaFor: TSqlSchemaFunc; out ASql: string; out AFound: Boolean): TArray<TDataName>;
+begin
+  Result := FormNames(AFormText, ADataSet, AKind, Default(TCodeSql), ASchemaFor, ASql, AFound);
+end;
+
+class function TDataFieldNames.FromForm(const AFormText, ADataSet: string; AKind: TDataNameKind; out ASql: string;
+  out AFound: Boolean): TArray<TDataName>;
+begin
+  Result := FromForm(AFormText, ADataSet, AKind, nil, ASql, AFound);
 end;
 
 class function TDataFieldNames.ShortSql(const ASql: string): string;
@@ -827,10 +1275,22 @@ begin
   Result.FileName := AFileName;
   Result.Index := AIndex;
   Result.ReadText := AReadText;
+  Result.Line := -1;
+  Result.Character := -1;
+  Result.SchemaFor := nil;
+end;
+
+function TDataLookupSource.WithCursor(ALine, ACharacter: Integer): TDataLookupSource;
+begin
+  Result := Self;
+  Result.Line := ALine;
+  Result.Character := ACharacter;
 end;
 
 class function TDataFieldNames.Lookup(const ASource: TDataLookupSource; const ACall: TDataNameCall; out ASql: string;
   out AFound: Boolean): TArray<TDataName>;
+var
+  mCode: TCodeSql;
 
   function FromUnit(const AUnitFile, AUnitText: string; ARoot: Boolean; out ANames: TArray<TDataName>): Boolean;
   var
@@ -840,7 +1300,7 @@ class function TDataFieldNames.Lookup(const ASource: TDataLookupSource; const AC
     begin
       if ASource.ReadText(mFormFile, mFormText) and (not ARoot or SameText(RootName(mFormText), ACall.Owner)) then
       begin
-        ANames := FromForm(mFormText, ACall.DataSet, ACall.Kind, ASql, AFound);
+        ANames := FormNames(mFormText, ACall.DataSet, ACall.Kind, mCode, ASource.SchemaFor, ASql, AFound);
         if AFound then
         begin
           Exit(True);
@@ -850,33 +1310,41 @@ class function TDataFieldNames.Lookup(const ASource: TDataLookupSource; const AC
     Result := False;
   end;
 
-var
-  mLocation: TSymbolLocation;
-  mUnitText: string;
+  // Globale Variable des Datenmoduls: Formulardatei ihrer Unit.
+  function FromOwnerUnit(out ANames: TArray<TDataName>): Boolean;
+  var
+    mLocation: TSymbolLocation;
+    mUnitText: string;
+  begin
+    if (ACall.Owner <> '') and (ASource.Index <> nil) then
+    begin
+      for mLocation in ASource.Index.FindSymbols(ACall.Owner) do
+      begin
+        if (mLocation.Symbol.Kind = TIndexSymbolKind.Variable) and (mLocation.Symbol.Container = '') and
+          not SameText(mLocation.FileName, ASource.FileName) and ASource.ReadText(mLocation.FileName, mUnitText) and
+          FromUnit(mLocation.FileName, mUnitText, False, ANames) then
+        begin
+          Exit(True);
+        end;
+      end;
+    end;
+    ANames := nil;
+    Result := False;
+  end;
+
 begin
   Result := nil;
   ASql := '';
   AFound := False;
-  if not Assigned(ASource.ReadText) then
+  // SQL im Quelltext der Routine vor der Schreibmarke geht dem SQL der Formulardatei vor.
+  mCode := TSqlInCode.Find(ASource.Text, ASource.Line, ASource.Character, ACall.DisplayName);
+  if Assigned(ASource.ReadText) and (FromUnit(ASource.FileName, ASource.Text, ACall.Owner <> '', Result) or
+    FromOwnerUnit(Result)) then
   begin
     Exit;
   end;
-  if FromUnit(ASource.FileName, ASource.Text, ACall.Owner <> '', Result) or (ACall.Owner = '') or
-    (ASource.Index = nil) then
-  begin
-    Exit;
-  end;
-  // Globale Variable des Datenmoduls: Formulardatei ihrer Unit.
-  for mLocation in ASource.Index.FindSymbols(ACall.Owner) do
-  begin
-    if (mLocation.Symbol.Kind = TIndexSymbolKind.Variable) and (mLocation.Symbol.Container = '') and
-      not SameText(mLocation.FileName, ASource.FileName) and ASource.ReadText(mLocation.FileName, mUnitText) and
-      FromUnit(mLocation.FileName, mUnitText, False, Result) then
-    begin
-      Exit;
-    end;
-  end;
-  Result := nil;
+  // Datenmenge ohne Formulardatei (zur Laufzeit erzeugt): nur das SQL aus dem Quelltext.
+  Result := CodeNames(mCode, ACall.Kind, ASource.SchemaFor, ASql, AFound);
 end;
 
 class function TDataFieldNames.Contains(const ANames: TArray<TDataName>; const AName: string): Boolean;
@@ -888,6 +1356,59 @@ begin
     if SameText(mItem.Name, AName) then
     begin
       Exit(True);
+    end;
+  end;
+  Result := False;
+end;
+
+class function TDataFieldNames.MemberCallAt(const ALine: string; ACharacter: Integer;
+  out ACall: TDataNameCall): Boolean;
+var
+  mMatch: TMatch;
+  mOpen, mLiteralOpen, mLiteralClose: Integer;
+begin
+  ACall := Default(TDataNameCall);
+  // Kette, Methode, ein einzelnes nicht leeres Literal, ")." und der getippte Anfang bis zum Cursor.
+  mMatch := TRegEx.Match(Copy(ALine, 1, ACharacter),
+    '(?:^|[^\w.])((?:\w+\s*\.\s*)*\w+)\s*\.\s*(FieldByName|FindField|ParamByName)\s*\(\s*''((?:[^'']|'''')+)''' +
+    '\s*\)\s*\.\s*\w*$', [roIgnoreCase]);
+  Result := mMatch.Success and SplitDataSet(mMatch.Groups[1].Value, ACall.Owner, ACall.DataSet);
+  if not Result then
+  begin
+    Exit;
+  end;
+  // Das Literal steht im Code, nicht in einem Kommentar und nicht als Teil eines anderen Strings.
+  mOpen := mMatch.Groups[3].Index - 1;
+  Result := LiteralAt(ALine, mOpen, mLiteralOpen, mLiteralClose) and (mLiteralOpen = mOpen) and
+    (mLiteralClose = mOpen + Length(mMatch.Groups[3].Value) + 1);
+  if not Result then
+  begin
+    ACall := Default(TDataNameCall);
+    Exit;
+  end;
+  ACall.Method := mMatch.Groups[2].Value;
+  ACall.Kind := TDataNameKind.Field;
+  if SameText(ACall.Method, 'ParamByName') then
+  begin
+    ACall.Kind := TDataNameKind.Param;
+  end;
+  ACall.ContentStart := mOpen;
+  ACall.ContentEnd := mLiteralClose - 1;
+  ACall.Content := StringReplace(mMatch.Groups[3].Value, '''''', '''', [rfReplaceAll]);
+end;
+
+class function TDataFieldNames.FieldKindOf(const ANames: TArray<TDataName>; const AName: string;
+  out AKind: TDataFieldKind): Boolean;
+var
+  mItem: TDataName;
+begin
+  AKind := Default(TDataFieldKind);
+  for mItem in ANames do
+  begin
+    if SameText(mItem.Name, AName) then
+    begin
+      AKind := mItem.FieldKind;
+      Exit(AKind.Known);
     end;
   end;
   Result := False;

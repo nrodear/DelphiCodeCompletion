@@ -26,7 +26,8 @@ uses
   dpcc.Common.Lsp.Documentation,
   dpcc.Common.Lsp.IdeTypes,
   dpcc.Common.Lsp.CompiledUnits,
-  dpcc.Common.Pascal.Contract;
+  dpcc.Common.Pascal.Contract,
+  dpcc.Common.Editing.SqlSchema;
 
 const
   /// <summary>Höchstzahl der Namen, die das Auflisten eines Ordners liefert (TCompletionListFiles, K6).</summary>
@@ -301,6 +302,10 @@ type
     /// ("Customer.Address.City"), TextEdit setzt sie anstelle des Getippten ein, Fits ist True (data.chain). False bei
     /// anderen Einträgen.</summary>
     Chain: Boolean;
+    /// <summary>As…-Eigenschaft zur Feldart hinter FieldByName('Preis'). und Verwandten (TCompletionFieldAccessors):
+    /// Herkunft der Feldart ("TCurrencyField", "ftInteger"), Detail nennt Feld und Herkunft (data.fieldKind). Das
+    /// Plugin stellt den Eintrag vorn in seine Gruppe. '' bei anderen Einträgen.</summary>
+    FieldKind: string;
   end;
 
   TCompletionItems = record
@@ -349,6 +354,7 @@ type
     FCompiledUnitsFor: TCompletionCompiledUnitsFunc;
     FListFiles: TCompletionListFiles;
     FCancellation: IPascalCancellation;
+    FSqlSchemaFor: TSqlSchemaFunc;
     procedure SetTree(AValue: TSyntaxTree);
     procedure SetResolver(AValue: TNameResolver);
   public
@@ -407,6 +413,9 @@ type
     /// <summary>Abbruch der Anfrage (veraltet oder abgebrochen); nil ohne, etwa in Tests. Lange Schritte wie die
     /// Kettensuche (K7) fragen ihn zwischendurch ab und hören dann auf.</summary>
     property Cancellation: IPascalCancellation read FCancellation write FCancellation;
+    /// <summary>Schema aus completion.schemaFiles für "select *" in FieldByName; erst gefragt, wenn ein Stern Spalten
+    /// braucht, und nie wartend (nil, solange keins geladen ist). Nicht gesetzt: kein Schema.</summary>
+    property SqlSchemaFor: TSqlSchemaFunc read FSqlSchemaFor write FSqlSchemaFor;
   end;
 
 /// <summary>Zeilen von AText ohne Zeilenende (getrennt an LF, ein CR davor fällt weg).</summary>

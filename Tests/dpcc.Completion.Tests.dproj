@@ -82,6 +82,7 @@
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.SignatureHelp.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Hover.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Hover.Parts.Tests.pas"/>
+        <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Hover.FormValues.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Hover.UnitContents.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.HoverTypes.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.HoverValues.Tests.pas"/>
@@ -114,6 +115,7 @@
         <DCCReference Include="Support\dpcc.Core.Completion.Providers.Fixed.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Completion\Providers\dpcc.Core.Completion.Providers.Server.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Tests.pas"/>
+        <DCCReference Include="IDE\dpcc.Core.Completion.DataNameSites.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Completion\dpcc.Core.Completion.Matching.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Completion\dpcc.Core.Completion.Controller.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Controller.Tests.pas"/>
@@ -178,6 +180,7 @@
         <DCCReference Include="..\Packages\dpcc.Core\Source\Settings\dpcc.Core.Settings.Plugin.Store.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Settings\dpcc.Core.Settings.JsonText.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Settings\dpcc.Core.Settings.Scopes.pas"/>
+        <DCCReference Include="..\Packages\dpcc.Core\Source\Settings\dpcc.Core.Settings.FieldNameRoutines.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Settings\dpcc.Core.Settings.CompletionView.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Settings.CompletionView.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Editor\dpcc.Core.Editor.CodeInsightKeys.pas"/>
@@ -227,6 +230,7 @@
         <DCCReference Include="IDE\dpcc.Core.Completion.Declare.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Completion\dpcc.Core.Completion.Usage.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Ranking.Tests.pas"/>
+        <DCCReference Include="IDE\dpcc.Core.Completion.FieldKind.Tests.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Templates.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Completion\dpcc.Core.Completion.Favorites.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Favorites.Tests.pas"/>
@@ -313,10 +317,14 @@
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.TypingSequence.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Levels.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Chains.Tests.pas"/>
+        <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.FieldAccessors.Tests.pas"/>
+        <DCCReference Include="Common\Editing\dpcc.Common.Editing.SqlSchema.Tests.pas"/>
+        <DCCReference Include="Common\Editing\dpcc.Common.Editing.SqlSchemaFiles.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.RecordConsts.Fixture.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.RecordConsts.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Strings.Fixture.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Strings.Tests.pas"/>
+        <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.DataNameSites.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.XmlDocs.Fixture.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.XmlDocs.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.TypingSituations.Fixture.pas"/>
@@ -344,6 +352,8 @@
         <DCCReference Include="IDE\dpcc.Core.Forms.Sync.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Common\Source\Editing\dpcc.Common.Editing.CallArguments.pas"/>
         <DCCReference Include="Common\Editing\dpcc.Common.Editing.CallArguments.Tests.pas"/>
+        <DCCReference Include="..\Packages\dpcc.Common\Source\Editing\dpcc.Common.Editing.SqlInCode.pas"/>
+        <DCCReference Include="Common\Editing\dpcc.Common.Editing.SqlInCode.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.CallArguments.Tests.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.CallArguments.Tests.pas"/>
         <DCCReference Include="Memory\dpcc.Memory.Bench.Tests.pas"/>

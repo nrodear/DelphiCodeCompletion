@@ -99,6 +99,7 @@ contains
   dpcc.Core.Settings.Plugin.Store in 'Source\Settings\dpcc.Core.Settings.Plugin.Store.pas',
   dpcc.Core.Settings.JsonText in 'Source\Settings\dpcc.Core.Settings.JsonText.pas',
   dpcc.Core.Settings.Scopes in 'Source\Settings\dpcc.Core.Settings.Scopes.pas',
+  dpcc.Core.Settings.FieldNameRoutines in 'Source\Settings\dpcc.Core.Settings.FieldNameRoutines.pas',
   dpcc.Core.Settings.CompletionView in 'Source\Settings\dpcc.Core.Settings.CompletionView.pas',
   dpcc.Core.Settings.IdeCheck in 'Source\Settings\dpcc.Core.Settings.IdeCheck.pas',
   dpcc.Core.Settings.MasterSwitch in 'Source\Settings\dpcc.Core.Settings.MasterSwitch.pas',

@@ -48,6 +48,8 @@ uses
   dpcc.Common.Index.Contract,
   dpcc.Common.Semantics.NameResolver,
   dpcc.Common.Lsp.Internals.FormCache,
+  dpcc.Common.Editing.SqlSchema,
+  dpcc.Common.Editing.SqlSchemaFiles,
   dpcc.Common.Lsp.CompletionRequest,
   dpcc.Common.Lsp.CompletionCollector,
   dpcc.Common.Lsp.Completion.Names,
@@ -97,11 +99,16 @@ type
     FCacheText: string;
     // Auszüge der Formulardateien; eigene Sperre.
     FForms: TFormSnapshotCache;
+    // Schemata aus completion.schemaFiles, im Hintergrund geladen; eigene Sperre.
+    FSchemas: TSqlSchemaFiles;
     // Fälle von textDocument/completion in fester Reihenfolge: ohne und mit Syntaxbaum.
     FTextCases: TArray<TCompletionCase>;
     FTreeCases: TArray<TCompletionCase>;
     procedure HandlePostfixTemplates(const AParams: TJSONValue);
     function ReadCached(const AFileName: string; out AText: string): Boolean;
+    /// <summary>Schema aus completion.schemaFiles für das Dokument AUri, erst beim Aufruf gefragt und nie wartend.
+    /// </summary>
+    function SchemaFor(const AUri: string): TSqlSchemaFunc;
     function Handle(const AParams: TJSONValue; const ACancellation: IJsonRpcCancellationToken): TJSONValue;
     /// <summary>Antwort für ADocument an APosition; AParams (darf nil sein) liefert Auslöser und
     /// partialResultToken.</summary>
@@ -215,16 +222,42 @@ begin
   FHooks := TCompletionHooks.Create;
   FCacheLock := TObject.Create;
   FForms := TFormSnapshotCache.Create;
+  FSchemas := TSqlSchemaFiles.Create;
   FTextCases := TCompletionCases.TextCases;
   FTreeCases := TCompletionCases.TreeCases;
 end;
 
 destructor TLspCompletion.Destroy;
 begin
+  // Zuerst: wartet auf einen laufenden Ladelauf der Schemadateien.
+  FSchemas.Free;
   FForms.Free;
   FCacheLock.Free;
   FHooks.Free;
   inherited;
+end;
+
+function TLspCompletion.SchemaFor(const AUri: string): TSqlSchemaFunc;
+var
+  mUri: string;
+  mHooks: TCompletionHooks;
+  mSchemas: TSqlSchemaFiles;
+begin
+  mUri := AUri;
+  mHooks := FHooks;
+  mSchemas := FSchemas;
+  Result :=
+    function: ISqlSchema
+    var
+      mRoot: string;
+    begin
+      mRoot := '';
+      if Assigned(mHooks.SchemaRootFor) then
+      begin
+        mRoot := mHooks.SchemaRootFor(mUri);
+      end;
+      Result := mSchemas.Current(mHooks.SettingsOf(mUri).SchemaFiles, mRoot);
+    end;
 end;
 
 function TLspCompletion.ReadCached(const AFileName: string; out AText: string): Boolean;
@@ -388,6 +421,10 @@ begin
     mRequest.CompiledUnitsFor := FHooks.CompiledUnitsFor;
     // Dateinamen in {$R}, {$I} und {$L} (K6); ohne Zuweisung von der Platte.
     mRequest.ListFiles := FHooks.ListFiles;
+    // Schemadateien (completion.schemaFiles): erst gefragt, wenn ein Stern in FieldByName Spalten braucht.
+    mRequest.SqlSchemaFor := SchemaFor(AUri);
+    // Einstellungen schon für die Fälle ohne Baum: Feld- und Parameternamen brauchen completion.fieldNameRoutines.
+    mRequest.Settings := FHooks.SettingsOf(AUri);
     mTrigger := '';
     mLevel := 1;
     if AParams <> nil then

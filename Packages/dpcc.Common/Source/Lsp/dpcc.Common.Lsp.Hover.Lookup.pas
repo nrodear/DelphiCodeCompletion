@@ -62,6 +62,7 @@ uses
   dpcc.Common.Lsp.HoverTypes,
   dpcc.Common.Lsp.PublishedMembers,
   dpcc.Common.Lsp.Hover.UnitContents,
+  dpcc.Common.Lsp.Hover.FormValues,
   dpcc.Common.Diagnostics.RequestScope,
   dpcc.Text.Lines,
   dpcc.Common.Localization.Texts;
@@ -526,6 +527,7 @@ type
     /// <summary>Typ, in dem die Konstante unter dem Cursor steht ('' auf Unit-Ebene); für Namen in ihrem Wert.
     /// </summary>
     FValueContainer: string;
+    function TryDataName: Boolean;
     function TryNumber: Boolean;
     function TryIntrinsic: Boolean;
     function FindTarget: Boolean;
@@ -562,6 +564,28 @@ begin
   FTreeText := ATreeText;
   FFileName := AFileName;
   FPosition := APosition;
+end;
+
+function THoverLookupRun.TryDataName: Boolean;
+var
+  mName: THoverDataName;
+begin
+  // Name in FieldByName('…'), FindField('…') bzw. ParamByName('…'): Herkunft aus der Formulardatei. Ein Name, den
+  // die Formulardatei nicht kennt, bekommt keinen Hover.
+  Result := TLspHoverFormValues.DataNameAt(FTreeText, FFileName, FPosition, FSource.Index, FSource.ReadText, mName);
+  if not Result then
+  begin
+    Exit;
+  end;
+  if not mName.Found then
+  begin
+    TRequestDiagnostics.Reason('dataNameUnknown');
+    Exit;
+  end;
+  FInfo.Declaration := mName.Declaration;
+  FInfo.Kind := mName.Kind;
+  FInfo.Documentation := mName.Documentation;
+  FInfo.Form := mName.Form;
 end;
 
 function THoverLookupRun.TryNumber: Boolean;
@@ -939,7 +963,7 @@ end;
 
 procedure THoverLookupRun.ApplySymbol(const ASymbol: TIndexSymbol);
 var
-  mFormFile: string;
+  mFormFile, mFormText: string;
 begin
   ApplyFullDeclaration(ASymbol);
   FSelfName := ASymbol.Name;
@@ -956,8 +980,14 @@ begin
   FInfo.Value := ValueOf(ASymbol);
   if (ASymbol.Kind = TIndexSymbolKind.Field) and (ASymbol.Container <> '') then
   begin
-    FInfo.FormValues := TFormInfo.FieldMarkdown(FormText(FTarget.FileName, FFileName, FTreeText, FSource.ReadText,
-      mFormFile), mFormFile, ASymbol.Container, ASymbol.Name);
+    mFormText := FormText(FTarget.FileName, FFileName, FTreeText, FSource.ReadText, mFormFile);
+    // Block „Formular“ mit den Datenwerten; ohne ihn wie bisher alle Properties aus der Formulardatei (#126).
+    FInfo.Form := TLspHoverFormValues.Component(mFormText, mFormFile, ASymbol.Container, ASymbol.Name,
+      FInfo.Declaration);
+    if FInfo.Form.IsEmpty then
+    begin
+      FInfo.FormValues := TFormInfo.FieldMarkdown(mFormText, mFormFile, ASymbol.Container, ASymbol.Name);
+    end;
   end;
 end;
 
@@ -1080,7 +1110,7 @@ var
 begin
   FDelphiVersion := ADelphiVersion;
   FInfo := Default(THoverInfo);
-  if not TryNumber and FindTarget and not TryUnitName and ReadDeclaration and FindOwnerUnit then
+  if not TryDataName and not TryNumber and FindTarget and not TryUnitName and ReadDeclaration and FindOwnerUnit then
   begin
     mApplied := False;
     for mSymbol in FOwner.Symbols do

@@ -144,6 +144,7 @@
         <DCCReference Include="Source\Settings\dpcc.Core.Settings.Plugin.Store.pas"/>
         <DCCReference Include="Source\Settings\dpcc.Core.Settings.JsonText.pas"/>
         <DCCReference Include="Source\Settings\dpcc.Core.Settings.Scopes.pas"/>
+        <DCCReference Include="Source\Settings\dpcc.Core.Settings.FieldNameRoutines.pas"/>
         <DCCReference Include="Source\Settings\dpcc.Core.Settings.CompletionView.pas"/>
         <DCCReference Include="Source\Settings\dpcc.Core.Settings.IdeCheck.pas"/>
         <DCCReference Include="Source\Settings\dpcc.Core.Settings.MasterSwitch.pas"/>
