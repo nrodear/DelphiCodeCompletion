@@ -7,6 +7,7 @@ interface
 
 uses
   DUnitX.TestFramework,
+  dpcc.Common.Editing.UsesClause,
   dpcc.Common.Index.Contract,
   dpcc.Common.Semantics.NameResolver,
   dpcc.Common.Lsp.CompletionRequest,
@@ -131,6 +132,48 @@ type
     procedure NonAsciiOrTabBeforeThePlace;
   end;
 
+  /// <summary>S5: Unit aus dem uses des implementation-Teils in das des interface-Teils holen (TUsesClauses.AddUnit
+  /// und RemoveFromImplementation). Je Lage der Unit in der Klausel der Text danach: die Unit genau einmal, im
+  /// interface-Teil, fehlerfrei; ohne Komma- oder Klauselreste.</summary>
+  [TestFixture]
+  TUsesMoveTests = class
+  private
+    /// <summary>Holt System.Classes aus AImplementationUses nach oben; AExpected ist die Klausel danach.</summary>
+    procedure CheckMove(const AImplementationUses, AExpected: string);
+    procedure CheckRemoval(const AText, AMarker: string; AExpected: TUsesRemoval; const AHow: string);
+  public
+    /// <summary>Einzige Unit: die ganze Klausel fällt weg, ohne zusätzliche Leerzeile.</summary>
+    [Test]
+    procedure OnlyUnitTakesTheClause;
+    [Test]
+    procedure FirstUnit;
+    [Test]
+    procedure MiddleUnit;
+    [Test]
+    procedure LastUnit;
+    [Test]
+    procedure SeveralUnitsInOneLine;
+    [Test]
+    procedure SeveralLinesWithSeveralUnits;
+    [Test]
+    procedure UsesAndFirstUnitInOneLine;
+    /// <summary>Der Teil "in '…'" gehört zum Eintrag und fällt mit ihm weg.</summary>
+    [Test]
+    procedure WithInClause;
+    /// <summary>Unten ohne Namespace geschrieben (Classes für System.Classes).</summary>
+    [Test]
+    procedure ShortNameThroughNamespace;
+    /// <summary>Listen mit Direktiven oder //-Kommentaren bleiben stehen (Kept).</summary>
+    [Test]
+    procedure ClauseWithDirectiveOrLineCommentStays;
+    /// <summary>Nur beim Tippen im interface-Teil und nur, wenn die Unit unten steht (sonst NotThere).</summary>
+    [Test]
+    procedure OnlyFromTheInterface;
+    /// <summary>UsedUnitsAt: im interface-Teil nur dessen uses, im implementation-Teil beide.</summary>
+    [Test]
+    procedure UsedUnitsFollowTheSection;
+  end;
+
 implementation
 
 uses
@@ -147,7 +190,6 @@ uses
   dpcc.Common.Pascal.Parser,
   dpcc.Common.Pascal.Contract,
   dpcc.Common.Pascal.Lexer,
-  dpcc.Common.Editing.UsesClause,
   dpcc.Common.Index.SymbolIndex,
   dpcc.Common.Index.Extractor,
   dpcc.Common.Lsp.Completion,
@@ -893,9 +935,188 @@ begin
     'implementation'#13#10'end.');
 end;
 
+{ TUsesMoveTests }
+
+const
+  cMoveBefore = '  System.SysUtils';
+  cMoveAfter = '  System.SysUtils,'#13#10'  System.Classes';
+
+/// <summary>Unit U: AInterfaceUses im uses des interface-Teils, ein Feld vom Typ TStrings (dort wird getippt),
+/// AImplementationUses (samt Leerzeile oder '') hinter "implementation" und einer Leerzeile.</summary>
+function MoveText(const AInterfaceUses, AImplementationUses: string): string;
+begin
+  Result := 'unit U;'#13#10'interface'#13#10'uses'#13#10 + AInterfaceUses + ';'#13#10'type'#13#10 +
+    '  TA = class'#13#10'    FList: TStrings;'#13#10'  end;'#13#10'implementation'#13#10#13#10 +
+    AImplementationUses + 'procedure X;'#13#10'begin'#13#10'end;'#13#10#13#10'end.';
+end;
+
+/// <summary>Offset ab 0 der Position APosition in AText.</summary>
+function MoveOffset(const AText: string; const APosition: TTextPosition): Integer;
+var
+  mIndex, mLine: Integer;
+begin
+  mLine := 0;
+  mIndex := 1;
+  while (mLine < APosition.Line) and (mIndex <= Length(AText)) do
+  begin
+    if AText[mIndex] = #10 then
+    begin
+      Inc(mLine);
+    end;
+    Inc(mIndex);
+  end;
+  Result := mIndex - 1 + APosition.Character;
+end;
+
+function ApplyMoveEdit(const AText: string; const AEdit: TTextEdit): string;
+begin
+  Result := Copy(AText, 1, MoveOffset(AText, AEdit.Range.StartPos)) + AEdit.NewText +
+    Copy(AText, MoveOffset(AText, AEdit.Range.EndPos) + 1, MaxInt);
+end;
+
+procedure TUsesMoveTests.CheckMove(const AImplementationUses, AExpected: string);
+var
+  mText, mResult: string;
+  mTokens: TArray<TPascalToken>;
+  mAdd, mRemove: TTextEdit;
+  mTree: TSyntaxTree;
+  mReference: TUsesReference;
+  mCount: Integer;
+begin
+  mText := MoveText(cMoveBefore, AImplementationUses);
+  mTokens := TPascalLexer.Tokenize(mText);
+  Assert.IsTrue(TUsesClauses.AddUnit(mTokens, Pos('TStrings', mText) - 1, 'System.Classes', #13#10, mAdd),
+    'Eintrag oben');
+  Assert.IsTrue(TUsesClauses.RemoveFromImplementation(mTokens, Pos('TStrings', mText) - 1, 'System.Classes',
+    ['System'], mRemove) = TUsesRemoval.Removed, 'Streichen unten: ' + AImplementationUses);
+  Assert.AreEqual('', mRemove.NewText, 'streicht nur');
+  // Die hintere Änderung zuerst, damit die Stelle der vorderen gültig bleibt.
+  mResult := ApplyMoveEdit(ApplyMoveEdit(mText, mRemove), mAdd);
+  Assert.AreEqual(MoveText(cMoveAfter, AExpected), mResult, 'Text danach');
+  mTree := TPascalParser.Parse(mResult);
+  try
+    Assert.AreEqual(0, Length(mTree.Diagnostics), 'fehlerfrei: ' + mResult);
+  finally
+    mTree.Free;
+  end;
+  mCount := 0;
+  for mReference in TUsesClauses.References(TPascalLexer.Tokenize(mResult)) do
+  begin
+    if SameText(mReference.Name, 'System.Classes') or SameText(mReference.Name, 'Classes') then
+    begin
+      Inc(mCount);
+      Assert.IsTrue(mReference.InInterface, 'im interface-Teil: ' + mResult);
+    end;
+  end;
+  Assert.AreEqual(1, mCount, 'genau einmal: ' + mResult);
+end;
+
+procedure TUsesMoveTests.CheckRemoval(const AText, AMarker: string; AExpected: TUsesRemoval; const AHow: string);
+var
+  mEdit: TTextEdit;
+begin
+  Assert.IsTrue(TUsesClauses.RemoveFromImplementation(TPascalLexer.Tokenize(AText), Pos(AMarker, AText) - 1,
+    'System.Classes', ['System'], mEdit) = AExpected, AHow);
+end;
+
+procedure TUsesMoveTests.OnlyUnitTakesTheClause;
+begin
+  CheckMove('uses'#13#10'  System.Classes;'#13#10#13#10, '');
+end;
+
+procedure TUsesMoveTests.FirstUnit;
+begin
+  CheckMove('uses'#13#10'  System.Classes,'#13#10'  System.Types;'#13#10#13#10,
+    'uses'#13#10'  System.Types;'#13#10#13#10);
+end;
+
+procedure TUsesMoveTests.MiddleUnit;
+begin
+  CheckMove('uses'#13#10'  System.Types,'#13#10'  System.Classes,'#13#10'  System.Math;'#13#10#13#10,
+    'uses'#13#10'  System.Types,'#13#10'  System.Math;'#13#10#13#10);
+end;
+
+procedure TUsesMoveTests.LastUnit;
+begin
+  CheckMove('uses'#13#10'  System.Types,'#13#10'  System.Classes;'#13#10#13#10,
+    'uses'#13#10'  System.Types;'#13#10#13#10);
+end;
+
+procedure TUsesMoveTests.SeveralUnitsInOneLine;
+begin
+  CheckMove('uses System.Classes, System.Types, System.Math;'#13#10#13#10,
+    'uses System.Types, System.Math;'#13#10#13#10);
+  CheckMove('uses System.Types, System.Classes, System.Math;'#13#10#13#10,
+    'uses System.Types, System.Math;'#13#10#13#10);
+  CheckMove('uses System.Types, System.Math, System.Classes;'#13#10#13#10,
+    'uses System.Types, System.Math;'#13#10#13#10);
+end;
+
+procedure TUsesMoveTests.SeveralLinesWithSeveralUnits;
+begin
+  CheckMove('uses'#13#10'  System.Types, System.Classes,'#13#10'  System.Math;'#13#10#13#10,
+    'uses'#13#10'  System.Types,'#13#10'  System.Math;'#13#10#13#10);
+  CheckMove('uses'#13#10'  System.Types,'#13#10'  System.Classes, System.Math;'#13#10#13#10,
+    'uses'#13#10'  System.Types,'#13#10'  System.Math;'#13#10#13#10);
+end;
+
+procedure TUsesMoveTests.UsesAndFirstUnitInOneLine;
+begin
+  CheckMove('uses System.Classes,'#13#10'  System.Types;'#13#10#13#10, 'uses System.Types;'#13#10#13#10);
+end;
+
+procedure TUsesMoveTests.WithInClause;
+begin
+  CheckMove('uses'#13#10'  System.Classes in ''Lib\System.Classes.pas'','#13#10'  System.Types;'#13#10#13#10,
+    'uses'#13#10'  System.Types;'#13#10#13#10);
+  CheckMove('uses'#13#10'  System.Types,'#13#10'  System.Classes in ''Lib\System.Classes.pas'';'#13#10#13#10,
+    'uses'#13#10'  System.Types;'#13#10#13#10);
+end;
+
+procedure TUsesMoveTests.ShortNameThroughNamespace;
+begin
+  CheckMove('uses Classes, System.Types;'#13#10#13#10, 'uses System.Types;'#13#10#13#10);
+end;
+
+procedure TUsesMoveTests.ClauseWithDirectiveOrLineCommentStays;
+begin
+  CheckRemoval(MoveText(cMoveBefore, 'uses'#13#10'  {$IFDEF MSWINDOWS}'#13#10'  System.Classes,'#13#10 +
+    '  {$ENDIF}'#13#10'  System.Types;'#13#10#13#10), 'TStrings', TUsesRemoval.Kept, 'mit Direktive');
+  CheckRemoval(MoveText(cMoveBefore, 'uses'#13#10'  System.Classes, // Listen'#13#10'  System.Types;'#13#10#13#10),
+    'TStrings', TUsesRemoval.Kept, 'mit //-Kommentar');
+end;
+
+procedure TUsesMoveTests.OnlyFromTheInterface;
+begin
+  // Getippt im implementation-Teil: Dort gilt die Unit schon.
+  CheckRemoval(MoveText(cMoveBefore, 'uses'#13#10'  System.Classes;'#13#10#13#10), 'begin', TUsesRemoval.NotThere,
+    'implementation-Teil');
+  // Die Unit steht unten nicht.
+  CheckRemoval(MoveText(cMoveBefore, 'uses'#13#10'  System.Types;'#13#10#13#10), 'TStrings',
+    TUsesRemoval.NotThere, 'nicht unten');
+  CheckRemoval(MoveText(cMoveBefore, ''), 'TStrings', TUsesRemoval.NotThere, 'ohne uses unten');
+  // Programm: kein interface-Teil.
+  CheckRemoval('program P;'#13#10'uses'#13#10'  System.Classes;'#13#10'var'#13#10'  L: TStrings;'#13#10 +
+    'begin'#13#10'end.', 'TStrings', TUsesRemoval.NotThere, 'Programm');
+end;
+
+procedure TUsesMoveTests.UsedUnitsFollowTheSection;
+var
+  mText: string;
+  mTokens: TArray<TPascalToken>;
+begin
+  mText := MoveText(cMoveBefore, 'uses'#13#10'  System.Classes;'#13#10#13#10);
+  mTokens := TPascalLexer.Tokenize(mText);
+  Assert.AreEqual('System.SysUtils', string.Join(',', TUsesClauses.UsedUnitsAt(mTokens, Pos('TStrings', mText) - 1)),
+    'interface-Teil');
+  Assert.AreEqual('System.SysUtils,System.Classes', string.Join(',', TUsesClauses.UsedUnitsAt(mTokens,
+    Pos('begin', mText) - 1)), 'implementation-Teil');
+end;
+
 initialization
   TDUnitX.RegisterTestFixture(TCompletionUsesTests);
   TDUnitX.RegisterTestFixture(TUsesGapTests);
+  TDUnitX.RegisterTestFixture(TUsesMoveTests);
   TDUnitX.RegisterTestFixture(TCompiledUnitDirectoryTests);
 
 end.

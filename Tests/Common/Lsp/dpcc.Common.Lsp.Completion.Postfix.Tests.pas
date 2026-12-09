@@ -61,6 +61,10 @@ type
     procedure SnippetPlacesCaretOnNextLine;
     [Test]
     procedure DisabledOffersNothing;
+    /// <summary>Direkt nach "Wert." keine Vorlage, die Liste ist aber unvollständig; bei "Wert.no" kommt notnil.
+    /// </summary>
+    [Test]
+    procedure NothingDirectlyBehindTheDot;
     [Test]
     procedure CustomTemplatesWithCondition;
     [Test]
@@ -417,6 +421,26 @@ begin
   Options.Enabled := False;
   Assert.IsFalse(Find(ItemsAt('  Wert.notnil', Options), 'notnil', KindSnippet, Item));
   Assert.IsFalse(Find(ItemsAt('  Liste.for', Options), 'for', KindSnippet, Item));
+  // Abgeschaltet hält nichts zurück: kein erneutes Fragen wegen der Vorlagen.
+  Assert.IsFalse(ItemsAt('  Wert.', Options).Incomplete, 'nichts zurückgehalten');
+end;
+
+procedure TPostfixCompletionTests.NothingDirectlyBehindTheDot;
+var
+  Items: TCompletionItems;
+  Item: TCompletionItem;
+begin
+  Items := ItemsAt('  Wert.');
+  for Item in Items.Items do
+  begin
+    Assert.AreNotEqual('postfix', Item.Action, 'nach dem Punkt keine Vorlage: ' + Item.Name);
+  end;
+  Assert.IsTrue(Length(Items.Items) > 0, 'die Member stehen da');
+  Assert.IsTrue(Items.Incomplete, 'Vorlagen zurückgehalten: beim Tippen neu fragen');
+  // Mit dem Anfang des Schlüssels kommt die Vorlage, andere nicht.
+  Items := ItemsAt('  Wert.no');
+  Assert.IsTrue(Find(Items, 'notnil', KindSnippet, Item), 'notnil bei "no"');
+  Assert.IsFalse(Find(Items, 'ifa', KindSnippet, Item), 'ifa nicht bei "no"');
 end;
 
 procedure TPostfixCompletionTests.CustomTemplatesWithCondition;

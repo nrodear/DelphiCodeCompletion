@@ -19,7 +19,13 @@
 //   Spalte in UTF-8-Bytes bzw. Tab-Spalten) gibt es keinen Vorschlag.
 // - Eine Unit gilt als eingebunden, wenn sie in einem der beiden uses steht,
 //   auch ohne Namespace-Präfix (SysUtils für System.SysUtils, wenn "System"
-//   zu den Namespaces des Projekts gehört).
+//   zu den Namespaces des Projekts gehört). Im interface-Teil gilt nur dessen
+//   uses (UsedUnitsAt).
+// - RemoveFromImplementation (S5): Wird im interface-Teil eine Unit gebraucht,
+//   die nur im uses des implementation-Teils steht, kommt sie nach oben und
+//   fällt unten heraus (eine Unit in beiden uses übersetzt nicht): der Eintrag
+//   samt Komma, als einziger mit der ganzen Klausel. Listen mit Direktiven oder
+//   //-Kommentaren bleiben unberührt.
 
 interface
 
@@ -65,6 +71,11 @@ type
     Drop: TArray<string>;
   end;
 
+  /// <summary>Ergebnis von TUsesClauses.RemoveFromImplementation: NotThere = getippt wird nicht im interface-Teil
+  /// oder die Unit steht nicht im uses des implementation-Teils; Removed = der Edit streicht sie dort; Kept = sie
+  /// steht dort in einer Liste mit Direktiven oder //-Kommentaren und bleibt stehen.</summary>
+  TUsesRemoval = (NotThere, Removed, Kept);
+
   TUsesClauses = class
   public
     /// <summary>Alle uses-Listen (nicht requires/contains) in Reihenfolge.</summary>
@@ -77,6 +88,9 @@ type
       const ALineBreak: string; out AEdits: TArray<TTextEdit>): Boolean; static;
     /// <summary>Alle Unit-Namen aus den uses-Listen (interface und implementation).</summary>
     class function UsedUnits(const ATokens: TArray<TPascalToken>): TArray<string>; static;
+    /// <summary>Units, die an AOffset gelten: im interface-Teil einer Unit nur die aus dessen uses, sonst alle wie
+    /// UsedUnits.</summary>
+    class function UsedUnitsAt(const ATokens: TArray<TPascalToken>; AOffset: Integer): TArray<string>; static;
     /// <summary>Wie UsedUnits für den Quelltext AText.</summary>
     class function UsedUnitsOf(const AText: string): TArray<string>; static;
     /// <summary>True, wenn die Unit ein Test-Framework einbindet (DUnitX.TestFramework, TestFramework
@@ -103,6 +117,13 @@ type
     /// keine Namen der übrigen). False, wenn es keine solche Stelle gibt (dann kein Eintrag anbieten).</summary>
     class function AddUnitInGap(const ATokens: TArray<TPascalToken>; const AText: string; AOffset: Integer;
       const AUnitName, ALineBreak: string; out AEdit: TTextEdit): Boolean; static;
+    /// <summary>S5: Wird an AOffset im interface-Teil einer Unit AUnitName gebraucht und steht sie im uses des
+    /// implementation-Teils (auch ohne Namespace-Präfix geschrieben), streicht AEdit sie dort, zusammen mit AddUnit
+    /// für den interface-Teil: den Eintrag samt Komma ("A, X, B" wird "A, B"; der erste und einer am Zeilenanfang
+    /// bis zum Anfang des nächsten), als einzigen Eintrag die ganze Klausel ab dem Ende des Tokens davor. Ein
+    /// "in '…'" gehört zum Eintrag.</summary>
+    class function RemoveFromImplementation(const ATokens: TArray<TPascalToken>; AOffset: Integer;
+      const AUnitName: string; const ANamespaces: TArray<string>; out AEdit: TTextEdit): TUsesRemoval; static;
     /// <summary>Räumt die uses-Listen auf (#182): doppelte Einträge entfernen, auch solche im
     /// implementation-uses, die schon im interface stehen; mit ASort alphabetisch sortieren.
     /// Listen mit Direktiven oder //-Kommentaren bleiben unangetastet. False ohne Änderung.</summary>
@@ -273,6 +294,31 @@ begin
   while mIndex <= High(ATokens) do
   begin
     if ATokens[mIndex].IsKeyword('uses') or ATokens[mIndex].IsKeyword('requires') then
+    begin
+      mIndex := ReadNames(ATokens, mIndex, Result);
+      if mIndex < 0 then
+      begin
+        Exit;
+      end;
+    end;
+    Inc(mIndex);
+  end;
+end;
+
+class function TUsesClauses.UsedUnitsAt(const ATokens: TArray<TPascalToken>; AOffset: Integer): TArray<string>;
+var
+  mIndex: Integer;
+begin
+  mIndex := SectionStart(ATokens, AOffset);
+  if (mIndex < 0) or not ATokens[mIndex].IsKeyword('interface') then
+  begin
+    Exit(UsedUnits(ATokens));
+  end;
+  // Im interface-Teil gilt nur dessen uses; das des implementation-Teils steht dahinter.
+  Result := nil;
+  while (mIndex <= High(ATokens)) and not ATokens[mIndex].IsKeyword('implementation') do
+  begin
+    if ATokens[mIndex].IsKeyword('uses') then
     begin
       mIndex := ReadNames(ATokens, mIndex, Result);
       if mIndex < 0 then
@@ -1025,6 +1071,142 @@ begin
   // ungenutzt, die neue Unit steht in der Zeile des ersten Namens.
   AEdit := TTextEdit.Create(TTextRange.Create(mLine, mColumn - 1, mLine, mColumn - 1), ' ' + AUnitName + ',');
   Result := True;
+end;
+
+type
+  /// <summary>Einträge einer schlichten uses-Liste als Token-Indizes, ohne Kommentare am Rand.</summary>
+  TClauseItems = record
+    Firsts, Lasts: TArray<Integer>;
+    /// <summary>Eintrag mit der gesuchten Unit; -1 ohne.</summary>
+    Found: Integer;
+  end;
+
+/// <summary>Einträge der Liste zwischen uses (AUses) und ASemicolon; Found ist der erste, der AUnitName nennt.
+/// </summary>
+function ClauseItemsOf(const ATokens: TArray<TPascalToken>; AUses, ASemicolon: Integer; const AUnitName: string;
+  const ANamespaces: TArray<string>): TClauseItems;
+var
+  mIndex, mFirst, mLast: Integer;
+  mName: string;
+  mAfterIn: Boolean;
+begin
+  Result := Default(TClauseItems);
+  Result.Found := -1;
+  mFirst := -1;
+  mLast := -1;
+  mName := '';
+  mAfterIn := False;
+  for mIndex := AUses + 1 to ASemicolon do
+  begin
+    if (mIndex = ASemicolon) or ATokens[mIndex].IsSymbol(',') then
+    begin
+      if mFirst >= 0 then
+      begin
+        if (Result.Found < 0) and TUsesClauses.IsUsed([mName], AUnitName, ANamespaces) then
+        begin
+          Result.Found := Length(Result.Firsts);
+        end;
+        Result.Firsts := Result.Firsts + [mFirst];
+        Result.Lasts := Result.Lasts + [mLast];
+      end;
+      mFirst := -1;
+      mName := '';
+      mAfterIn := False;
+    end
+    else if not IsTrivia(ATokens[mIndex]) then
+    begin
+      if mFirst < 0 then
+      begin
+        mFirst := mIndex;
+      end;
+      mLast := mIndex;
+      if ATokens[mIndex].IsKeyword('in') then
+      begin
+        mAfterIn := True;
+      end
+      else if not mAfterIn and ((ATokens[mIndex].Kind = TPascalTokenKind.Identifier) or
+        ATokens[mIndex].IsSymbol('.')) then
+      begin
+        mName := mName + ATokens[mIndex].Text;
+      end;
+    end;
+  end;
+end;
+
+/// <summary>Edit, das AItems.Found aus der Liste zwischen uses (AUses) und ASemicolon streicht.</summary>
+function RemovalEdit(const ATokens: TArray<TPascalToken>; AUses, ASemicolon: Integer;
+  const AItems: TClauseItems): TTextEdit;
+var
+  mFound: Integer;
+begin
+  mFound := AItems.Found;
+  if Length(AItems.Firsts) = 1 then
+  begin
+    // Einziger Eintrag: die ganze Klausel ab dem Ende des Tokens davor (meist "implementation"), so bleibt keine
+    // Leerzeile übrig; ein Kommentar davor bleibt stehen.
+    if AUses > 0 then
+    begin
+      Exit(TTextEdit.Create(TTextRange.Create(ATokens[AUses - 1].EndPos, ATokens[ASemicolon].EndPos), ''));
+    end;
+    Exit(TTextEdit.Create(TTextRange.Create(ATokens[AUses].StartPos, ATokens[ASemicolon].EndPos), ''));
+  end;
+  // Erster Eintrag oder einer am Zeilenanfang mit weiteren dahinter: bis zum Anfang des nächsten, samt Komma und
+  // Zeilenwechsel dazwischen ("  A,\n  X, B;" wird "  A,\n  B;").
+  if (mFound = 0) or (mFound < High(AItems.Firsts)) and
+    (ATokens[AItems.Firsts[mFound]].StartPos.Line > ATokens[AItems.Lasts[mFound - 1]].EndPos.Line) then
+  begin
+    Exit(TTextEdit.Create(TTextRange.Create(ATokens[AItems.Firsts[mFound]].StartPos,
+      ATokens[AItems.Firsts[mFound + 1]].StartPos), ''));
+  end;
+  // Sonst ab dem Ende des Eintrags davor, samt dessen Komma ("  A, X,\n  B;" wird "  A,\n  B;"); so bleiben
+  // Zeilenwechsel und Einrückung der übrigen.
+  Result := TTextEdit.Create(TTextRange.Create(ATokens[AItems.Lasts[mFound - 1]].EndPos,
+    ATokens[AItems.Lasts[mFound]].EndPos), '');
+end;
+
+class function TUsesClauses.RemoveFromImplementation(const ATokens: TArray<TPascalToken>; AOffset: Integer;
+  const AUnitName: string; const ANamespaces: TArray<string>; out AEdit: TTextEdit): TUsesRemoval;
+var
+  mStart, mUses, mSemicolon: Integer;
+  mNames: TArray<string>;
+  mItems: TClauseItems;
+begin
+  Result := TUsesRemoval.NotThere;
+  AEdit := Default(TTextEdit);
+  mStart := SectionStart(ATokens, AOffset);
+  if (mStart < 0) or not ATokens[mStart].IsKeyword('interface') then
+  begin
+    Exit;
+  end;
+  mUses := ImplementationIndex(ATokens);
+  while mUses <= High(ATokens) do
+  begin
+    if ATokens[mUses].IsKeyword('uses') then
+    begin
+      mNames := nil;
+      mSemicolon := ReadNames(ATokens, mUses, mNames);
+      if mSemicolon < 0 then
+      begin
+        Exit;
+      end;
+      if IsUsed(mNames, AUnitName, ANamespaces) then
+      begin
+        if not IsPlainList(ATokens, mUses + 1, mSemicolon - 1) then
+        begin
+          Exit(TUsesRemoval.Kept);
+        end;
+        mItems := ClauseItemsOf(ATokens, mUses, mSemicolon, AUnitName, ANamespaces);
+        if mItems.Found < 0 then
+        begin
+          Exit(TUsesRemoval.Kept);
+        end;
+        AEdit := RemovalEdit(ATokens, mUses, mSemicolon, mItems);
+        Exit(TUsesRemoval.Removed);
+      end;
+      mUses := mSemicolon;
+    end;
+    Inc(mUses);
+  end;
 end;
 
 end.

@@ -29,13 +29,6 @@ uses
   dpcc.Common.Lsp.Completion.TypingSituations3.Fixture,
   dpcc.Core.Completion.TypingSituations.Tests;
 
-const
-  cFindingListTypeNotSelected =
-    'Befund: rechts von "L := " ist bei T die Eigenschaft Tag vorgewählt; der Typ der Variablen, TList, steht an ' +
-    'neunter Stelle';
-  cFindingCreateOfferSelected =
-    'Befund: nach "read " ist das angepinnte Angebot "GetName anlegen" vorgewählt, nicht das Feld FName';
-
 type
   [TestFixture]
   TDpccTypingSituations3Tests = class
@@ -184,11 +177,11 @@ type
     procedure S12ListAfterReadShowsOnlyFittingMembers;
     /// <summary>Nach "read " ist das Feld FName vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingCreateOfferSelected)]
     procedure S12FieldOfTheSameNameIsPreselectedAfterRead;
-    /// <summary>Heute: nach "read " ist "GetName anlegen" vorgewählt, FName steht an zweiter Stelle.</summary>
+    /// <summary>Gibt es kein passendes Feld (property Total: Double), ist nach "read " ein Angebot vorgewählt,
+    /// Code anzulegen.</summary>
     [Test]
-    procedure S12TodayTheCreateOfferIsPreselectedAfterRead;
+    procedure S12CreateOfferIsPreselectedWithoutAFittingField;
     /// <summary>Bei "read F" ist FName vorgewählt; Enter setzt FName ein.</summary>
     [Test]
     procedure S12FieldIsPreselectedForF;
@@ -269,11 +262,7 @@ type
     procedure S14StringIsPreselectedForTheKey;
     /// <summary>Rechts von "L := " ist bei T der Typ der Variablen TList vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingListTypeNotSelected)]
     procedure S14ListTypeIsPreselectedAfterTheAssignment;
-    /// <summary>Heute: rechts von "L := " ist bei T Tag vorgewählt, TList steht an neunter Stelle.</summary>
-    [Test]
-    procedure S14TodayTagIsPreselectedAfterTheAssignment;
     /// <summary>Nach "TList<Integer>." ist bei Cr Create vorgewählt.</summary>
     [Test]
     procedure S14CreateIsPreselectedBehindTheGenericType;
@@ -880,12 +869,14 @@ begin
   Assert.AreEqual('FName', FView.SelectedName, State);
 end;
 
-procedure TDpccTypingSituations3Tests.S12TodayTheCreateOfferIsPreselectedAfterRead;
+procedure TDpccTypingSituations3Tests.S12CreateOfferIsPreselectedWithoutAFittingField;
+var
+  mItem: TDpccCompletionItem;
 begin
-  Open(TSituation3Server.InCustomer(cS12Read));
+  Open(TSituation3Server.InCustomer('    property Total: Double read '));
   Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
-  Assert.AreEqual('GetName anlegen', FView.SelectedName, State);
-  Assert.AreEqual(1, FView.PlaceOf('FName'), 'FName an zweiter Stelle; ' + State);
+  Assert.IsTrue(FController.SelectedItem(mItem), 'etwas vorgewählt; ' + State);
+  Assert.IsTrue(mItem.IsAction, 'ein Angebot, Code anzulegen; ' + State);
 end;
 
 procedure TDpccTypingSituations3Tests.S12FieldIsPreselectedForF;
@@ -1056,14 +1047,6 @@ end;
 procedure TDpccTypingSituations3Tests.S14ListTypeIsPreselectedAfterTheAssignment;
 begin
   Selects(TSituation3Server.InBody(cS14AssignT), 'TList');
-end;
-
-procedure TDpccTypingSituations3Tests.S14TodayTagIsPreselectedAfterTheAssignment;
-begin
-  Open(TSituation3Server.InBody(cS14AssignT));
-  Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
-  Assert.AreEqual('Tag', FView.SelectedName, State);
-  Assert.AreEqual(8, FView.PlaceOf('TList'), 'TList an neunter Stelle; ' + State);
 end;
 
 procedure TDpccTypingSituations3Tests.S14CreateIsPreselectedBehindTheGenericType;

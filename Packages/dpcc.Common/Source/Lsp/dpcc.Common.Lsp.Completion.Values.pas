@@ -487,8 +487,33 @@ begin
   end;
 end;
 
+/// <summary>Werte von AEnum, die in der case-Anweisung an APosition schon eine Marke haben; leer außerhalb des
+/// Anfangs eines case-Zweigs oder wenn eine Marke kein Wert von AEnum ist (Konstante); Bereiche zählen mit.</summary>
+function UsedCaseValues(const AEnum: TEnumType; const AText: string; const ATokens: TArray<TPascalToken>;
+  const APosition: TTextPosition): TArray<string>;
+var
+  mSlot: TCaseBranchSlot;
+  mMissing: TArray<string>;
+  mValue: string;
+begin
+  Result := nil;
+  if not TCaseCompletion.BranchSlot(AText, ATokens, APosition, mSlot) or (mSlot.Labels = nil) or
+    not TCaseCompletion.Missing(AEnum.Values, mSlot.Labels, mMissing) then
+  begin
+    Exit;
+  end;
+  for mValue in AEnum.Values do
+  begin
+    if IndexText(mValue, mMissing) < 0 then
+    begin
+      Result := Result + [mValue];
+    end;
+  end;
+end;
+
 /// <summary>Werte des erwarteten Aufzählungstyps AExpected, am Anfang eines case-Zweigs zuerst die fehlenden
-/// Zweige.</summary>
+/// Zweige. Werte, die dort schon eine Marke haben, kommen nicht vorab (ein zweites Mal wäre die Marke doppelt):
+/// Im zweiten Zweig stehen die übrigen Werte vorn, in der Reihenfolge der Deklaration.</summary>
 function ValueItems(ARequest: TCompletionRequest; const AContext: TCompletionContext; const AExpected: string;
   out AItems: TArray<TCompletionItem>): Boolean;
 var
@@ -496,6 +521,7 @@ var
   mIndex: Integer;
   mItem: TCompletionItem;
   mLookup: TEnumLookup;
+  mUsed: TArray<string>;
 begin
   AItems := nil;
   mLookup := TEnumLookup.FromRequest(ARequest);
@@ -510,9 +536,11 @@ begin
     mItem.Expected := AExpected;
     AItems := AItems + [mItem];
   end;
+  mUsed := UsedCaseValues(mEnum, ARequest.Text, ARequest.Tree.Tokens, ARequest.Position);
   for mIndex := 0 to High(mEnum.Values) do
   begin
-    if MatchScore(mEnum.Values[mIndex], AContext.Prefix, ARequest.Matching) <> TFuzzyMatch.cNoMatch then
+    if (IndexText(mEnum.Values[mIndex], mUsed) < 0) and
+      (MatchScore(mEnum.Values[mIndex], AContext.Prefix, ARequest.Matching) <> TFuzzyMatch.cNoMatch) then
     begin
       mItem := EnumItem(mEnum, mIndex);
       mItem.Expected := AExpected;

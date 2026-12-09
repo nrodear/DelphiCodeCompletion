@@ -843,10 +843,11 @@ begin
 end;
 
 /// <summary>Gehört ASymbol nach einem Typnamen in die Liste (L3)? Klassenmethoden und -properties, class var,
-/// Konstruktoren, Konstanten, verschachtelte Typen und Enum-Werte; keine Operatoren.</summary>
+/// Konstruktoren, Konstanten, verschachtelte Typen und Enum-Werte; keine Operatoren und keine Destruktoren (der
+/// Index führt sie wie Konstruktoren, mit dem Eintrag "destructor"): TStringList.Destroy gibt es nicht.</summary>
 function IsClassLevel(const ASymbol: TResolvedSymbol): Boolean;
 begin
-  if IndexText('operator', ASymbol.Directives) >= 0 then
+  if (IndexText('operator', ASymbol.Directives) >= 0) or (IndexText('destructor', ASymbol.Directives) >= 0) then
   begin
     Exit(False);
   end;

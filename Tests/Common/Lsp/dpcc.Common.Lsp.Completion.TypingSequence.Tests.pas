@@ -248,14 +248,14 @@ type
 
     { Der gemeldete Punkt: "  test." unter einer unfertigen Deklaration im var-Abschnitt }
 
-    /// <summary>Die Vorlage var hinter "  test." ersetzt genau den Ausdruck samt Punkt (Zeichen 2 bis 7 der Zeile),
-    /// nicht den Einzug und nichts davor oder dahinter; ihr Text hat einen Platzhalter für den Namen und die
-    /// Endposition hinter dem Strichpunkt. Sie bringt keine weitere Änderung mit.</summary>
+    /// <summary>Die Vorlage var hinter "  test.v" ersetzt genau den Ausdruck samt Punkt und getipptem v (Zeichen 2
+    /// bis 8 der Zeile), nicht den Einzug und nichts davor oder dahinter; ihr Text hat einen Platzhalter für den
+    /// Namen und die Endposition hinter dem Strichpunkt. Sie bringt keine weitere Änderung mit.</summary>
     [Test]
     procedure ReportedDotVarTemplateReplacesOnlyTheExpression;
     /// <summary>Trotz des Syntaxfehlers darüber gilt die Stelle als Anweisung: Kein Eintrag trägt preselect, var
-    /// kommt als Vorlage und nicht als Schlüsselwort. Hat der Ausdruck Member ("edtSearch."), stehen sie vor allen
-    /// Vorlagen.</summary>
+    /// kommt bei "test.v" als Vorlage und nicht als Schlüsselwort. Hat der Ausdruck Member ("edtSearch."), stehen
+    /// nach dem Punkt nur sie da und bei "edtSearch.t" vor allen Vorlagen.</summary>
     [Test]
     procedure ReportedDotNothingIsMarkedForPreselectionAndMembersPrecedeTheTemplates;
   end;
@@ -1300,17 +1300,20 @@ begin
     'die unfertige Deklaration steht über dem Rumpf');
   TTypingSequenceServer.CursorOf(cReportedDot, mLine, mCharacter);
   Assert.AreEqual(7, mCharacter, 'Cursor hinter dem Punkt');
-  mAnswer := Ask(cReportedDot, '.');
+  // Vorlagen kommen erst mit dem getippten Anfang ihres Schlüssels: "test.v".
+  TTypingSequenceServer.CursorOf(cReportedDot + 'v', mLine, mCharacter);
+  Assert.AreEqual(8, mCharacter, 'Cursor hinter dem v');
+  mAnswer := Ask(cReportedDot + 'v');
   mItem := AnswerItem(mAnswer, 'var');
   Assert.IsNotNull(mItem, 'Vorlage var; ' + AnswerHead(mAnswer, cShown));
   Assert.AreEqual(cKindSnippet, mItem.GetValue<Integer>('kind', 0), 'Art Vorlage');
   Assert.AreEqual('postfix', mItem.GetValue<string>('data.action', ''), 'Postfix-Vorlage');
   Assert.AreEqual(2, mItem.GetValue<Integer>('insertTextFormat', 0), 'Text mit Platzhaltern');
-  // Der Bereich beginnt am Ausdruck, nicht am Zeilenanfang, und endet am Cursor.
+  // Der Bereich beginnt am Ausdruck, nicht am Zeilenanfang, und endet am Cursor (samt getipptem v).
   Assert.AreEqual(mLine, mItem.GetValue<Integer>('textEdit.range.start.line', -1), 'Anfang: Zeile');
   Assert.AreEqual(2, mItem.GetValue<Integer>('textEdit.range.start.character', -1), 'Anfang: hinter dem Einzug');
   Assert.AreEqual(mLine, mItem.GetValue<Integer>('textEdit.range.end.line', -1), 'Ende: Zeile');
-  Assert.AreEqual(7, mItem.GetValue<Integer>('textEdit.range.end.character', -1), 'Ende: am Cursor');
+  Assert.AreEqual(8, mItem.GetValue<Integer>('textEdit.range.end.character', -1), 'Ende: am Cursor');
   Assert.AreEqual('var ${1:Value} := test;$0', mItem.GetValue<string>('textEdit.newText', ''), 'eingesetzter Text');
   Assert.IsNull(mItem.GetValue('additionalTextEdits'), 'keine weitere Änderung');
 end;
@@ -1322,13 +1325,18 @@ var
 begin
   FServer.Snippets := True;
   FServer.Rest := cMethodRest;
-  mAnswer := Ask(cReportedDot, '.');
-  Assert.AreEqual('', Preselected(mAnswer), Where(cReportedDot) + ': ' + AnswerHead(mAnswer, cShown));
+  mAnswer := Ask(cReportedDot + 'v');
+  Assert.AreEqual('', Preselected(mAnswer), Where(cReportedDot + 'v') + ': ' + AnswerHead(mAnswer, cShown));
   Assert.AreEqual(cKindSnippet, KindOfLabel(mAnswer, 'var'), 'var ist eine Vorlage; ' + AnswerHead(mAnswer, cShown));
-  // Ein Ausdruck mit Membern: erst alle Member, dann nur noch Vorlagen.
+  // Ein Ausdruck mit Membern: direkt nach dem Punkt nur Member, Text vorn.
   mAnswer := Ask(cReportedMemberDot, '.');
   Assert.AreEqual('', Preselected(mAnswer), Where(cReportedMemberDot) + ': ' + AnswerHead(mAnswer, cShown));
   Assert.AreEqual(0, AnswerIndexOf(mAnswer, 'Text'), 'der Member Text steht vorn; ' + AnswerHead(mAnswer, cShown));
+  Assert.AreEqual(-1, AnswerIndexOf(mAnswer, 'tryf'), 'nach dem Punkt keine Vorlage; ' + AnswerHead(mAnswer, cShown));
+  // Mit getipptem Anfang ("edtSearch.t" bringt tryf): erst alle passenden Member, dann nur noch Vorlagen.
+  mAnswer := Ask(cReportedMemberDot + 't');
+  Assert.AreEqual('', Preselected(mAnswer), Where(cReportedMemberDot + 't') + ': ' + AnswerHead(mAnswer, cShown));
+  Assert.IsTrue(AnswerIndexOf(mAnswer, 'Text') >= 0, 'der Member Text; ' + AnswerHead(mAnswer, cShown));
   mFirstTemplate := -1;
   for mIndex := 0 to AnswerCount(mAnswer) - 1 do
   begin
@@ -1347,7 +1355,7 @@ begin
     end;
   end;
   Assert.IsTrue(mFirstTemplate > 0, 'Vorlagen hinter den Membern; ' + AnswerHead(mAnswer, cShown));
-  Assert.IsTrue(AnswerIndexOf(mAnswer, 'var') >= mFirstTemplate, 'var unter den Vorlagen');
+  Assert.IsTrue(AnswerIndexOf(mAnswer, 'tryf') >= mFirstTemplate, 'tryf unter den Vorlagen');
 end;
 
 initialization

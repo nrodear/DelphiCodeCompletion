@@ -7,8 +7,10 @@
 // - Das Getippte passt auch ab einem späteren Namensteil: "Gener" findet System.Generics.Collections,
 //   "Classes" findet System.Classes. Teile, die einer der Unit-Namespaces des Projekts sind, gehen vor
 //   anderen Namensteilen. Übernommen wird immer der volle Name (textEdit vom Anfang des getippten Namens).
-// - Units der Liste am Cursor fehlen; die des anderen Abschnitts tragen den Hinweis „bereits im
-//   interface-Teil“ bzw. „… implementation-Teil“. Welche fehlen, steht für die Fußzeile an jedem Eintrag.
+// - Units der Liste am Cursor fehlen, im implementation-Teil auch die des interface-Teils (S5: eine Unit in beiden
+//   übersetzt nicht). Im interface-Teil tragen die des implementation-Teils den Hinweis „bereits im
+//   implementation-Teil“ (man verschiebt sie gerade nach oben). Welche fehlen, steht für die Fußzeile an jedem
+//   Eintrag. System und SysInit fehlen immer: Sie gelten ohne uses und dürfen dort nicht stehen (S5).
 // - Im interface-Teil einer Unit: Bindet eine Projekt-Unit die eigene Unit über ihre interface-uses ein
 //   (direkt oder über weitere Units, soweit im Index), trägt sie den Zirkelbezug mit der Kette.
 // - Detailpanel: Pfad (unter RAD Studio als $(BDS)\…) und die ersten exportierten Typen.
@@ -70,6 +72,9 @@ type
     cMaxTypes = 6;
   public
     class function GroupOf(const AUnit: TUnitIndex): TUsesGroup; static;
+    /// <summary>System oder SysInit: gelten ohne uses und dürfen dort nicht stehen, also nie angeboten (S5).
+    /// </summary>
+    class function AlwaysUsed(const AUnitName: string): Boolean; static;
     /// <summary>Gruppe einer Bibliotheks-Unit nach Datei und Namespace (auch für .dcu).</summary>
     class function LibraryGroupOf(const AUnitName, AFileName: string): TUsesGroup; static;
     /// <summary>Units nur als .dcu aus ARequest.CompiledUnitsFor, die ANames (Großschreibung) nicht enthält; nil
@@ -145,6 +150,11 @@ begin
     Exit(TUsesGroup.Project);
   end;
   Result := LibraryGroupOf(AUnit.UnitName, AUnit.FileName);
+end;
+
+class function TCompletionUses.AlwaysUsed(const AUnitName: string): Boolean;
+begin
+  Result := SameText(AUnitName, 'System') or SameText(AUnitName, 'SysInit');
 end;
 
 class function TCompletionUses.LibraryGroupOf(const AUnitName, AFileName: string): TUsesGroup;
@@ -650,8 +660,9 @@ type
     Range: TTextRange;
     // Ausschlussliste der Anfrage (T6), einmal kopiert.
     Exclude: TCompletionExclusion;
-    /// <summary>Soll die Unit AUnitName erscheinen (nicht die eigene, nicht schon hier, passend; nicht auf der
-    /// Ausschlussliste, außer der andere Abschnitt bindet sie schon ein, T6)?</summary>
+    /// <summary>Soll die Unit AUnitName erscheinen (nicht die eigene, nicht System oder SysInit, nicht schon hier,
+    /// im implementation-Teil nicht schon im interface-Teil, passend; nicht auf der Ausschlussliste, außer der
+    /// implementation-Teil bindet sie schon ein und getippt wird im interface-Teil, T6)?</summary>
     function Wanted(const AUnitName: string; out AFound: TUsesMatch): Boolean;
     function Item(const AUnitInfo: TCatalogUnit; const AFound: TUsesMatch; AGroup: TUsesGroup): TCompletionItem;
     /// <summary>Eintrag einer Unit nur als .dcu (S3): ohne Typen, ohne Zirkelbezug.</summary>
@@ -659,14 +670,22 @@ type
     /// <summary>Gemeinsames beider Arten: Name, Art, Detail, Ersetzen, Filter, Gruppe, Hinweis, Fußzeile.</summary>
     function BaseItem(const AUnitName, AFileName: string; const AFound: TUsesMatch;
       AGroup: TUsesGroup): TCompletionItem;
-    /// <summary>Hinweis „bereits im … -Teil“, wenn der andere Abschnitt AUnitName einbindet.</summary>
+    /// <summary>Hinweis „bereits im implementation-Teil“, wenn im interface-Teil getippt wird und der
+    /// implementation-Teil AUnitName einbindet.</summary>
     function Elsewhere(const AUnitName: string): string;
   end;
 
 function TUsesItems.Wanted(const AUnitName: string; out AFound: TUsesMatch): Boolean;
 begin
-  Result := not SameText(AUnitName, Own) and not TUsesClauses.IsUsed(Site.Here, AUnitName, Namespaces) and
+  Result := not SameText(AUnitName, Own) and not TCompletionUses.AlwaysUsed(AUnitName) and
+    not TUsesClauses.IsUsed(Site.Here, AUnitName, Namespaces) and
     TCompletionUses.Match(AUnitName, Prefix, Namespaces, Request.Matching, AFound);
+  // S5: Im implementation-Teil fehlt, was der interface-Teil schon einbindet (doppelt übersetzt nicht).
+  if Result and (Site.Section = TUsesSection.Implementation_) and
+    TUsesClauses.IsUsed(Site.Other, AUnitName, Namespaces) then
+  begin
+    Result := False;
+  end;
   // T6: Eine ausgeschlossene Unit nur, wenn die Datei sie im anderen Abschnitt schon einbindet (Hinweis dort).
   if Result and Exclude.ExcludesUnit(AUnitName) then
   begin
@@ -676,13 +695,9 @@ end;
 
 function TUsesItems.Elsewhere(const AUnitName: string): string;
 begin
+  // Nur im interface-Teil: Im implementation-Teil fehlen die Units des interface-Teils ganz (Wanted).
   Result := '';
-  if not TUsesClauses.IsUsed(Site.Other, AUnitName, Namespaces) then
-  begin
-    Exit;
-  end;
-  Result := TCompletionUses.cSectionNames[TUsesSection.Interface_];
-  if Site.Section = TUsesSection.Interface_ then
+  if (Site.Section = TUsesSection.Interface_) and TUsesClauses.IsUsed(Site.Other, AUnitName, Namespaces) then
   begin
     Result := TCompletionUses.cSectionNames[TUsesSection.Implementation_];
   end;

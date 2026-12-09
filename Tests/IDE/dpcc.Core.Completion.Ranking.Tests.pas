@@ -53,6 +53,14 @@ type
     /// Komponente, deren Name mit dem Getippten beginnt.</summary>
     [Test]
     procedure FormComponentStaysBehindThePreselectedKeyword;
+    /// <summary>Ein Schlüsselwort der Stelle (Preselect) steht auch vor den Werten des erwarteten Typs ("case Kind o"
+    /// wählt of, nicht okOffer); passt es nur unscharf, bleibt der Wert vorn.</summary>
+    [Test]
+    procedure PreselectedKeywordLeadsBeforeTheFittingGroup;
+    /// <summary>Ein Schlüsselwort, das zum erwarteten Typ passt (not bei Boolean), steht mit seinem Namensanfang
+    /// vor einem passenden Eintrag, der das Getippte nur mitten im Namen trägt.</summary>
+    [Test]
+    procedure FittingKeywordStartBeatsAFittingMiddleHit;
     /// <summary>Passt eine Komponente nur über ihren Typ ("button" → btnSave: TButton), bleibt sie in der Liste,
     /// hinter den Namenstreffern; sie trägt die Marke „Formular frmOrders“ statt „Feld“.</summary>
     [Test]
@@ -659,6 +667,46 @@ begin
   // Ohne Preselect (in einer Anweisung) zählt der Bereich: das Feld vor dem Schlüsselwort.
   Items[1].Preselect := False;
   Assert.AreEqual('btnOk,begin', Names(Items, TDpccRanking.Order(Items, 'b', TDpccRankOptions.Defaults)));
+end;
+
+procedure TDpccRankingTests.PreselectedKeywordLeadsBeforeTheFittingGroup;
+var
+  Items: TDpccCompletionItems;
+  Index: Integer;
+begin
+  Items := [Used('okOffer', 0, 5, TDpccItemKind.EnumMember), Used('Ord', 1, 5, TDpccItemKind.Function_),
+    Used('of', 2, 0, TDpccItemKind.Keyword)];
+  for Index := 0 to High(Items) do
+  begin
+    Items[Index].ExpectedType := 'TOrderKind';
+  end;
+  Items[0].Fits := True;
+  Items[0].Ordinal := 1;
+  // Ohne Preselect: der Wert des erwarteten Typs vorn.
+  Assert.IsTrue(Names(Items, TDpccRanking.Order(Items, 'o', TDpccRankOptions.Defaults)).StartsWith('#,okOffer'),
+    Names(Items, TDpccRanking.Order(Items, 'o', TDpccRankOptions.Defaults)));
+  Items[2].Preselect := True;
+  Assert.IsTrue(Names(Items, TDpccRanking.Order(Items, 'o', TDpccRankOptions.Defaults)).StartsWith('of,'),
+    Names(Items, TDpccRanking.Order(Items, 'o', TDpccRankOptions.Defaults)));
+  // "f" steht nur mitten in of: kein Vorrang.
+  Assert.IsFalse(Names(Items, TDpccRanking.Order(Items, 'f', TDpccRankOptions.Defaults)).StartsWith('of'),
+    Names(Items, TDpccRanking.Order(Items, 'f', TDpccRankOptions.Defaults)));
+end;
+
+procedure TDpccRankingTests.FittingKeywordStartBeatsAFittingMiddleHit;
+var
+  Items: TDpccCompletionItems;
+  Index: Integer;
+begin
+  Items := [Used('Enabled', 0, 3, TDpccItemKind.Property_), Used('nil', 1, 0, TDpccItemKind.Keyword),
+    Used('not', 2, 0, TDpccItemKind.Keyword)];
+  for Index := 0 to High(Items) do
+  begin
+    Items[Index].ExpectedType := 'Boolean';
+  end;
+  Items[0].Fits := True;
+  Items[2].Fits := True;
+  Assert.AreEqual('#,not,Enabled,#,nil', Names(Items, TDpccRanking.Order(Items, 'n', TDpccRankOptions.Defaults)));
 end;
 
 procedure TDpccRankingTests.FormComponentByTypeStaysInTheListWithItsMark;

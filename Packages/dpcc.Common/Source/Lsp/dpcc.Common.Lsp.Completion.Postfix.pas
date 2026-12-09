@@ -2,7 +2,8 @@
 
 // Postfix-Vorlagen (#188): Hinter "Ausdruck." kommen nach den Mitgliedern Kürzel wie for, tryf, ifa und fmt,
 // die den Ausdruck ersetzen (textEdit ab Ausdrucksbeginn, filterText "Ausdruck.Kürzel"), sofern der Typ bekannt
-// ist und passt. Aus dpcc.Common.Lsp.Completion herausgelöst.
+// ist und passt. Direkt nach dem Punkt ohne Getipptes stehen nur die Mitglieder; eine Vorlage kommt erst, wenn ihr
+// Kürzel mit dem Getippten beginnt ("sl.tr" bringt tryf). Aus dpcc.Common.Lsp.Completion herausgelöst.
 
 interface
 
@@ -31,9 +32,15 @@ type
   TCompletionPostfix = class
   public
     /// <summary>Postfix-Vorlagen hinter "Ausdruck." am Cursor (AContext) für ACandidates (die Mitglieder des
-    /// Ausdrucks); nur einzeilige Ausdrücke mit bekanntem Typ.</summary>
+    /// Ausdrucks); nur einzeilige Ausdrücke mit bekanntem Typ und nur die, deren Kürzel mit dem Getippten beginnt
+    /// (ohne Getipptes keine).</summary>
     class function Items(ARequest: TCompletionRequest; const AContext: TCompletionContext;
       const ACandidates: TArray<TResolvedSymbol>; const APostfix: TPostfixOptions): TArray<TCompletionItem>; static;
+    /// <summary>Hält Items Vorlagen zurück, weil direkt nach dem Punkt noch nichts getippt ist, obwohl eine zum
+    /// Ausdruck passt? Dann ist die Liste unvollständig (isIncomplete): Der Editor fragt beim Weitertippen neu.
+    /// </summary>
+    class function Withheld(ARequest: TCompletionRequest; const AContext: TCompletionContext;
+      const ACandidates: TArray<TResolvedSymbol>; const APostfix: TPostfixOptions): Boolean; static;
     /// <summary>Eigene Postfix-Vorlagen: {"templates": [{"key", "description", "body", "type"}]}; Kürzel nur aus
     /// Buchstaben, Ziffern und _.</summary>
     class function ParseTemplates(const AParams: TJSONValue): TArray<TPostfixTemplate>; static;
@@ -73,6 +80,10 @@ type
     FTraits: TPostfixTraits;
     FLine: TPostfixLine;
     FDescends: TFunc<string, Boolean>;
+    /// <summary>Kürzel ohne Rücksicht auf das Getippte prüfen (Withheld).</summary>
+    FAnyPrefix: Boolean;
+    /// <summary>Typ, Zeile und Ausdruck bestimmen; False bei mehrzeiligen Ausdrücken oder unbekanntem Typ.</summary>
+    function Prepare(const ACandidates: TArray<TResolvedSymbol>): Boolean;
     function Fits(const ATemplate: TPostfixTemplate): Boolean;
     function DeclarationEdit(const ADeclaration: string; out AEdit: TRuleEdit): Boolean;
     function ItemOf(const ATemplate: TPostfixTemplate; out AItem: TCompletionItem): Boolean;
@@ -80,6 +91,8 @@ type
     constructor Create(ARequest: TCompletionRequest; const AContext: TCompletionContext;
       const APostfix: TPostfixOptions);
     function Build(const ACandidates: TArray<TResolvedSymbol>): TArray<TCompletionItem>;
+    /// <summary>Passt eine Vorlage zum Ausdruck, gleich was getippt ist?</summary>
+    function AnyFits(const ACandidates: TArray<TResolvedSymbol>): Boolean;
   end;
 
 { TPostfixOptions }
@@ -305,9 +318,11 @@ end;
 
 function TPostfixBuilder.Fits(const ATemplate: TPostfixTemplate): Boolean;
 begin
+  // Erst ab einem getippten Anfang und nur, wenn das Kürzel damit beginnt: Direkt nach dem Punkt gehört die Liste
+  // den Mitgliedern.
   Result := TPostfixTemplates.Applies(ATemplate, FTraits, FPostfix.InlineVar, FDescends) and
     not (ATemplate.Statement and (Trim(FLine.Before) <> '')) and
-    (MatchScore(ATemplate.Key, FContext.Prefix, FRequest.Matching) <> TFuzzyMatch.cNoMatch);
+    (FAnyPrefix or ((FContext.Prefix <> '') and StartsText(FContext.Prefix, ATemplate.Key)));
 end;
 
 function TPostfixBuilder.DeclarationEdit(const ADeclaration: string; out AEdit: TRuleEdit): Boolean;
@@ -360,15 +375,12 @@ begin
   end;
 end;
 
-function TPostfixBuilder.Build(const ACandidates: TArray<TResolvedSymbol>): TArray<TCompletionItem>;
-var
-  mTemplate: TPostfixTemplate;
-  mItem: TCompletionItem;
+function TPostfixBuilder.Prepare(const ACandidates: TArray<TResolvedSymbol>): Boolean;
 begin
-  Result := nil;
   // Nur einzeilige Ausdrücke; der Typ muss bekannt sein.
-  if (FContext.ChainStart.Line <> FRequest.Position.Line) or (FContext.DotPos.Line <> FRequest.Position.Line) or
-    not PostfixTraits(FRequest, FContext, ACandidates, FTraits) then
+  Result := (FContext.ChainStart.Line = FRequest.Position.Line) and
+    (FContext.DotPos.Line = FRequest.Position.Line) and PostfixTraits(FRequest, FContext, ACandidates, FTraits);
+  if not Result then
   begin
     Exit;
   end;
@@ -379,11 +391,42 @@ begin
   FLine.Expr := Copy(FLine.LineText, FContext.ChainStart.Character + 1,
     FContext.DotPos.Character - FContext.ChainStart.Character);
   FDescends := DescendsFunc(FRequest.Resolver, FRequest.Tree, FRequest.FileName, FContext.Offset, FTraits.TypeName);
+end;
+
+function TPostfixBuilder.Build(const ACandidates: TArray<TResolvedSymbol>): TArray<TCompletionItem>;
+var
+  mTemplate: TPostfixTemplate;
+  mItem: TCompletionItem;
+begin
+  Result := nil;
+  if not Prepare(ACandidates) then
+  begin
+    Exit;
+  end;
   for mTemplate in TPostfixTemplates.Templates + FPostfix.Custom do
   begin
     if Fits(mTemplate) and ItemOf(mTemplate, mItem) then
     begin
       Result := Result + [mItem];
+    end;
+  end;
+end;
+
+function TPostfixBuilder.AnyFits(const ACandidates: TArray<TResolvedSymbol>): Boolean;
+var
+  mTemplate: TPostfixTemplate;
+begin
+  Result := False;
+  if not Prepare(ACandidates) then
+  begin
+    Exit;
+  end;
+  FAnyPrefix := True;
+  for mTemplate in TPostfixTemplates.Templates + FPostfix.Custom do
+  begin
+    if Fits(mTemplate) then
+    begin
+      Exit(True);
     end;
   end;
 end;
@@ -398,6 +441,23 @@ begin
   mBuilder := TPostfixBuilder.Create(ARequest, AContext, APostfix);
   try
     Result := mBuilder.Build(ACandidates);
+  finally
+    mBuilder.Free;
+  end;
+end;
+
+class function TCompletionPostfix.Withheld(ARequest: TCompletionRequest; const AContext: TCompletionContext;
+  const ACandidates: TArray<TResolvedSymbol>; const APostfix: TPostfixOptions): Boolean;
+var
+  mBuilder: TPostfixBuilder;
+begin
+  if AContext.Prefix <> '' then
+  begin
+    Exit(False);
+  end;
+  mBuilder := TPostfixBuilder.Create(ARequest, AContext, APostfix);
+  try
+    Result := mBuilder.AnyFits(ACandidates);
   finally
     mBuilder.Free;
   end;

@@ -1379,11 +1379,10 @@ begin
     Assert.AreEqual('Fehlende Werte ergänzen (3)', Items[0].Name);
     Assert.AreEqual(0, Integer(Items[0].Count));
     Assert.AreEqual(#13#10'    skLine: $0;'#13#10'    skRect: ;'#13#10'    skTriangle: ;', Items[0].TextEdit.NewText);
-    // Bereiche und Listen zählen als vorhanden: nichts mehr zu ergänzen.
+    // Bereiche und Listen zählen als vorhanden: nichts mehr zu ergänzen und kein Wert, dessen Marke doppelt wäre.
     Assert.IsTrue(EnumAt(LookupOf(Resolver, FIndex, Tree, cCaseText, nil),
       PositionOf(cCaseText, 'skTriangle: ;'#13#10'    '), Items, SetMode));
-    Assert.AreEqual('skCircle', Items[0].Name);
-    Assert.IsFalse(Items[0].Pinned);
+    Assert.AreEqual(0, Integer(Length(Items)));
   finally
     Resolver.Free;
     Tree.Free;
@@ -1509,10 +1508,10 @@ begin
     PositionOf(cEnumText, 'C.Kind = sk'), mItems, mSetMode));
   Assert.AreEqual(4, Integer(Length(mItems)));
   Assert.AreEqual('TShapeKind.skCircle', mItems[0].InsertText);
-  // case-Zweig.
+  // case-Zweig: der schon vergebene Wert skCircle kommt nicht noch einmal.
   Assert.IsTrue(EnumAt(LookupOf(AResolver, AIndex, ATree, cEnumText, AReader),
     PositionOf(cEnumText, 'skCircle: ;'#13#10'    '), mItems, mSetMode));
-  Assert.AreEqual('Fehlende Werte ergänzen (3) skCircle skRect skLine skTriangle', JoinedItemNames(mItems));
+  Assert.AreEqual('Fehlende Werte ergänzen (3) skRect skLine skTriangle', JoinedItemNames(mItems));
   Assert.AreEqual(#13#10'    TShapeKind.skRect: $0;'#13#10'    TShapeKind.skLine: ;'#13#10'    TShapeKind.skTriangle: ;',
     mItems[0].TextEdit.NewText, 'Scoped Enum mit Typpräfix (#449)');
 end;

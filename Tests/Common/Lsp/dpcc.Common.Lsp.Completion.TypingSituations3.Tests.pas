@@ -23,15 +23,6 @@ uses
   dpcc.Common.Lsp.Completion.TypingSituations.Fixture,
   dpcc.Common.Lsp.Completion.TypingSituations3.Fixture;
 
-const
-  cFindingListTypeOrder =
-    'Befund: rechts von "L := " steht bei T der Typ der Variablen, TList, nicht vorn: Tag, Trim, Text, True und ' +
-    'TForm stehen davor';
-  cFindingCreateOfferLeads =
-    'Befund: bei "read F" steht das angepinnte Angebot "GetName anlegen" vor dem Feld FName';
-  cFindingExceptOrder =
-    'Befund: bei "ex" stehen Exp, Exit, Exclude, Extended, Exception und Extended80 vor except';
-
 type
   [TestFixture]
   TCompletionTypingSituations3Tests = class
@@ -237,11 +228,15 @@ type
     procedure S12NoFieldToCreateWhenItExists;
     /// <summary>Bei "read F" steht FName vorn.</summary>
     [Test]
-    [Ignore(cFindingCreateOfferLeads)]
     procedure S12FieldLeadsForF;
-    /// <summary>Heute: bei "read F" kommen "GetName anlegen", FName und FCity.</summary>
+    /// <summary>Nach "read " ist das Feld FName vorgewählt; das Angebot, GetName anzulegen, steht dahinter, nicht
+    /// angepinnt.</summary>
     [Test]
-    procedure S12TodayTheCreateOfferPrecedesTheFieldForF;
+    procedure S12OwnFieldIsPreselectedAndTheCreateOfferFollows;
+    /// <summary>Gibt es kein passendes Feld (property Total: Double), steht nach "read " das angepinnte Angebot,
+    /// Code anzulegen, vorn.</summary>
+    [Test]
+    procedure S12CreateOfferLeadsWithoutAFittingField;
     /// <summary>Hinter dem Getter wird bei w das Wort write angeboten.</summary>
     [Test]
     procedure S12WriteIsOfferedBehindTheGetter;
@@ -317,11 +312,7 @@ type
     procedure S13ExceptIsOfferedAfterTheTryBlock;
     /// <summary>Bei ex steht except vorn.</summary>
     [Test]
-    [Ignore(cFindingExceptOrder)]
     procedure S13ExceptLeadsForEx;
-    /// <summary>Heute: bei ex stehen sechs Routinen und Typen vor except.</summary>
-    [Test]
-    procedure S13TodayIdentifiersPrecedeExceptForEx;
     /// <summary>Im except-Block wird on als Schlüsselwort angeboten.</summary>
     [Test]
     procedure S13OnIsOfferedInTheExceptBlock;
@@ -397,11 +388,7 @@ type
     procedure S14ValueTypeIsOfferedForTheSecondParameter;
     /// <summary>Rechts von "L := " steht bei T der Typ der Variablen, TList, vorn.</summary>
     [Test]
-    [Ignore(cFindingListTypeOrder)]
     procedure S14ListTypeLeadsAfterTheAssignment;
-    /// <summary>Heute: rechts von "L := " steht bei T das Feld Tag vorn, TList an sechster Stelle.</summary>
-    [Test]
-    procedure S14TodayAFieldPrecedesTheListTypeForT;
     /// <summary>Nach "TList<Integer>." wird Create angeboten.</summary>
     [Test]
     procedure S14CreateIsOfferedBehindTheGenericType;
@@ -1244,14 +1231,32 @@ begin
   Leads(TSituation3Server.InCustomer(cS12ReadF), 'FName');
 end;
 
-procedure TCompletionTypingSituations3Tests.S12TodayTheCreateOfferPrecedesTheFieldForF;
+procedure TCompletionTypingSituations3Tests.S12OwnFieldIsPreselectedAndTheCreateOfferFollows;
+var
+  mReply, mOffer: TJSONObject;
+begin
+  mReply := Ask(TSituation3Server.InCustomer(cS12Read));
+  Assert.AreEqual('FName', ReplyLabel(mReply, 0), 'FName vorn; ' + ReplyHead(mReply, cShown));
+  Assert.IsTrue(Flag(ItemAt(mReply, 0), 'preselect'), 'FName vorgewählt');
+  Assert.IsFalse(Flag(ReplyItem(mReply, 'FCity'), 'preselect'), 'FCity nicht vorgewählt');
+  mOffer := ItemWithAction(mReply, 'create');
+  Assert.IsNotNull(mOffer, 'das Angebot, GetName anzulegen, bleibt; ' + ReplyHead(mReply, cShown));
+  Assert.IsTrue(ReplyIndexOf(mReply, 'GetName anlegen') > ReplyIndexOf(mReply, 'FCity'),
+    'das Angebot steht hinter den Feldern; ' + ReplyHead(mReply, cShown));
+  Assert.IsFalse(Flag(mOffer, 'data.pinned'), 'nicht angepinnt');
+end;
+
+procedure TCompletionTypingSituations3Tests.S12CreateOfferLeadsWithoutAFittingField;
 var
   mMarked: string;
   mReply: TJSONObject;
 begin
-  mMarked := TSituation3Server.InCustomer(cS12ReadF);
+  mMarked := TSituation3Server.InCustomer('    property Total: Double read ');
   mReply := Ask(mMarked);
-  Assert.AreEqual('GetName anlegen FName FCity', ReplyNames(mReply, MaxInt), Where(mMarked));
+  Assert.AreEqual('create', TextOf(ItemAt(mReply, 0), 'data.action'),
+    Where(mMarked) + ': Angebot vorn; ' + ReplyHead(mReply, cShown));
+  Assert.IsTrue(Flag(ItemAt(mReply, 0), 'data.pinned'), 'angepinnt');
+  Assert.IsTrue(CreatesName(mReply, 'GetTotal'), 'Getter anzulegen; ' + ReplyHead(mReply, cShown));
 end;
 
 procedure TCompletionTypingSituations3Tests.S12WriteIsOfferedBehindTheGetter;
@@ -1420,16 +1425,6 @@ end;
 procedure TCompletionTypingSituations3Tests.S13ExceptLeadsForEx;
 begin
   Leads(TSituation3Server.InBody(cS13Ex), 'except');
-end;
-
-procedure TCompletionTypingSituations3Tests.S13TodayIdentifiersPrecedeExceptForEx;
-var
-  mMarked: string;
-  mReply: TJSONObject;
-begin
-  mMarked := TSituation3Server.InBody(cS13Ex);
-  mReply := Ask(mMarked);
-  Assert.AreEqual('Exp Exit Exclude Extended Exception Extended80 except', ReplyNames(mReply, 7), Where(mMarked));
 end;
 
 procedure TCompletionTypingSituations3Tests.S13OnIsOfferedInTheExceptBlock;
@@ -1613,17 +1608,6 @@ end;
 procedure TCompletionTypingSituations3Tests.S14ListTypeLeadsAfterTheAssignment;
 begin
   Leads(TSituation3Server.InBody(cS14AssignT), 'TList');
-end;
-
-procedure TCompletionTypingSituations3Tests.S14TodayAFieldPrecedesTheListTypeForT;
-var
-  mMarked: string;
-  mReply: TJSONObject;
-begin
-  mMarked := TSituation3Server.InBody(cS14AssignT);
-  mReply := Ask(mMarked);
-  Assert.AreEqual('Tag', ReplyLabel(mReply, 0), Where(mMarked) + ReplyHead(mReply, cShown));
-  Assert.AreEqual(5, ReplyIndexOf(mReply, 'TList'), Where(mMarked) + ReplyHead(mReply, cShown));
 end;
 
 procedure TCompletionTypingSituations3Tests.S14CreateIsOfferedBehindTheGenericType;

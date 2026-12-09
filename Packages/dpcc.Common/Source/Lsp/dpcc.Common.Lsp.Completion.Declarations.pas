@@ -16,9 +16,10 @@ type
   public
     /// <summary>In "property Name: T read " bzw. "write " im Klassenrumpf (#31): Felder vom Typ T und Methoden
     /// mit passender Signatur (read: Funktion mit Ergebnis T und den Indexparametern; write: Prozedur mit den
-    /// Indexparametern und einem Parameter vom Typ T), auch geerbte. Mit completion.createAccessors kommen
-    /// davor „Feld F&lt;Name&gt; anlegen“ und „Get&lt;Name&gt;/Set&lt;Name&gt; anlegen“ (#467). False außerhalb
-    /// dieses Kontexts.</summary>
+    /// Indexparametern und einem Parameter vom Typ T), auch geerbte; der zur Property gehörende vorn und
+    /// vorgewählt (F&lt;Name&gt; bzw. Get&lt;Name&gt;, bei write Set&lt;Name&gt;). Mit completion.createAccessors
+    /// kommen „Feld F&lt;Name&gt; anlegen“ und „Get&lt;Name&gt;/Set&lt;Name&gt; anlegen“ dazu (#467): hinter den
+    /// vorhandenen, angepinnt vorn nur, wenn keiner zur Property gehört. False außerhalb dieses Kontexts.</summary>
     class function PropertyItems(ARequest: TCompletionRequest; out AItems: TCompletionItems): Boolean; static;
     /// <summary>In einer Klassendeklaration nach "procedure ", "function ", "constructor " bzw. "destructor "
     /// (#443): überschreibbare Methoden der Vorfahren dieser Art; Übernehmen setzt den Rest der Deklaration mit
@@ -348,12 +349,64 @@ begin
   end;
 end;
 
+/// <summary>Rang eines vorhandenen Zugriffs zur Property ASite: 0 für F&lt;Name&gt; (bei write Set&lt;Name&gt;), 1
+/// für Get&lt;Name&gt; (bei write F&lt;Name&gt;), 2 für die übrigen.</summary>
+function OwnAccessorRank(const AName: string; const ASite: TPropertySite): Integer;
+var
+  mFirst, mSecond: string;
+begin
+  mFirst := 'F' + ASite.Name;
+  mSecond := 'Get' + ASite.Name;
+  if ASite.IsWrite then
+  begin
+    mFirst := 'Set' + ASite.Name;
+    mSecond := 'F' + ASite.Name;
+  end;
+  if SameText(AName, mFirst) then
+  begin
+    Result := 0;
+  end
+  else if SameText(AName, mSecond) then
+  begin
+    Result := 1;
+  end
+  else
+  begin
+    Result := 2;
+  end;
+end;
+
+/// <summary>Die vorhandenen Zugriffe AItems (nicht leer), die zur Property gehörenden vorn (OwnAccessorRank),
+/// sonst in der gegebenen Reihenfolge; ist der erste einer der eigenen, trägt er Preselect.</summary>
+function OwnAccessorsFirst(const AItems: TArray<TCompletionItem>; const ASite: TPropertySite):
+  TArray<TCompletionItem>;
+var
+  mRank, mIndex: Integer;
+begin
+  Result := nil;
+  for mRank := 0 to 2 do
+  begin
+    for mIndex := 0 to High(AItems) do
+    begin
+      if OwnAccessorRank(AItems[mIndex].Name, ASite) = mRank then
+      begin
+        Result := Result + [AItems[mIndex]];
+      end;
+    end;
+  end;
+  if OwnAccessorRank(Result[0].Name, ASite) < 2 then
+  begin
+    Result[0].Preselect := True;
+  end;
+end;
+
 class function TCompletionDeclarations.PropertyItems(ARequest: TCompletionRequest;
   out AItems: TCompletionItems): Boolean;
 var
   mSite: TPropertySite;
-  mIndexCount: Integer;
+  mIndexCount, mIndex: Integer;
   mCandidate: TResolvedSymbol;
+  mExisting, mOffers: TArray<TCompletionItem>;
 begin
   AItems := Default(TCompletionItems);
   Result := PropertySiteAt(ARequest, mSite);
@@ -361,20 +414,40 @@ begin
   begin
     Exit;
   end;
-  // Feld und Zugriffsmethoden anlegen (#467): oben vor den passenden Mitgliedern.
-  if ARequest.Settings.CreateAccessors then
-  begin
-    AItems.Items := AccessorItems(ARequest, mSite);
-  end;
   mIndexCount := IndexParameterCount(mSite.IndexParameters);
+  mExisting := nil;
   for mCandidate in ARequest.Resolver.Queries.AccessorCandidates(ARequest.UnitIndex, mSite.TypeName) do
   begin
     if AccessorFits(mCandidate, mSite, mIndexCount) and
       (MatchScore(mCandidate.Name, mSite.Prefix, ARequest.Matching) <> TFuzzyMatch.cNoMatch) then
     begin
-      AItems.Items := AItems.Items + [AccessorCandidateItem(mCandidate, mSite.Prefix, ARequest.Matching)];
+      mExisting := mExisting + [AccessorCandidateItem(mCandidate, mSite.Prefix, ARequest.Matching)];
     end;
   end;
+  mOffers := nil;
+  if ARequest.Settings.CreateAccessors then
+  begin
+    mOffers := AccessorItems(ARequest, mSite);
+  end;
+  // Feld und Zugriffsmethoden anlegen (#467): angepinnt oben, wenn keiner der vorhandenen zur Property gehört
+  // (FName ist kein Zugriff für Titel). Sonst stehen die vorhandenen vorn, der zur Property gehörende vorgewählt
+  // (read: FName vor GetName, write: SetName vor FName), und die Angebote dahinter, nicht mehr angepinnt.
+  if mExisting = nil then
+  begin
+    AItems.Items := mOffers;
+    Exit;
+  end;
+  AItems.Items := OwnAccessorsFirst(mExisting, mSite);
+  if not AItems.Items[0].Preselect then
+  begin
+    AItems.Items := mOffers + AItems.Items;
+    Exit;
+  end;
+  for mIndex := 0 to High(mOffers) do
+  begin
+    mOffers[mIndex].Pinned := False;
+  end;
+  AItems.Items := AItems.Items + mOffers;
 end;
 
 { resourcestring }

@@ -2,7 +2,8 @@
 
 // Sammler der Vervollständigung: kein geteilter Zustand zwischen
 // Einträgen, Strafpunkte legen die Gruppen fest, Staffelung und Unvollständigkeit; Typkonvertierung (#490);
-// gebräuchliche Grundtypen an Typ-Stellen (TCompletionCommonTypes).
+// gebräuchliche Grundtypen an Typ-Stellen (TCompletionCommonTypes); Reihenfolge in Anweisungen (Schlüsselwort der
+// Stelle, eigener Bereich, Schreibweise).
 
 interface
 
@@ -52,6 +53,21 @@ type
     /// <summary>Der Rang steht unter data.commonType, sonst kein Feld.</summary>
     [Test]
     procedure CommonTypeIsWrittenToData;
+    /// <summary>In Anweisungen ordnet der Sammler wie die Vorauswahl des Plugins: ein Schlüsselwort, das an der
+    /// Stelle folgt (LeadWords), trägt Preselect und steht vor allem, auch vor dem genauen Treffer; ab zwei Zeichen
+    /// ein Schlüsselwort gleicher Schreibweise vor Namen, die nur ohne sie so beginnen; ein Name, der mit dem
+    /// Getippten beginnt, vor einem Schlüsselwort, das nur unscharf passt. Außerhalb von Anweisungen wie bisher.
+    /// </summary>
+    [Test]
+    procedure StatementOrderLeadsWithTheKeywordOfThePlace;
+    /// <summary>In Anweisungen stehen Namen des eigenen Bereichs vor gleich beginnenden aus anderen Units ("Co":
+    /// die lokale Count vor Cos); bei einem Buchstaben entscheidet die Schreibweise nicht ("t": Tag vor test).
+    /// </summary>
+    [Test]
+    procedure StatementOrderPutsOwnNamesBeforeOtherUnits;
+    /// <summary>Bei erwartetem Boolean passt not, wenn es mit dem Getippten beginnt; nil passt nicht.</summary>
+    [Test]
+    procedure NotFitsAnExpectedBoolean;
   end;
 
 implementation
@@ -575,6 +591,123 @@ begin
   finally
     Json.Free;
   end;
+end;
+
+/// <summary>Stelle in einer Anweisung mit dem getippten Anfang APrefix und den Wörtern ALeadWords, die dort folgen.
+/// </summary>
+function StatementContext(const APrefix: string; const ALeadWords: TArray<string>): TCompletionContext;
+begin
+  Result := Default(TCompletionContext);
+  Result.Kind := TCompletionContextKind.Scope;
+  Result.Place := TCompletionPlace.Statement;
+  Result.Prefix := APrefix;
+  Result.LeadWords := ALeadWords;
+end;
+
+/// <summary>Bezeichner AName: AScope 1 lokal, 3 Mitglied von Self, sonst aus der Unit System.</summary>
+function ScopedSymbol(const AName: string; AScope: Integer): TResolvedSymbol;
+begin
+  Result := Default(TResolvedSymbol);
+  Result.Name := AName;
+  if AScope = 1 then
+  begin
+    Result.Kind := TResolvedKind.Local;
+  end
+  else if AScope = 3 then
+  begin
+    Result.Container := 'TControl';
+  end
+  else
+  begin
+    Result.UnitName := 'System';
+  end;
+end;
+
+/// <summary>Antwort des Sammlers an AContext auf die Namen ANames (Bereich je AScopes, gleiche Stelle) und die
+/// Schlüsselwörter AKeywords; AExpected der erwartete Typ.</summary>
+function Collected(const AContext: TCompletionContext; const ANames: TArray<string>; const AScopes: TArray<Integer>;
+  const AKeywords: TArray<string>; const AExpected: string = ''): TArray<TCompletionItem>;
+var
+  Request: TCompletionRequest;
+  Collector: TCompletionCollector;
+  Index: Integer;
+  Incomplete: Boolean;
+begin
+  Request := TCompletionRequest.Create('', '', TTextPosition.Create(0, 0));
+  try
+    Collector := TCompletionCollector.Create(Request, AContext, AExpected, nil);
+    try
+      for Index := 0 to High(ANames) do
+      begin
+        Collector.Add(ANames[Index], '', cKindFunction, ScopedSymbol(ANames[Index], AScopes[Index]));
+      end;
+      Collector.AddKeywords(AKeywords);
+      Result := Collector.Finish(Incomplete);
+    finally
+      Collector.Free;
+    end;
+  finally
+    Request.Free;
+  end;
+end;
+
+/// <summary>Eintrag namens AName aus AItems; Default ohne.</summary>
+function ItemNamed(const AItems: TArray<TCompletionItem>; const AName: string): TCompletionItem;
+var
+  Item: TCompletionItem;
+begin
+  Result := Default(TCompletionItem);
+  for Item in AItems do
+  begin
+    if Item.Name = AName then
+    begin
+      Exit(Item);
+    end;
+  end;
+end;
+
+procedure TCompletionCollectorTests.StatementOrderLeadsWithTheKeywordOfThePlace;
+var
+  Items: TArray<TCompletionItem>;
+begin
+  // "tr" am Anfang einer Anweisung: try vor Trim und True, die nur ohne die Schreibweise so beginnen.
+  Items := Collected(StatementContext('tr', nil), ['Trim', 'True'], [5, 5], ['try']);
+  Assert.AreEqual('try Trim True', Joined(Items));
+  Assert.IsFalse(ItemNamed(Items, 'try').Preselect, 'ohne Wort der Stelle kein Preselect');
+  // Außerhalb von Anweisungen wie bisher.
+  Assert.AreEqual('Trim True try', Joined(Collected(ScopeContext('tr'), ['Trim', 'True'], [5, 5], ['try'])));
+  // "for item i": in folgt an der Stelle und steht vor dem genauen Treffer i; if steht hinter den Namen.
+  Items := Collected(StatementContext('i', ['in']), ['i', 'Inc'], [1, 5], ['if', 'in']);
+  Assert.AreEqual('in i Inc if', Joined(Items));
+  Assert.IsTrue(ItemNamed(Items, 'in').Preselect, 'in mit Preselect');
+  Assert.IsFalse(ItemNamed(Items, 'if').Preselect, 'if ohne Preselect');
+  // "case Kind f": of passt nur unscharf, der Name mit dem Anfang f bleibt vorn.
+  Items := Collected(StatementContext('f', ['of', 'or']), ['Format'], [5], ['of']);
+  Assert.AreEqual('Format of', Joined(Items));
+  Assert.IsFalse(ItemNamed(Items, 'of').Preselect, 'unscharf kein Preselect');
+  // "then b": begin vor dem Feld, das mit b beginnt; am Anfang einer Anweisung das Feld vor begin.
+  Assert.AreEqual('begin btnOk', Joined(Collected(StatementContext('b', ['begin']), ['btnOk'], [3], ['begin'])));
+  Assert.AreEqual('btnOk begin', Joined(Collected(StatementContext('b', nil), ['btnOk'], [3], ['begin'])));
+end;
+
+procedure TCompletionCollectorTests.StatementOrderPutsOwnNamesBeforeOtherUnits;
+begin
+  Assert.AreEqual('Count Cos Copy', Joined(Collected(StatementContext('Co', nil), ['Cos', 'Copy', 'Count'],
+    [5, 5, 1], nil)));
+  Assert.AreEqual('Tag test True try', Joined(Collected(StatementContext('t', nil), ['True', 'Tag', 'test'],
+    [5, 3, 1], ['try'])));
+end;
+
+procedure TCompletionCollectorTests.NotFitsAnExpectedBoolean;
+var
+  Items: TArray<TCompletionItem>;
+begin
+  Items := Collected(StatementContext('n', nil), nil, nil, ['nil', 'not'], 'Boolean');
+  Assert.IsTrue(ItemNamed(Items, 'not').Fits, 'not passt zu Boolean');
+  Assert.IsFalse(ItemNamed(Items, 'nil').Fits, 'nil passt nicht');
+  Assert.AreEqual('not nil', Joined(Items), 'das passende Wort zuerst');
+  Items := Collected(StatementContext('t', nil), nil, nil, ['not'], 'Boolean');
+  Assert.IsFalse(ItemNamed(Items, 'not').Fits, 'nur mitten im Wort getroffen: passt nicht');
 end;
 
 initialization

@@ -25,7 +25,8 @@
 // das Leerzeichen am Zeilenende aus dem Puffer. Die Liste bleibt offen, der Wortanfang rückt auf das Zeilenende, und
 // das Übernehmen setzt den Leerraum wieder davor. Zurückgehen und gelöschter Text schließen weiter.
 // Der gemeldete Punkt ("ReportedDot…"): "  test." im Rumpf, darüber im var-Abschnitt eine unfertige Deklaration; die
-// Vorlage var übernommen, dann Tab am einzigen Platzhalter. Prüfbar sind die Vorwahl (ein Member, nie eine Vorlage,
+// Vorlage var nach dem getippten v übernommen ("  test.v"; direkt nach dem Punkt stehen nur Member), dann Tab am
+// einzigen Platzhalter. Prüfbar sind die Vorwahl (ein Member, nie eine Vorlage,
 // solange es Member gibt), der eingesetzte Text mit seinem Platzhalter (TInsertedTemplate: wie
 // TDpccEditorCompletionCommit.CommitPlaceholders ohne Editor) und das Modell des Modus (TDpccPlaceholderSession): Nach
 // Tab gibt es keinen weiteren Platzhalter, die Endposition liegt am Zeilenende, der Text ist derselbe. Dass das
@@ -103,13 +104,14 @@ type
     /// <summary>Liste am Zwischenstand öffnen wie mit Strg+Leertaste (ATyping: wie beim Tippen geöffnet).</summary>
     procedure Open(AStage: TTypingStage; ATyping: Boolean = False); overload;
     procedure Open(const ATyped: string; ATyping: Boolean = False); overload;
-    /// <summary>Liste hinter dem getippten Punkt am Ende von ATyped: Auslösezeichen ".", Mitgliederliste.</summary>
-    procedure OpenBehindDot(const ATyped: string);
+    /// <summary>Mitgliederliste mit Strg+Leertaste hinter ATyped, das hinter dem Punkt schon einen Wortanfang hat.
+    /// </summary>
+    procedure OpenMembers(const ATyped: string);
     procedure OpenWith(const ATyped, ATrigger: string; AKind: TDpccContextKind; ATyping: Boolean);
     /// <summary>Stelle von AName in der Anzeigereihenfolge mit Überschriften (für Select); -1 ohne.</summary>
     function DisplayPositionOf(const AName: string): Integer;
-    /// <summary>Die Vorlage var hinter cReportedDot wählen und mit Enter übernehmen; FCommittedItem ist sie danach.
-    /// </summary>
+    /// <summary>Die Vorlage var hinter cReportedDot + 'v' wählen und mit Enter übernehmen; FCommittedItem ist sie
+    /// danach.</summary>
     procedure AcceptVarBehindTheReportedDot;
     procedure CloseList;
     /// <summary>Entscheidung der Auslöseregel für das zuletzt getippte Zeichen von ATyped bei geschlossener Liste.
@@ -308,12 +310,12 @@ type
 
     { Der gemeldete Punkt: "  test." unter einer unfertigen Deklaration, Vorlage var, Tab }
 
-    /// <summary>Nach dem Punkt ist ein Member vorgewählt, nie eine Vorlage, solange es Member gibt ("edtSearch."):
+    /// <summary>Hinter dem Punkt ist ein Member vorgewählt, nie eine Vorlage, solange es Member gibt ("edtSearch.t"):
     /// Die Vorlagen stehen hinter den Membern. Das gilt trotz des Syntaxfehlers im var-Abschnitt darüber und auch,
-    /// nachdem die Vorlage var mehrfach übernommen wurde (gelernte Gewichtung).</summary>
+    /// nachdem die Vorlage tryf mehrfach übernommen wurde (gelernte Gewichtung).</summary>
     [Test]
     procedure ReportedDotAMemberIsPreselectedNeverATemplate;
-    /// <summary>Heute, ohne Member: Hinter "test." kennt die Liste im Test nur Vorlagen (der Helper der RTL für
+    /// <summary>Heute, ohne Member: Hinter "test.v" kennt die Liste im Test nur Vorlagen (der Helper der RTL für
     /// Boolean fehlt im Index des Tests); dann ist die erste Vorlage vorgewählt.</summary>
     [Test]
     procedure ReportedDotTodayWithoutMembersTheFirstTemplateIsPreselected;
@@ -321,8 +323,8 @@ type
     /// gewählt wurde, ohne Namen aus dem Quelltext.</summary>
     [Test]
     procedure ReportedDotTheLogTellsWhetherTheEntryWasPreselectedOrChosen;
-    /// <summary>Die Vorlage var übernommen: In der Zeile steht "  var Value := test;", der Einzug bleibt, alle anderen
-    /// Zeilen bleiben. Ein Platzhalter (Fußzeile 1 / 1), Value ist markiert.</summary>
+    /// <summary>Die Vorlage var bei "  test.v" übernommen: In der Zeile steht "  var Value := test;", der Einzug
+    /// bleibt, alle anderen Zeilen bleiben. Ein Platzhalter (Fußzeile 1 / 1), Value ist markiert.</summary>
     [Test]
     procedure ReportedDotAcceptingVarWritesTheLineWithOnePlaceholder;
     /// <summary>Tab am einzigen Platzhalter: Es gibt keinen nächsten, der Modus endet mit dem Cursor hinter dem
@@ -545,9 +547,9 @@ begin
   OpenWith(ATyped, '', TDpccContextKind.Identifier, ATyping);
 end;
 
-procedure TDpccTypingSequenceTests.OpenBehindDot(const ATyped: string);
+procedure TDpccTypingSequenceTests.OpenMembers(const ATyped: string);
 begin
-  OpenWith(ATyped, '.', TDpccContextKind.MemberAccess, False);
+  OpenWith(ATyped, '', TDpccContextKind.MemberAccess, False);
 end;
 
 procedure TDpccTypingSequenceTests.OpenWith(const ATyped, ATrigger: string; AKind: TDpccContextKind;
@@ -1580,7 +1582,7 @@ procedure TDpccTypingSequenceTests.AcceptVarBehindTheReportedDot;
 begin
   FServer.Snippets := True;
   FServer.Rest := cMethodRest;
-  OpenBehindDot(cReportedDot);
+  OpenMembers(cReportedDot + 'v');
   Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
   Assert.IsTrue(DisplayPositionOf('var') >= 0, 'die Vorlage var steht in der Liste; ' + State);
   FController.Select(DisplayPositionOf('var'));
@@ -1599,16 +1601,16 @@ var
 begin
   FServer.Snippets := True;
   FServer.Rest := cMethodRest;
-  // Runde 0 ohne gelernte Gewichtung; Runde 1, nachdem die Vorlage var sechsmal übernommen wurde ("häufig").
+  // Runde 0 ohne gelernte Gewichtung; Runde 1, nachdem die Vorlage tryf sechsmal übernommen wurde ("häufig").
   for mRound := 0 to 1 do
   begin
-    OpenBehindDot(cReportedMemberDot);
+    OpenMembers(cReportedMemberDot + 't');
     Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
     Assert.IsFalse(FController.Passive, 'Enter gehört der Liste');
     Assert.AreEqual('Text', FView.SelectedName, Format('vorgewählt ist der Member (Runde %d); %s', [mRound, State]));
     Assert.IsTrue(FController.SelectedItem(mItem) and not mItem.Postfix, 'der vorgewählte Eintrag ist keine Vorlage');
     Assert.AreEqual(0, PositionOf('Text'), 'der Member steht vorn; ' + State);
-    Assert.IsTrue(PositionOf('var') > 0, 'die Vorlage var steht dahinter; ' + State);
+    Assert.IsTrue(PositionOf('tryf') > 0, 'die Vorlage tryf steht dahinter; ' + State);
     // Erst alle Member, dann nur noch Vorlagen.
     mSeenTemplate := False;
     for mPosition := 0 to High(FView.Order) do
@@ -1630,7 +1632,7 @@ begin
     if mRound = 0 then
     begin
       Assert.IsTrue(FController.SelectedItem(mItem), 'ein Eintrag ist gewählt');
-      mItem := FView.Items[FView.Order[DisplayPositionOf('var')]];
+      mItem := FView.Items[FView.Order[DisplayPositionOf('tryf')]];
       FUsage := TDpccUsage.Create;
       for mPosition := 1 to TDpccUsage.cFrequentCount + 1 do
       begin
@@ -1647,7 +1649,7 @@ var
 begin
   FServer.Snippets := True;
   FServer.Rest := cMethodRest;
-  OpenBehindDot(cReportedDot);
+  OpenMembers(cReportedDot + 'v');
   Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
   for mPosition := 0 to High(FView.Order) do
   begin
@@ -1666,7 +1668,7 @@ begin
   FServer.Snippets := True;
   FServer.Rest := cMethodRest;
   // Enter auf dem vorgewählten Member.
-  OpenBehindDot(cReportedMemberDot);
+  OpenMembers(cReportedMemberDot + 't');
   mCount := TDpccRanking.ItemCount(FView.Order);
   FLogged := nil;
   FController.HandleKey(TDpccNavigationKey.Accept);
@@ -1674,13 +1676,13 @@ begin
   Assert.AreEqual(1, Integer(Length(FLogged)), 'eine Zeile');
   Assert.AreEqual(Format('Vervollständigung: übernommen wird Eintrag an Stelle 1 von %d, vorgewählt', [mCount]),
     FLogged[0]);
-  // Mit der Maus oder den Pfeiltasten auf die Vorlage var gegangen, dann Enter.
-  OpenBehindDot(cReportedMemberDot);
-  mPlace := PositionOf('var') + 1;
-  FController.Select(DisplayPositionOf('var'));
+  // Mit der Maus oder den Pfeiltasten auf die Vorlage tryf gegangen, dann Enter.
+  OpenMembers(cReportedMemberDot + 't');
+  mPlace := PositionOf('tryf') + 1;
+  FController.Select(DisplayPositionOf('tryf'));
   FLogged := nil;
   FController.HandleKey(TDpccNavigationKey.Accept);
-  Assert.AreEqual('var', FCommitted, 'Enter übernimmt die Vorlage');
+  Assert.AreEqual('tryf', FCommitted, 'Enter übernimmt die Vorlage');
   Assert.AreEqual(1, Integer(Length(FLogged)), 'eine Zeile');
   Assert.AreEqual(Format('Vervollständigung: übernommen wird Postfix-Vorlage an Stelle %d von %d, selbst gewählt ' +
     '(Pfeiltasten oder Maus)', [mPlace, mCount]), FLogged[0]);
@@ -1695,11 +1697,11 @@ var
   mSession: TDpccPlaceholderSession;
 begin
   AcceptVarBehindTheReportedDot;
-  mText := TTypingSequenceServer.TextOf(cReportedDot + cMethodRest);
-  TTypingSequenceServer.CursorOf(cReportedDot, mLine, mCharacter);
-  Assert.AreEqual('  test.', TInsertedTemplate.LineOf(mText, mLine), 'Zeile vor dem Übernehmen');
+  mText := TTypingSequenceServer.TextOf(cReportedDot + 'v' + cMethodRest);
+  TTypingSequenceServer.CursorOf(cReportedDot + 'v', mLine, mCharacter);
+  Assert.AreEqual('  test.v', TInsertedTemplate.LineOf(mText, mLine), 'Zeile vor dem Übernehmen');
   Assert.AreEqual('  myint', TInsertedTemplate.LineOf(mText, mLine - 3), 'die unfertige Deklaration darüber');
-  // Der Bereich des Eintrags: der Ausdruck samt Punkt, ohne den Einzug.
+  // Der Bereich des Eintrags: der Ausdruck samt Punkt und v, ohne den Einzug.
   Assert.AreEqual(mLine, FCommittedItem.TextEdit.StartLine, 'Bereich: Zeile');
   Assert.AreEqual(2, FCommittedItem.TextEdit.StartCharacter, 'Bereich: ab dem Ausdruck');
   Assert.AreEqual(0, Integer(Length(FCommittedItem.AdditionalEdits)), 'keine weitere Änderung');
@@ -1743,8 +1745,8 @@ var
   mSession: TDpccPlaceholderSession;
 begin
   AcceptVarBehindTheReportedDot;
-  mText := TTypingSequenceServer.TextOf(cReportedDot + cMethodRest);
-  TTypingSequenceServer.CursorOf(cReportedDot, mLine, mCharacter);
+  mText := TTypingSequenceServer.TextOf(cReportedDot + 'v' + cMethodRest);
+  TTypingSequenceServer.CursorOf(cReportedDot + 'v', mLine, mCharacter);
   mInserted := TInsertedTemplate.Insert(mText, mLine, mCharacter, FCommittedItem);
   // Tab gleich nach dem Übernehmen: kein nächster Platzhalter, der Modus endet an der Endposition.
   mSession := TDpccPlaceholderSession.Create(mInserted.After, mInserted.Offset, mInserted.Expansion);

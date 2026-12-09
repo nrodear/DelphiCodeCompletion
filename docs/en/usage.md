@@ -246,6 +246,19 @@ existing identifier is valid. A keyword of the position whose name starts with w
 all other matches there and is preselected: `v` selects `var`, `b` and `be` select `begin`. This does not apply
 directly after `var`, `const` and `type`, where a name follows.
 
+In a statement the same applies to the word that follows at the position: after a complete expression the word of
+the statement head (`for item i` selects `in`, `case Kind o` selects `of`, `if x = 1 t` selects `then`) and the
+operators (`an` selects `and`), directly after `then`, `do` and `else` the keyword `begin` (`b`). It then also comes
+before the entries of the expected type. At the start of an ordinary statement a field or component whose name starts
+with what you typed stays before `begin`. A keyword that matches only in the middle of the word gets no priority. A
+keyword that starts a value of the expected type counts among the fitting entries: `if n` selects `not`, not
+`Enabled`.
+
+The server's answer, whose order other editors take over, follows the same rule in statements. In addition, names of
+your own code there (local, parameter, field, own unit) come before names from other units with the same start (`Co`
+brings the local `Count` before `Cos`), and from two characters on a keyword with the same case comes before names
+that start like that only ignoring case (`tr` brings `try` before `Trim`).
+
 Depending on the settings, in addition:
 
 - **Favorites** come before all others if they match what you typed.
@@ -332,24 +345,24 @@ What appears depends on the position. The server checks the cases in a fixed ord
 | Position | Offer |
 |---|---|
 | after `Expression.` | members of the type including inherited ones; for units their interface symbols, followed by the units from `uses` that start with this name (`System.` → `SysUtils`, `Classes` …; not if an identifier of the same name hides the unit) |
-| after `Expression.` with a known type | in addition postfix templates (see below) |
+| after `Expression.` with a known type | in addition postfix templates (see below), once the start of their abbreviation is typed |
 | otherwise | all visible names: local, own class, own unit, units from `uses`; also the units themselves (the own unit and those from `uses`, `System.SysUtils` as one entry) as an entry point for `Unit.`, also from a later name part (`SysU` → `System.SysUtils`), not at type positions |
 | from one typed character on (never after “.”) | also keywords depending on the position (`begin`, `if`, `procedure` …): in statements also `procedure` and `function` for anonymous methods, `goto` and `asm` only at the start of a statement; right after a routine header the directives valid there (in a class body `virtual`, `override`, `overload`, `stdcall` …, outside types `external`, `inline` …, in the implementation section also `forward`); in a property declaration only `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault`; in a class header (`TFoo = class |`) `sealed` and `abstract`; at these three positions only these words, no names and no entries with “+ Unit” (after `read` or `write` the fields and methods come as before); can be turned off with “Show reserved words in the list” (`completion.keywords`, takes effect after OK without a restart from the next list on) |
 | from two typed characters on | also symbols from units that are not yet in `uses`, with “+” and the name of the unit; project units before libraries |
-| in the `uses` section | known units in groups: Project, RTL/VCL, Third party; a hint if a unit is already in the other section; tag “Circular reference”; also units that exist only as `.dcu` in the search and library paths (“.dcu” on the right; group by folder; no circular reference check) |
+| in the `uses` section | known units in groups: Project, RTL/VCL, Third party; in the implementation section without the units of the interface section, in the interface section with a hint if a unit is in the implementation section; never `System` and `SysInit`; tag “Circular reference”; also units that exist only as `.dcu` in the search and library paths (“.dcu” on the right; group by folder; no circular reference check) |
 | after `inherited ` | methods of the ancestors; the method with the same name first, with arguments from the own parameters |
 | after `class(`, `is`, `as`, after `:` in declarations | types only |
 | after `<` of a generic type | type arguments, filtered by the constraints |
 | in `[…]` before a declaration | attribute classes, without the `Attribute` suffix |
 | after `raise ` and `on E: ` | exception classes; after `on E:` first those that the try block can raise according to XMLDoc |
-| comparison, `case` branch, assignment with an enumeration type | values of the enumeration first |
+| comparison, `case` branch, assignment with an enumeration type | values of the enumeration first; at the start of a further `case` branch only the missing ones, in declaration order |
 | in a set constructor `[…]` | set mode (see below) |
 | on an empty line of a class with an interface | missing methods of the interface to check |
 | in a class declaration after `procedure `, `function `, `constructor ` or `destructor ` | overridable methods of this kind; after `destructor ` the virtual `Destroy` (body with `inherited;`), after `constructor ` the virtual constructors (body with `inherited Create(AOwner);`), with a typed prefix only matching names, those starting with it first |
 | in the implementation section after `procedure TClass.` (also `function`, `constructor`, `destructor`, `class procedure` …, `class operator`) | the methods of the class from this file that match the keyword: first those not yet implemented in declaration order, then those already implemented; accepting inserts the whole header as declared (`Button1Click(Sender: TObject);`, without default values and directives, on one line) if nothing follows the word on the line, otherwise only the name; also for records, not for generic classes |
 | inside the parentheses of a record constant or an initialized variable of a record type (`Origin: TPoint = (`), after `(` or `;` | only the fields of the record type that are still missing in these parentheses, in declaration order; no variables, types, routines or keywords; accepting inserts `Field: `, before an existing `:` only the name; if all fields are assigned, the list stays empty; when nested (record in a record, `array[…] of` record) the fields of the type of the innermost parentheses apply; with a variant part the fields of the other branches are dropped as soon as a field of one branch is assigned; the list comes with Ctrl+Space or while typing the name, `(`, `;` and Enter do not open it here by themselves; not for generic record types, `object` types, fields with an anonymous record type and dynamic arrays |
 | inside such parentheses after `Field: ` | all visible names, those matching the type of the field first: the values of the enumeration, for `Boolean` `False` and `True`, in `[…]` of a set field the elements; not types only as otherwise after `:` in declarations |
-| after `property … read` / `write` | matching fields and methods |
+| after `property … read` / `write` | matching fields and methods, the one belonging to the property (`FName`, `GetName` or `SetName`) first and preselected; behind them the offers to create a field or access method; if nothing matches, such an offer comes first and is preselected |
 | after `Object.Event := ` | matching methods, the one named after object and event first (`btnOkClick`, for the form itself `FormClick`), the others in declaration order; then `nil` (preselected for `ni`) and finally “New method …”, named as Delphi does: `btnOkClick` for a component, `FormClick`, `DataModuleCreate` or `FrameResize` for the form, data module or frame itself (also after `Self.`); if the name is taken, with a counter (`btnOkClick2`) |
 | where a method reference type is expected | skeleton of an anonymous method with a matching signature |
 | at the name position of a declaration | name suggestions |
@@ -397,6 +410,15 @@ stands for the name. When accepting, dpcc adds the unit to `uses` (setting “Ad
 The name and the `uses` entry are a single undo step. If the setting is off, the entries remain and dpcc inserts only
 the name.
 
+If the unit is only in the `uses` of the implementation section and the identifier is needed in the interface section
+(for example as the type of a field), it does not apply there; the entry comes with “+ Unit” as well. Accepting moves
+the unit up: it goes into the `uses` of the interface section and is removed from the one of the implementation
+section, together with its comma; if it was the only one there, with the whole clause (a unit in both does not
+compile). Below, for example, `uses System.SysUtils, System.Classes;` becomes `uses System.SysUtils;`. If that clause
+contains directives (`{$IFDEF}`) or `//` comments, it stays untouched; the server's detail then says “in
+implementation uses”, and the unit has to be removed there by hand. RAD Studio does not get such entries from
+`dpcc.LspServer.exe` (there only entries with exactly one `uses` entry).
+
 “+ Unit” also offers values of enumerations (for example `fsBold` from `Vcl.Graphics`). Generic types show their type
 parameters (`TList<T>`); only the name is inserted. If a `<` already follows the word, they come before types of the
 same name without type parameters, otherwise after them. See [Index and cache](index-cache.md#content-per-declaration).
@@ -424,7 +446,8 @@ Winapi.*; Vcl.Imaging.pngimage; System.SysUtils.StrToIntDef; *.TFoo
 The list only affects suggestions that would need a new `uses` entry: “+ Unit” entries, variants of the same name from
 units not used, helper members of such units and type conversions that pull in a unit. Such entries are left out, and
 dpcc never adds the unit by itself. In the `uses` clause, excluded units are left out as well. If the unit is already
-in `uses`, everything stays as before, also in the `uses` clause of the other section (then with the hint to it).
+in `uses`, everything stays as before, also in the `uses` clause of the interface section if it is in the
+implementation section (then with the hint to it).
 Members after “.” are never affected. Empty (default): as without a list. The language server filters by itself;
 Plugin, Server and `dpcc.LspServer.exe` behave alike.
 
@@ -482,8 +505,11 @@ while typing the name.
 
 ### Postfix templates
 
-After `Expression.`, the list offers, after the members, abbreviations that transform the expression. Only what fits
-the type is offered. Statements are offered only if the expression starts the line.
+After `Expression.`, the list offers, after the members, abbreviations that transform the expression. Directly after
+the dot only the members appear; a template appears once the start of its abbreviation is typed (`sl.tr` → `tryf`) and
+stands behind the members that match equally well (`sl.fr`: first `Free`, then `free`). Only what fits the type is
+offered. Statements are offered only if the expression starts the line. Can be switched off with
+`completion.postfixTemplates`.
 
 | Abbreviation | Result | Type |
 |---|---|---|

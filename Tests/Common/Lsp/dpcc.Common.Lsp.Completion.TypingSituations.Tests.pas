@@ -15,9 +15,9 @@
 // dpcc.Core.Completion.TypingSituations.Tests.
 // Tests "…Measured…" halten Beobachtungen fest, zu denen es keine Erwartung des Entwicklers gibt.
 // Einstellungen, von denen ein Ergebnis abhängt, nennt der Test: completion.postfixTemplates (Vorlagen hinter den
-// Membern), completion.usesDetails (uses-Klausel ohne die schon gelisteten Units), completion.autoUses (wirkt nicht
-// im Kern, sondern im Übersetzer für RAD Studio und beim Übernehmen in der IDE), completion.resourceStrings (ohne
-// Wirkung gemessen).
+// Membern, sobald ihr Anfang getippt ist), completion.usesDetails (uses-Klausel ohne die schon gelisteten Units),
+// completion.autoUses (wirkt nicht im Kern, sondern im Übersetzer für RAD Studio und beim Übernehmen in der IDE),
+// completion.resourceStrings (ohne Wirkung gemessen).
 
 interface
 
@@ -25,36 +25,6 @@ uses
   System.JSON,
   DUnitX.TestFramework,
   dpcc.Common.Lsp.Completion.TypingSituations.Fixture;
-
-const
-  cFindingPostfixAfterDot =
-    'Befund: nach "Ausdruck." am Anweisungsanfang stehen hinter den Membern sechs Postfix-Vorlagen (tryf, ifa, ' +
-    'notnil, nil, free, var); abschaltbar mit completion.postfixTemplates';
-  cFindingNoExpectedTypeAfterCall =
-    'Befund: hinter dem Ergebnis eines Aufrufs (qryOrders.FieldByName(…).) kennt der Server den erwarteten Typ ' +
-    'der Zuweisung nicht: AsString steht nicht vorn, kein Eintrag trägt data.expected oder data.fits';
-  cFindingServerOrderCount =
-    'Befund: bei "[Co" reiht der Server Cos, Copy und Comp vor die lokale Variable Count (das Plugin stellt ' +
-    'Count nach vorn)';
-  cFindingDestructorOnType =
-    'Befund: nach "TStringList." steht neben Create und ClassName auch der Destruktor Destroy';
-  cFindingServerOrderTry =
-    'Befund: bei "tr" reiht der Server Trim, True, Trunc und Truncate vor try (das Plugin stellt try nach vorn)';
-  cFindingServerOrderFinally =
-    'Befund: bei "fin" reiht der Server Finalize vor finally (das Plugin stellt finally nach vorn)';
-  cFindingEndOrder =
-    'Befund: bei "en" steht Enabled vor end';
-  cFindingFinallyOutsideTry =
-    'Befund: finally wird auch außerhalb eines try-Blocks angeboten (erste Zeile des Rumpfs)';
-  cFindingPrefixHitsOfUnusedUnits =
-    'Befund: bei "TS" stehen Typen aus nicht eingebundenen Units (TStrings, TSQLQuery, TStringList, ' +
-    'TStringStream) vor gültigen Einträgen, die nur unscharf passen (ToString, IntToStr, TFormatSettings)';
-  cFindingTypeOfImplementationUnit =
-    'Befund: steht die Unit nur in der uses-Klausel des implementation-Teils, wird ihr Typ im interface-Teil ' +
-    'gar nicht angeboten';
-  cFindingUsesOffersUnitOfInterface =
-    'Befund: die uses-Klausel des implementation-Teils bietet eine Unit an, die schon im interface-Teil steht ' +
-    '(gekennzeichnet mit data.usesElsewhere)';
 
 type
   [TestFixture]
@@ -98,13 +68,15 @@ type
     procedure S2DotOffersTheMembersOfTheEdit;
     /// <summary>Erwartung: nach dem Punkt nur Member des Eingabefelds (und seines Vorfahren TObject).</summary>
     [Test]
-    [Ignore(cFindingPostfixAfterDot)]
     procedure S2DotOffersOnlyMembersOfTheEdit;
-    /// <summary>Heute: hinter den zwölf Membern stehen sechs Postfix-Vorlagen (completion.postfixTemplates, nach
-    /// der Installation an); rechts von ":=" gibt es keine.</summary>
+    /// <summary>Direkt nach dem Punkt hält der Server die Postfix-Vorlagen zurück und meldet die Liste als
+    /// unvollständig (isIncomplete), damit der Editor beim Weitertippen neu fragt; bei "tr" steht tryf hinter allen
+    /// Membern, ifa nicht (completion.postfixTemplates, nach der Installation an). Rechts von ":=" gibt es keine.
+    /// </summary>
     [Test]
-    procedure S2TodayPostfixTemplatesFollowTheMembers;
-    /// <summary>Mit completion.postfixTemplates = aus stehen nach dem Punkt nur die Member.</summary>
+    procedure S2PostfixTemplateFollowsTheMembersOnceItsStartIsTyped;
+    /// <summary>Mit completion.postfixTemplates = aus stehen nach dem Punkt nur die Member, auch bei "tr" keine
+    /// Vorlage, und die Liste ist dann nicht wegen der Vorlagen unvollständig.</summary>
     [Test]
     procedure S2DotOffersOnlyMembersWithPostfixTemplatesOff;
     /// <summary>Bei Te steht Text vorn, dahinter TextHint.</summary>
@@ -148,26 +120,27 @@ type
     /// <summary>Erwartung: nach dem Punkt hinter dem Aufruf und bei A, As steht AsString vor AsBoolean, AsFloat und
     /// AsInteger, weil links ein string steht.</summary>
     [Test]
-    [Ignore(cFindingNoExpectedTypeAfterCall)]
     procedure S2AsStringPrecedesTheOtherConversions;
     /// <summary>Erwartung: AsString trägt die Marke "passt zum erwarteten Typ" (data.fits), AsInteger nicht.
     /// </summary>
     [Test]
-    [Ignore(cFindingNoExpectedTypeAfterCall)]
     procedure S2AsStringIsMarkedAsFitting;
     /// <summary>Erwartung, Gegenprobe mit einfachem Ziel vom Typ Integer ("Count := …"): bei As steht AsInteger
     /// vorn.</summary>
     [Test]
-    [Ignore(cFindingNoExpectedTypeAfterCall)]
     procedure S2IntegerTargetPutsAsIntegerFirst;
-    /// <summary>Heute: nach dem Punkt die Reihenfolge der Deklaration, bei A und As AsFloat vor AsString; mit dem
-    /// Ziel Integer dieselbe Reihenfolge.</summary>
+    /// <summary>Hinter dem Aufruf nennt jeder Eintrag den erwarteten Typ string, wie hinter "qryOrders.".
+    /// </summary>
     [Test]
-    procedure S2TodayConversionsKeepOneOrderWhateverTheTarget;
-    /// <summary>Heute: hinter dem Aufruf nennt kein Eintrag einen erwarteten Typ; hinter "qryOrders." nennt ihn
-    /// jeder, mit einem getippten Buchstaben dahinter wieder keiner.</summary>
+    procedure S2ExpectedTypeBehindTheCallResult;
+    /// <summary>Als Argument hinter dem Ergebnis eines Aufrufs ("ShowMessage(….As") gilt der Typ des Parameters:
+    /// AsString steht vorn und passt.</summary>
     [Test]
-    procedure S2TodayNoExpectedTypeBehindTheCallResult;
+    procedure S2ArgumentBehindTheCallResultPutsAsStringFirst;
+    /// <summary>Auch hinter einem Indexzugriff in der Kette ("Total := Fields[0].As") gilt der Typ der linken
+    /// Seite: AsInteger steht vorn und passt.</summary>
+    [Test]
+    procedure S2IndexInTheChainKeepsTheExpectedType;
     /// <summary>Bei AsS steht AsString vorn; Übernehmen ergibt AsString.</summary>
     [Test]
     procedure S2AsStringLeadsForAsS;
@@ -218,11 +191,7 @@ type
     procedure S3MeasuredNoResourceStringOfferInTheFinishedLiteral;
     /// <summary>Erwartung: in der Argumentliste steht die lokale Variable Count bei Co vorn.</summary>
     [Test]
-    [Ignore(cFindingServerOrderCount)]
     procedure S3LocalCountLeadsInTheArgumentList;
-    /// <summary>Heute: Cos, Copy und Comp stehen vor Count; erst beim ganzen Wort steht Count vorn.</summary>
-    [Test]
-    procedure S3TodayRoutinesPrecedeTheLocalCountForCo;
     /// <summary>Nach der schließenden Klammer von Format gilt wieder ShowMessage.</summary>
     [Test]
     procedure S3AfterTheInnerParenTheOuterRoutineApplies;
@@ -244,11 +213,14 @@ type
     procedure S4TypeDotOffersNoInstanceMembers;
     /// <summary>Erwartung: Auch der Destruktor gehört nicht hinter den Typnamen.</summary>
     [Test]
-    [Ignore(cFindingDestructorOnType)]
     procedure S4TypeDotOffersNoDestructor;
-    /// <summary>Heute: Create, Destroy, ClassName – rechts von ":=" wie am Anweisungsanfang.</summary>
+    /// <summary>Hinter dem Typnamen bleiben Konstruktor und Klassenmethode: Create und ClassName, rechts von ":="
+    /// wie am Anweisungsanfang, nach dem Punkt wie mit Strg+Leertaste.</summary>
     [Test]
-    procedure S4TodayTypeDotOffersTheDestructor;
+    procedure S4TypeDotKeepsConstructorAndClassMethod;
+    /// <summary>Hinter einer Instanz ("sl.") steht der Destruktor Destroy weiter in der Liste.</summary>
+    [Test]
+    procedure S4InstanceDotKeepsTheDestructor;
     /// <summary>Bei Cr steht Create vorn; Übernehmen ergibt Create.</summary>
     [Test]
     procedure S4CreateLeadsForCr;
@@ -258,52 +230,57 @@ type
     procedure S4KeywordsAreOfferedAtTheirPlace;
     /// <summary>Erwartung: bei tr steht try vorn.</summary>
     [Test]
-    [Ignore(cFindingServerOrderTry)]
     procedure S4TryLeadsForTr;
-    /// <summary>Heute: Trim, True, Trunc und Truncate stehen vor try, der Server wählt im Rumpf kein Schlüsselwort
-    /// vor; erst beim ganzen Wort steht try vorn.</summary>
-    [Test]
-    procedure S4TodayRoutinesPrecedeTryForTr;
     /// <summary>Erwartung: bei fin steht finally vorn.</summary>
     [Test]
-    [Ignore(cFindingServerOrderFinally)]
     procedure S4FinallyLeadsForFin;
-    /// <summary>Heute: Finalize steht bei fi, fin und fina vor finally.</summary>
-    [Test]
-    procedure S4TodayFinalizePrecedesFinallyForFin;
     /// <summary>Erwartung: bei en steht end vorn.</summary>
     [Test]
-    [Ignore(cFindingEndOrder)]
     procedure S4EndLeadsForEn;
-    /// <summary>Heute: Enabled steht vor end, die Komponente edtName dahinter; erst beim ganzen Wort steht end
-    /// vorn.</summary>
-    [Test]
-    procedure S4TodayIdentifiersPrecedeEndForEn;
     /// <summary>Erwartung: finally gehört nur in einen try-Block; in der ersten Zeile des Rumpfs wird es nicht
     /// angeboten.</summary>
     [Test]
-    [Ignore(cFindingFinallyOutsideTry)]
     procedure S4FinallyIsNotOfferedOutsideATryBlock;
-    /// <summary>Heute: in der ersten Zeile des Rumpfs dieselbe Liste wie im try-Block.</summary>
+    /// <summary>Bei geschachtelten try gilt das innerste offene: finally und except im inneren try, nach dessen
+    /// "end;" wieder für das äußere.</summary>
     [Test]
-    procedure S4TodayFinallyIsOfferedInTheFirstLineOfTheBody;
+    procedure S4FinallyIsOfferedInANestedTry;
+    /// <summary>Hat das offene try schon seinen finally-Teil, kommen dort weder finally noch except; ebenso nicht in
+    /// einem begin-Block innerhalb des try.</summary>
+    [Test]
+    procedure S4FinallyIsNotOfferedBehindTheFinallyPart;
     /// <summary>"sl." zeigt die Instanz-Member der Liste (Add, Clear, Sort, Count, Sorted, Free), keine lokalen
     /// Variablen und keine Schlüsselwörter.</summary>
     [Test]
     procedure S4InstanceDotOffersTheMembersOfTheList;
     /// <summary>Erwartung: "sl." zeigt nur Member der Liste und ihrer Vorfahren.</summary>
     [Test]
-    [Ignore(cFindingPostfixAfterDot)]
     procedure S4InstanceDotOffersInstanceMembers;
-    /// <summary>Heute: hinter den zwölf Membern die sechs Postfix-Vorlagen, in beiden Zeilen mit "sl.".</summary>
+    /// <summary>Bei "sl.tr" steht die Postfix-Vorlage tryf hinter den Membern; die übrigen Vorlagen fehlen.
+    /// </summary>
     [Test]
-    procedure S4TodayPostfixTemplatesFollowTheMembersOfTheList;
+    procedure S4TryfTemplateIsOfferedForTr;
+    /// <summary>Bei "sl.Fr" stehen Free und FreeInstance vor der Postfix-Vorlage free.</summary>
+    [Test]
+    procedure S4FreePrecedesTheFreeTemplateForFr;
     /// <summary>Bei Ad steht Add vorn, eine Routine mit Parametern.</summary>
     [Test]
     procedure S4AddLeadsForAd;
     /// <summary>Bei Fr steht Free vorn (vor FreeInstance); Übernehmen ergibt Free.</summary>
     [Test]
     procedure S4FreeLeadsForFr;
+    /// <summary>Rechts von "sl := " steht bei T der Typ der Variablen, TStringList, vorn und passt; ihr Vorfahr
+    /// TStrings passt nicht.</summary>
+    [Test]
+    procedure S4ClassTypeOfTheTargetLeadsAfterTheAssignment;
+    /// <summary>Ziel vom Typ TStrings: Der Typ selbst und sein Nachfahr TStringList passen und stehen vor den
+    /// übrigen, TStringStream nicht.</summary>
+    [Test]
+    procedure S4DescendantOfTheTargetTypeFits;
+    /// <summary>Bei Zielen vom Typ Integer und string passt kein Typ: TReport steht in der Liste, ohne Marke.
+    /// </summary>
+    [Test]
+    procedure S4NoTypeFitsATargetThatIsNoClass;
 
     { S5: TStringL ▸ ohne System.Classes in uses; uses Sys ▸ }
 
@@ -323,15 +300,11 @@ type
     /// (TStringList).</summary>
     [Test]
     procedure S5ValidTypeStandsBeforeTheOneNeedingAUnit;
-    /// <summary>Erwartung: Einträge mit uses-Eintrag stehen hinter allen, die ohne Zutun gelten – auch bei TS und
-    /// TStr.</summary>
+    /// <summary>Ein Präfix-Treffer aus einer fremden Unit steht vor einem unscharfen gültigen Treffer: bei TS die
+    /// vier Typen fremder Units, die mit TS beginnen, vor ToString, IntToStr und TFormatSettings. Der gültige
+    /// Präfix-Treffer (TStringLayout der eigenen Unit) bleibt davor.</summary>
     [Test]
-    [Ignore(cFindingPrefixHitsOfUnusedUnits)]
-    procedure S5EntriesOfUnusedUnitsStandBehindTheValidOnes;
-    /// <summary>Heute: bei TS stehen vier Typen fremder Units, die mit TS beginnen, vor gültigen Einträgen, die nur
-    /// unscharf passen.</summary>
-    [Test]
-    procedure S5TodayPrefixHitsOfUnusedUnitsPrecedeValidFuzzyHits;
+    procedure S5PrefixHitsOfUnusedUnitsPrecedeValidFuzzyHits;
     /// <summary>Gemessen: Einträge aus nicht eingebundenen Units kommen erst ab zwei getippten Zeichen.</summary>
     [Test]
     procedure S5MeasuredEntriesOfUnusedUnitsComeFromTheSecondLetter;
@@ -352,11 +325,20 @@ type
     /// <summary>Erwartung: Steht die Unit nur im implementation-Teil und der Typ wird im interface-Teil gebraucht,
     /// steht sie nach dem Übernehmen genau einmal im Text, und zwar im interface-Teil.</summary>
     [Test]
-    [Ignore(cFindingTypeOfImplementationUnit)]
     procedure S5UnitOfTheImplementationMovesToTheInterface;
-    /// <summary>Heute: In der Felddeklaration kommt nur der Typ der eigenen Unit, TStringList fehlt.</summary>
+    /// <summary>Dabei wird der Typ angeboten wie einer aus einer nicht eingebundenen Unit: detail "System.Classes
+    /// (uses ergänzen)", zwei Änderungen (Eintrag oben, Streichen unten). Im Rumpf, wo die Unit gilt, kommt er ohne
+    /// uses-Eintrag.</summary>
     [Test]
-    procedure S5TodayTypeOfAnImplementationUnitIsMissingInTheInterface;
+    procedure S5TypeOfAnImplementationUnitIsOfferedInTheInterface;
+    /// <summary>Steht die Unit im implementation-Teil neben anderen, verschwindet nur sie; die übrigen bleiben.
+    /// </summary>
+    [Test]
+    procedure S5MovingKeepsTheOtherUnitsOfTheImplementation;
+    /// <summary>Hat die Klausel des implementation-Teils Direktiven, bleibt sie unberührt: Der Typ kommt mit dem
+    /// Eintrag oben und dem detail "System.Classes (steht im implementation-uses)".</summary>
+    [Test]
+    procedure S5UnitInAClauseWithDirectivesIsMarked;
     /// <summary>Gemessen: Der uses-Eintrag bringt seine Zeilenwechsel fest als CR LF mit, auch in einem Dokument
     /// nur mit LF.</summary>
     [Test]
@@ -377,23 +359,22 @@ type
     /// auch nicht (completion.usesDetails, nach der Installation an).</summary>
     [Test]
     procedure S5UsesClauseOffersNoUnitTwice;
-    /// <summary>Gemessen: Mit completion.usesDetails = aus kommt die schlichte Liste aller Units, die schon
-    /// gelistete Unit eingeschlossen.</summary>
+    /// <summary>Gemessen: Mit completion.usesDetails = aus kommt die schlichte Liste aller Units (ohne System), die
+    /// schon gelistete Unit eingeschlossen.</summary>
     [Test]
     procedure S5MeasuredWithUsesDetailsOffTheListedUnitReturns;
     /// <summary>Erwartung: Eine Unit, die schon im interface-Teil steht, wird in der uses-Klausel des
     /// implementation-Teils nicht erneut angeboten.</summary>
     [Test]
-    [Ignore(cFindingUsesOffersUnitOfInterface)]
     procedure S5ImplementationUsesOffersNoUnitOfTheInterface;
-    /// <summary>Heute: Sie wird angeboten und trägt data.usesElsewhere = "interface"; umgekehrt im interface-Teil
-    /// "implementation".</summary>
+    /// <summary>Umgekehrt bietet die uses-Klausel des interface-Teils eine Unit des implementation-Teils an (man
+    /// verschiebt sie gerade nach oben), gekennzeichnet mit data.usesElsewhere = "implementation".</summary>
     [Test]
-    procedure S5TodayImplementationUsesOffersTheUnitOfTheInterface;
-    /// <summary>Gemessen: Die uses-Klausel bietet auch die Unit System an (Gruppe "library", zuletzt), obwohl sie
-    /// immer eingebunden ist.</summary>
+    procedure S5InterfaceUsesOffersTheUnitOfTheImplementationWithHint;
+    /// <summary>Die uses-Klausel bietet System und SysInit nie an: Sie gelten ohne uses und dürfen dort nicht
+    /// stehen; auch nicht mit completion.usesDetails = aus.</summary>
     [Test]
-    procedure S5MeasuredUsesClauseOffersTheUnitSystem;
+    procedure S5UsesClauseNeverOffersSystem;
   end;
 
 implementation
@@ -909,38 +890,31 @@ begin
   Check('', 'mit Strg+Leertaste');
 end;
 
-procedure TCompletionTypingSituationsTests.S2TodayPostfixTemplatesFollowTheMembers;
-const
-  cToday = 'Clear SetFocus Enabled Tag Text TextHint Create Free FreeInstance Destroy ClassName ToString ' +
-    'tryf ifa notnil nil free var';
-  cMembers = 12;
-
-  procedure Check(const ATrigger, AHow: string);
-  var
-    mReply: TJSONObject;
-    mIndex: Integer;
-  begin
-    mReply := AskBody(cS2Dot, ATrigger);
-    Assert.AreEqual(cToday, ReplyNames(mReply, MaxInt), AHow);
-    for mIndex := cMembers to ReplyCount(mReply) - 1 do
-    begin
-      Assert.AreEqual(cKindSnippet, ReplyKind(mReply, mIndex),
-        AHow + ': ' + ReplyLabel(mReply, mIndex) + ' ist eine Vorlage');
-      Assert.AreEqual('postfix', TextOf(ItemAt(mReply, mIndex), 'data.action'),
-        AHow + ': ' + ReplyLabel(mReply, mIndex) + ' ist eine Postfix-Vorlage');
-    end;
-  end;
-
+procedure TCompletionTypingSituationsTests.S2PostfixTemplateFollowsTheMembersOnceItsStartIsTyped;
 var
   mReply: TJSONObject;
+  mIndex, mTemplate: Integer;
 begin
   Assert.IsTrue(TCompletionSettings.Default.PostfixTemplates,
     'nach der Installation ist completion.postfixTemplates an');
-  Check('.', 'nach dem Punkt');
-  Check('', 'mit Strg+Leertaste');
-  // Rechts von ":=" steht kein Anweisungsanfang: keine Vorlagen.
-  mReply := AskBody(cS2Query, '.');
-  Assert.AreEqual('', FirstOfKind(mReply, cKindSnippet), WhereBody(cS2Query) + ': ' + ReplyHead(mReply, cShown));
+  mReply := AskBody(cS2Dot, '.');
+  Assert.AreEqual('', FirstOfKind(mReply, cKindSnippet), 'nach dem Punkt keine Vorlage; ' + ReplyHead(mReply, cShown));
+  Assert.IsTrue(mReply.GetValue('isIncomplete') is TJSONTrue, 'nach dem Punkt unvollständig: beim Tippen neu fragen');
+  mReply := AskBody(cS2Dot + 'tr');
+  mTemplate := ReplyIndexOf(mReply, 'tryf');
+  Assert.IsTrue(mTemplate >= 0, WhereBody(cS2Dot + 'tr') + ': tryf; ' + ReplyHead(mReply, cShown));
+  Assert.AreEqual(cKindSnippet, ReplyKind(mReply, mTemplate), 'tryf ist eine Vorlage');
+  Assert.AreEqual('postfix', TextOf(ItemAt(mReply, mTemplate), 'data.action'), 'tryf ist eine Postfix-Vorlage');
+  Assert.AreEqual(-1, ReplyIndexOf(mReply, 'ifa'), 'ifa beginnt nicht mit tr; ' + ReplyHead(mReply, cShown));
+  for mIndex := mTemplate + 1 to ReplyCount(mReply) - 1 do
+  begin
+    Assert.AreEqual(cKindSnippet, ReplyKind(mReply, mIndex),
+      'kein Member hinter der Vorlage: ' + ReplyLabel(mReply, mIndex) + '; ' + ReplyHead(mReply, cShown));
+  end;
+  // Rechts von ":=" steht kein Anweisungsanfang: keine Vorlagen, auch nicht mit getipptem Anfang.
+  mReply := AskBody(cS2Query + 'tr');
+  Assert.AreEqual('', FirstOfKind(mReply, cKindSnippet),
+    WhereBody(cS2Query + 'tr') + ': ' + ReplyHead(mReply, cShown));
 end;
 
 procedure TCompletionTypingSituationsTests.S2DotOffersOnlyMembersWithPostfixTemplatesOff;
@@ -955,6 +929,10 @@ begin
   Assert.AreEqual('', FirstMissing(mReply, cEditMembers), 'alle Member; ' + ReplyHead(mReply, cShown));
   Assert.AreEqual('', FirstOutsideNames(mReply, cEditMembers, cObjectMembers),
     'nur Member von TEdit und TObject; ' + ReplyHead(mReply, cShown));
+  Assert.IsFalse(mReply.GetValue('isIncomplete') is TJSONTrue, 'keine zurückgehaltenen Vorlagen');
+  mReply := AskBody(cS2Dot + 'tr');
+  Assert.AreEqual('', FirstOfKind(mReply, cKindSnippet),
+    WhereBody(cS2Dot + 'tr') + ': keine Vorlage; ' + ReplyHead(mReply, cShown));
 end;
 
 procedure TCompletionTypingSituationsTests.S2TextLeadsForTe;
@@ -1158,35 +1136,42 @@ begin
   Assert.IsTrue(Fits(ReplyItem(mReply, 'AsInteger')), 'AsInteger passt zu Integer');
 end;
 
-procedure TCompletionTypingSituationsTests.S2TodayConversionsKeepOneOrderWhateverTheTarget;
-const
-  cAfterDot = 'Clear IsNull AsBoolean AsFloat AsInteger AsString FieldName';
-  cForA = 'AsFloat AsString AsBoolean AsInteger ClassName Clear Create FieldName FreeInstance';
-  cForAs = 'AsFloat AsString AsBoolean AsInteger ClassName';
-  cIntegerTarget = '  Count := qryOrders.FieldByName(''ID'').';
-  cOwnMembers = 7;
-begin
-  Assert.AreEqual(cAfterDot, ReplyNames(AskBody(cS2Field, '.'), cOwnMembers), WhereBody(cS2Field));
-  Assert.AreEqual(cForA, ReplyNames(AskBody(cS2Field + 'A'), MaxInt), WhereBody(cS2Field + 'A'));
-  Assert.AreEqual(cForAs, ReplyNames(AskBody(cS2Field + 'As'), MaxInt), WhereBody(cS2Field + 'As'));
-  Assert.AreEqual(cAfterDot, ReplyNames(AskBody(cIntegerTarget, '.'), cOwnMembers), WhereBody(cIntegerTarget));
-  Assert.AreEqual(cForAs, ReplyNames(AskBody(cIntegerTarget + 'As'), MaxInt), WhereBody(cIntegerTarget + 'As'));
-end;
-
-procedure TCompletionTypingSituationsTests.S2TodayNoExpectedTypeBehindTheCallResult;
+procedure TCompletionTypingSituationsTests.S2ExpectedTypeBehindTheCallResult;
 var
   mReply: TJSONObject;
 begin
   mReply := AskBody(cS2Field, '.');
-  Assert.AreEqual('', FirstWithExpected(mReply), WhereBody(cS2Field) + ': kein erwarteter Typ');
-  Assert.AreEqual(-1, LastFitting(mReply), WhereBody(cS2Field) + ': kein Eintrag mit der Marke "passt"');
+  Assert.AreEqual('string', TextOf(ReplyItem(mReply, 'AsString'), 'data.expected'),
+    WhereBody(cS2Field) + ': ' + ReplyHead(mReply, cShown));
+  Assert.AreEqual('string', TextOf(ReplyItem(mReply, 'AsInteger'), 'data.expected'), 'auch bei AsInteger');
   mReply := AskBody(cS2Field + 'As');
-  Assert.AreEqual('', FirstWithExpected(mReply), WhereBody(cS2Field + 'As') + ': kein erwarteter Typ');
-  // Gegenprobe: Hinter der Variable kennt der Server den Typ der linken Seite, solange nichts getippt ist.
-  mReply := AskBody(cS2Query, '.');
-  Assert.AreEqual('CommandText: string', FirstWithExpected(mReply), WhereBody(cS2Query));
-  mReply := AskBody(cS2Query + 'F');
-  Assert.AreEqual('', FirstWithExpected(mReply), WhereBody(cS2Query + 'F') + ': kein erwarteter Typ');
+  Assert.AreEqual('string', TextOf(ReplyItem(mReply, 'AsString'), 'data.expected'),
+    WhereBody(cS2Field + 'As') + ': ' + ReplyHead(mReply, cShown));
+end;
+
+procedure TCompletionTypingSituationsTests.S2ArgumentBehindTheCallResultPutsAsStringFirst;
+const
+  cTyped = '  ShowMessage(qryOrders.FieldByName(''NAME'').As';
+var
+  mReply: TJSONObject;
+begin
+  mReply := AskBody(cTyped);
+  Assert.AreEqual('AsString', ReplyLabel(mReply, 0), WhereBody(cTyped) + ': ' + ReplyHead(mReply, cShown));
+  Assert.IsTrue(Fits(ReplyItem(mReply, 'AsString')), 'AsString passt zum Parameter Msg');
+  Assert.IsFalse(Fits(ReplyItem(mReply, 'AsInteger')), 'AsInteger passt nicht zu string');
+end;
+
+procedure TCompletionTypingSituationsTests.S2IndexInTheChainKeepsTheExpectedType;
+var
+  mMarked: string;
+  mReply: TJSONObject;
+begin
+  mMarked := TSituationServer.Report('uses' + cEol + '  Data.DB;' + cEol + cEol, '', '',
+    '  Fields: array of TField;' + cEol, BodyLine('Total := Fields[0].As'));
+  mReply := Ask(cReportFile, mMarked);
+  Assert.AreEqual('AsInteger', ReplyLabel(mReply, 0), Where(mMarked) + ': ' + ReplyHead(mReply, cShown));
+  Assert.IsTrue(Fits(ReplyItem(mReply, 'AsInteger')), 'AsInteger passt zu Integer');
+  Assert.IsFalse(Fits(ReplyItem(mReply, 'AsString')), 'AsString passt nicht zu Integer');
 end;
 
 procedure TCompletionTypingSituationsTests.S2SemicolonBringsNoEntries;
@@ -1350,16 +1335,6 @@ begin
   Assert.AreEqual('Count', InsertedText(ReplyItem(mReply, 'Count')), 'Einfügetext');
 end;
 
-procedure TCompletionTypingSituationsTests.S3TodayRoutinesPrecedeTheLocalCountForCo;
-var
-  mReply: TJSONObject;
-begin
-  mReply := AskBody(cS3Co);
-  Assert.AreEqual('Cos Copy Comp Count', ReplyNames(mReply, 4), WhereBody(cS3Co));
-  mReply := AskBody(cS3Count);
-  Assert.AreEqual('Count', ReplyLabel(mReply, 0), WhereBody(cS3Count) + ': ' + ReplyHead(mReply, cShown));
-end;
-
 procedure TCompletionTypingSituationsTests.S3AfterTheInnerParenTheOuterRoutineApplies;
 begin
   HelpShows(cS3InnerClosed, 'ShowMessage', 0, 'Msg');
@@ -1426,13 +1401,29 @@ begin
   Assert.AreEqual(-1, ReplyIndexOf(mReply, 'Destroy'), WhereBody(cS4Type) + ': ' + ReplyHead(mReply, cShown));
 end;
 
-procedure TCompletionTypingSituationsTests.S4TodayTypeDotOffersTheDestructor;
+procedure TCompletionTypingSituationsTests.S4TypeDotKeepsConstructorAndClassMethod;
 const
-  cToday = 'Create Destroy ClassName';
+  cExpected = 'Create ClassName';
 begin
-  Assert.AreEqual(cToday, ReplyNames(AskBody(cS4Type, '.'), MaxInt), 'rechts von ":=", nach dem Punkt');
-  Assert.AreEqual(cToday, ReplyNames(AskBody(cS4Type), MaxInt), 'rechts von ":=", mit Strg+Leertaste');
-  Assert.AreEqual(cToday, ReplyNames(AskBody('  TStringList.', '.'), MaxInt), 'am Anweisungsanfang');
+  Assert.AreEqual(cExpected, ReplyNames(AskBody(cS4Type, '.'), MaxInt), 'rechts von ":=", nach dem Punkt');
+  Assert.AreEqual(cExpected, ReplyNames(AskBody(cS4Type), MaxInt), 'rechts von ":=", mit Strg+Leertaste');
+  Assert.AreEqual(cExpected, ReplyNames(AskBody('  TStringList.', '.'), MaxInt), 'am Anweisungsanfang');
+end;
+
+procedure TCompletionTypingSituationsTests.S4InstanceDotKeepsTheDestructor;
+
+  procedure Check(const ATyped: string);
+  var
+    mReply: TJSONObject;
+  begin
+    mReply := AskBody(ATyped, '.');
+    Assert.IsTrue(ReplyIndexOf(mReply, 'Destroy') >= 0,
+      WhereBody(ATyped) + ': Destroy nach der Instanz; ' + ReplyHead(mReply, cShown));
+  end;
+
+begin
+  Check(cS4Dot);
+  Check(cS4FreeDot);
 end;
 
 procedure TCompletionTypingSituationsTests.S4CreateLeadsForCr;
@@ -1479,17 +1470,6 @@ begin
   Assert.AreEqual('try', InsertedText(ReplyItem(mReply, 'try')), 'Einfügetext');
 end;
 
-procedure TCompletionTypingSituationsTests.S4TodayRoutinesPrecedeTryForTr;
-var
-  mReply: TJSONObject;
-begin
-  mReply := AskBody(cS4Tr);
-  Assert.AreEqual('Trim True Trunc Truncate try', ReplyNames(mReply, 5), WhereBody(cS4Tr));
-  Assert.IsFalse(Flag(ReplyItem(mReply, 'try'), 'preselect'), 'im Rumpf wählt der Server kein Schlüsselwort vor');
-  mReply := AskBody(cS4Try);
-  Assert.AreEqual('try', ReplyLabel(mReply, 0), WhereBody(cS4Try) + ': ' + ReplyHead(mReply, cShown));
-end;
-
 procedure TCompletionTypingSituationsTests.S4FinallyLeadsForFin;
 var
   mReply: TJSONObject;
@@ -1497,21 +1477,6 @@ begin
   mReply := AskBody(cS4Fin);
   Assert.AreEqual('finally', ReplyLabel(mReply, 0), WhereBody(cS4Fin) + ': ' + ReplyHead(mReply, cShown));
   Assert.AreEqual('finally', InsertedText(ReplyItem(mReply, 'finally')), 'Einfügetext');
-end;
-
-procedure TCompletionTypingSituationsTests.S4TodayFinalizePrecedesFinallyForFin;
-var
-  mReply: TJSONObject;
-begin
-  mReply := AskBody(cS4Line3 + '  fi');
-  Assert.AreEqual('FilePos FileSize Finalize FileExists finally', ReplyNames(mReply, 5), 'bei fi');
-  mReply := AskBody(cS4Fin);
-  Assert.AreEqual('Finalize finally FreeInstance', ReplyNames(mReply, MaxInt), WhereBody(cS4Fin));
-  Assert.IsFalse(Flag(ReplyItem(mReply, 'finally'), 'preselect'), 'der Server wählt finally nicht vor');
-  mReply := AskBody(cS4Line3 + '  fina');
-  Assert.AreEqual('Finalize finally', ReplyNames(mReply, MaxInt), 'bei fina');
-  mReply := AskBody(cS4Finally);
-  Assert.AreEqual('finally', ReplyNames(mReply, MaxInt), WhereBody(cS4Finally));
 end;
 
 procedure TCompletionTypingSituationsTests.S4EndLeadsForEn;
@@ -1523,17 +1488,6 @@ begin
   Assert.AreEqual('end', InsertedText(ReplyItem(mReply, 'end')), 'Einfügetext');
 end;
 
-procedure TCompletionTypingSituationsTests.S4TodayIdentifiersPrecedeEndForEn;
-var
-  mReply: TJSONObject;
-begin
-  mReply := AskBody(cS4En);
-  Assert.AreEqual('Enabled end edtName Sender', ReplyNames(mReply, 4), WhereBody(cS4En));
-  Assert.IsFalse(Flag(ReplyItem(mReply, 'end'), 'preselect'), 'der Server wählt end nicht vor');
-  mReply := AskBody(cS4End);
-  Assert.AreEqual('end Sender Append Extended Extended80', ReplyNames(mReply, MaxInt), WhereBody(cS4End));
-end;
-
 procedure TCompletionTypingSituationsTests.S4FinallyIsNotOfferedOutsideATryBlock;
 var
   mReply: TJSONObject;
@@ -1542,13 +1496,46 @@ begin
   Assert.AreEqual(-1, ReplyIndexOf(mReply, 'finally'), WhereBody('  fin') + ': ' + ReplyHead(mReply, cShown));
 end;
 
-procedure TCompletionTypingSituationsTests.S4TodayFinallyIsOfferedInTheFirstLineOfTheBody;
-var
-  mReply: TJSONObject;
+procedure TCompletionTypingSituationsTests.S4FinallyIsOfferedInANestedTry;
+const
+  cInner = '  try' + cEol + '    try' + cEol + '      sl.Add(''x'');' + cEol;
+  cClosed = cInner + '    finally' + cEol + '      sl.Free;' + cEol + '    end;' + cEol;
+
+  procedure Offers(const ATyped, AKeyword: string);
+  var
+    mReply: TJSONObject;
+  begin
+    mReply := AskBody(ATyped);
+    Assert.AreEqual(cKindKeyword, KindOfLabel(mReply, AKeyword),
+      WhereBody(ATyped) + ': ' + AKeyword + ' als Schlüsselwort; ' + ReplyHead(mReply, cShown));
+  end;
+
 begin
-  mReply := AskBody('  fin');
-  Assert.AreEqual('Finalize finally FreeInstance', ReplyNames(mReply, MaxInt), WhereBody('  fin'));
-  Assert.AreEqual(cKindKeyword, KindOfLabel(mReply, 'finally'), 'finally als Schlüsselwort');
+  Offers(cInner + '    fin', 'finally');
+  Offers(cInner + '    ex', 'except');
+  // Das innere try ist abgeschlossen, das äußere hat noch keinen finally-Teil.
+  Offers(cClosed + '    fin', 'finally');
+  Offers(cClosed + '    ex', 'except');
+end;
+
+procedure TCompletionTypingSituationsTests.S4FinallyIsNotOfferedBehindTheFinallyPart;
+
+  procedure Lacks(const ATyped: string);
+  var
+    mReply: TJSONObject;
+  begin
+    mReply := AskBody(ATyped + 'fin');
+    Assert.AreEqual(-1, ReplyIndexOf(mReply, 'finally'),
+      WhereBody(ATyped + 'fin') + ': kein finally; ' + ReplyHead(mReply, cShown));
+    mReply := AskBody(ATyped + 'ex');
+    Assert.AreEqual(-1, ReplyIndexOf(mReply, 'except'),
+      WhereBody(ATyped + 'ex') + ': kein except; ' + ReplyHead(mReply, cShown));
+  end;
+
+begin
+  Lacks(cS4Line4 + '    ');
+  // Ein begin im try-Teil: finally gehört erst hinter dessen end.
+  Lacks('  try' + cEol + '    begin' + cEol + '    ');
 end;
 
 procedure TCompletionTypingSituationsTests.S4InstanceDotOffersTheMembersOfTheList;
@@ -1590,18 +1577,37 @@ begin
   Check(cS4FreeDot);
 end;
 
-procedure TCompletionTypingSituationsTests.S4TodayPostfixTemplatesFollowTheMembersOfTheList;
-const
-  cToday = 'Create Destroy Add Clear Sort CaseSensitive Count Sorted Free FreeInstance ClassName ToString ' +
-    'tryf ifa notnil nil free var';
+procedure TCompletionTypingSituationsTests.S4TryfTemplateIsOfferedForTr;
 var
   mReply: TJSONObject;
+  mIndex, mTemplate: Integer;
 begin
   mReply := AskBody(cS4Dot, '.');
-  Assert.AreEqual(cToday, ReplyNames(mReply, MaxInt), 'im try-Block');
-  Assert.AreEqual('postfix', TextOf(ReplyItem(mReply, 'tryf'), 'data.action'), 'tryf ist eine Postfix-Vorlage');
-  mReply := AskBody(cS4FreeDot, '.');
-  Assert.AreEqual(cToday, ReplyNames(mReply, MaxInt), 'im finally-Teil');
+  Assert.AreEqual('', FirstOfKind(mReply, cKindSnippet), 'nach dem Punkt nur Member; ' + ReplyHead(mReply, cShown));
+  mReply := AskBody(cS4Dot + 'tr');
+  mTemplate := ReplyIndexOf(mReply, 'tryf');
+  Assert.IsTrue(mTemplate >= 0, WhereBody(cS4Dot + 'tr') + ': tryf; ' + ReplyHead(mReply, cShown));
+  Assert.AreEqual('postfix', TextOf(ItemAt(mReply, mTemplate), 'data.action'), 'tryf ist eine Postfix-Vorlage');
+  Assert.AreEqual(-1, ReplyIndexOf(mReply, 'free'), 'free beginnt nicht mit tr; ' + ReplyHead(mReply, cShown));
+  for mIndex := mTemplate + 1 to ReplyCount(mReply) - 1 do
+  begin
+    Assert.AreEqual(cKindSnippet, ReplyKind(mReply, mIndex),
+      'kein Member hinter der Vorlage: ' + ReplyLabel(mReply, mIndex) + '; ' + ReplyHead(mReply, cShown));
+  end;
+end;
+
+procedure TCompletionTypingSituationsTests.S4FreePrecedesTheFreeTemplateForFr;
+var
+  mReply: TJSONObject;
+  mTemplate: Integer;
+begin
+  mReply := AskBody(cS4Fr);
+  Assert.AreEqual('Free', ReplyLabel(mReply, 0), WhereBody(cS4Fr) + ': ' + ReplyHead(mReply, cShown));
+  mTemplate := ReplyIndexOf(mReply, 'free');
+  Assert.IsTrue(mTemplate > 0, 'die Vorlage free ist da; ' + ReplyHead(mReply, cShown));
+  Assert.AreEqual('postfix', TextOf(ItemAt(mReply, mTemplate), 'data.action'), 'free ist eine Postfix-Vorlage');
+  Assert.IsTrue(mTemplate > ReplyIndexOf(mReply, 'FreeInstance'),
+    'FreeInstance passt ebenso gut und steht vor der Vorlage; ' + ReplyHead(mReply, cShown));
 end;
 
 procedure TCompletionTypingSituationsTests.S4AddLeadsForAd;
@@ -1621,6 +1627,57 @@ begin
   Assert.AreEqual('Free', ReplyLabel(mReply, 0), WhereBody(cS4Fr) + ': ' + ReplyHead(mReply, cShown));
   Assert.AreEqual('Free', InsertedText(ReplyItem(mReply, 'Free')), 'Einfügetext');
   Assert.IsFalse(Flag(ReplyItem(mReply, 'Free'), 'data.parameters'), 'Routine ohne Parameter');
+end;
+
+procedure TCompletionTypingSituationsTests.S4ClassTypeOfTheTargetLeadsAfterTheAssignment;
+const
+  cTyped = '  sl := T';
+var
+  mReply: TJSONObject;
+begin
+  mReply := AskBody(cTyped);
+  Assert.AreEqual('TStringList', ReplyLabel(mReply, 0), WhereBody(cTyped) + ': ' + ReplyHead(mReply, cShown));
+  Assert.IsTrue(Fits(ReplyItem(mReply, 'TStringList')), 'TStringList passt zu TStringList');
+  Assert.IsFalse(Fits(ReplyItem(mReply, 'TStrings')), 'der Vorfahr TStrings passt nicht');
+end;
+
+procedure TCompletionTypingSituationsTests.S4DescendantOfTheTargetTypeFits;
+var
+  mMarked: string;
+  mReply: TJSONObject;
+begin
+  mMarked := TSituationServer.Report(cS5UsesClasses, '', '', '  Lines: TStrings;' + cEol, BodyLine('Lines := T'));
+  mReply := Ask(cReportFile, mMarked);
+  Assert.IsTrue(Fits(ReplyItem(mReply, 'TStrings')), 'TStrings passt; ' + ReplyHead(mReply, cShown));
+  Assert.IsTrue(Fits(ReplyItem(mReply, 'TStringList')), 'der Nachfahr TStringList passt; ' +
+    ReplyHead(mReply, cShown));
+  Assert.IsFalse(Fits(ReplyItem(mReply, 'TStringStream')), 'TStringStream passt nicht');
+  Assert.IsFalse(Fits(ReplyItem(mReply, 'TReport')), 'TReport passt nicht');
+  Assert.IsTrue(Fits(ItemAt(mReply, 0)), Where(mMarked) + ': der erste Eintrag passt; ' + ReplyHead(mReply, cShown));
+  Assert.IsTrue(LastFitting(mReply) < FirstUnfitting(mReply),
+    Format('%s: passende vor den übrigen (letzter passender an %d, erster anderer an %d); %s', [
+    Where(mMarked), LastFitting(mReply), FirstUnfitting(mReply), ReplyHead(mReply, cShown)]));
+end;
+
+procedure TCompletionTypingSituationsTests.S4NoTypeFitsATargetThatIsNoClass;
+
+  procedure Check(const ATyped: string);
+  var
+    mMarked: string;
+    mReply: TJSONObject;
+  begin
+    mMarked := TSituationServer.Report(cS5UsesClasses, '', '', '', BodyLine(ATyped));
+    mReply := Ask(cReportFile, mMarked);
+    Assert.IsNotNull(ReplyItem(mReply, 'TReport'), Where(mMarked) + ': TReport angeboten; ' +
+      ReplyHead(mReply, cShown));
+    Assert.IsFalse(Fits(ReplyItem(mReply, 'TReport')), Where(mMarked) + ': TReport passt nicht');
+    Assert.IsFalse(Fits(ReplyItem(mReply, 'TStringList')), Where(mMarked) + ': TStringList passt nicht');
+    Assert.IsFalse(Fits(ReplyItem(mReply, 'TStringLayout')), Where(mMarked) + ': TStringLayout passt nicht');
+  end;
+
+begin
+  Check('Total := T');
+  Check('FTitle := T');
 end;
 
 { S5 }
@@ -1685,43 +1742,15 @@ begin
   Assert.IsTrue(HasMoreEdits(ReplyItem(mReply, 'TStringList')), 'TStringList braucht den uses-Eintrag');
 end;
 
-procedure TCompletionTypingSituationsTests.S5EntriesOfUnusedUnitsStandBehindTheValidOnes;
-
-  procedure Check(const AWord: string);
-  var
-    mReply: TJSONObject;
-    mMarked: string;
-  begin
-    mMarked := TSituationServer.Report(cS5UsesDialogs, '', cS5UsesSysUtils, '', BodyLine(AWord));
-    mReply := Ask(cReportFile, mMarked);
-    Assert.IsTrue(FirstWithMoreEdits(mReply) < ReplyCount(mReply),
-      Where(mMarked) + ': es gibt Einträge mit uses-Eintrag; ' + ReplyHead(mReply, cShown));
-    Assert.IsTrue(LastWithoutMoreEdits(mReply) < FirstWithMoreEdits(mReply),
-      Format('%s: gültige vor denen mit uses-Eintrag (letzter gültiger an %d, erster mit uses-Eintrag an %d); %s',
-      [Where(mMarked), LastWithoutMoreEdits(mReply), FirstWithMoreEdits(mReply), ReplyHead(mReply, cShown)]));
-  end;
-
-var
-  mReply: TJSONObject;
-begin
-  Check('TS');
-  Check('TStr');
-  Check('TStringL');
-  mReply := FReply;
-  Assert.IsTrue(ReplyIndexOf(mReply, 'TStringLayout') < ReplyIndexOf(mReply, 'TStringList'),
-    'TStringLayout vor TStringList; ' + ReplyHead(mReply, cShown));
-  Assert.AreEqual('TStringLayout', ReplyLabel(mReply, 0), ReplyHead(mReply, cShown));
-end;
-
-procedure TCompletionTypingSituationsTests.S5TodayPrefixHitsOfUnusedUnitsPrecedeValidFuzzyHits;
+procedure TCompletionTypingSituationsTests.S5PrefixHitsOfUnusedUnitsPrecedeValidFuzzyHits;
 const
-  cToday = 'TStringLayout TStrings TSQLQuery TStringList TStringStream ToString IntToStr TFormatSettings ' +
+  cOrder = 'TStringLayout TStrings TSQLQuery TStringList TStringStream ToString IntToStr TFormatSettings ' +
     'TDataSet SetString ShortString PShortString FileExists';
 var
   mReply: TJSONObject;
 begin
   mReply := Ask(cReportFile, TSituationServer.Report(cS5UsesDialogs, '', cS5UsesSysUtils, '', BodyLine('TS')));
-  Assert.AreEqual(cToday, ReplyNames(mReply, MaxInt), 'bei TS');
+  Assert.AreEqual(cOrder, ReplyNames(mReply, MaxInt), 'bei TS');
   Assert.IsTrue(HasMoreEdits(ReplyItem(mReply, 'TStrings')), 'TStrings braucht den uses-Eintrag');
   Assert.IsFalse(HasMoreEdits(ReplyItem(mReply, 'ToString')), 'ToString gilt ohne Zutun');
   Assert.IsFalse(HasMoreEdits(ReplyItem(mReply, 'TFormatSettings')), 'TFormatSettings gilt ohne Zutun');
@@ -1829,15 +1858,61 @@ begin
     '"');
 end;
 
-procedure TCompletionTypingSituationsTests.S5TodayTypeOfAnImplementationUnitIsMissingInTheInterface;
+procedure TCompletionTypingSituationsTests.S5TypeOfAnImplementationUnitIsOfferedInTheInterface;
 var
-  mReply: TJSONObject;
+  mReply, mItem: TJSONObject;
 begin
   mReply := Ask(cReportFile, TSituationServer.Report(cS5UsesDialogs, FieldLine('TStringL'), cS5UsesClasses, '', ''));
-  Assert.AreEqual('TStringLayout', ReplyNames(mReply, MaxInt), 'Feld im interface-Teil');
+  mItem := ReplyItem(mReply, 'TStringList');
+  Assert.IsNotNull(mItem, 'Feld im interface-Teil: TStringList angeboten; ' + ReplyHead(mReply, cShown));
+  Assert.AreEqual('System.Classes (uses ergänzen)', TextOf(mItem, 'detail'), 'detail wie bei fremder Unit');
+  Assert.AreEqual(2, TJSONArray(mItem.GetValue('additionalTextEdits')).Count,
+    'Eintrag oben, Streichen unten: ' + Esc(MoreEditsText(mItem)));
+  Assert.IsTrue(ReplyIndexOf(mReply, 'TStringLayout') < ReplyIndexOf(mReply, 'TStringList'),
+    'der gültige Typ davor; ' + ReplyHead(mReply, cShown));
   // Im Rumpf, wo die Unit gilt, kommt der Typ ohne uses-Eintrag.
   mReply := Ask(cReportFile, TSituationServer.Report(cS5UsesDialogs, '', cS5UsesClasses, '', BodyLine('TStringL')));
   Assert.IsTrue(ReplyIndexOf(mReply, 'TStringList') >= 0, 'im Rumpf angeboten; ' + ReplyHead(mReply, cShown));
+  Assert.IsFalse(HasMoreEdits(ReplyItem(mReply, 'TStringList')), 'im Rumpf ohne uses-Eintrag');
+end;
+
+procedure TCompletionTypingSituationsTests.S5MovingKeepsTheOtherUnitsOfTheImplementation;
+
+  procedure Check(const AImplementationUses, AExpected, AHow: string);
+  var
+    mMarked, mAfter: string;
+  begin
+    mMarked := TSituationServer.Report(cS5UsesDialogs, FieldLine('TStringL'), AImplementationUses, '', '');
+    Ask(cReportFile, mMarked);
+    mAfter := AfterAccepting(mMarked, 'TStringList');
+    Assert.AreEqual(cDialogsUnit + ', ' + cClassesUnit, UsesOf(mAfter, False), AHow + ': interface-Teil');
+    Assert.AreEqual(AExpected, UsesOf(mAfter, True), AHow + ': implementation-Teil');
+    Assert.AreEqual(1, WordCount(mAfter, cClassesUnit), AHow + ': genau einmal');
+  end;
+
+begin
+  Check('uses' + cEol + '  System.Classes,' + cEol + '  System.SysUtils;' + cEol + cEol, cSysUtilsUnit, 'erste');
+  Check('uses' + cEol + '  Vcl.Forms,' + cEol + '  System.Classes,' + cEol + '  System.SysUtils;' + cEol + cEol,
+    'Vcl.Forms, ' + cSysUtilsUnit, 'mittlere');
+  Check('uses System.SysUtils, System.Classes;' + cEol + cEol, cSysUtilsUnit, 'letzte, einzeilig');
+end;
+
+procedure TCompletionTypingSituationsTests.S5UnitInAClauseWithDirectivesIsMarked;
+const
+  cGuarded = 'uses' + cEol + '  {$IFDEF MSWINDOWS}' + cEol + '  System.Classes,' + cEol + '  {$ENDIF}' + cEol +
+    '  System.SysUtils;' + cEol + cEol;
+var
+  mMarked, mAfter: string;
+  mItem: TJSONObject;
+begin
+  mMarked := TSituationServer.Report(cS5UsesDialogs, FieldLine('TStringL'), cGuarded, '', '');
+  mItem := ReplyItem(Ask(cReportFile, mMarked), 'TStringList');
+  Assert.IsNotNull(mItem, 'TStringList angeboten; ' + ReplyHead(FReply, cShown));
+  Assert.AreEqual('System.Classes (steht im implementation-uses)', TextOf(mItem, 'detail'), 'Kennzeichen');
+  Assert.AreEqual(1, TJSONArray(mItem.GetValue('additionalTextEdits')).Count, 'nur der Eintrag oben');
+  mAfter := AfterAccepting(mMarked, 'TStringList');
+  Assert.IsTrue(ListsUnit(UsesOf(mAfter, False), cClassesUnit), 'System.Classes im interface-Teil');
+  Assert.IsTrue(mAfter.Contains(cGuarded), 'Klausel des implementation-Teils unberührt');
 end;
 
 procedure TCompletionTypingSituationsTests.S5MeasuredTheUsesEntryAlwaysCarriesCarriageReturns;
@@ -1931,7 +2006,7 @@ begin
   FServer.Settings := mSettings;
   mReply := Ask(cReportFile, TSituationServer.Report('uses' + cEol + '  System.SysUtils, Sys' + cCursor + cEol +
     cEol, '', '', '', ''));
-  Assert.AreEqual('System System.Classes System.SysUtils', ReplyNames(mReply, MaxInt), ReplyHead(mReply, cShown));
+  Assert.AreEqual('System.Classes System.SysUtils', ReplyNames(mReply, MaxInt), ReplyHead(mReply, cShown));
 end;
 
 procedure TCompletionTypingSituationsTests.S5ImplementationUsesOffersNoUnitOfTheInterface;
@@ -1944,32 +2019,38 @@ begin
   Assert.IsTrue(ReplyIndexOf(mReply, cSysUtilsUnit) >= 0, 'System.SysUtils weiter dabei');
 end;
 
-procedure TCompletionTypingSituationsTests.S5TodayImplementationUsesOffersTheUnitOfTheInterface;
-const
-  cToday = 'System.Classes System.SysUtils System';
+procedure TCompletionTypingSituationsTests.S5InterfaceUsesOffersTheUnitOfTheImplementationWithHint;
 var
   mReply: TJSONObject;
 begin
-  mReply := Ask(cReportFile, TSituationServer.Report(cS5UsesClasses, '', UsesLine('Sys'), '', ''));
-  Assert.AreEqual(cToday, ReplyNames(mReply, MaxInt), 'implementation-Teil');
-  Assert.AreEqual('interface', TextOf(ReplyItem(mReply, cClassesUnit), 'data.usesElsewhere'),
-    'System.Classes: Hinweis auf den interface-Teil');
-  Assert.AreEqual('', TextOf(ReplyItem(mReply, cSysUtilsUnit), 'data.usesElsewhere'), 'System.SysUtils: ohne Hinweis');
-  // Umgekehrt: im interface-Teil getippt, die Unit steht im implementation-Teil.
   mReply := Ask(cReportFile, TSituationServer.Report(UsesLine('Sys'), '', cS5UsesClasses, '', ''));
-  Assert.AreEqual(cToday, ReplyNames(mReply, MaxInt), 'interface-Teil');
+  Assert.AreEqual('System.Classes System.SysUtils', ReplyNames(mReply, MaxInt), ReplyHead(mReply, cShown));
   Assert.AreEqual('implementation', TextOf(ReplyItem(mReply, cClassesUnit), 'data.usesElsewhere'),
     'System.Classes: Hinweis auf den implementation-Teil');
+  Assert.AreEqual('', TextOf(ReplyItem(mReply, cSysUtilsUnit), 'data.usesElsewhere'), 'System.SysUtils: ohne Hinweis');
 end;
 
-procedure TCompletionTypingSituationsTests.S5MeasuredUsesClauseOffersTheUnitSystem;
+procedure TCompletionTypingSituationsTests.S5UsesClauseNeverOffersSystem;
+
+  procedure Check(const AMarked, AHow: string);
+  var
+    mReply: TJSONObject;
+  begin
+    mReply := Ask(cReportFile, AMarked);
+    Assert.AreEqual(-1, ReplyIndexOf(mReply, 'System'), AHow + ': ohne System; ' + ReplyHead(mReply, cShown));
+    Assert.AreEqual(-1, ReplyIndexOf(mReply, 'SysInit'), AHow + ': ohne SysInit; ' + ReplyHead(mReply, cShown));
+    Assert.AreEqual('System.Classes System.SysUtils', ReplyNames(mReply, MaxInt), AHow);
+  end;
+
 var
-  mReply: TJSONObject;
+  mSettings: TCompletionSettings;
 begin
-  mReply := Ask(cReportFile, TSituationServer.Report(UsesLine('Sys'), '', '', '', ''));
-  Assert.AreEqual('System.Classes System.SysUtils System', ReplyNames(mReply, MaxInt), ReplyHead(mReply, cShown));
-  Assert.AreEqual('library', TextOf(ReplyItem(mReply, 'System'), 'data.usesGroup'), 'Gruppe von System');
-  Assert.AreEqual('rtl', TextOf(ReplyItem(mReply, cClassesUnit), 'data.usesGroup'), 'Gruppe von System.Classes');
+  Check(TSituationServer.Report(UsesLine('Sys'), '', '', '', ''), 'interface-Teil');
+  Check(TSituationServer.Report('', '', UsesLine('Sys'), '', ''), 'implementation-Teil');
+  mSettings := TCompletionSettings.Default;
+  mSettings.UsesDetails := False;
+  FServer.Settings := mSettings;
+  Check(TSituationServer.Report(UsesLine('Sys'), '', '', '', ''), 'completion.usesDetails aus');
 end;
 
 initialization

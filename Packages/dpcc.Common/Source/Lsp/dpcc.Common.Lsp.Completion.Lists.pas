@@ -65,6 +65,7 @@ uses
   System.StrUtils,
   System.Math,
   System.Generics.Collections,
+  dpcc.Common.Pascal.Contract,
   dpcc.Common.Rules.Contract,
   dpcc.Common.Editing.Contract,
   dpcc.Common.Editing.UsesClause,
@@ -113,6 +114,8 @@ type
     procedure AddScope;
     procedure AddImports;
     procedure AddNamed;
+    /// <summary>KeywordsAt; finally und except nur im offenen Teil eines try (InOpenTryPart).</summary>
+    function Keywords: TArray<string>;
     function Finish: TCompletionItems;
   public
     constructor Create(ARequest: TCompletionRequest; const APostfix: TPostfixOptions;
@@ -143,6 +146,58 @@ begin
     for mWord in cTypeKeywords do
     begin
       Result := Result + [mWord];
+    end;
+  end;
+end;
+
+/// <summary>Steht APosition direkt im Anweisungsteil eines offenen try, das noch keinen finally- bzw. except-Teil
+/// hat? Rückwärts über die Token vor dem Wort am Cursor, auch bei unfertigem Text: Abgeschlossene Blöcke (… end,
+/// repeat … until) zählen nicht, so gilt bei geschachtelten try das innerste offene. Ein offenes begin, case, asm
+/// oder repeat davor, ein finally bzw. except des innersten offenen try und der Anfang eines initialization- bzw.
+/// finalization-Teils heißen nein.</summary>
+function InOpenTryPart(const ATokens: TArray<TPascalToken>; const APosition: TTextPosition): Boolean;
+var
+  mIndex, mDepth: Integer;
+  mToken: TPascalToken;
+begin
+  Result := False;
+  mIndex := High(ATokens);
+  while (mIndex >= 0) and (ComparePositions(ATokens[mIndex].StartPos, APosition) >= 0) do
+  begin
+    Dec(mIndex);
+  end;
+  // Das Wort am Cursor zählt nicht mit: "fin" ebenso wie das ganz getippte "finally".
+  if (mIndex >= 0) and (ATokens[mIndex].Kind in [TPascalTokenKind.Identifier, TPascalTokenKind.Keyword]) and
+    (ComparePositions(APosition, ATokens[mIndex].EndPos) <= 0) then
+  begin
+    Dec(mIndex);
+  end;
+  mDepth := 0;
+  while mIndex >= 0 do
+  begin
+    mToken := ATokens[mIndex];
+    Dec(mIndex);
+    if mToken.Kind <> TPascalTokenKind.Keyword then
+    begin
+      Continue;
+    end;
+    if mToken.IsKeyword('end') or mToken.IsKeyword('until') then
+    begin
+      Inc(mDepth);
+    end
+    else if mToken.IsKeyword('try') or mToken.IsKeyword('begin') or mToken.IsKeyword('case') or
+      mToken.IsKeyword('asm') or mToken.IsKeyword('repeat') then
+    begin
+      if mDepth = 0 then
+      begin
+        Exit(mToken.IsKeyword('try'));
+      end;
+      Dec(mDepth);
+    end
+    else if (mDepth = 0) and (mToken.IsKeyword('finally') or mToken.IsKeyword('except') or
+      mToken.IsKeyword('initialization') or mToken.IsKeyword('finalization')) then
+    begin
+      Exit;
     end;
   end;
 end;
@@ -286,6 +341,11 @@ begin
     for mUnit in mUnits do
     begin
       mNames.AddOrSetValue(UpperCase(mUnit.UnitName), True);
+      // S5: System und SysInit nie, auch in der schlichten Liste.
+      if TCompletionUses.AlwaysUsed(mUnit.UnitName) then
+      begin
+        Continue;
+      end;
       if not mExclude.ExcludesUnit(mUnit.UnitName) or TUsesClauses.IsUsed(mUsed, mUnit.UnitName, mNamespaces) then
       begin
         FCollector.Add(mUnit.UnitName, mUnit.FileName, cKindModule, Default(TResolvedSymbol));
@@ -294,8 +354,8 @@ begin
     // S3: dazu die Units nur als .dcu.
     for mCompiled in TCompletionUses.CompiledOnly(FRequest, mNames) do
     begin
-      if not mExclude.ExcludesUnit(mCompiled.UnitName) or
-        TUsesClauses.IsUsed(mUsed, mCompiled.UnitName, mNamespaces) then
+      if not TCompletionUses.AlwaysUsed(mCompiled.UnitName) and (not mExclude.ExcludesUnit(mCompiled.UnitName) or
+        TUsesClauses.IsUsed(mUsed, mCompiled.UnitName, mNamespaces)) then
       begin
         FCollector.Add(mCompiled.UnitName, mCompiled.FileName, cKindModule, Default(TResolvedSymbol));
       end;
@@ -452,7 +512,7 @@ begin
     FCollector.AddFromOtherUnits(ExceptionImportNames(FRequest, FContext));
   end;
   FCollector.AddUnavailable;
-  FCollector.AddKeywords(KeywordsAt(FContext));
+  FCollector.AddKeywords(Keywords);
 end;
 
 procedure TListBuilder.AddNamed;
@@ -470,7 +530,7 @@ begin
     // Klassenkopf, hinter einem Routinenkopf, in einer property-Deklaration: Dort gilt kein Bezeichner, also auch
     // keiner aus nicht eingebundenen Units, nur die Wörter der Stelle (hinter read bzw. write ist es keine solche
     // Stelle, die Felder und Methoden kommen dort weiter).
-    FCollector.AddKeywords(KeywordsAt(FContext));
+    FCollector.AddKeywords(Keywords);
   end
   else
   begin
@@ -479,18 +539,46 @@ begin
   end;
 end;
 
+function TListBuilder.Keywords: TArray<string>;
+var
+  mWords: TArray<string>;
+  mWord: string;
+  mInTry: Boolean;
+begin
+  mWords := KeywordsAt(FContext);
+  if (IndexText('finally', mWords) < 0) and (IndexText('except', mWords) < 0) then
+  begin
+    Exit(mWords);
+  end;
+  // finally und except nur, wo sie das offene try fortsetzen, nicht etwa in der ersten Zeile eines Rumpfs.
+  mInTry := (FRequest.Tree <> nil) and InOpenTryPart(FRequest.Tree.Tokens, FRequest.Position);
+  Result := nil;
+  for mWord in mWords do
+  begin
+    if mInTry or not MatchText(mWord, ['finally', 'except']) then
+    begin
+      Result := Result + [mWord];
+    end;
+  end;
+end;
+
 function TListBuilder.Finish: TCompletionItems;
 var
   mPostfix: TArray<TCompletionItem>;
+  mWithheld: Boolean;
 begin
-  // Postfix-Vorlagen stehen immer hinter den echten Mitgliedern.
+  // Postfix-Vorlagen stehen immer hinter den echten Mitgliedern, und erst ab einem getippten Anfang. Hält das
+  // Vorlagen zurück, ist die Liste unvollständig: Der Editor fragt beim Weitertippen neu ("sl.tr" bringt tryf).
   mPostfix := nil;
+  mWithheld := False;
   if (FContext.Kind = TCompletionContextKind.Member) and FPostfix.Enabled and (FRequest.Text <> '') then
   begin
     mPostfix := TCompletionPostfix.Items(FRequest, FContext, FCandidates, FPostfix);
+    mWithheld := TCompletionPostfix.Withheld(FRequest, FContext, FCandidates, FPostfix);
   end;
   Result := Default(TCompletionItems);
   Result.Items := FCollector.Finish(Result.Incomplete);
+  Result.Incomplete := Result.Incomplete or mWithheld;
   if FContext.Generic then
   begin
     Result.Items := TCompletionGenerics.Apply(FRequest, FContext, FGenericOwner, Result.Items);

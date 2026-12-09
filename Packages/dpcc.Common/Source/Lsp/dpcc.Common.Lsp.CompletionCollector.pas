@@ -5,7 +5,9 @@
 // Name, Detail, Art, Strafpunkten und dem aufgelösten Symbol; Quelle und Merkmale kommen aus dem Symbol,
 // nicht aus geteiltem Zustand. Bewertet wird nach Treffer (unscharf oder Anfang), Strafpunkten für die
 // Gruppen (eingebunden, Schlüsselwörter, Projekt-Import, Bibliotheks-Import, nicht verfügbar), dann nach
-// Reihenfolge der Gültigkeitsbereiche; passende Einträge zum erwarteten Typ (#417) kommen zuerst. An Typ-Stellen
+// Reihenfolge der Gültigkeitsbereiche; passende Einträge zum erwarteten Typ (#417) kommen zuerst. In Anweisungen
+// mit getipptem Anfang gilt davor die Regel der Vorauswahl im Plugin (MarkLeads): das Schlüsselwort, das an der
+// Stelle folgt, vor allem; eigener Bereich vor anderen Units; ab zwei Zeichen die Schreibweise. An Typ-Stellen
 // stehen gebräuchliche Grundtypen (Integer, string, Boolean …) vor gleich guten Treffern (TCompletionCommonTypes).
 // Gestaffelt (#616) gibt SendStage den bisherigen Stand an den Aufrufer weiter.
 // Ausschlussliste (T6, completion.exclude): Was nur über einen neuen uses-Eintrag erreichbar wäre (Importe, IDE-Typen,
@@ -87,6 +89,9 @@ type
     Item: TCompletionItem;
     Score: Integer;
     Order: Integer;
+    /// <summary>Stufe der Reihenfolge in Anweisungen (TCompletionCollector.MarkLeads), kleiner zuerst; 0, wo die
+    /// Regel nicht gilt. Geht vor Score.</summary>
+    Lead: Integer;
   end;
 
   TScoredItemComparer = class(TInterfacedObject, IComparer<TScoredItem>)
@@ -203,6 +208,14 @@ type
     /// <summary>Vorfahrenkette passend zum Vorfilter: raise/on bzw. Attributklammer wie in TListBuilder.Build;
     /// nil an anderen Stellen.</summary>
     function Ancestry: TCompletionAncestry;
+    /// <summary>Reihenfolge in Anweisungen mit getipptem Anfang (TScoredItem.Lead), wie die Vorauswahl im Plugin:
+    /// vorzuwählende Schlüsselwörter der Stelle (Preselect) vor allem; dann der genaue Treffer; dann Namen, die mit
+    /// dem Getippten beginnen, die des eigenen Bereichs (lokal, Parameter, Self, eigene Unit, with) vor denen
+    /// anderer Units; ab zwei Zeichen zuerst die mit gleicher Schreibweise, dahinter ein Schlüsselwort der Stelle,
+    /// das genau so beginnt, dann die übrigen Anfänge; zuletzt alles andere (unscharfe Treffer, Importe, nicht
+    /// verfügbare). Bei einem Buchstaben zählt die Schreibweise nicht ("t": Tag vor test). Sonst Lead 0 für alle.
+    /// </summary>
+    procedure MarkLeads;
     function TakeStage(AStaged: Boolean): TArray<TCompletionItem>;
     /// <summary>Höchstzahl der Einträge der Antwort: auf Stufe 2 (K5) großzügiger.</summary>
     function MaxItems: Integer;
@@ -255,7 +268,9 @@ type
     /// Units (#456) mit uses-Eintrag, hinter den übrigen Mitgliedern.</summary>
     procedure AddHelpersFromOtherUnits(const ATypes: TArray<TResolvedSymbol>);
     /// <summary>Schlüsselwörter (#31) mit PenaltyKeyword; am Anfang einer Deklaration (DeclarationStart des
-    /// Kontexts) tragen die, deren Name mit dem Getippten beginnt, Preselect.</summary>
+    /// Kontexts) und in Anweisungen die Wörter, die an der Stelle folgen (LeadWords), tragen Preselect, wenn ihr
+    /// Name mit dem Getippten beginnt. Ein Wort, das so beginnt und einen Wert des erwarteten Typs einleitet
+    /// (not bei Boolean), passt zu ihm (Fits).</summary>
     procedure AddKeywords(const AWords: TArray<string>);
     /// <summary>Namen des eigenen Bereichs, die gleichnamige Deklarationen aus uses verdecken (#488): vor dem
     /// Senden der ersten Stufe vermerken, die zweite bringt diese Namen nicht mehr.</summary>
@@ -366,11 +381,12 @@ uses
 
 type
   /// <summary>Texte der Unit in beiden Sprachen (#1458).</summary>
-  TCompletionCollectorText = (AddToUses);
+  TCompletionCollectorText = (AddToUses, InImplementationUses);
 
 const
   cTexts: array[TCompletionCollectorText] of TDpccText = (
-    (De: ' (uses ergänzen)'; En: ' (add to uses)'));
+    (De: ' (uses ergänzen)'; En: ' (add to uses)'),
+    (De: ' (steht im implementation-uses)'; En: ' (in implementation uses)'));
 
 const
   // Kürzel über Wortanfänge (#882): zwischen Anfang (TFuzzyMatch, ab etwa 3000) und Teilwort (höchstens
@@ -414,8 +430,12 @@ end;
 
 function TScoredItemComparer.Compare(const Left, Right: TScoredItem): Integer;
 begin
-  // Höhere Punktzahl zuerst, sonst Reihenfolge der Gültigkeitsbereiche.
-  if Left.Score <> Right.Score then
+  // Stufe in Anweisungen (Lead) zuerst, dann höhere Punktzahl, sonst Reihenfolge der Gültigkeitsbereiche.
+  if Left.Lead <> Right.Lead then
+  begin
+    Result := Left.Lead - Right.Lead;
+  end
+  else if Left.Score <> Right.Score then
   begin
     Result := Right.Score - Left.Score;
   end
@@ -735,6 +755,76 @@ begin
   ACollector.FDescends.AddOrSetValue(mKey, Result);
 end;
 
+const
+  /// <summary>Grenze für den Weg über die Vorfahren in ClassTypeFits.</summary>
+  cMaxClassDepth = 32;
+
+/// <summary>Erwartet ist eine Klasse ("L := |" mit L: TList&lt;Integer&gt;): Passt die Klasse AType als
+/// Konstruktoraufruf "AType.Create"? Ja, wenn sie die erwartete Klasse ist oder von ihr abstammt, soweit der Server
+/// die Vorfahren kennt. Andere Typen (Records, Aufzählungen, eingebaute Typen) passen nie: Bei string, Integer und
+/// Co. ist der Typ selbst kein Wert. Je Klasse einmal entschieden (FDescends), auch für die Vorfahren auf dem Weg.
+/// </summary>
+function ClassTypeFits(ACollector: TCompletionCollector; const AType: TResolvedSymbol): Boolean;
+var
+  mTarget, mCurrent, mNext: TResolvedSymbol;
+  mVisited: TArray<string>;
+  mKey: string;
+  mDepth: Integer;
+begin
+  if AType.SymbolKind <> TIndexSymbolKind.ClassType then
+  begin
+    Exit(False);
+  end;
+  if PlainType(AType.Name) = PlainType(ACollector.FExpected) then
+  begin
+    Exit(True);
+  end;
+  // Von TObject stammt jede Klasse ab: Das sortiert nichts, nur TObject selbst passt.
+  if (ACollector.FRequest.Tree = nil) or (PlainType(ACollector.FExpected) = 'tobject') then
+  begin
+    Exit(False);
+  end;
+  // Die erwartete Klasse einmal auflösen; ist sie keine Klasse, passt kein Typ.
+  if not ACollector.FDescends.TryGetValue('class:', Result) then
+  begin
+    mTarget := ACollector.FRequest.Resolver.ResolveChain(ACollector.FRequest.Tree, ACollector.FRequest.FileName,
+      ACollector.FExpected.Split(['.']), ACollector.FContext.Offset);
+    Result := mTarget.Found and mTarget.IsType and (mTarget.SymbolKind = TIndexSymbolKind.ClassType);
+    ACollector.FDescends.Add('class:', Result);
+    if Result then
+    begin
+      ACollector.FDescends.AddOrSetValue('class:' + LowerCase(mTarget.QualifiedName + '@' + mTarget.UnitName),
+        True);
+    end;
+  end;
+  if not Result then
+  begin
+    Exit;
+  end;
+  // Über die Vorfahren bis zur erwarteten Klasse, einer schon entschiedenen oder dem Ende der Kette.
+  Result := False;
+  mVisited := nil;
+  mCurrent := AType;
+  for mDepth := 0 to cMaxClassDepth do
+  begin
+    mKey := 'class:' + LowerCase(mCurrent.QualifiedName + '@' + mCurrent.UnitName);
+    if ACollector.FDescends.TryGetValue(mKey, Result) then
+    begin
+      Break;
+    end;
+    mVisited := mVisited + [mKey];
+    if not ACollector.FRequest.Resolver.AncestorOf(mCurrent, mNext) then
+    begin
+      Break;
+    end;
+    mCurrent := mNext;
+  end;
+  for mKey in mVisited do
+  begin
+    ACollector.FDescends.AddOrSetValue(mKey, Result);
+  end;
+end;
+
 function TCompletionCollector.MemberFits(const AMember: TResolvedSymbol): Boolean;
 var
   mTypeText: string;
@@ -747,7 +837,8 @@ begin
   end
   else if AMember.IsType then
   begin
-    Exit(False);
+    // Typen nur bei erwarteter Klasse: der Konstruktoraufruf über den Typ.
+    Exit(ClassTypeFits(Self, AMember));
   end
   else
   begin
@@ -2016,9 +2107,40 @@ begin
   Result := '<' + Result + '>';
 end;
 
-/// <summary>Eintrag für ASymbol aus AUnitInfo mit dem uses-Eintrag AEdit; False, wenn er nicht passt.</summary>
+/// <summary>uses-Änderungen für AUnitName an der Stelle des Collectors (#180) und das Detail dazu ("Unit (uses
+/// ergänzen)"); False ohne Stelle für den Eintrag. S5: Steht die Unit nur im uses des implementation-Teils und wird
+/// im interface-Teil getippt, gilt sie dort nicht: Sie kommt ins uses des interface-Teils und fällt aus dem des
+/// implementation-Teils heraus (eine Unit in beiden übersetzt nicht). Ist das Streichen nicht sicher (Liste mit
+/// Direktiven oder //-Kommentaren), bleibt es bei der Ergänzung, und das Detail sagt "steht im
+/// implementation-uses".</summary>
+function UsesEditsFor(ACollector: TCompletionCollector; const AUnitName: string; out AEdits: TArray<TRuleEdit>;
+  out ADetail: string): Boolean;
+var
+  mAdd, mRemove: TRuleEdit;
+begin
+  AEdits := nil;
+  ADetail := AUnitName + cTexts[TCompletionCollectorText.AddToUses].Text;
+  // Fest #13#10 wie bisher (eigener Befund: uses-Eintrag in LF-Dateien, siehe CHANGELOG).
+  Result := TUsesClauses.AddUnit(ACollector.FRequest.Tree.Tokens, ACollector.FContext.Offset, AUnitName, #13#10,
+    mAdd);
+  if not Result then
+  begin
+    Exit;
+  end;
+  AEdits := [mAdd];
+  case TUsesClauses.RemoveFromImplementation(ACollector.FRequest.Tree.Tokens, ACollector.FContext.Offset, AUnitName,
+    ACollector.FRequest.Resolver.Namespaces, mRemove) of
+    TUsesRemoval.Removed:
+      AEdits := AEdits + [mRemove];
+    TUsesRemoval.Kept:
+      ADetail := AUnitName + cTexts[TCompletionCollectorText.InImplementationUses].Text;
+  end;
+end;
+
+/// <summary>Eintrag für ASymbol aus AUnitInfo mit den uses-Änderungen AEdits und dem Detail ADetail (UsesEditsFor);
+/// False, wenn er nicht passt.</summary>
 function AddImport(ACollector: TCompletionCollector; const AUnitInfo: TCatalogUnit; const ASymbol: TCatalogSymbol;
-  const AEdit: TRuleEdit; AGenericFollows: Boolean): Boolean;
+  const AEdits: TArray<TRuleEdit>; const ADetail: string; AGenericFollows: Boolean): Boolean;
 var
   mMember: TResolvedSymbol;
   mScored: TScoredItem;
@@ -2032,9 +2154,8 @@ begin
   mMember.FileName := AUnitInfo.FileName;
   mMember.SelectionRange.StartPos := ASymbol.Start;
   // Gleichnamige Symbole verschiedener Units bleiben alle wählbar.
-  Result := ACollector.Add(ASymbol.Name, AUnitInfo.UnitName + cTexts[TCompletionCollectorText.AddToUses].Text,
-    CompletionKindOf(ASymbol.Kind),
-    ImportPenalty(AUnitInfo.Library_), mMember, [AEdit]);
+  Result := ACollector.Add(ASymbol.Name, ADetail, CompletionKindOf(ASymbol.Kind), ImportPenalty(AUnitInfo.Library_),
+    mMember, AEdits);
   if not Result or (ACollector.FList.Count = 0) then
   begin
     Exit;
@@ -2090,10 +2211,10 @@ var
   mEntry: TImportNameEntry;
   mUnitInfo: TCatalogUnit;
   mSymbol: TCatalogSymbol;
-  mEdit: TRuleEdit;
+  mEdits: TArray<TRuleEdit>;
   mAdded, mPosition, mEntryPos, mScore, mCount: Integer;
   mGenericFollows: Boolean;
-  mKey: string;
+  mKey, mDetail: string;
   mHits: TArray<TImportHit>;
   mHit, mLast: TImportHit;
 begin
@@ -2103,7 +2224,8 @@ begin
   mScan.Known := KnownNames(ACollector);
   mScan.Added := TDictionary<string, Integer>.Create;
   try
-    mScan.Used := TUsesClauses.UsedUnits(ACollector.FRequest.Tree.Tokens);
+    // S5: im interface-Teil nur dessen uses; eine Unit nur aus dem implementation-uses gilt dort nicht.
+    mScan.Used := TUsesClauses.UsedUnitsAt(ACollector.FRequest.Tree.Tokens, ACollector.FContext.Offset);
     mScan.Own := TUsesClauses.OwnName(ACollector.FRequest.Tree.Tokens);
     // Projekt-Units vor der Bibliothek: Sonst füllen RTL/VCL die Höchstzahl, bevor eine
     // gerade getippte Klasse aus dem eigenen Projekt drankommt (#492). Der Namensindex (#617)
@@ -2178,13 +2300,11 @@ begin
       begin
         Continue;
       end;
-      // Fest #13#10 wie bisher (eigener Befund: uses-Eintrag in LF-Dateien, siehe CHANGELOG).
-      if not TUsesClauses.AddUnit(ACollector.FRequest.Tree.Tokens, ACollector.FContext.Offset, mUnitInfo.UnitName,
-        #13#10, mEdit) then
+      if not UsesEditsFor(ACollector, mUnitInfo.UnitName, mEdits, mDetail) then
       begin
         Exit;
       end;
-      if AddImport(ACollector, mUnitInfo, mSymbol, mEdit, mGenericFollows) then
+      if AddImport(ACollector, mUnitInfo, mSymbol, mEdits, mDetail, mGenericFollows) then
       begin
         // AddImport hängt den Eintrag zuletzt an (eine Typkonvertierung steht davor).
         mScan.Added.Add(mKey, ACollector.FList.Count - 1);
@@ -2224,7 +2344,8 @@ end;
 /// </summary>
 function AddIdeType(ACollector: TCompletionCollector; const AType: TIdeTypeEntry; AUsed: Boolean): Boolean;
 var
-  mEdit: TRuleEdit;
+  mEdits: TArray<TRuleEdit>;
+  mDetail: string;
 begin
   if AUsed then
   begin
@@ -2235,10 +2356,9 @@ begin
   begin
     Exit(False);
   end;
-  // Fest #13#10 wie bei AddImports.
-  Result := TUsesClauses.AddUnit(ACollector.FRequest.Tree.Tokens, ACollector.FContext.Offset, AType.UnitName,
-    #13#10, mEdit) and ACollector.Add(AType.Name, AType.UnitName + cTexts[TCompletionCollectorText.AddToUses].Text,
-    cKindClass, cPenaltyLibraryImport, Default(TResolvedSymbol), [mEdit]);
+  // Wie bei AddImports, auch das Verschieben aus dem implementation-uses (S5).
+  Result := UsesEditsFor(ACollector, AType.UnitName, mEdits, mDetail) and ACollector.Add(AType.Name, mDetail,
+    cKindClass, cPenaltyLibraryImport, Default(TResolvedSymbol), mEdits);
 end;
 
 /// <summary>Lässt der Vorfilter von SetAdmit den IDE-Typ AType zu? Ohne Filter alle; bei raise und Attributen
@@ -2272,7 +2392,7 @@ begin
   end;
   mKnown := KnownNames(Self);
   try
-    mUsed := TUsesClauses.UsedUnits(FRequest.Tree.Tokens);
+    mUsed := TUsesClauses.UsedUnitsAt(FRequest.Tree.Tokens, FContext.Offset);
     mOwn := TUsesClauses.OwnName(FRequest.Tree.Tokens);
     mAdded := 0;
     // Wie AddImports (S1): erst Namensanfang, dann Wortanfänge, dann schwächere Treffer; gekappt nach dem Rang.
@@ -2690,16 +2810,40 @@ begin
   end;
 end;
 
-/// <summary>Passende zuerst (#417): nach Fits gruppiert, sonst in der sortierten Reihenfolge.</summary>
+const
+  // Stufen der Reihenfolge in Anweisungen (TScoredItem.Lead, MarkLeads); 0 = Regel gilt nicht.
+  cLeadPreselect = 1;
+  cLeadExact = 2;
+  cLeadOwnStart = 3;
+  cLeadOtherStart = 4;
+  cLeadKeyword = 5;
+  cLeadOwnStartOtherCase = 6;
+  cLeadOtherStartOtherCase = 7;
+  cLeadRest = 8;
+
+/// <summary>Passende zuerst (#417): nach Fits gruppiert, sonst in der sortierten Reihenfolge. Ein vorzuwählendes
+/// Schlüsselwort der Stelle (Lead cLeadPreselect) steht davor: Dort folgt kein Wert, sondern das Wort.</summary>
 procedure OrderFitting(AList: TList<TScoredItem>);
 var
-  mIndex: Integer;
+  mIndex, mGroup: Integer;
   mScored: TScoredItem;
 begin
   for mIndex := 0 to AList.Count - 1 do
   begin
     mScored := AList[mIndex];
-    mScored.Order := mIndex + IfThen(mScored.Item.Fits, 0, AList.Count);
+    if mScored.Lead = cLeadPreselect then
+    begin
+      mGroup := 0;
+    end
+    else if mScored.Item.Fits then
+    begin
+      mGroup := 1;
+    end
+    else
+    begin
+      mGroup := 2;
+    end;
+    mScored.Order := mIndex + mGroup * AList.Count;
     AList[mIndex] := mScored;
   end;
   AList.Sort(TComparer<TScoredItem>.Construct(
@@ -2779,6 +2923,89 @@ begin
   AList.Count := mKept;
 end;
 
+/// <summary>Stufe von AItem für APrefix (nicht leer) in einer Anweisung (TCompletionCollector.MarkLeads).</summary>
+function LeadOf(const AItem: TCompletionItem; const APrefix: string): Integer;
+var
+  mName: string;
+  mSameCase, mOwn: Boolean;
+begin
+  if AItem.Preselect then
+  begin
+    Exit(cLeadPreselect);
+  end;
+  // Eine Umwandlung (#490) zählt wie ihr Original, vor dem sie steht.
+  mName := AItem.Name;
+  if AItem.Conversion <> '' then
+  begin
+    mName := AItem.ConvertFrom;
+  end
+  else if (AItem.AdditionalEdits <> nil) or AItem.Unavailable then
+  begin
+    Exit(cLeadRest);
+  end;
+  if not mName.StartsWith(APrefix, True) then
+  begin
+    Exit(cLeadRest);
+  end;
+  if SameText(mName, APrefix) then
+  begin
+    Exit(cLeadExact);
+  end;
+  // Bei einem Buchstaben entscheidet die Schreibweise nicht: "t" bringt Tag weiter vor test.
+  mSameCase := (Length(APrefix) < 2) or mName.StartsWith(APrefix);
+  mOwn := False;
+  if AItem.Kind = cKindKeyword then
+  begin
+    if (Length(APrefix) >= 2) and mSameCase then
+    begin
+      Exit(cLeadKeyword);
+    end;
+  end
+  else
+  begin
+    mOwn := AItem.Scope in [1, 2, 3, 4, 6];
+  end;
+  if mSameCase and mOwn then
+  begin
+    Result := cLeadOwnStart;
+  end
+  else if mSameCase then
+  begin
+    Result := cLeadOtherStart;
+  end
+  else if mOwn then
+  begin
+    Result := cLeadOwnStartOtherCase;
+  end
+  else
+  begin
+    Result := cLeadOtherStartOtherCase;
+  end;
+end;
+
+procedure TCompletionCollector.MarkLeads;
+var
+  mActive: Boolean;
+  mIndex: Integer;
+  mScored: TScoredItem;
+begin
+  mActive := (FContext.Kind = TCompletionContextKind.Scope) and (FContext.Place = TCompletionPlace.Statement) and
+    (FContext.Filter = TCompletionFilter.Any) and (FContext.Prefix <> '');
+  for mIndex := 0 to FList.Count - 1 do
+  begin
+    mScored := FList[mIndex];
+    if mActive then
+    begin
+      mScored.Lead := LeadOf(mScored.Item, FContext.Prefix);
+    end
+    else
+    begin
+      mScored.Lead := 0;
+    end;
+    FList[mIndex] := mScored;
+  end;
+end;
+
 /// <summary>Sortiert die gesammelten Einträge, kürzt auf den Rest von MaxItems und leert die Liste.
 /// AStaged: Teilergebnis; dann bleibt Expected stehen, weil spätere Stufen noch passende Einträge bringen
 /// können (dpcc gruppiert erst, wenn einer passt).</summary>
@@ -2787,6 +3014,7 @@ var
   mRoom, mIndex: Integer;
 begin
   MarkOwnConditions(Self);
+  MarkLeads;
   FList.Sort;
   if FAnyFits then
   begin
@@ -2895,24 +3123,40 @@ begin
   end;
 end;
 
+/// <summary>Leitet das Schlüsselwort AWord einen Wert des erwarteten Typs AExpected ein? not einen Wahrheitswert.
+/// </summary>
+function KeywordFits(const AWord, AExpected: string): Boolean;
+begin
+  Result := SameText(AWord, 'not') and (TypeFamily(PlainType(AExpected)) = TTypeFamily.Boolean_);
+end;
+
 procedure TCompletionCollector.AddKeywords(const AWords: TArray<string>);
 var
   mWord: string;
-  mLead: Boolean;
+  mTyped, mStarts: Boolean;
   mScored: TScoredItem;
 begin
   // Am Anfang einer Deklaration gilt kein vorhandener Bezeichner: Ein Schlüsselwort, das mit dem Getippten beginnt,
-  // ist dort vorzuwählen ("v" vor dem Rumpf meint var, nicht eine Konstante auf V).
-  mLead := FContext.DeclarationStart and (FContext.Filter = TCompletionFilter.Any) and (FContext.Prefix <> '');
+  // ist dort vorzuwählen ("v" vor dem Rumpf meint var, nicht eine Konstante auf V). In einer Anweisung ebenso die
+  // Wörter, die an der Stelle folgen: "for item i" meint in, "case Kind o" of, "then b" begin.
+  mTyped := (FContext.Filter = TCompletionFilter.Any) and (FContext.Prefix <> '');
   for mWord in AWords do
   begin
-    if Add(mWord, '', cKindKeyword, cPenaltyKeyword, Default(TResolvedSymbol)) and mLead and
-      mWord.StartsWith(FContext.Prefix, True) then
+    if not Add(mWord, '', cKindKeyword, cPenaltyKeyword, Default(TResolvedSymbol)) then
     begin
-      mScored := FList[FList.Count - 1];
-      mScored.Item.Preselect := True;
-      FList[FList.Count - 1] := mScored;
+      Continue;
     end;
+    mStarts := mTyped and mWord.StartsWith(FContext.Prefix, True);
+    mScored := FList[FList.Count - 1];
+    mScored.Item.Preselect := mStarts and (FContext.DeclarationStart or MatchText(mWord, FContext.LeadWords));
+    // "if n": not leitet einen Wahrheitswert ein und steht bei den passenden Einträgen, vor Enabled, das n nur
+    // mitten im Namen trägt.
+    if mStarts and KeywordFits(mWord, FExpected) then
+    begin
+      mScored.Item.Fits := True;
+      FAnyFits := True;
+    end;
+    FList[FList.Count - 1] := mScored;
   end;
 end;
 

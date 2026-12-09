@@ -247,6 +247,19 @@ kein vorhandener Bezeichner. Ein Schlüsselwort der Stelle, dessen Name mit dem 
 vor allen anderen Treffern und ist vorgewählt: `v` wählt `var`, `b` und `be` wählen `begin`. Direkt hinter `var`,
 `const` und `type` gilt das nicht, dort folgt ein Name.
 
+In einer Anweisung gilt dasselbe für das Wort, das an der Stelle folgt: hinter einem fertigen Ausdruck das Wort des
+Anweisungskopfs (`for item i` wählt `in`, `case Kind o` wählt `of`, `if x = 1 t` wählt `then`) und die Operatoren
+(`an` wählt `and`), direkt hinter `then`, `do` und `else` das Schlüsselwort `begin` (`b`). Es steht dann auch vor den
+Einträgen des erwarteten Typs. Am Anfang einer gewöhnlichen Anweisung bleibt ein Feld oder eine Komponente, deren Name
+mit dem Getippten beginnt, vor `begin`. Passt ein Schlüsselwort nur mitten im Wort, hat es keinen Vorrang. Ein
+Schlüsselwort, das einen Wert des erwarteten Typs einleitet, zählt zu den passenden Einträgen: `if n` wählt `not`, nicht
+`Enabled`.
+
+Die Antwort des Servers, deren Reihenfolge andere Editoren übernehmen, folgt in Anweisungen derselben Regel. Dazu
+stehen dort Namen des eigenen Codes (lokal, Parameter, Felder, eigene Unit) vor gleich beginnenden aus anderen Units
+(`Co` bringt die lokale `Count` vor `Cos`), und ab zwei Zeichen steht ein Schlüsselwort gleicher Schreibweise vor
+Namen, die nur ohne sie so beginnen (`tr` bringt `try` vor `Trim`).
+
 Dazu kommen, je nach Einstellung:
 
 - **Favoriten** stehen vor allen anderen, wenn sie zum Getippten passen.
@@ -335,24 +348,24 @@ antwortet.
 | Stelle | Angebot |
 |---|---|
 | nach `Ausdruck.` | Mitglieder des Typs samt geerbter; bei Units deren interface-Symbole, dahinter die Units aus `uses`, die mit diesem Namen beginnen (`System.` → `SysUtils`, `Classes` …; nicht, wenn ein gleichnamiger Bezeichner die Unit verdeckt) |
-| nach `Ausdruck.` mit bekanntem Typ | zusätzlich Postfix-Vorlagen (siehe unten) |
+| nach `Ausdruck.` mit bekanntem Typ | zusätzlich Postfix-Vorlagen (siehe unten), sobald der Anfang ihres Kürzels getippt ist |
 | sonst | alle sichtbaren Namen: lokal, eigene Klasse, eigene Unit, Units aus `uses`; dazu die Units selbst (die eigene und die aus `uses`, `System.SysUtils` als ein Eintrag) als Einstieg für `Unit.`, auch ab einem späteren Namensteil (`SysU` → `System.SysUtils`), nicht an Typpositionen |
 | ab einem getippten Zeichen (nie nach „.“) | dazu Schlüsselwörter passend zur Stelle (`begin`, `if`, `procedure` …): in Anweisungen auch `procedure` und `function` für anonyme Methoden, `goto` und `asm` nur am Anfang einer Anweisung; direkt hinter einem Routinenkopf die dort gültigen Direktiven (im Klassenrumpf `virtual`, `override`, `overload`, `stdcall` …, außerhalb von Typen `external`, `inline` …, im implementation-Teil auch `forward`); in einer property-Deklaration nur `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault`; im Klassenkopf (`TFoo = class |`) `sealed` und `abstract`; an diesen drei Stellen nur diese Wörter, keine Namen und keine Einträge mit „+ Unit“ (hinter `read` bzw. `write` kommen die Felder und Methoden wie bisher); abschaltbar mit „Reservierte Wörter in der Liste zeigen“ (`completion.keywords`, wirkt nach OK ohne Neustart ab der nächsten Liste) |
 | ab zwei getippten Zeichen | auch Symbole aus Units, die noch nicht in `uses` stehen, mit „+“ und dem Namen der Unit; Projekt-Units vor Bibliotheken |
-| im `uses`-Abschnitt | bekannte Units in Gruppen: Projekt, RTL/VCL, Drittanbieter; Hinweis, wenn eine Unit schon im anderen Abschnitt steht; Kennzeichen „Zirkelbezug“; auch Units, die es nur als `.dcu` in den Such- und Bibliothekspfaden gibt (rechts „.dcu“; Gruppe nach Ordner; ohne Zirkelbezug) |
+| im `uses`-Abschnitt | bekannte Units in Gruppen: Projekt, RTL/VCL, Drittanbieter; im implementation-Teil ohne die Units des interface-Teils, im interface-Teil mit Hinweis, wenn eine Unit im implementation-Teil steht; nie `System` und `SysInit`; Kennzeichen „Zirkelbezug“; auch Units, die es nur als `.dcu` in den Such- und Bibliothekspfaden gibt (rechts „.dcu“; Gruppe nach Ordner; ohne Zirkelbezug) |
 | nach `inherited ` | Methoden der Vorfahren; die gleichnamige Methode zuerst, mit Argumenten aus den eigenen Parametern |
 | nach `class(`, `is`, `as`, nach `:` in Deklarationen | nur Typen |
 | nach `<` eines generischen Typs | Typargumente, gefiltert nach den Constraints |
 | in `[…]` vor einer Deklaration | Attributklassen, ohne die Endung `Attribute` |
 | nach `raise ` und `on E: ` | Exception-Klassen; nach `on E:` zuerst die, die der try-Block laut XMLDoc auslösen kann |
-| Vergleich, `case`-Zweig, Zuweisung mit Aufzählungstyp | Werte der Aufzählung zuerst |
+| Vergleich, `case`-Zweig, Zuweisung mit Aufzählungstyp | Werte der Aufzählung zuerst; am Anfang eines weiteren `case`-Zweigs nur die noch fehlenden, in der Reihenfolge der Deklaration |
 | in einem Mengenkonstruktor `[…]` | Mengenmodus (siehe unten) |
 | auf einer leeren Zeile einer Klasse mit Interface | fehlende Methoden des Interface zum Anhaken |
 | in einer Klassendeklaration nach `procedure `, `function `, `constructor ` bzw. `destructor ` | überschreibbare Methoden dieser Art; nach `destructor ` der virtuelle `Destroy` (Rumpf mit `inherited;`), nach `constructor ` die virtuellen Konstruktoren (Rumpf mit `inherited Create(AOwner);`), mit getipptem Anfang nur passende Namen, die mit diesem Anfang vorn |
 | im implementation-Teil nach `procedure TKlasse.` (auch `function`, `constructor`, `destructor`, `class procedure` …, `class operator`) | die Methoden der Klasse aus dieser Datei, die zum Schlüsselwort passen: zuerst die noch nicht implementierten in der Reihenfolge der Deklaration, dann die schon implementierten; übernommen wird der ganze Kopf wie in der Deklaration (`Button1Click(Sender: TObject);`, ohne Vorgabewerte und Direktiven, in einer Zeile), wenn rechts vom Wort nichts mehr steht, sonst nur der Name; auch für Records, nicht für generische Klassen |
 | in der Klammer einer Record-Konstanten oder einer initialisierten Variablen mit Record-Typ (`Origin: TPoint = (`), hinter `(` oder `;` | nur die Felder des Record-Typs, die in dieser Klammer noch fehlen, in der Reihenfolge der Deklaration; keine Variablen, Typen, Routinen und Schlüsselwörter; übernommen wird `Feld: `, vor einem schon vorhandenen `:` nur der Name; sind alle Felder belegt, bleibt die Liste leer; verschachtelt (Record im Record, `array[…] of` Record) gelten die Felder des Typs der innersten Klammer; bei einem varianten Teil entfallen die Felder der anderen Zweige, sobald ein Feld eines Zweigs belegt ist; die Liste kommt mit Strg+Leertaste oder beim Tippen des Namens, `(`, `;` und Enter öffnen sie hier nicht von selbst; nicht für generische Record-Typen, `object`-Typen, Felder mit namenlosem Record-Typ und dynamische Arrays |
 | in einer solchen Klammer hinter `Feld: ` | alle sichtbaren Namen, passend zum Typ des Felds zuerst: die Werte der Aufzählung, bei `Boolean` `False` und `True`, in `[…]` eines Mengenfelds die Elemente; nicht nur Typen wie sonst nach `:` in Deklarationen |
-| nach `property … read` / `write` | passende Felder und Methoden |
+| nach `property … read` / `write` | passende Felder und Methoden, das zur Eigenschaft gehörende (`FName`, `GetName` bzw. `SetName`) zuerst und vorgewählt; dahinter die Angebote, Feld oder Zugriffsmethode anzulegen; gibt es nichts Passendes, steht ein solches Angebot vorn und ist vorgewählt |
 | nach `Objekt.Ereignis := ` | passende Methoden, zuerst die nach Objekt und Ereignis benannte (`btnOkClick`, beim Formular selbst `FormClick`), die übrigen in der Reihenfolge der Deklaration; dann `nil` (bei `ni` vorgewählt) und zuletzt „Neue Methode …“, benannt wie in Delphi: `btnOkClick` für eine Komponente, `FormClick`, `DataModuleCreate` bzw. `FrameResize` für das Formular, Datenmodul oder Frame selbst (auch nach `Self.`); gibt es den Namen schon, mit Zähler (`btnOkClick2`) |
 | wo ein Methodenreferenztyp erwartet wird | Gerüst einer anonymen Methode mit passender Signatur |
 | an der Namensposition einer Deklaration | Namensvorschläge |
@@ -400,6 +413,15 @@ den Namen. Beim Übernehmen trägt dpcc die Unit in `uses` ein (Einstellung „U
 Name und `uses`-Eintrag sind ein einziger Undo-Schritt. Ist die Einstellung aus, bleiben die Einträge, und dpcc fügt
 nur den Namen ein.
 
+Steht die Unit nur im `uses` des implementation-Teils und wird der Bezeichner im interface-Teil gebraucht (etwa als
+Typ eines Felds), gilt sie dort nicht; der Eintrag kommt ebenfalls mit „+ Unit“. Übernehmen holt die Unit nach oben:
+Sie kommt in das `uses` des interface-Teils und fällt aus dem des implementation-Teils heraus, samt Komma; war sie
+dort die einzige, mit der ganzen Klausel (eine Unit in beiden übersetzt nicht). Unten wird etwa
+`uses System.SysUtils, System.Classes;` zu `uses System.SysUtils;`. Enthält diese Klausel Direktiven (`{$IFDEF}`) oder
+`//`-Kommentare, bleibt sie unberührt; das Detail des Servers sagt dann „steht im implementation-uses“, und die Unit
+ist dort von Hand zu streichen. RAD Studio bekommt solche Einträge von `dpcc.LspServer.exe` nicht (dort nur Einträge
+mit genau einem `uses`-Eintrag).
+
 „+ Unit“ bietet auch Werte von Aufzählungen an (etwa `fsBold` aus `Vcl.Graphics`). Generische Typen zeigen ihre
 Typparameter (`TList<T>`), eingefügt wird nur der Name. Steht hinter dem Wort schon ein `<`, kommen sie vor
 gleichnamigen Typen ohne Typparameter, sonst danach. Siehe [Index und Cache](index-cache.md#inhalt-je-deklaration).
@@ -429,8 +451,9 @@ Die Liste wirkt nur auf Vorschläge, die einen neuen `uses`-Eintrag bräuchten: 
 Varianten aus nicht eingebundenen Units, Helper-Mitglieder solcher Units und Typkonvertierungen, die eine Unit
 nachziehen. Solche Einträge fehlen, und dpcc trägt die Unit nie von selbst ein. In der `uses`-Klausel fehlen
 ausgeschlossene Units ebenfalls. Steht die Unit schon in `uses`, bleibt alles wie bisher, auch in der `uses`-Klausel
-des anderen Abschnitts (dann mit dem Hinweis auf ihn). Mitglieder nach „.“ sind nie betroffen. Leer (Vorgabe): wie
-ohne Liste. Der Sprachserver filtert selbst; Plugin, Server und `dpcc.LspServer.exe` verhalten sich gleich.
+des interface-Teils, wenn sie im implementation-Teil steht (dann mit dem Hinweis darauf). Mitglieder nach „.“ sind nie
+betroffen. Leer (Vorgabe): wie ohne Liste. Der Sprachserver filtert selbst; Plugin, Server und `dpcc.LspServer.exe`
+verhalten sich gleich.
 
 ### FieldByName und Formulare
 
@@ -486,8 +509,11 @@ beim Tippen des Namens.
 
 ### Postfix-Vorlagen
 
-Hinter `Ausdruck.` bietet die Liste nach den Mitgliedern Kürzel an, die den Ausdruck umformen. Angeboten wird nur,
-was zum Typ passt. Anweisungen gibt es nur, wenn der Ausdruck die Zeile beginnt.
+Hinter `Ausdruck.` bietet die Liste nach den Mitgliedern Kürzel an, die den Ausdruck umformen. Direkt nach dem Punkt
+stehen nur die Mitglieder; eine Vorlage erscheint, sobald der Anfang ihres Kürzels getippt ist (`sl.tr` → `tryf`), und
+steht hinter den Mitgliedern, die ebenso gut passen (`sl.fr`: erst `Free`, dann `free`). Angeboten wird nur, was zum
+Typ passt. Anweisungen gibt es nur, wenn der Ausdruck die Zeile beginnt. Abschaltbar mit
+`completion.postfixTemplates`.
 
 | Kürzel | Ergebnis | Typ |
 |---|---|---|

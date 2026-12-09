@@ -30,17 +30,6 @@ uses
   dpcc.Common.Lsp.Completion.TypingSituations2.Fixture,
   dpcc.Core.Completion.TypingSituations.Tests;
 
-const
-  cFindingVariableBeforeIn =
-    'Befund: hinter "for item " ist bei i die lokale Variable i vorgewählt; in steht an vierter Stelle und ist ' +
-    'erst beim ganzen Wort vorgewählt';
-  cFindingEnabledBeforeNot =
-    'Befund: nach "if " ist bei n die Eigenschaft Enabled vorgewählt (liefert einen Wahrheitswert und trägt n im ' +
-    'Namen); not steht an achter Stelle';
-  cFindingValuesBeforeOf =
-    'Befund: hinter dem Selektor ist bei o der Wert okOffer vorgewählt; of steht hinter den drei Werten des ' +
-    'Selektors';
-
 type
   [TestFixture]
   TDpccTypingSituations2Tests = class
@@ -134,12 +123,7 @@ type
     procedure S6DoIsPreselectedForD;
     /// <summary>Hinter "for item " ist bei i das Schlüsselwort in vorgewählt: Dort kann nur in folgen.</summary>
     [Test]
-    [Ignore(cFindingVariableBeforeIn)]
     procedure S6InIsPreselectedBehindTheElementVariable;
-    /// <summary>Heute: hinter "for item " ist bei i die Variable i vorgewählt; in steht an vierter Stelle und ist
-    /// erst beim ganzen Wort vorgewählt.</summary>
-    [Test]
-    procedure S6TodayTheVariableIIsPreselectedBehindTheElementVariable;
     /// <summary>Bei wh ist das Schlüsselwort while vorgewählt.</summary>
     [Test]
     procedure S6WhileIsPreselectedForWh;
@@ -181,12 +165,7 @@ type
     procedure S7ElseIsPreselectedForEl;
     /// <summary>Nach "if " ist bei n das Schlüsselwort not vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingEnabledBeforeNot)]
     procedure S7NotIsPreselectedForN;
-    /// <summary>Heute: nach "if " ist bei n Enabled vorgewählt; not steht an achter Stelle hinter Einträgen, die
-    /// n nur im Namen tragen.</summary>
-    [Test]
-    procedure S7TodayEnabledIsPreselectedForN;
     /// <summary>Nach "if not " ist bei F das Feld FLoaded vorgewählt, weil dort ein Wahrheitswert erwartet wird.
     /// </summary>
     [Test]
@@ -197,6 +176,14 @@ type
     /// <summary>Unter dem Block ist bei en das Schlüsselwort end vorgewählt.</summary>
     [Test]
     procedure S7EndIsPreselectedForEn;
+    /// <summary>Direkt hinter then, do und else ist bei b das Schlüsselwort begin vorgewählt, auch vor der
+    /// Komponente btnOk, deren Name mit b beginnt.</summary>
+    [Test]
+    procedure S7BeginIsPreselectedForBBehindThenDoAndElse;
+    /// <summary>Am Anfang einer gewöhnlichen Anweisung (erste Zeile des Rumpfs, nach ";") steht bei b die
+    /// Komponente btnOk vor begin; begin ist nicht vorgewählt.</summary>
+    [Test]
+    procedure S7ComponentPrecedesBeginAtAStatementStart;
     /// <summary>Mit den Code-Vorlagen der IDE stehen beim Wort if neben dem Schlüsselwort die Vorlagen if und ifb;
     /// das Schlüsselwort steht vor der gleichnamigen Vorlage.</summary>
     [Test]
@@ -220,12 +207,11 @@ type
     procedure S8CaseIsPreselectedForCa;
     /// <summary>Hinter dem Selektor ist bei o das Schlüsselwort of vorgewählt: Dort kann nur of folgen.</summary>
     [Test]
-    [Ignore(cFindingValuesBeforeOf)]
     procedure S8OfIsPreselectedBehindTheSelector;
-    /// <summary>Heute: hinter dem Selektor ist bei o der Wert okOffer vorgewählt; of steht hinter den drei Werten
-    /// des Selektors.</summary>
+    /// <summary>Hinter dem Selektor passt of bei f nur mitten im Wort: Vorgewählt ist ein Name, der mit f beginnt,
+    /// nicht das Schlüsselwort.</summary>
     [Test]
-    procedure S8TodayAValueIsPreselectedBehindTheSelector;
+    procedure S8NameBeginningWithTheTypedTextPrecedesAFuzzyOf;
     /// <summary>Am Anfang eines Zweigs zeigt die Liste die drei Werte von TOrderKind vorn (ein Angebot, alle
     /// Zweige einzufügen, darf davor stehen).</summary>
     [Test]
@@ -856,16 +842,6 @@ begin
   SelectsKeyword(cS6InI, 'in');
 end;
 
-procedure TDpccTypingSituations2Tests.S6TodayTheVariableIIsPreselectedBehindTheElementVariable;
-begin
-  Open(cS6InI);
-  Assert.AreEqual('i', FView.SelectedName, State);
-  Assert.AreEqual('i item if in', FView.Names(4), State);
-  Assert.AreEqual('i', AcceptedText(cS6InI), 'eingesetzter Text');
-  Open(cS6InI + 'n');
-  Assert.IsTrue(KeywordSelected('in'), 'beim ganzen Wort ist in vorgewählt; ' + State);
-end;
-
 procedure TDpccTypingSituations2Tests.S6WhileIsPreselectedForWh;
 begin
   SelectsKeyword(cS6Wh, 'while');
@@ -986,14 +962,6 @@ begin
   SelectsKeyword(cS7IfN, 'not');
 end;
 
-procedure TDpccTypingSituations2Tests.S7TodayEnabledIsPreselectedForN;
-begin
-  Open(cS7IfN);
-  Assert.AreEqual('Enabled', FView.SelectedName, State);
-  Assert.AreEqual('Enabled Eoln IsConstValue IsManagedType Assigned SeekEoln nil not', FView.Names(8), State);
-  Assert.AreEqual('Enabled', AcceptedText(cS7IfN), 'eingesetzter Text');
-end;
-
 procedure TDpccTypingSituations2Tests.S7BooleanFieldIsPreselectedAfterNot;
 begin
   Selects(cS7IfNotF, 'FLoaded');
@@ -1007,6 +975,36 @@ end;
 procedure TDpccTypingSituations2Tests.S7EndIsPreselectedForEn;
 begin
   SelectsKeyword(cS7En, 'end');
+end;
+
+procedure TDpccTypingSituations2Tests.S7BeginIsPreselectedForBBehindThenDoAndElse;
+const
+  cPlaces: array[0..2] of string = (cS7NotLine1 + '  b', cS6WhileLine1 + '  b', cS7Line3 + '    b');
+var
+  mTyped: string;
+begin
+  for mTyped in cPlaces do
+  begin
+    SelectsKeyword(mTyped, 'begin');
+    Assert.IsTrue(FView.PlaceOf('btnOk') > 0, Where(mTyped) + 'btnOk hinter begin; ' + State);
+  end;
+end;
+
+procedure TDpccTypingSituations2Tests.S7ComponentPrecedesBeginAtAStatementStart;
+const
+  cPlaces: array[0..1] of string = ('  b', cS7NotLine3 + '  b');
+var
+  mTyped: string;
+begin
+  for mTyped in cPlaces do
+  begin
+    Open(mTyped);
+    Assert.IsTrue(FView.Shown, Where(mTyped) + 'Liste offen; ' + State);
+    Assert.IsFalse(KeywordSelected('begin'), Where(mTyped) + 'begin nicht vorgewählt; ' + State);
+    Assert.IsTrue(FView.PlaceOf('begin') > 0, Where(mTyped) + 'begin in der Liste; ' + State);
+    Assert.IsTrue((FView.PlaceOf('btnOk') >= 0) and (FView.PlaceOf('btnOk') < FView.PlaceOf('begin')),
+      Where(mTyped) + 'btnOk vor begin; ' + State);
+  end;
 end;
 
 procedure TDpccTypingSituations2Tests.S7CodeTemplatesStandBesideIf;
@@ -1065,12 +1063,16 @@ begin
   SelectsKeyword(cS8CaseO, 'of');
 end;
 
-procedure TDpccTypingSituations2Tests.S8TodayAValueIsPreselectedBehindTheSelector;
+procedure TDpccTypingSituations2Tests.S8NameBeginningWithTheTypedTextPrecedesAFuzzyOf;
+var
+  mTyped: string;
 begin
-  Open(cS8CaseO);
-  Assert.AreEqual('okOffer', FView.SelectedName, State);
-  Assert.AreEqual('okOffer okOrder okInvoice of on or', FView.Names(6), State);
-  Assert.AreEqual('okOffer', AcceptedText(cS8CaseO), 'eingesetzter Text');
+  mTyped := cS8CaseKind + 'f';
+  Open(mTyped);
+  Assert.IsTrue(FView.Shown, Where(mTyped) + 'Liste offen; ' + State);
+  Assert.IsTrue(FView.PlaceOf('of') > 0, Where(mTyped) + 'of steht in der Liste, nicht vorn; ' + State);
+  Assert.IsFalse(KeywordSelected('of'), Where(mTyped) + 'of nicht vorgewählt; ' + State);
+  Assert.IsTrue(FView.SelectedName.StartsWith('f', True), Where(mTyped) + 'ein Name auf f vorgewählt; ' + State);
 end;
 
 procedure TDpccTypingSituations2Tests.S8BranchListShowsTheValuesOfTheSelector;

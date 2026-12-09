@@ -90,6 +90,13 @@ const
   cClassBodyKeywords: array[0..16] of string = ('procedure', 'function', 'constructor', 'destructor', 'property',
     'private', 'protected', 'public', 'published', 'strict', 'class', 'var', 'const', 'type', 'end', 'case',
     'override');
+  /// <summary>Zweistellige Operatoren als Wort: Sie können hinter jedem fertigen Operanden folgen (LeadWords).
+  /// </summary>
+  cOperatorWords: array[0..9] of string = ('and', 'or', 'xor', 'div', 'mod', 'shl', 'shr', 'in', 'is', 'as');
+  /// <summary>Hier endet die Suche rückwärts nach dem Kopf einer Anweisung (LeadWords): Davor beginnt sie.
+  /// </summary>
+  cStatementBounds: array[0..10] of string = ('begin', 'end', 'then', 'else', 'do', 'of', 'repeat', 'until', 'try',
+    'finally', 'except');
   /// <summary>Nur am Anfang einer Anweisung, nicht mitten in einem Ausdruck.</summary>
   cStatementStartKeywords: array[0..1] of string = ('goto', 'asm');
   /// <summary>Im Klassenkopf "TFoo = class |" vor "(" bzw. dem Rumpf; final gibt es dort in Delphi nicht.</summary>
@@ -954,6 +961,136 @@ begin
     ATokens[ALast].IsKeyword('implementation') or ATokens[ALast].IsKeyword('interface'));
 end;
 
+/// <summary>Endet mit AToken ein Operand (Name, Zahl, Literal, nil, ")", "]", "^")? Dahinter folgt kein Bezeichner,
+/// nur ein Operator oder ein Wort der Anweisung.</summary>
+function EndsOperand(const AToken: TPascalToken): Boolean;
+begin
+  Result := (AToken.Kind in [TPascalTokenKind.Identifier, TPascalTokenKind.Number, TPascalTokenKind.StringLiteral,
+    TPascalTokenKind.CharLiteral]) or AToken.IsSymbol(')') or AToken.IsSymbol(']') or AToken.IsSymbol('^') or
+    AToken.IsKeyword('nil');
+end;
+
+/// <summary>Wörter, die hinter dem Operanden an ALast den Kopf der Anweisung fortsetzen: rückwärts über Klammerpaare
+/// bis zum Kopf (if → then, case → of, while, with, on → do; for → in hinter der Variablen, to und downto hinter
+/// dem Startwert, do hinter der Grenze bzw. der Sammlung). AOperators: Dahinter können auch Operatoren folgen
+/// (nicht hinter der Variablen einer for-Schleife). In einer offenen Klammer und ohne Kopf keine Wörter.</summary>
+function HeadWordsAt(const ATokens: TArray<TPascalToken>; ALast: Integer; out AOperators: Boolean): TArray<string>;
+var
+  mIndex, mDepth: Integer;
+  mAssign, mBound, mIn: Boolean;
+  mToken: TPascalToken;
+begin
+  Result := nil;
+  AOperators := True;
+  mDepth := 0;
+  mAssign := False;
+  mBound := False;
+  mIn := False;
+  mIndex := ALast;
+  while mIndex >= 0 do
+  begin
+    mToken := ATokens[mIndex];
+    if mToken.IsSymbol(')') or mToken.IsSymbol(']') then
+    begin
+      Inc(mDepth);
+    end
+    else if mToken.IsSymbol('(') or mToken.IsSymbol('[') then
+    begin
+      Dec(mDepth);
+      if mDepth < 0 then
+      begin
+        Exit;
+      end;
+    end
+    else if mDepth = 0 then
+    begin
+      if mToken.IsSymbol(';') or IsKeywordIn(mToken, cStatementBounds) then
+      begin
+        Exit;
+      end;
+      if mToken.IsSymbol(':=') then
+      begin
+        mAssign := True;
+      end
+      else if IsKeywordIn(mToken, ['to', 'downto']) then
+      begin
+        mBound := True;
+      end
+      else if mToken.IsKeyword('in') then
+      begin
+        mIn := True;
+      end
+      else if mToken.IsKeyword('if') then
+      begin
+        Result := ['then'];
+        Exit;
+      end
+      else if mToken.IsKeyword('case') then
+      begin
+        Result := ['of'];
+        Exit;
+      end
+      else if IsKeywordIn(mToken, ['while', 'with']) or WordIn(mToken, ['on']) then
+      begin
+        Result := ['do'];
+        Exit;
+      end
+      else if mToken.IsKeyword('for') then
+      begin
+        if mBound or mIn then
+        begin
+          Result := ['do'];
+        end
+        else if mAssign then
+        begin
+          Result := ['to', 'downto'];
+        end
+        else
+        begin
+          // "for item |": Dort kann nur in folgen (oder ":=").
+          Result := ['in'];
+          AOperators := False;
+        end;
+        Exit;
+      end;
+    end;
+    mIndex := PreviousIndex(ATokens, mIndex);
+  end;
+end;
+
+/// <summary>Schlüsselwörter, die hinter ALast in einer Anweisung folgen (TCompletionContext.LeadWords): direkt
+/// hinter then, do und else begin; hinter einem fertigen Operanden die Wörter des Kopfs (HeadWordsAt) und die
+/// zweistelligen Operatoren. Leer außerhalb von Anweisungen und an anderen Stellen.</summary>
+function LeadWordsAt(const ATokens: TArray<TPascalToken>; ALast: Integer; APlace: TCompletionPlace): TArray<string>;
+var
+  mOperators: Boolean;
+  mWord: string;
+begin
+  Result := nil;
+  if (APlace <> TCompletionPlace.Statement) or (ALast < 0) then
+  begin
+    Exit;
+  end;
+  if IsKeywordIn(ATokens[ALast], ['then', 'do', 'else']) then
+  begin
+    Result := ['begin'];
+    Exit;
+  end;
+  // Hinter "on" folgt der Name der Variablen bzw. der Klasse, kein Wort.
+  if not EndsOperand(ATokens[ALast]) or WordIn(ATokens[ALast], ['on']) then
+  begin
+    Exit;
+  end;
+  Result := HeadWordsAt(ATokens, ALast, mOperators);
+  if mOperators then
+  begin
+    for mWord in cOperatorWords do
+    begin
+      Result := Result + [mWord];
+    end;
+  end;
+end;
+
 /// <summary>Kontexte ohne Typauflösung im Gültigkeitsbereich (#31, #450, #465, #483).</summary>
 procedure SetScope(ATree: TSyntaxTree; ALast: Integer; var AContext: TCompletionContext);
 var
@@ -966,6 +1103,7 @@ begin
   AContext.Place := PlaceAt(ATree.Root, AContext.Offset);
   AContext.Spot := SpotAt(ATree, ALast, AContext.Place, AContext.Offset);
   AContext.DeclarationStart := DeclarationStartAt(mTokens, ALast, AContext.Place);
+  AContext.LeadWords := LeadWordsAt(mTokens, ALast, AContext.Place);
   if (ALast >= 0) and mTokens[ALast].IsKeyword('inherited') then
   begin
     AContext.Filter := TCompletionFilter.InheritedCall;
@@ -1029,9 +1167,13 @@ begin
   end;
 end;
 
-/// <summary>Token vor der Kette am Cursor ("if A.B.Anf|" → if); -1 am Anfang, cBrokenChain, wenn vor einem Punkt
-/// kein Bezeichner steht.</summary>
+/// <summary>Token vor der Kette am Cursor ("if A.B.Anf|" → if); -1 am Anfang. Aufrufe, Indexzugriffe und
+/// Klammern gehören zur Kette ("Ziel := A.B(X).Anf|", "Ziel := A[I].|" → :=), über ExpressionStart wie beim
+/// Empfänger (L3). cBrokenChain, wenn vor einem Punkt weder ein Bezeichner noch ein Ausdrucksende steht oder
+/// eine Klammer offen bleibt.</summary>
 function OperandBefore(const ATokens: TArray<TPascalToken>; const APosition: TTextPosition): Integer;
+var
+  mStart: Integer;
 begin
   Result := PreviousIndex(ATokens, LastTokenBefore(ATokens, APosition) + 1);
   if (Result >= 0) and (ATokens[Result].Kind in [TPascalTokenKind.Identifier, TPascalTokenKind.Keyword]) and
@@ -1042,6 +1184,16 @@ begin
   while (Result >= 0) and ATokens[Result].IsSymbol('.') do
   begin
     Result := PreviousIndex(ATokens, Result);
+    if (Result >= 0) and IsReceiverEnd(ATokens[Result]) then
+    begin
+      // Ergebnis eines Aufrufs oder Indexzugriffs: Der erwartete Typ gilt für die ganze Kette.
+      mStart := ExpressionStart(ATokens, Result);
+      if ATokens[mStart].IsSymbol(')') or ATokens[mStart].IsSymbol(']') or ATokens[mStart].IsSymbol('>') then
+      begin
+        Exit(cBrokenChain);
+      end;
+      Exit(PreviousIndex(ATokens, mStart));
+    end;
     if (Result < 0) or (ATokens[Result].Kind <> TPascalTokenKind.Identifier) then
     begin
       Exit(cBrokenChain);
@@ -1050,8 +1202,8 @@ begin
   end;
 end;
 
-/// <summary>"Ziel := A.B.Anf|": Index des ":=" rückwärts über die Kette rechts; -1 ohne Zuweisung,
-/// cBrokenChain, wenn vor einem Punkt kein Bezeichner steht.</summary>
+/// <summary>"Ziel := A.B.Anf|", auch "Ziel := A.B(X).Anf|": Index des ":=" rückwärts über die Kette rechts; -1
+/// ohne Zuweisung, cBrokenChain, wenn vor einem Punkt kein Bezeichner steht.</summary>
 function AssignmentBefore(const ATokens: TArray<TPascalToken>; const APosition: TTextPosition): Integer;
 begin
   Result := OperandBefore(ATokens, APosition);

@@ -263,6 +263,19 @@ aucun identificateur existant n'est valable. Un mot-clé de la position dont le 
 avant tous les autres résultats et est présélectionné : `v` sélectionne `var`, `b` et `be` sélectionnent `begin`. Cela
 ne vaut pas directement après `var`, `const` et `type`, où suit un nom.
 
+Dans une instruction, il en va de même pour le mot qui suit à la position : après une expression complète, le mot de
+l'en-tête de l'instruction (`for item i` sélectionne `in`, `case Kind o` sélectionne `of`, `if x = 1 t` sélectionne
+`then`) et les opérateurs (`an` sélectionne `and`), directement après `then`, `do` et `else` le mot-clé `begin` (`b`).
+Il passe alors aussi avant les entrées du type attendu. Au début d'une instruction ordinaire, un champ ou un composant
+dont le nom commence par la saisie reste avant `begin`. Un mot-clé qui ne correspond qu'au milieu du mot n'a pas de
+priorité. Un mot-clé qui introduit une valeur du type attendu compte parmi les entrées correspondantes : `if n`
+sélectionne `not`, pas `Enabled`.
+
+La réponse du serveur, dont les autres éditeurs reprennent l'ordre, suit la même règle dans les instructions. En plus,
+les noms de votre propre code (local, paramètre, champ, propre unité) y passent avant les noms d'autres unités au même
+début (`Co` place la variable locale `Count` avant `Cos`), et à partir de deux caractères un mot-clé de même casse
+passe avant les noms qui ne commencent ainsi qu'en ignorant la casse (`tr` place `try` avant `Trim`).
+
 S'y ajoutent, selon les réglages :
 
 - Les **favoris** passent avant tous les autres s'ils correspondent à la saisie.
@@ -352,24 +365,24 @@ Ce qui apparaît dépend de l'endroit. Le serveur examine les cas dans un ordre 
 | Endroit | Proposition |
 |---|---|
 | après `Expression.` | membres du type, y compris hérités ; pour les unités, leurs symboles de la partie interface, suivis des unités de `uses` qui commencent par ce nom (`System.` → `SysUtils`, `Classes` … ; pas si un identificateur du même nom masque l’unité) |
-| après `Expression.` avec un type connu | en plus, modèles postfixes (voir plus bas) |
+| après `Expression.` avec un type connu | en plus, modèles postfixes (voir plus bas), dès que le début de leur abréviation est tapé |
 | ailleurs | tous les noms visibles : locaux, classe propre, unité propre, unités de `uses` ; en plus les unités elles-mêmes (l’unité propre et celles de `uses`, `System.SysUtils` comme une seule entrée) comme point d’entrée pour `Unit.`, aussi à partir d’une partie ultérieure du nom (`SysU` → `System.SysUtils`), pas aux positions de type |
 | à partir d'un caractère saisi (jamais après « . ») | en plus les mots-clés selon la position (`begin`, `if`, `procedure` …) : dans les instructions aussi `procedure` et `function` pour les méthodes anonymes, `goto` et `asm` seulement au début d’une instruction ; juste après un en-tête de routine les directives valables à cet endroit (dans un corps de classe `virtual`, `override`, `overload`, `stdcall` …, hors des types `external`, `inline` …, dans la partie implementation aussi `forward`) ; dans une déclaration de propriété seulement `read`, `write`, `default`, `stored`, `index`, `implements`, `nodefault` ; dans l’en-tête de classe (`TFoo = class |`) `sealed` et `abstract` ; à ces trois positions seulement ces mots, ni noms ni entrées avec « + Unit » (après `read` ou `write`, les champs et méthodes viennent comme avant) ; désactivables avec « Show reserved words in the list » (`completion.keywords`, prend effet après OK sans redémarrage à partir de la liste suivante) |
 | à partir de deux caractères saisis | aussi les symboles d'unités qui ne figurent pas encore dans `uses`, avec « + » et le nom de l'unité ; unités du projet avant les bibliothèques |
-| dans la section `uses` | unités connues par groupes : « Project » (projet), « RTL/VCL », « Third party » (tiers) ; remarque si une unité figure déjà dans l'autre section ; marque « Circular reference » (référence circulaire) ; aussi les unités qui n'existent qu'en `.dcu` dans les chemins de recherche et de bibliothèque (« .dcu » à droite ; groupe selon le dossier ; sans contrôle de référence circulaire) |
+| dans la section `uses` | unités connues par groupes : « Project » (projet), « RTL/VCL », « Third party » (tiers) ; dans la section implementation sans les unités de la section interface, dans la section interface avec une remarque si une unité figure dans la section implementation ; jamais `System` ni `SysInit` ; marque « Circular reference » (référence circulaire) ; aussi les unités qui n'existent qu'en `.dcu` dans les chemins de recherche et de bibliothèque (« .dcu » à droite ; groupe selon le dossier ; sans contrôle de référence circulaire) |
 | après `inherited ` | méthodes des ancêtres ; la méthode de même nom d'abord, avec des arguments tirés des paramètres propres |
 | après `class(`, `is`, `as`, après `:` dans les déclarations | uniquement des types |
 | après `<` d'un type générique | arguments de type, filtrés selon les contraintes |
 | dans `[…]` avant une déclaration | classes d'attributs, sans le suffixe `Attribute` |
 | après `raise ` et `on E: ` | classes d'exception ; après `on E:`, d'abord celles que le bloc try peut lever d'après le XMLDoc |
-| comparaison, branche `case`, affectation avec un type énumération | les valeurs de l'énumération d'abord |
+| comparaison, branche `case`, affectation avec un type énumération | les valeurs de l'énumération d'abord ; au début d'une autre branche `case`, seulement celles qui manquent encore, dans l'ordre de la déclaration |
 | dans un constructeur d'ensemble `[…]` | mode ensemble (voir plus bas) |
 | sur une ligne vide d'une classe avec interface | méthodes manquantes de l'interface, à cocher |
 | dans une déclaration de classe après `procedure `, `function `, `constructor ` ou `destructor ` | méthodes redéfinissables de ce genre ; après `destructor ` le `Destroy` virtuel (corps avec `inherited;`), après `constructor ` les constructeurs virtuels (corps avec `inherited Create(AOwner);`) ; avec un début saisi seulement les noms qui correspondent, ceux qui commencent ainsi en tête |
 | dans la partie implementation après `procedure TClasse.` (aussi `function`, `constructor`, `destructor`, `class procedure` …, `class operator`) | les méthodes de la classe de ce fichier qui correspondent au mot-clé : d’abord celles qui ne sont pas encore implémentées, dans l’ordre de la déclaration, puis celles déjà implémentées ; la validation insère l’en-tête entier comme dans la déclaration (`Button1Click(Sender: TObject);`, sans valeurs par défaut ni directives, sur une ligne) si rien ne suit le mot sur la ligne, sinon seulement le nom ; aussi pour les records, pas pour les classes génériques |
 | dans la parenthèse d’une constante record ou d’une variable initialisée de type record (`Origin: TPoint = (`), après `(` ou `;` | seulement les champs du type record qui manquent encore dans cette parenthèse, dans l’ordre de la déclaration ; pas de variables, de types, de routines ni de mots-clés ; la validation insère `Champ: `, devant un `:` déjà présent seulement le nom ; si tous les champs sont renseignés, la liste reste vide ; en cas d’imbrication (record dans un record, `array[…] of` record), ce sont les champs du type de la parenthèse la plus intérieure ; avec une partie variante, les champs des autres branches disparaissent dès qu’un champ d’une branche est renseigné ; la liste vient avec Ctrl+Espace ou en tapant le nom, `(`, `;` et Entrée ne l’ouvrent pas d’eux-mêmes ici ; pas pour les types record génériques, les types `object`, les champs de type record anonyme et les tableaux dynamiques |
 | dans une telle parenthèse après `Champ: ` | tous les noms visibles, d’abord ceux qui correspondent au type du champ : les valeurs de l’énumération, pour `Boolean` `False` et `True`, dans `[…]` d’un champ ensemble les éléments ; pas seulement des types comme ailleurs après `:` dans les déclarations |
-| après `property … read` / `write` | champs et méthodes qui conviennent |
+| après `property … read` / `write` | champs et méthodes qui conviennent, celui qui appartient à la propriété (`FName`, `GetName` ou `SetName`) d'abord et présélectionné ; derrière, les offres de créer un champ ou une méthode d'accès ; si rien ne convient, une telle offre vient en tête et est présélectionnée |
 | après `Objet.Evenement := ` | méthodes qui conviennent, d’abord celle nommée d’après l’objet et l’événement (`btnOkClick`, pour la fiche elle-même `FormClick`), les autres dans l’ordre de déclaration ; puis `nil` (présélectionné pour `ni`) et enfin « New method … » (nouvelle méthode …), nommée comme dans Delphi : `btnOkClick` pour un composant, `FormClick`, `DataModuleCreate` ou `FrameResize` pour la fiche, le module de données ou le cadre lui-même (aussi après `Self.`) ; si le nom existe déjà, avec un compteur (`btnOkClick2`) |
 | là où un type référence de méthode est attendu | squelette d'une méthode anonyme avec la signature qui convient |
 | à la position du nom dans une déclaration | suggestions de noms |
@@ -418,6 +431,16 @@ fixe ; dans cette documentation, « Unit » représente le nom. Lors de l'acc
 (réglage « Add the unit to uses automatically », ajouter automatiquement l'unité à uses). Le nom et l'entrée `uses`
 forment une seule étape d'annulation. Si le réglage est désactivé, les entrées restent et dpcc n'insère que le nom.
 
+Si l'unité ne figure que dans le `uses` de la section implementation et que l'identificateur sert dans la section
+interface (par exemple comme type d'un champ), elle n'y vaut pas ; l'entrée vient elle aussi avec « + Unit ».
+L'acceptation remonte l'unité : elle entre dans le `uses` de la section interface et sort de celui de la section
+implementation, avec sa virgule ; si elle y était la seule, avec toute la clause (une unité dans les deux ne compile
+pas). En bas, par exemple, `uses System.SysUtils, System.Classes;` devient `uses System.SysUtils;`. Si cette clause
+contient des directives (`{$IFDEF}`) ou des commentaires `//`, elle reste intacte ; le détail du serveur indique
+alors « in implementation uses » (figure dans le uses de l'implémentation), et l'unité est à retirer à la main.
+RAD Studio ne reçoit pas de telles entrées de `dpcc.LspServer.exe` (seulement des entrées avec exactement une entrée
+`uses`).
+
 « + Unit » propose aussi les valeurs des énumérations (par exemple `fsBold` de `Vcl.Graphics`). Les types génériques
 affichent leurs paramètres de type (`TList<T>`) ; seul le nom est inséré. Si un `<` suit déjà le mot, ils viennent
 avant les types du même nom sans paramètres de type, sinon après. Voir
@@ -448,9 +471,9 @@ La liste n'agit que sur les propositions qui demanderaient une nouvelle entrée 
 de même nom d'unités non utilisées, membres de helpers de telles unités et conversions de type qui ajoutent une
 unité. Ces entrées disparaissent, et dpcc n'ajoute jamais l'unité de lui-même. Dans la clause `uses`, les unités
 exclues disparaissent aussi. Si l'unité figure déjà dans `uses`, tout reste comme avant, y compris dans la clause
-`uses` de l'autre section (avec l'indication correspondante). Les membres après « . » ne sont jamais concernés. Vide
-(par défaut) : comme sans liste. Le serveur de langage filtre lui-même ; Plugin, Server et `dpcc.LspServer.exe` se
-comportent de la même façon.
+`uses` de la section interface si elle figure dans la section implementation (avec l'indication correspondante). Les
+membres après « . » ne sont jamais concernés. Vide (par défaut) : comme sans liste. Le serveur de langage filtre
+lui-même ; Plugin, Server et `dpcc.LspServer.exe` se comportent de la même façon.
 
 ### FieldByName et fiches
 
@@ -508,8 +531,11 @@ tapant le nom.
 
 ### Modèles postfixes
 
-Après `Expression.`, la liste propose, après les membres, des abréviations qui transforment l'expression. Seul ce qui
-convient au type est proposé. Les instructions ne sont proposées que si l'expression commence la ligne.
+Après `Expression.`, la liste propose, après les membres, des abréviations qui transforment l'expression. Juste après
+le point, seuls les membres apparaissent ; un modèle apparaît dès que le début de son abréviation est tapé (`sl.tr` →
+`tryf`) et se place derrière les membres qui conviennent aussi bien (`sl.fr` : d'abord `Free`, puis `free`). Seul ce
+qui convient au type est proposé. Les instructions ne sont proposées que si l'expression commence la ligne.
+Désactivable avec `completion.postfixTemplates`.
 
 | Abréviation | Résultat | Type |
 |---|---|---|

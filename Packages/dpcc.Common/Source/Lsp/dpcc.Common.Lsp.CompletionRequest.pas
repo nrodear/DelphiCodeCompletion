@@ -82,6 +82,12 @@ type
     /// oder ein Schlüsselwort der Stelle; passende Schlüsselwörter tragen deshalb Preselect. Nicht direkt hinter
     /// var, const und type: Dort muss ein Name folgen.</summary>
     DeclarationStart: Boolean;
+    /// <summary>Bei Scope in Anweisungen: Schlüsselwörter, die an der Stelle folgen; passende tragen Preselect.
+    /// Hinter einem fertigen Operanden (Name, Zahl, Literal, ")", "]", "^") kein Bezeichner, sondern das Wort, das
+    /// den Kopf der Anweisung fortsetzt (then nach if, do nach while, with, on und dem Ende der for-Grenzen, of nach
+    /// case, to und downto hinter dem Startwert, in hinter der Variablen einer for-in-Schleife), und die
+    /// zweistelligen Operatoren; direkt hinter then, do und else begin. Leer sonst.</summary>
+    LeadWords: TArray<string>;
     /// <summary>Typargument nach "TFoo&lt;" (#450): Position des Typnamens und aktiver Typparameter (0-basiert).
     /// Collect löscht Generic wieder, wenn der Name kein generischer Typ ist.</summary>
     Generic: Boolean;
@@ -140,8 +146,9 @@ type
     /// (data.target). False bei anderen Einträgen und sobald ihr Name ganz getippt ist.</summary>
     AssignTarget: Boolean;
     /// <summary>An der Stelle vorzuwählen (LSP preselect): Schlüsselwort am Anfang einer Deklaration
-    /// (TCompletionContext.DeclarationStart), dessen Name mit dem Getippten beginnt. dpcc stellt es vor die
-    /// Bezeichner, die dort nur daneben stehen.</summary>
+    /// (TCompletionContext.DeclarationStart) bzw. Schlüsselwort, das in einer Anweisung an der Stelle folgt
+    /// (TCompletionContext.LeadWords), dessen Name mit dem Getippten beginnt. dpcc stellt es vor die Bezeichner, die
+    /// dort nur daneben stehen, auch vor die Einträge des erwarteten Typs.</summary>
     Preselect: Boolean;
     /// <summary>Bedingung der Deklaration ("WIN64", "platform"); '' = immer (#476).</summary>
     Condition: string;

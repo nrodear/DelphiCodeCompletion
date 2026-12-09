@@ -23,21 +23,6 @@ uses
   dpcc.Common.Lsp.Completion.TypingSituations.Fixture,
   dpcc.Common.Lsp.Completion.TypingSituations2.Fixture;
 
-const
-  cFindingForOrder =
-    'Befund: bei "fo" reiht der Server Format, FormCreate und Vcl.Forms vor for (das Plugin stellt for nach vorn)';
-  cFindingFalseBeforeField =
-    'Befund: nach "if not " steht bei F der Wert False vor dem Feld FLoaded (beide passen zu Boolean)';
-  cFindingKeywordBehindIdentifiers =
-    'Befund: das Schlüsselwort, das an der Stelle folgen muss, steht hinter Routinen, Typen und Feldern: to ' +
-    'hinter 30 Einträgen (bei t), do hinter 8 (bei d), in hinter 15 (bei i), and hinter 3 (bei an), case hinter ' +
-    '2 (bei ca), of hinter 9 (bei o)';
-  cFindingEndOrder =
-    'Befund: bei "en" steht Enabled vor end';
-  cFindingUsedCaseValueLeads =
-    'Befund: am Anfang des zweiten case-Zweigs steht der schon vergebene Wert okOffer weiter vor den fehlenden ' +
-    '(okOrder, okInvoice)';
-
 type
   [TestFixture]
   TCompletionTypingSituations2Tests = class
@@ -85,12 +70,7 @@ type
     procedure S6ForIsOfferedAsKeyword;
     /// <summary>Bei fo steht for vorn.</summary>
     [Test]
-    [Ignore(cFindingForOrder)]
     procedure S6ForLeadsForFo;
-    /// <summary>Heute: Format, FormCreate und Vcl.Forms stehen bei fo vor for; erst beim ganzen Wort steht for
-    /// vorn.</summary>
-    [Test]
-    procedure S6TodayRoutinesPrecedeForForFo;
     /// <summary>Nach "for " stehen die lokalen Variablen i und item in der Antwort.</summary>
     [Test]
     procedure S6LoopVariablesAreOfferedAfterFor;
@@ -102,12 +82,7 @@ type
     procedure S6ToIsOfferedBehindTheStartValue;
     /// <summary>Hinter dem Startwert steht to bei t vorn.</summary>
     [Test]
-    [Ignore(cFindingKeywordBehindIdentifiers)]
     procedure S6ToLeadsForT;
-    /// <summary>Heute: hinter dem Startwert stehen bei t 30 Einträge vor to, voran Tag, Trim, Text und True; erst
-    /// beim ganzen Wort steht to vorn.</summary>
-    [Test]
-    procedure S6TodayIdentifiersPrecedeToForT;
     /// <summary>Nach "to " wird die lokale Liste angeboten, bei Li steht sie vorn.</summary>
     [Test]
     procedure S6ListLeadsAsEndValue;
@@ -123,11 +98,7 @@ type
     procedure S6DoIsOfferedAtTheEndOfTheHead;
     /// <summary>Am Ende des Schleifenkopfs steht do bei d vorn.</summary>
     [Test]
-    [Ignore(cFindingKeywordBehindIdentifiers)]
     procedure S6DoLeadsForD;
-    /// <summary>Heute: am Ende des Schleifenkopfs stehen bei d acht Einträge vor do, voran Dec und Delete.</summary>
-    [Test]
-    procedure S6TodayIdentifiersPrecedeDoForD;
     /// <summary>Bei "for it" steht die lokale Variable item vorn.</summary>
     [Test]
     procedure S6ElementVariableLeadsForIt;
@@ -136,12 +107,7 @@ type
     procedure S6InIsOfferedBehindTheElementVariable;
     /// <summary>Hinter "for item " steht in bei i vorn: Dort kann nur in folgen.</summary>
     [Test]
-    [Ignore(cFindingKeywordBehindIdentifiers)]
     procedure S6InLeadsBehindTheElementVariable;
-    /// <summary>Heute: hinter "for item " stehen bei i 15 Einträge vor in, voran die Variable i; erst beim
-    /// ganzen Wort steht in vorn.</summary>
-    [Test]
-    procedure S6TodayIdentifiersPrecedeInBehindTheElementVariable;
     /// <summary>Nach "in " wird die lokale Liste angeboten, bei Li steht sie vorn.</summary>
     [Test]
     procedure S6CollectionLeadsAfterIn;
@@ -205,12 +171,7 @@ type
     procedure S7AndIsOfferedBehindTheFirstCondition;
     /// <summary>Hinter der ersten Bedingung steht and bei an vorn.</summary>
     [Test]
-    [Ignore(cFindingKeywordBehindIdentifiers)]
     procedure S7AndLeadsForAn;
-    /// <summary>Heute: hinter der ersten Bedingung stehen bei an drei Einträge vor and, voran Anchors; erst beim
-    /// ganzen Wort steht and vorn.</summary>
-    [Test]
-    procedure S7TodayIdentifiersPrecedeAndForAn;
     /// <summary>Die öffnende Klammer um die zweite Bedingung bringt als Auslöser keine Einträge.</summary>
     [Test]
     procedure S7OpenParenBringsNoEntries;
@@ -236,11 +197,7 @@ type
     /// <summary>Nach "if not " steht bei F das Feld FLoaded vorn, weil dort ein Wahrheitswert erwartet wird.
     /// </summary>
     [Test]
-    [Ignore(cFindingFalseBeforeField)]
     procedure S7BooleanFieldLeadsAfterNot;
-    /// <summary>Heute: nach "if not " steht bei F der Wert False vor dem Feld FLoaded.</summary>
-    [Test]
-    procedure S7TodayFalsePrecedesTheBooleanField;
     /// <summary>Hinter einer Bedingung wird or bei o und or als Schlüsselwort angeboten.</summary>
     [Test]
     procedure S7OrIsOfferedBehindACondition;
@@ -250,11 +207,15 @@ type
     procedure S7BeginLeadsForBe;
     /// <summary>Unter dem Block steht end bei en vorn.</summary>
     [Test]
-    [Ignore(cFindingEndOrder)]
     procedure S7EndLeadsForEn;
-    /// <summary>Heute: Enabled steht bei en vor end.</summary>
+    /// <summary>Direkt hinter then, do und else steht bei b das Schlüsselwort begin vorn, mit preselect, vor der
+    /// Komponente btnOk, deren Name mit b beginnt.</summary>
     [Test]
-    procedure S7TodayEnabledPrecedesEndForEn;
+    procedure S7BeginLeadsForBBehindThenDoAndElse;
+    /// <summary>Am Anfang einer gewöhnlichen Anweisung (erste Zeile des Rumpfs, nach ";") steht bei b die Komponente
+    /// btnOk vor begin; begin trägt kein preselect.</summary>
+    [Test]
+    procedure S7ComponentPrecedesBeginAtAStatementStart;
     /// <summary>Das Semikolon am Ende der Anweisung bringt als Auslöser keine Einträge.</summary>
     [Test]
     procedure S7SemicolonBringsNoEntries;
@@ -284,11 +245,7 @@ type
     procedure S8CaseIsOfferedAsKeyword;
     /// <summary>Bei ca steht case vorn.</summary>
     [Test]
-    [Ignore(cFindingKeywordBehindIdentifiers)]
     procedure S8CaseLeadsForCa;
-    /// <summary>Heute: Caption und Cardinal stehen bei ca vor case.</summary>
-    [Test]
-    procedure S8TodayIdentifiersPrecedeCaseForCa;
     /// <summary>Nach "case " steht die lokale Variable Kind bei K vorn.</summary>
     [Test]
     procedure S8SelectorLeadsAfterCase;
@@ -297,11 +254,11 @@ type
     procedure S8OfIsOfferedBehindTheSelector;
     /// <summary>Hinter dem Selektor steht of bei o vorn: Dort kann nur of folgen.</summary>
     [Test]
-    [Ignore(cFindingKeywordBehindIdentifiers)]
     procedure S8OfLeadsBehindTheSelector;
-    /// <summary>Heute: hinter dem Selektor stehen bei o neun Einträge vor of, voran Odd und Ord.</summary>
+    /// <summary>Hinter dem Selektor passt of bei f nur mitten im Wort: Ein Name, der mit f beginnt, steht vorn, of
+    /// trägt kein preselect.</summary>
     [Test]
-    procedure S8TodayIdentifiersPrecedeOfBehindTheSelector;
+    procedure S8NameBeginningWithTheTypedTextPrecedesAFuzzyOf;
     /// <summary>Am Anfang eines Zweigs stehen die drei Werte von TOrderKind in der Reihenfolge der Deklaration
     /// vorn (ein Angebot, alle Zweige einzufügen, darf davor stehen).</summary>
     [Test]
@@ -320,12 +277,11 @@ type
     /// <summary>Am Anfang des zweiten Zweigs steht der schon vergebene Wert okOffer nicht mehr vor den fehlenden.
     /// </summary>
     [Test]
-    [Ignore(cFindingUsedCaseValueLeads)]
     procedure S8UsedValueNoLongerLeadsInTheSecondBranch;
-    /// <summary>Heute: am Anfang des zweiten Zweigs stehen alle drei Werte in der Reihenfolge der Deklaration,
-    /// okOffer zuerst.</summary>
+    /// <summary>Am Anfang des dritten Zweigs steht nur noch der fehlende Wert okInvoice vorn; okOffer und okOrder
+    /// sind vergeben und stehen nicht mehr unter den Werten des Selektors.</summary>
     [Test]
-    procedure S8TodayTheUsedValueStaysInFrontInTheSecondBranch;
+    procedure S8OnlyTheMissingValueLeadsInTheThirdBranch;
     /// <summary>In der Klammer hinter "Anchors := " stehen genau die vier Werte von TAnchorKind, als Werte der
     /// Menge gekennzeichnet (data.setOf) und noch nicht gesetzt; gleich, ob die Klammer auslöst oder Strg+Leertaste.
     /// </summary>
@@ -908,17 +864,6 @@ begin
   Leads(cS6Fo, 'for');
 end;
 
-procedure TCompletionTypingSituations2Tests.S6TodayRoutinesPrecedeForForFo;
-var
-  mReply: TJSONObject;
-begin
-  mReply := Ask(cS6Fo);
-  Assert.AreEqual('Format FormCreate Vcl.Forms for frmOrderList TForm TypeInfo', ReplyNames(mReply, MaxInt),
-    Where(cS6Fo));
-  mReply := Ask(cS6Fo + 'r');
-  Assert.AreEqual('for', ReplyLabel(mReply, 0), Where(cS6Fo + 'r') + ': ' + ReplyHead(mReply, cShown));
-end;
-
 procedure TCompletionTypingSituations2Tests.S6LoopVariablesAreOfferedAfterFor;
 var
   mReply: TJSONObject;
@@ -942,17 +887,6 @@ end;
 procedure TCompletionTypingSituations2Tests.S6ToLeadsForT;
 begin
   Leads(cS6T, 'to');
-end;
-
-procedure TCompletionTypingSituations2Tests.S6TodayIdentifiersPrecedeToForT;
-var
-  mReply: TJSONObject;
-begin
-  mReply := Ask(cS6T);
-  Assert.AreEqual('Tag Trim Text True TEdit TForm Trunc TField', ReplyNames(mReply, 8), Where(cS6T));
-  Assert.AreEqual(30, ReplyIndexOf(mReply, 'to'), Where(cS6T) + ': Stelle von to');
-  mReply := Ask(cS6T + 'o');
-  Assert.AreEqual('to', ReplyLabel(mReply, 0), Where(cS6T + 'o') + ': ' + ReplyHead(mReply, cShown));
 end;
 
 procedure TCompletionTypingSituations2Tests.S6ListLeadsAsEndValue;
@@ -1004,12 +938,6 @@ begin
   Leads(cS6D, 'do');
 end;
 
-procedure TCompletionTypingSituations2Tests.S6TodayIdentifiersPrecedeDoForD;
-begin
-  Assert.AreEqual('Dec Delete Double Destroy Default Dispose Data.DB Data.SqlExpr do div downto TDataSet',
-    ReplyNames(Ask(cS6D), 12), Where(cS6D));
-end;
-
 procedure TCompletionTypingSituations2Tests.S6ElementVariableLeadsForIt;
 begin
   Leads(cS6InIt, 'item');
@@ -1024,17 +952,6 @@ end;
 procedure TCompletionTypingSituations2Tests.S6InLeadsBehindTheElementVariable;
 begin
   Leads(cS6InI, 'in');
-end;
-
-procedure TCompletionTypingSituations2Tests.S6TodayIdentifiersPrecedeInBehindTheElementVariable;
-var
-  mReply: TJSONObject;
-begin
-  mReply := Ask(cS6InI);
-  Assert.AreEqual('i Inc Int item Int64', ReplyNames(mReply, 5), Where(cS6InI));
-  Assert.AreEqual(15, ReplyIndexOf(mReply, 'in'), Where(cS6InI) + ': Stelle von in');
-  mReply := Ask(cS6InI + 'n');
-  Assert.AreEqual('in', ReplyLabel(mReply, 0), Where(cS6InI + 'n') + ': ' + ReplyHead(mReply, cShown));
 end;
 
 procedure TCompletionTypingSituations2Tests.S6CollectionLeadsAfterIn;
@@ -1189,12 +1106,6 @@ begin
   Leads(cS7An, 'and');
 end;
 
-procedure TCompletionTypingSituations2Tests.S7TodayIdentifiersPrecedeAndForAn;
-begin
-  Assert.AreEqual('Anchors AnsiChar AnsiString and alNone', ReplyNames(Ask(cS7An), 5), Where(cS7An));
-  Assert.AreEqual('and FreeAndNil TypeHandle', ReplyNames(Ask(cS7An + 'd'), MaxInt), Where(cS7An + 'd'));
-end;
-
 procedure TCompletionTypingSituations2Tests.S7OpenParenBringsNoEntries;
 begin
   BringsNothing(cS7Paren, '(');
@@ -1248,11 +1159,6 @@ begin
   Leads(cS7IfNotF, 'FLoaded');
 end;
 
-procedure TCompletionTypingSituations2Tests.S7TodayFalsePrecedesTheBooleanField;
-begin
-  Assert.AreEqual('False FLoaded FileExists Eof', ReplyNames(Ask(cS7IfNotF), 4), Where(cS7IfNotF));
-end;
-
 procedure TCompletionTypingSituations2Tests.S7OrIsOfferedBehindACondition;
 begin
   OffersKeyword(cS7O, 'or');
@@ -1272,9 +1178,38 @@ begin
   Leads(cS7En, 'end');
 end;
 
-procedure TCompletionTypingSituations2Tests.S7TodayEnabledPrecedesEndForEn;
+procedure TCompletionTypingSituations2Tests.S7BeginLeadsForBBehindThenDoAndElse;
+const
+  cPlaces: array[0..2] of string = (cS7NotLine1 + '  b', cS6WhileLine1 + '  b', cS7Line3 + '    b');
+var
+  mTyped: string;
+  mReply: TJSONObject;
 begin
-  Assert.AreEqual('Enabled end TStringsEnumerator Sender', ReplyNames(Ask(cS7En), 4), Where(cS7En));
+  for mTyped in cPlaces do
+  begin
+    Leads(mTyped, 'begin');
+    mReply := Ask(mTyped);
+    Assert.IsTrue(Flag(ReplyItem(mReply, 'begin'), 'preselect'), Where(mTyped) + ': begin mit preselect');
+    Assert.IsTrue(ReplyIndexOf(mReply, 'btnOk') < ReplyCount(mReply), Where(mTyped) + ': btnOk in der Antwort; ' +
+      ReplyHead(mReply, cShown));
+  end;
+end;
+
+procedure TCompletionTypingSituations2Tests.S7ComponentPrecedesBeginAtAStatementStart;
+const
+  cPlaces: array[0..1] of string = ('  b', cS7NotLine3 + '  b');
+var
+  mTyped: string;
+  mReply: TJSONObject;
+begin
+  for mTyped in cPlaces do
+  begin
+    OffersKeyword(mTyped, 'begin');
+    mReply := Ask(mTyped);
+    Assert.IsTrue(ReplyIndexOf(mReply, 'btnOk') < ReplyIndexOf(mReply, 'begin'),
+      Where(mTyped) + ': btnOk vor begin; ' + ReplyHead(mReply, cShown));
+    Assert.IsFalse(Flag(ReplyItem(mReply, 'begin'), 'preselect'), Where(mTyped) + ': begin ohne preselect');
+  end;
 end;
 
 procedure TCompletionTypingSituations2Tests.S7SemicolonBringsNoEntries;
@@ -1347,12 +1282,6 @@ begin
   Leads(cS8Ca, 'case');
 end;
 
-procedure TCompletionTypingSituations2Tests.S8TodayIdentifiersPrecedeCaseForCa;
-begin
-  Assert.AreEqual('Caption Cardinal case btnCancel btnCancelClick Concat Truncate', ReplyNames(Ask(cS8Ca), MaxInt),
-    Where(cS8Ca));
-end;
-
 procedure TCompletionTypingSituations2Tests.S8SelectorLeadsAfterCase;
 begin
   Leads(cS8CaseK, 'Kind');
@@ -1369,10 +1298,17 @@ begin
   Leads(cS8CaseO, 'of');
 end;
 
-procedure TCompletionTypingSituations2Tests.S8TodayIdentifiersPrecedeOfBehindTheSelector;
+procedure TCompletionTypingSituations2Tests.S8NameBeginningWithTheTypedTextPrecedesAFuzzyOf;
+var
+  mTyped: string;
+  mReply: TJSONObject;
 begin
-  Assert.AreEqual('Odd Ord OnClick okOffer okOrder OnCreate okInvoice OpenString OleVariant of on or',
-    ReplyNames(Ask(cS8CaseO), 12), Where(cS8CaseO));
+  mTyped := cS8CaseKind + 'f';
+  OffersKeyword(mTyped, 'of');
+  mReply := Ask(mTyped);
+  Assert.IsTrue(ReplyLabel(mReply, 0).StartsWith('f', True), Where(mTyped) + ': ein Name auf f vorn; ' +
+    ReplyHead(mReply, cShown));
+  Assert.IsFalse(Flag(ReplyItem(mReply, 'of'), 'preselect'), Where(mTyped) + ': of ohne preselect');
 end;
 
 procedure TCompletionTypingSituations2Tests.S8BranchOffersTheValuesOfTheSelector;
@@ -1438,10 +1374,27 @@ begin
     'am Anfang des zweiten Zweigs: ' + ReplyHead(mReply, cShown));
 end;
 
-procedure TCompletionTypingSituations2Tests.S8TodayTheUsedValueStaysInFrontInTheSecondBranch;
+procedure TCompletionTypingSituations2Tests.S8OnlyTheMissingValueLeadsInTheThirdBranch;
+const
+  cBranch3 = cS8Branch2 + 'okOrder: Close;' + cEol + '    ';
+var
+  mReply: TJSONObject;
+
+  procedure NotLeading(const AValue: string);
+  var
+    mIndex: Integer;
+  begin
+    mIndex := ReplyIndexOf(mReply, AValue);
+    Assert.IsFalse((mIndex >= 0) and (mIndex < FirstOrdinary(mReply)),
+      AValue + ' ist vergeben und steht nicht unter den Werten vorn; ' + ReplyHead(mReply, cShown));
+  end;
+
 begin
-  Assert.AreEqual('okOffer okOrder okInvoice Kind FKind', NamesWithoutActions(Ask(cS8Branch2), 5),
-    'am Anfang des zweiten Zweigs');
+  mReply := Ask(cBranch3);
+  Assert.AreEqual('okInvoice', NamesWithoutActions(mReply, 1), 'am Anfang des dritten Zweigs: ' +
+    ReplyHead(mReply, cShown));
+  NotLeading('okOffer');
+  NotLeading('okOrder');
 end;
 
 procedure TCompletionTypingSituations2Tests.S8SetBracketOffersOnlyTheValuesOfTheSet;

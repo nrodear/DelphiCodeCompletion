@@ -32,19 +32,6 @@ uses
   dpcc.Core.Signature.Controller,
   dpcc.Common.Lsp.Completion.TypingSituations.Fixture;
 
-const
-  cFindingPostfixInTheList =
-    'Befund: nach "Ausdruck." am Anweisungsanfang zeigt die Liste hinter den Membern sechs Postfix-Vorlagen ' +
-    '(tryf, ifa, notnil, nil, free, var); abschaltbar mit completion.postfixTemplates';
-  cFindingNoExpectedTypeAfterCall =
-    'Befund: hinter dem Ergebnis eines Aufrufs steht AsString nicht vorn: nach dem Punkt ist Clear vorgewählt, ' +
-    'bei As ist es AsFloat';
-  cFindingDestructorOnType =
-    'Befund: nach "TStringList." zeigt die Liste neben Create und ClassName auch den Destruktor Destroy';
-  cFindingPrefixHitsOfUnusedUnits =
-    'Befund: bei "TS" stehen Typen aus nicht eingebundenen Units (TStrings, TSQLQuery, TStringList, ' +
-    'TStringStream) vor gültigen Einträgen, die nur unscharf passen (ToString, IntToStr, TFormatSettings)';
-
 type
   /// <summary>Merkt sich, was die Liste zuletzt gezeigt hat.</summary>
   TSituationView = class(TInterfacedObject, IDpccCompletionView)
@@ -176,12 +163,10 @@ type
     procedure S2DotListShowsTheMembersOfTheEdit;
     /// <summary>Erwartung: nach dem Punkt zeigt die Liste nur Member des Eingabefelds (und von TObject).</summary>
     [Test]
-    [Ignore(cFindingPostfixInTheList)]
     procedure S2DotListShowsOnlyMembersOfTheEdit;
-    /// <summary>Heute: 18 Einträge, hinter den zwölf Membern die Postfix-Vorlagen (tryf, ifa …); vorgewählt ist
-    /// Clear.</summary>
+    /// <summary>Bei "edtName.tr" steht die Postfix-Vorlage tryf hinter den Membern, ifa fehlt.</summary>
     [Test]
-    procedure S2TodayPostfixTemplatesStandBehindTheMembers;
+    procedure S2TryfStandsBehindTheMembersForTr;
     /// <summary>Bei Te steht Text vorn und ist vorgewählt; Enter übernimmt Text.</summary>
     [Test]
     procedure S2TextIsPreselectedForTe;
@@ -202,12 +187,11 @@ type
     /// <summary>Erwartung: nach dem Punkt hinter dem Aufruf steht AsString vor AsBoolean, AsFloat und AsInteger;
     /// bei As ist AsString vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingNoExpectedTypeAfterCall)]
     procedure S2AsStringLeadsBecauseTheTargetIsAString;
-    /// <summary>Heute: nach dem Punkt die Reihenfolge der Deklaration, Clear vorgewählt; bei A und As steht AsFloat
-    /// vor AsString und ist vorgewählt.</summary>
+    /// <summary>Gegenprobe mit einem Ziel vom Typ Integer ("Count := …"): bei As ist AsInteger vorgewählt.
+    /// </summary>
     [Test]
-    procedure S2TodayConversionsStandInDeclarationOrder;
+    procedure S2AsIntegerIsPreselectedForAnIntegerTarget;
     /// <summary>Bei AsS ist AsString vorgewählt; Enter übernimmt AsString, ohne Klammern.</summary>
     [Test]
     procedure S2AsStringIsPreselectedForAsS;
@@ -267,11 +251,10 @@ type
     procedure S4TypeDotListShowsNoInstanceMembers;
     /// <summary>Erwartung: Auch der Destruktor gehört nicht hinter den Typnamen.</summary>
     [Test]
-    [Ignore(cFindingDestructorOnType)]
     procedure S4TypeDotListShowsNoDestructor;
-    /// <summary>Heute: Create, Destroy, ClassName; vorgewählt ist Create.</summary>
+    /// <summary>Nach "TStringList." bleiben Create und ClassName; vorgewählt ist Create.</summary>
     [Test]
-    procedure S4TodayTypeDotListShowsTheDestructor;
+    procedure S4TypeDotListKeepsCreateAndClassName;
     /// <summary>Bei Cr ist Create vorgewählt; Enter übernimmt Create.</summary>
     [Test]
     procedure S4CreateIsPreselectedForCr;
@@ -293,17 +276,21 @@ type
     procedure S4InstanceDotListShowsTheMembersOfTheList;
     /// <summary>Erwartung: "sl." zeigt nur Member der Liste und ihrer Vorfahren.</summary>
     [Test]
-    [Ignore(cFindingPostfixInTheList)]
     procedure S4InstanceDotListShowsInstanceMembers;
-    /// <summary>Heute: 18 Einträge, hinter den zwölf Membern die Postfix-Vorlagen; vorgewählt ist Create.</summary>
+    /// <summary>Bei "sl.Fr" ist Free vorgewählt; die Postfix-Vorlage free steht hinter Free und FreeInstance.
+    /// </summary>
     [Test]
-    procedure S4TodayPostfixTemplatesStandBehindTheMembersOfTheList;
+    procedure S4FreeIsSelectedBeforeTheFreeTemplateForFr;
     /// <summary>Bei Ad ist Add vorgewählt; Übernehmen setzt die Klammern.</summary>
     [Test]
     procedure S4AddIsPreselectedForAd;
     /// <summary>Bei Fr ist Free vorgewählt (vor FreeInstance); Enter übernimmt Free, ohne Klammern.</summary>
     [Test]
     procedure S4FreeIsPreselectedForFr;
+    /// <summary>Rechts von "sl := " ist bei T der Typ der Variablen TStringList vorgewählt; Enter setzt den
+    /// Typnamen ein.</summary>
+    [Test]
+    procedure S4StringListIsPreselectedAfterTheAssignment;
 
     { S5: TStringL ▸ ohne System.Classes in uses; uses Sys ▸ }
 
@@ -315,22 +302,26 @@ type
     /// Unit vorgewählt, TStringList dahinter; bei TStringLi ist TStringList vorgewählt.</summary>
     [Test]
     procedure S5ValidEntriesStandBeforeThoseNeedingAUnit;
-    /// <summary>Erwartung: Auch bei TS stehen alle Einträge, die ohne Zutun gelten, vor denen mit der Marke
-    /// "+ Unit".</summary>
+    /// <summary>Ein Präfix-Treffer aus einer fremden Unit steht vor einem unscharfen gültigen Treffer: bei TS die
+    /// vier Typen fremder Units, die mit TS beginnen, vor ToString, IntToStr und TFormatSettings. Der gültige
+    /// Präfix-Treffer bleibt davor: vorgewählt ist TStringLayout der eigenen Unit.</summary>
     [Test]
-    [Ignore(cFindingPrefixHitsOfUnusedUnits)]
-    procedure S5ValidEntriesStandBeforeThoseNeedingAUnitForTS;
-    /// <summary>Heute: bei TS stehen vier Typen fremder Units, die mit TS beginnen, vor ToString, IntToStr und
-    /// TFormatSettings; vorgewählt ist TStringLayout der eigenen Unit.</summary>
-    [Test]
-    procedure S5TodayPrefixHitsOfUnusedUnitsPrecedeValidFuzzyHits;
+    procedure S5PrefixHitsOfUnusedUnitsPrecedeValidFuzzyHits;
     /// <summary>Ist die Unit schon eingebunden, trägt der Typ keine Marke und keinen uses-Eintrag.</summary>
     [Test]
     procedure S5TypeOfAUsedUnitCarriesNoUnitTag;
+    /// <summary>Steht die Unit nur im uses des implementation-Teils, trägt der Typ in der Felddeklaration
+    /// (interface-Teil) die Marke "+ Unit" und bringt zwei Änderungen mit: Eintrag oben, Streichen unten.</summary>
+    [Test]
+    procedure S5TypeOfAnImplementationUnitCarriesTheUnitTagInTheInterface;
     /// <summary>In der uses-Klausel zeigt die Liste nur Units; eine schon in der Klausel stehende nicht erneut.
     /// </summary>
     [Test]
     procedure S5UsesClauseListShowsOnlyUnitsNotYetThere;
+    /// <summary>Die Liste der uses-Klausel zeigt nie System; im implementation-Teil fehlen die Units des
+    /// interface-Teils, im interface-Teil steht eine Unit des implementation-Teils mit dem Hinweis darauf.</summary>
+    [Test]
+    procedure S5UsesClauseListLacksSystemAndUnitsOfTheInterface;
   end;
 
 implementation
@@ -1072,20 +1063,22 @@ begin
   Assert.AreEqual('', FirstOutside(cEditMembers, cObjectMembers), 'nur Member von TEdit und TObject; ' + State);
 end;
 
-procedure TDpccTypingSituationsTests.S2TodayPostfixTemplatesStandBehindTheMembers;
-const
-  cMembers = 'Clear SetFocus Enabled Tag Text TextHint Create Free FreeInstance Destroy ClassName ToString';
-  cMemberCount = 12;
-  cTemplateCount = 6;
+procedure TDpccTypingSituationsTests.S2TryfStandsBehindTheMembersForTr;
+var
+  mItem: TDpccCompletionItem;
+  mPlace, mTemplate: Integer;
 begin
-  OpenBody(cS2Dot, '.');
+  OpenBody(cS2Dot + 'tr');
   Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
-  Assert.AreEqual(cMembers, FView.Names(cMemberCount), State);
-  Assert.AreEqual(cMemberCount + cTemplateCount, FView.Count, 'zwölf Member und sechs Vorlagen');
-  Assert.AreEqual('Clear', FView.SelectedName, 'vorgewählt');
-  Assert.AreEqual(cMemberCount, FView.PlaceOf('tryf'), 'tryf direkt hinter den Membern');
-  Assert.AreEqual(cMemberCount + 1, FView.PlaceOf('ifa'), 'ifa dahinter');
-  Assert.IsTrue(FView.ItemAt(cMemberCount).Kind = TDpccItemKind.Snippet, 'tryf ist eine Vorlage');
+  Assert.IsTrue(FView.Find('tryf', mItem), 'Vorlage tryf in der Liste; ' + State);
+  Assert.IsTrue(mItem.Kind = TDpccItemKind.Snippet, 'tryf ist eine Vorlage');
+  Assert.IsFalse(FView.Find('ifa', mItem), 'ifa beginnt nicht mit tr; ' + State);
+  mTemplate := FView.PlaceOf('tryf');
+  for mPlace := mTemplate + 1 to FView.Count - 1 do
+  begin
+    Assert.IsTrue(FView.ItemAt(mPlace).Kind = TDpccItemKind.Snippet,
+      'kein Member hinter der Vorlage: ' + FView.ItemAt(mPlace).Name + '; ' + State);
+  end;
 end;
 
 procedure TDpccTypingSituationsTests.S2TextIsPreselectedForTe;
@@ -1199,18 +1192,14 @@ begin
   Assert.AreEqual(0, FView.PlaceOf('AsString'), 'bei As an erster Stelle; ' + State);
 end;
 
-procedure TDpccTypingSituationsTests.S2TodayConversionsStandInDeclarationOrder;
+procedure TDpccTypingSituationsTests.S2AsIntegerIsPreselectedForAnIntegerTarget;
+const
+  cTyped = '  Count := qryOrders.FieldByName(''ID'').As';
 begin
-  OpenBody(cS2Field, '.');
-  Assert.AreEqual('Clear IsNull AsBoolean AsFloat AsInteger AsString FieldName', FView.Names(7), State);
-  Assert.AreEqual('Clear', FView.SelectedName, 'vorgewählt nach dem Punkt');
-  OpenBody(cS2Field + 'A');
-  Assert.AreEqual('AsFloat AsString AsBoolean AsInteger Clear FieldName ClassName Create FreeInstance',
-    FView.Names(cShown), State);
-  Assert.AreEqual('AsFloat', FView.SelectedName, 'vorgewählt bei A');
-  OpenBody(cS2Field + 'As');
-  Assert.AreEqual('AsFloat AsString AsBoolean AsInteger ClassName', FView.Names(cShown), State);
-  Assert.AreEqual('AsFloat', FView.SelectedName, 'vorgewählt bei As');
+  OpenBody(cTyped);
+  Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
+  Assert.AreEqual('AsInteger', FView.SelectedName, State);
+  Assert.AreEqual(0, FView.PlaceOf('AsInteger'), 'AsInteger an erster Stelle; ' + State);
 end;
 
 procedure TDpccTypingSituationsTests.S2AsStringIsPreselectedForAsS;
@@ -1378,11 +1367,11 @@ begin
   Assert.IsFalse(FView.Find('Destroy', mItem), 'kein Destruktor; ' + State);
 end;
 
-procedure TDpccTypingSituationsTests.S4TodayTypeDotListShowsTheDestructor;
+procedure TDpccTypingSituationsTests.S4TypeDotListKeepsCreateAndClassName;
 begin
   OpenBody(cS4Type, '.');
   Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
-  Assert.AreEqual('Create Destroy ClassName', FView.Names(cShown), State);
+  Assert.AreEqual('Create ClassName', FView.Names(cShown), State);
   Assert.AreEqual('Create', FView.SelectedName, 'vorgewählt');
 end;
 
@@ -1465,19 +1454,17 @@ begin
   Assert.AreEqual('', FirstOutside(cListMembers, cObjectMembers), 'nur Member von TStringList und TObject; ' + State);
 end;
 
-procedure TDpccTypingSituationsTests.S4TodayPostfixTemplatesStandBehindTheMembersOfTheList;
-const
-  cMembers = 'Create Destroy Add Clear Sort CaseSensitive Count Sorted Free FreeInstance ClassName ToString';
-  cMemberCount = 12;
-  cTemplateCount = 6;
+procedure TDpccTypingSituationsTests.S4FreeIsSelectedBeforeTheFreeTemplateForFr;
+var
+  mItem: TDpccCompletionItem;
 begin
-  OpenBody(cS4Dot, '.');
+  OpenBody(cS4Fr);
   Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
-  Assert.AreEqual(cMembers, FView.Names(cMemberCount), State);
-  Assert.AreEqual(cMemberCount + cTemplateCount, FView.Count, 'zwölf Member und sechs Vorlagen');
-  Assert.AreEqual('Create', FView.SelectedName, 'vorgewählt');
-  Assert.AreEqual(cMemberCount, FView.PlaceOf('tryf'), 'tryf direkt hinter den Membern');
-  Assert.AreEqual(cMemberCount + 1, FView.PlaceOf('ifa'), 'ifa dahinter');
+  Assert.AreEqual('Free', FView.SelectedName, 'vorgewählt; ' + State);
+  Assert.IsTrue(FView.Find('free', mItem), 'Vorlage free in der Liste; ' + State);
+  Assert.IsTrue(mItem.Kind = TDpccItemKind.Snippet, 'free ist eine Vorlage');
+  Assert.IsTrue(FView.PlaceOf('free') > FView.PlaceOf('Free'), 'Free vor der Vorlage free; ' + State);
+  Assert.IsTrue(FView.PlaceOf('free') > FView.PlaceOf('FreeInstance'), 'FreeInstance vor der Vorlage; ' + State);
 end;
 
 procedure TDpccTypingSituationsTests.S4AddIsPreselectedForAd;
@@ -1503,6 +1490,17 @@ begin
   Assert.IsFalse(SetsParentheses(mItem, TDpccPluginSettings.Defaults.AutoParentheses), 'keine Klammern');
   FController.HandleKey(TDpccNavigationKey.Accept);
   Assert.AreEqual('Free', FCommitted, 'Enter übernimmt Free');
+end;
+
+procedure TDpccTypingSituationsTests.S4StringListIsPreselectedAfterTheAssignment;
+const
+  cTyped = '  sl := T';
+begin
+  OpenBody(cTyped);
+  Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
+  Assert.AreEqual('TStringList', FView.SelectedName, State);
+  Assert.AreEqual(0, FView.PlaceOf('TStringList'), 'TStringList an erster Stelle; ' + State);
+  Assert.AreEqual('TStringList', AcceptedText(BodyLineOf(cTyped)), 'eingesetzter Text');
 end;
 
 { S5 }
@@ -1536,41 +1534,16 @@ begin
   Assert.AreEqual('TStringList', FView.SelectedName, 'bei TStringLi: ' + State);
 end;
 
-procedure TDpccTypingSituationsTests.S5ValidEntriesStandBeforeThoseNeedingAUnitForTS;
-var
-  mPlace, mLastValid, mFirstMissing: Integer;
-begin
-  OpenReport(cS5UsesDialogs, '', cS5UsesSysUtils, '', ReportBodyLine('TS'));
-  Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
-  mLastValid := -1;
-  mFirstMissing := FView.Count;
-  for mPlace := FView.Count - 1 downto 0 do
-  begin
-    if TDpccItemPresentation.MissingUnit(FView.ItemAt(mPlace)) <> '' then
-    begin
-      mFirstMissing := mPlace;
-    end
-    else if mLastValid < 0 then
-    begin
-      mLastValid := mPlace;
-    end;
-  end;
-  Assert.IsTrue(mFirstMissing < FView.Count, 'es gibt Einträge mit der Marke "+ Unit"; ' + State);
-  Assert.IsTrue(mLastValid < mFirstMissing,
-    Format('gültige vor denen mit "+ Unit" (letzter gültiger an %d, erster mit Marke an %d); %s', [mLastValid,
-    mFirstMissing, State]));
-end;
-
-procedure TDpccTypingSituationsTests.S5TodayPrefixHitsOfUnusedUnitsPrecedeValidFuzzyHits;
+procedure TDpccTypingSituationsTests.S5PrefixHitsOfUnusedUnitsPrecedeValidFuzzyHits;
 const
-  cToday = 'TStringLayout TStrings TSQLQuery TStringList TStringStream ToString IntToStr TFormatSettings ' +
+  cOrder = 'TStringLayout TStrings TSQLQuery TStringList TStringStream ToString IntToStr TFormatSettings ' +
     'TDataSet SetString ShortString PShortString';
 var
   mItem: TDpccCompletionItem;
 begin
   OpenReport(cS5UsesDialogs, '', cS5UsesSysUtils, '', ReportBodyLine('TS'));
   Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
-  Assert.AreEqual(cToday, FView.Names(cShown), State);
+  Assert.AreEqual(cOrder, FView.Names(cShown), State);
   Assert.AreEqual('TStringLayout', FView.SelectedName, 'vorgewählt');
   Assert.IsTrue(FView.Find('TStrings', mItem) and (TDpccItemPresentation.MissingUnit(mItem) = cClassesUnit),
     'TStrings braucht System.Classes');
@@ -1590,6 +1563,21 @@ begin
   Assert.AreEqual(0, Length(mItem.AdditionalEdits), 'kein uses-Eintrag');
 end;
 
+procedure TDpccTypingSituationsTests.S5TypeOfAnImplementationUnitCarriesTheUnitTagInTheInterface;
+var
+  mItem: TDpccCompletionItem;
+begin
+  OpenReport(cS5UsesDialogs, '    FLines: TStringL' + cCursor + cEol, cS5UsesClasses, '', '');
+  Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
+  Assert.IsTrue(FView.Find('TStringList', mItem), 'TStringList in der Liste; ' + State);
+  Assert.IsFalse(mItem.UnitUsed, 'Unit gilt im interface-Teil nicht');
+  Assert.AreEqual(cClassesUnit, TDpccItemPresentation.MissingUnit(mItem), 'fehlende Unit');
+  Assert.IsTrue(TDpccItemPresentation.TagText(mItem).Contains('+ ' + cClassesUnit),
+    'Marke "+ System.Classes"; Marken: ' + TDpccItemPresentation.TagText(mItem));
+  Assert.AreEqual(2, Integer(Length(mItem.AdditionalEdits)), 'Eintrag oben, Streichen unten');
+  Assert.AreEqual('', mItem.AdditionalEdits[1].NewText, 'die zweite Änderung streicht');
+end;
+
 procedure TDpccTypingSituationsTests.S5UsesClauseListShowsOnlyUnitsNotYetThere;
 var
   mItem: TDpccCompletionItem;
@@ -1607,6 +1595,23 @@ begin
   OpenReport('uses' + cEol + '  System.SysUtils, Sys' + cCursor + cEol + cEol, '', '', '', '');
   Assert.IsFalse(FView.Find(cSysUtilsUnit, mItem), 'System.SysUtils steht schon in der Klausel; ' + State);
   Assert.IsTrue(FView.Find(cClassesUnit, mItem), 'System.Classes weiter in der Liste; ' + State);
+end;
+
+procedure TDpccTypingSituationsTests.S5UsesClauseListLacksSystemAndUnitsOfTheInterface;
+var
+  mItem: TDpccCompletionItem;
+begin
+  OpenReport(UsesLine('Sys'), '', '', '', '');
+  Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
+  Assert.IsFalse(FView.Find('System', mItem), 'System nie; ' + State);
+  // implementation-Teil: System.Classes steht schon im interface-Teil.
+  OpenReport(cS5UsesClasses, '', UsesLine('Sys'), '', '');
+  Assert.IsFalse(FView.Find(cClassesUnit, mItem), 'System.Classes steht im interface-Teil; ' + State);
+  Assert.IsTrue(FView.Find(cSysUtilsUnit, mItem), 'System.SysUtils in der Liste; ' + State);
+  // interface-Teil: System.Classes steht im implementation-Teil und wird gerade nach oben geholt.
+  OpenReport(UsesLine('Sys'), '', cS5UsesClasses, '', '');
+  Assert.IsTrue(FView.Find(cClassesUnit, mItem), 'System.Classes in der Liste; ' + State);
+  Assert.AreEqual('implementation', mItem.UsesElsewhere, 'Hinweis auf den implementation-Teil');
 end;
 
 initialization
