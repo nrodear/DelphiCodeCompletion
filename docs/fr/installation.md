@@ -152,7 +152,7 @@ Au lieu de compiler dpcc et d'ajouter le paquet et l'entrée PATH à la main, on
 Delphi 13 (chaque fois l'IDE 32 bits).
 
 1. Télécharger `dpccSetup-<version>.exe` depuis la dernière release GitHub :
-   <https://github.com/nrodear/DelphiCodeCompletion/releases/latest> (pour 0.1.0, `dpccSetup-0.1.0.0.exe`). Pour
+   <https://github.com/nrodear/DelphiCodeCompletion/releases/latest> (pour 0.1.1, `dpccSetup-0.1.1.0.exe`). Pour
    créer soi-même le programme d'installation, voir
    [Créer soi-même le programme d'installation](#créer-soi-même-le-programme-dinstallation).
 2. Fermer toutes les instances de Delphi et lancer `dpccSetup-<version>.exe`. Seules les versions de Delphi trouvées
@@ -220,7 +220,7 @@ travaille quand même.
 
 ## Vérifier que dpcc est chargé
 
-- L'écran de démarrage et la boîte À propos de l'IDE mentionnent « dpcc 0.1.0 » (texte seul, sans image).
+- L'écran de démarrage et la boîte À propos de l'IDE mentionnent « dpcc 0.1.1 » (texte seul, sans image).
 - Sous **Tools › Options › Third Party** figure le nœud **dpcc**.
 - Le journal `%LOCALAPPDATA%\dpcc\Logs\dpcc.log` contient la ligne « dpcc angemeldet (Code Completion) » (dpcc
   enregistré).

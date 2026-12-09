@@ -7,7 +7,7 @@ Code-Vervollständigung, eine Parameterhilfe und einen Tooltip über Bezeichnern
 Index über Projekt, Suchpfade und Bibliothek auf: im IDE-Prozess oder, in der Betriebsart Server, in einem eigenen
 Prozess (`dpcc.LspServer.exe`).
 
-Version 0.1.0, für Delphi 13 (RAD Studio 37.0) und Delphi 12 (RAD Studio 23.0), je die 32-Bit-IDE. Das Setup gibt
+Version 0.1.1, für Delphi 13 (RAD Studio 37.0) und Delphi 12 (RAD Studio 23.0), je die 32-Bit-IDE. Das Setup gibt
 es im [GitHub-Release](https://github.com/nrodear/DelphiCodeCompletion/releases/latest), siehe
 [Mit dem Setup installieren](installation.md#mit-dem-setup-installieren). Für den eigenen Bau unter Delphi 12 gibt es
 eine eigene Projektgruppe ohne Tests, siehe [Bauen für Delphi 12](installation.md#bauen-für-delphi-12).
@@ -16,6 +16,7 @@ eine eigene Projektgruppe ohne Tests, siehe [Bauen für Delphi 12](installation.
 
 | Seite | Inhalt |
 |---|---|
+| [Versionshinweise 0.1.1](../releases/v0.1.1_de.md) | Was 0.1.1 korrigiert: Schemadateien mit `**`, Datenmengennamen im `with`, `FindParam` |
 | [Versionshinweise 0.1.0](../releases/v0.1.0_de.md) | Was das erste Release enthält, Installation, unterstützte Versionen, bekannte Grenzen |
 | [Installation](installation.md) | Setup, Voraussetzungen, Bauen, Installieren, PATH der IDE, Aktualisieren, Deinstallieren |
 | [Bedienung](usage.md) | Tasten, die Liste, was sie anbietet, Hover, Parameterhilfe, Platzhalter, Mengenmodus, Favoriten |

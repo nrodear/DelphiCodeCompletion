@@ -2,7 +2,7 @@
 
 # dpcc – Delphi Pascal Code Completion
 
-Version 0.1.0 · [Notes de version](docs/releases/v0.1.0_fr.md) · [Télécharger le programme d'installation](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
+Version 0.1.1 · [Notes de version](docs/releases/v0.1.1_fr.md) · [Télécharger le programme d'installation](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
 
 dpcc est un plugin (paquet de conception) pour l'IDE Delphi. Il apporte sa propre complétion de code, qui construit
 son propre index du projet, des chemins de recherche et de la bibliothèque : dans le processus de l'IDE ou, dans le
@@ -36,7 +36,8 @@ Documentation détaillée : [docs/fr/index.md](docs/fr/index.md).
   propriété `As…` présélectionnée selon le type de champ ; sans connexion à une base de données.
 
 Tous les détails : [Utilisation](docs/fr/usage.md). Ce que contient la première version et où sont ses limites :
-[Notes de version 0.1.0](docs/releases/v0.1.0_fr.md).
+[Notes de version 0.1.0](docs/releases/v0.1.0_fr.md). Ce que corrige 0.1.1 :
+[Notes de version 0.1.1](docs/releases/v0.1.1_fr.md).
 
 dpcc fonctionne, pour chaque version de Delphi, dans l'un de trois modes (**Tools › Options › Third Party › dpcc**).
 Dans le mode Plugin, la liste après « . » et l'aide aux paramètres à « ( » et « , » viennent aussi de dpcc ; son
@@ -62,14 +63,14 @@ Détails : [Utilisation](docs/fr/usage.md#interaction-avec-delphilsp),
 
 ### Programme d'installation de la release GitHub
 
-1. Télécharger `dpccSetup-0.1.0.0.exe` depuis la [release GitHub v0.1.0](https://github.com/nrodear/DelphiCodeCompletion/releases/latest).
+1. Télécharger `dpccSetup-0.1.1.0.exe` depuis la [release GitHub v0.1.1](https://github.com/nrodear/DelphiCodeCompletion/releases/latest).
 2. Fermer toutes les instances de Delphi.
 3. Lancer le programme d'installation et choisir les versions de Delphi. Le composant « LSP server » (serveur LSP,
    pour le mode Server) est présélectionné.
 
 Le programme d'installation installe dpcc pour l'utilisateur courant dans Delphi 12 et/ou 13, sans droits
 d'administrateur, et définit lui-même les Known Packages et le PATH de l'IDE. À côté, la release contient
-`dpcc.LspServer-0.1.0.zip` avec l'EXE en 32 et 64 bits (aussi comme serveur LSP autonome pour d'autres éditeurs).
+`dpcc.LspServer-0.1.1.zip` avec l'EXE en 32 et 64 bits (aussi comme serveur LSP autonome pour d'autres éditeurs).
 Voir [Installer avec le programme d'installation](docs/fr/installation.md#installer-avec-le-programme-dinstallation).
 
 ### Compilation personnelle

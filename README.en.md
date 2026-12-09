@@ -2,7 +2,7 @@
 
 # dpcc – Delphi Pascal Code Completion
 
-Version 0.1.0 · [Release notes](docs/releases/v0.1.0.md) · [Download the setup](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
+Version 0.1.1 · [Release notes](docs/releases/v0.1.1.md) · [Download the setup](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
 
 dpcc is a plugin (design-time package) for the Delphi IDE. It provides its own code completion, which builds its
 own index of the project, search paths and library: inside the IDE process or, in the Server mode, in a separate
@@ -35,7 +35,8 @@ Full documentation: [docs/en/index.md](docs/en/index.md).
   type; no database connection needed.
 
 All the details: [Usage](docs/en/usage.md). What the first release contains and where its limits are:
-[Release notes 0.1.0](docs/releases/v0.1.0.md).
+[Release notes 0.1.0](docs/releases/v0.1.0.md). What 0.1.1 fixes:
+[Release notes 0.1.1](docs/releases/v0.1.1.md).
 
 dpcc runs per Delphi version in one of three modes (**Tools › Options › Third Party › dpcc**). In the Plugin mode
 the list after “.” and the parameter hint at “(” and “,” also come from dpcc; its language server runs inside the
@@ -59,12 +60,12 @@ restarting Delphi 12. Details: [Usage](docs/en/usage.md#interaction-with-delphil
 
 ### Setup from the GitHub release
 
-1. Download `dpccSetup-0.1.0.0.exe` from the [GitHub release v0.1.0](https://github.com/nrodear/DelphiCodeCompletion/releases/latest).
+1. Download `dpccSetup-0.1.1.0.exe` from the [GitHub release v0.1.1](https://github.com/nrodear/DelphiCodeCompletion/releases/latest).
 2. Close all Delphi instances.
 3. Run the setup and select the Delphi versions. The component “LSP server” (for the Server mode) is preselected.
 
 The setup installs dpcc for the current user into Delphi 12 and/or 13, without administrator rights, and sets the
-IDE's Known Packages and PATH itself. Next to it, the release has `dpcc.LspServer-0.1.0.zip` with the EXE in 32 and
+IDE's Known Packages and PATH itself. Next to it, the release has `dpcc.LspServer-0.1.1.zip` with the EXE in 32 and
 64 bit (also as a standalone LSP server for other editors). See
 [Installing with the setup](docs/en/installation.md#installing-with-the-setup).
 

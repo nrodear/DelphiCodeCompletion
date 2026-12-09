@@ -150,7 +150,7 @@ Instead of building dpcc and adding the package and the PATH entry by hand, use 
 dpcc for the current user, without administrator rights, into Delphi 12 and/or Delphi 13 (32-bit IDE each).
 
 1. Download `dpccSetup-<version>.exe` from the latest GitHub release:
-   <https://github.com/nrodear/DelphiCodeCompletion/releases/latest> (for 0.1.0 `dpccSetup-0.1.0.0.exe`). To create
+   <https://github.com/nrodear/DelphiCodeCompletion/releases/latest> (for 0.1.1 `dpccSetup-0.1.1.0.exe`). To create
    the setup yourself, see [Creating the setup yourself](#creating-the-setup-yourself).
 2. Close all Delphi instances and run `dpccSetup-<version>.exe`. Only the Delphi versions the setup finds are
    offered, plus the component “LSP server dpcc.LspServer.exe (for the mode “Server”, 32 and 64 bit)”. It is
@@ -213,7 +213,7 @@ works nevertheless.
 
 ## Checking that dpcc is loaded
 
-- The IDE's splash screen and About box show “dpcc 0.1.0” (text only, no image).
+- The IDE's splash screen and About box show “dpcc 0.1.1” (text only, no image).
 - Under **Tools › Options › Third Party** there is a **dpcc** node.
 - The log `%LOCALAPPDATA%\dpcc\Logs\dpcc.log` contains the line “dpcc angemeldet (Code Completion)” (dpcc
   registered).

@@ -38,7 +38,7 @@ Other causes:
 
 ## Is dpcc loaded?
 
-- The splash screen and the About box show “dpcc 0.1.0”.
+- The splash screen and the About box show “dpcc 0.1.1”.
 - **Tools › Options › Third Party** shows the **dpcc** node.
 - The log contains “dpcc angemeldet (Code Completion)” (dpcc registered).
 

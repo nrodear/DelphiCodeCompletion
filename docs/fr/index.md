@@ -7,7 +7,7 @@ aide aux paramètres et une infobulle sur les identificateurs. Pour cela, il con
 chemins de recherche et de la bibliothèque : dans le processus de l'IDE ou, dans le mode Server, dans un processus
 séparé (`dpcc.LspServer.exe`).
 
-Version 0.1.0, pour Delphi 13 (RAD Studio 37.0) et Delphi 12 (RAD Studio 23.0), chaque fois l'IDE 32 bits. Le
+Version 0.1.1, pour Delphi 13 (RAD Studio 37.0) et Delphi 12 (RAD Studio 23.0), chaque fois l'IDE 32 bits. Le
 programme d'installation se trouve dans la [release GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest),
 voir [Installer avec le programme d'installation](installation.md#installer-avec-le-programme-dinstallation). Pour une
 compilation personnelle sous Delphi 12, il existe un groupe de projets distinct sans tests, voir
@@ -22,6 +22,7 @@ parenthèses.
 
 | Page | Contenu |
 |---|---|
+| [Notes de version 0.1.1](../releases/v0.1.1_fr.md) | Ce que corrige 0.1.1 : fichiers de schéma avec `**`, noms d'ensembles de données dans un `with`, `FindParam` |
 | [Notes de version 0.1.0](../releases/v0.1.0_fr.md) | Ce que contient la première version, installation, versions prises en charge, limites connues |
 | [Installation](installation.md) | Programme d'installation, prérequis, compilation, installation, PATH de l'IDE, mise à jour, désinstallation |
 | [Utilisation](usage.md) | Touches, la liste, ce qu'elle propose, survol, aide aux paramètres, espaces réservés, mode ensemble, favoris |

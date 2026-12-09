@@ -11,7 +11,7 @@ type
   /// <summary>Version von dpcc (SemVer).</summary>
   TDpccVersion = record
   public const
-    cVersion = '0.1.0';
+    cVersion = '0.1.1';
   end;
 
 implementation
