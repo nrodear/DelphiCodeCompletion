@@ -127,6 +127,7 @@
         <DCCReference Include="IDE\dpcc.Core.Completion.RecordConsts.Tests.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.TypingSituations.Tests.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.TypingSituations2.Tests.pas"/>
+        <DCCReference Include="IDE\dpcc.Core.Completion.TypingSituations3.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Signature\dpcc.Core.Signature.Providers.Server.pas"/>
         <DCCReference Include="Common\Semantics\dpcc.Common.Semantics.NameResolver.Tests.pas"/>
         <DCCReference Include="Common\Semantics\dpcc.Common.Semantics.NameResolver.Parts.Tests.pas"/>
@@ -320,6 +321,8 @@
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.TypingSituations.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.TypingSituations2.Fixture.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.TypingSituations2.Tests.pas"/>
+        <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.TypingSituations3.Fixture.pas"/>
+        <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.TypingSituations3.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.ExpressionCompletion.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.DataFlow.pas"/>
         <DCCReference Include="..\Packages\dpcc.Core\Source\Lsp\dpcc.Core.Lsp.AccessChains.pas"/>
