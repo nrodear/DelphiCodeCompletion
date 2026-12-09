@@ -494,6 +494,11 @@ begin
   if FContext.Generic then
   begin
     Result.Items := TCompletionGenerics.Apply(FRequest, FContext, FGenericOwner, Result.Items);
+    // Apply hängt fehlende Grundtypen hinten an (string, Variant …): gebräuchliche wieder nach vorn.
+    if TCompletionCommonTypes.Applies(FContext) then
+    begin
+      Result.Items := TCompletionCommonTypes.Order(Result.Items, FContext.Prefix);
+    end;
   end;
   if FContext.Attribute then
   begin

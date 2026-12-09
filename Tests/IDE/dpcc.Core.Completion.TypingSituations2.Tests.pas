@@ -40,12 +40,6 @@ const
   cFindingValuesBeforeOf =
     'Befund: hinter dem Selektor ist bei o der Wert okOffer vorgewählt; of steht hinter den drei Werten des ' +
     'Selektors';
-  cFindingHandlerOrder =
-    'Befund: rechts von "btnOk.OnClick := " ist FormCreate vorgewählt, die erste deklarierte Methode; btnOkClick ' +
-    'steht an zweiter Stelle';
-  cFindingNoNilForEvent =
-    'Befund: rechts von "OnClick := " fehlt nil; bei ni bleibt nur das Angebot einer neuen Methode stehen und ist ' +
-    'vorgewählt, Enter legt die Methode frmOrderListClick an';
 
 type
   [TestFixture]
@@ -267,17 +261,18 @@ type
     [Test]
     procedure S9OnClickIsPreselectedForOn;
     /// <summary>Rechts von "btnOk.OnClick := " zeigt die Liste die drei Methoden, die zu TNotifyEvent passen, und
-    /// keine Methode mit anderer Signatur, keine lokale Variable, keine Komponente, kein Schlüsselwort.</summary>
+    /// keine Methode mit anderer Signatur, keine lokale Variable, keine Komponente, als Schlüsselwort nur nil.
+    /// </summary>
     [Test]
     procedure S9ListShowsOnlyFittingMethods;
     /// <summary>Rechts von "btnOk.OnClick := " ist die Methode vorgewählt, die nach Komponente und Ereignis heißt:
     /// btnOkClick.</summary>
     [Test]
-    [Ignore(cFindingHandlerOrder)]
     procedure S9HandlerOfTheButtonIsPreselected;
-    /// <summary>Heute: FormCreate ist vorgewählt und steht vor btnOkClick und btnCancelClick.</summary>
+    /// <summary>Die Liste zeigt btnOkClick, dann die übrigen passenden Methoden in der Reihenfolge der Deklaration,
+    /// dann nil und zuletzt die neue Methode; bei "btnCancel.OnClick := " ist btnCancelClick vorgewählt.</summary>
     [Test]
-    procedure S9TodayTheFirstDeclaredMethodIsPreselected;
+    procedure S9ListOrderIsHandlerMethodsNilNewMethod;
     /// <summary>Bei btnOkC ist btnOkClick vorgewählt; Enter übernimmt den Namen ohne Klammern dahinter.</summary>
     [Test]
     procedure S9HandlerIsPreselectedForBtnOkC;
@@ -287,12 +282,11 @@ type
     /// <summary>Rechts von "OnClick := " ist bei ni das Schlüsselwort nil vorgewählt; Enter setzt nil ein und legt
     /// keine Methode an.</summary>
     [Test]
-    [Ignore(cFindingNoNilForEvent)]
     procedure S9NilIsPreselectedForNi;
-    /// <summary>Heute: bei ni bleibt ein einziger Eintrag, das Angebot der neuen Methode frmOrderListClick; Enter
-    /// legt sie an.</summary>
+    /// <summary>Bei ni steht hinter nil nur noch das Angebot der neuen Methode, und die heißt wie in Delphi
+    /// FormClick (nicht frmOrderListClick).</summary>
     [Test]
-    procedure S9TodayOnlyTheNewMethodRemainsForNi;
+    procedure S9NewMethodForNiIsNamedFormClick;
     /// <summary>Auch beim eigenen Ereignis des Formulars zeigt die Liste die passenden Methoden und keine andere.
     /// </summary>
     [Test]
@@ -1174,6 +1168,7 @@ procedure TDpccTypingSituations2Tests.S9ListShowsOnlyFittingMethods;
 var
   mItem: TDpccCompletionItem;
   mName: string;
+  mPlace: Integer;
 begin
   Open(cS9Assign);
   Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
@@ -1185,7 +1180,14 @@ begin
   Assert.AreEqual('', FirstOf(cOtherMethods), 'keine Methode mit anderer Signatur; ' + State);
   Assert.AreEqual('', FirstOf(cLocals), 'keine lokale Variable; ' + State);
   Assert.AreEqual('', FirstOf(cComponents), 'keine Komponente; ' + State);
-  Assert.AreEqual('', FirstOfKind(TDpccItemKind.Keyword), 'kein Schlüsselwort; ' + State);
+  // Als Schlüsselwort nur nil (S9): ein Ereignis lässt sich lösen.
+  for mPlace := 0 to FView.Count - 1 do
+  begin
+    if FView.ItemAt(mPlace).Kind = TDpccItemKind.Keyword then
+    begin
+      Assert.AreEqual('nil', FView.ItemAt(mPlace).Name, 'als Schlüsselwort nur nil; ' + State);
+    end;
+  end;
 end;
 
 procedure TDpccTypingSituations2Tests.S9HandlerOfTheButtonIsPreselected;
@@ -1196,11 +1198,16 @@ begin
   Assert.AreEqual(0, FView.PlaceOf('btnOkClick'), 'btnOkClick an erster Stelle; ' + State);
 end;
 
-procedure TDpccTypingSituations2Tests.S9TodayTheFirstDeclaredMethodIsPreselected;
+procedure TDpccTypingSituations2Tests.S9ListOrderIsHandlerMethodsNilNewMethod;
 begin
   Open(cS9Assign);
-  Assert.AreEqual('FormCreate', FView.SelectedName, State);
-  Assert.AreEqual('FormCreate btnOkClick btnCancelClick', NamesWithoutActions(MaxInt), State);
+  Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
+  Assert.AreEqual('btnOkClick FormCreate btnCancelClick nil', NamesWithoutActions(MaxInt), State);
+  Assert.AreEqual(FView.Count - 2, FView.PlaceOf('nil'), 'nil direkt vor der neuen Methode; ' + State);
+  Assert.IsTrue(FView.ItemAt(FView.Count - 1).IsAction, 'die neue Methode zuletzt; ' + State);
+  Open('  btnCancel.OnClick := ');
+  Assert.AreEqual('btnCancelClick', FView.SelectedName, State);
+  Assert.AreEqual('btnCancelClick FormCreate btnOkClick nil', NamesWithoutActions(MaxInt), State);
 end;
 
 procedure TDpccTypingSituations2Tests.S9HandlerIsPreselectedForBtnOkC;
@@ -1234,20 +1241,17 @@ begin
   Assert.IsFalse(FCommitted.IsAction, 'Enter legt keine Methode an');
 end;
 
-procedure TDpccTypingSituations2Tests.S9TodayOnlyTheNewMethodRemainsForNi;
+procedure TDpccTypingSituations2Tests.S9NewMethodForNiIsNamedFormClick;
 var
   mItem: TDpccCompletionItem;
 begin
   Open(cS9Ni);
   Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
-  Assert.AreEqual(1, FView.Count, State);
-  Assert.AreEqual(-1, FView.PlaceOf('nil'), 'kein nil; ' + State);
-  Assert.IsTrue(FController.SelectedItem(mItem), 'der Eintrag ist vorgewählt; ' + State);
-  Assert.IsTrue(mItem.IsAction, 'der Eintrag legt eine Methode an');
-  Assert.AreEqual('frmOrderListClick', mItem.InsertText, 'Name der neuen Methode');
-  FController.HandleKey(TDpccNavigationKey.Accept);
-  Assert.AreEqual(1, FCommits, 'Enter übernimmt');
-  Assert.IsTrue(FCommitted.IsAction, 'Enter legt die Methode an');
+  Assert.AreEqual(2, FView.Count, 'nil und die neue Methode; ' + State);
+  Assert.AreEqual(0, FView.PlaceOf('nil'), 'nil vorn; ' + State);
+  mItem := FView.ItemAt(1);
+  Assert.IsTrue(mItem.IsAction, 'der zweite Eintrag legt eine Methode an; ' + State);
+  Assert.AreEqual('FormClick', mItem.InsertText, 'Name der neuen Methode');
 end;
 
 procedure TDpccTypingSituations2Tests.S9OwnEventListShowsTheFittingMethods;

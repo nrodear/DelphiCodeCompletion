@@ -58,7 +58,8 @@ type
     function UnqualifyType(const AText, AOwnUnit: string): string; overload;
     /// <summary>Felder und Methoden des Typs ATypeName und seiner Vorfahren, die ein Accessor lesen könnte.</summary>
     function AccessorCandidates(const AFromUnit: TUnitIndex; const ATypeName: string): TArray<TResolvedSymbol>;
-    /// <summary>Virtuelle Methoden der Vorfahren von ATypeName, die der Typ noch nicht überschreibt.</summary>
+    /// <summary>Virtuelle Methoden, Konstruktoren und Destruktoren der Vorfahren von ATypeName, die der Typ noch
+    /// nicht überschreibt.</summary>
     function OverridableMembers(const AFromUnit: TUnitIndex; const ATypeName: string): TArray<TResolvedSymbol>;
     /// <summary>Methoden der Vorfahren der Methodenklasse an AOffset; AStart: Beginn der äußersten Routine,
     /// ADepths: Vererbungstiefe je Methode.</summary>
@@ -117,11 +118,12 @@ begin
     (ASymbol.Kind in [TIndexSymbolKind.Field, TIndexSymbolKind.Method]) and InheritedVisible(ASymbol, ASameFile);
 end;
 
-/// <summary>Virtuelle Methode von AContainer, die eine abgeleitete Klasse überschreiben kann.</summary>
+/// <summary>Virtuelle Methode von AContainer, die eine abgeleitete Klasse überschreiben kann; auch Konstruktoren
+/// (Create(AOwner: TComponent); virtual) und Destruktoren (Destroy), die der Index als Methode führt.</summary>
 function IsOverridable(const ASymbol: TIndexSymbol; const AContainer: string): Boolean;
 begin
   Result := SameText(ASymbol.Container, AContainer) and ASymbol.IsVirtual and
-    (ASymbol.Kind = TIndexSymbolKind.Method) and
+    (ASymbol.Kind in [TIndexSymbolKind.Method, TIndexSymbolKind.Constructor_]) and
     not (ASymbol.Visibility in [TIndexVisibility.StrictPrivate, TIndexVisibility.Private]);
 end;
 

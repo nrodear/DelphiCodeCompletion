@@ -20,9 +20,11 @@ type
     /// davor „Feld F&lt;Name&gt; anlegen“ und „Get&lt;Name&gt;/Set&lt;Name&gt; anlegen“ (#467). False außerhalb
     /// dieses Kontexts.</summary>
     class function PropertyItems(ARequest: TCompletionRequest; out AItems: TCompletionItems): Boolean; static;
-    /// <summary>In einer Klassendeklaration nach "procedure " bzw. "function " (#443): überschreibbare
-    /// Methoden der Vorfahren; Übernehmen setzt den Rest der Deklaration mit override und erzeugt den Rumpf
-    /// mit inherited. Nach "override " beide Arten (#31). False außerhalb dieses Kontexts.</summary>
+    /// <summary>In einer Klassendeklaration nach "procedure ", "function ", "constructor " bzw. "destructor "
+    /// (#443): überschreibbare Methoden der Vorfahren dieser Art; Übernehmen setzt den Rest der Deklaration mit
+    /// override und erzeugt den Rumpf mit inherited. Nach "override " alle Arten (#31). Mit getipptem Anfang nur
+    /// passende Namen, die besten vorn (Präfix vor Teilwort); ohne ihn in der Reihenfolge der Vorfahren. False
+    /// außerhalb dieses Kontexts.</summary>
     class function OverrideItems(ARequest: TCompletionRequest; out AItems: TCompletionItems): Boolean; static;
     /// <summary>In der Deklaration einer Klasse mit Interfaces in der Vorfahrenliste (#466), wenn Methoden fehlen.
     /// Leere Zeile bis zum Cursor: je fehlender Methode ein Eintrag mit Kontrollkästchen (Batch), ABatch True.
@@ -84,7 +86,8 @@ type
     TypeName: string;
   end;
 
-  /// <summary>Eine Zeile "procedure Na", "class function " oder "override Na" im Klassenrumpf.</summary>
+  /// <summary>Eine Zeile "procedure Na", "class function ", "destructor " oder "override Na" im Klassenrumpf.
+  /// </summary>
   TOverrideSite = record
     AfterOverride: Boolean;
     TypedClass: Boolean;
@@ -92,6 +95,8 @@ type
     /// <summary>Einrückung vor "override".</summary>
     IndentLength: Integer;
     TypeName: string;
+    /// <summary>Getippter Anfang des Namens ("Na"); '' direkt hinter dem Schlüsselwort.</summary>
+    Prefix: string;
   end;
 
   /// <summary>Zerlegte Deklaration einer überschreibbaren Methode.</summary>
@@ -414,27 +419,35 @@ begin
   end;
 end;
 
-/// <summary>"    procedure Ch|", "    function |", "    class procedure |" oder "    override Ch|" (#31) im
-/// Rumpf einer Klasse.</summary>
+/// <summary>"    procedure Ch|", "    function |", "    class procedure |", "    constructor |",
+/// "    destructor |" oder "    override Ch|" (#31) im Rumpf einer Klasse.</summary>
 function OverrideSiteAt(ARequest: TCompletionRequest; out ASite: TOverrideSite): Boolean;
 var
   mMatch: TMatch;
 begin
   ASite := Default(TOverrideSite);
-  mMatch := TRegEx.Match(ARequest.LineBefore, '^\s*(class\s+)?(procedure|function)\s+(\w*)$', [roIgnoreCase]);
+  mMatch := TRegEx.Match(ARequest.LineBefore, '^\s*(class\s+)?(procedure|function|constructor|destructor)\s+(\w*)$',
+    [roIgnoreCase]);
   if mMatch.Success then
   begin
     ASite.TypedClass := mMatch.Groups[1].Length > 0;
     ASite.TypedKind := LowerCase(mMatch.Groups[2].Value);
+    ASite.Prefix := mMatch.Groups[3].Value;
+    // class constructor und class destructor sind nie virtuell: dort bleibt die allgemeine Liste.
+    if ASite.TypedClass and ((ASite.TypedKind = 'constructor') or (ASite.TypedKind = 'destructor')) then
+    begin
+      Exit(False);
+    end;
   end
   else
   begin
-    // Nach override beide Arten; Übernehmen macht aus der Zeile die Deklaration.
+    // Nach override alle Arten; Übernehmen macht aus der Zeile die Deklaration.
     mMatch := TRegEx.Match(ARequest.LineBefore, '^(\s*)override\s+(\w*)$', [roIgnoreCase]);
     ASite.AfterOverride := mMatch.Success;
     if ASite.AfterOverride then
     begin
       ASite.IndentLength := mMatch.Groups[1].Length;
+      ASite.Prefix := mMatch.Groups[2].Value;
     end;
   end;
   Result := mMatch.Success and EnclosingType(ARequest.UnitIndex, ARequest.Position.Line, False, ASite.TypeName);
@@ -462,7 +475,8 @@ begin
   Result := Result + ' override;';
 end;
 
-/// <summary>Anweisung im Rumpf: inherited bzw. Result := inherited …; abstrakt ohne inherited.</summary>
+/// <summary>Anweisung im Rumpf: inherited bzw. Result := inherited …; im Konstruktor der Aufruf mit Namen und
+/// Argumenten ("inherited Create(AOwner);"), im Destruktor "inherited;"; abstrakt ohne inherited.</summary>
 function InheritedCall(const ADecl: TOverrideDeclaration; const AMethodName, ALineBreak: string): string;
 var
   mArgs: string;
@@ -472,9 +486,17 @@ begin
   begin
     Result := ALineBreak;
   end
-  else if ADecl.Kind = 'procedure' then
+  else if (ADecl.Kind = 'procedure') or (ADecl.Kind = 'destructor') then
   begin
     Result := '  inherited;' + ALineBreak;
+  end
+  else if (ADecl.Kind = 'constructor') and (mArgs <> '') then
+  begin
+    Result := '  inherited ' + AMethodName + '(' + mArgs + ');' + ALineBreak;
+  end
+  else if ADecl.Kind = 'constructor' then
+  begin
+    Result := '  inherited ' + AMethodName + ';' + ALineBreak;
   end
   else if mArgs <> '' then
   begin
@@ -525,6 +547,10 @@ begin
   Result := Default(TCompletionItem);
   Result.Name := ACandidate.Name;
   Result.Kind := cKindMethod;
+  if ADecl.Kind = 'constructor' then
+  begin
+    Result.Kind := cKindConstructor;
+  end;
   Result.Detail := ADecl.Declaration;
   Result.InsertText := OverrideInsert(ADecl);
   Result.Action := 'override';
@@ -543,6 +569,32 @@ begin
   end;
 end;
 
+/// <summary>AItems nach ihren Punktzahlen AScores, die höchste vorn; bei gleicher Punktzahl bleibt die Reihenfolge
+/// der Vorfahren (stabil, darum Einfügen statt TArray.Sort).</summary>
+function RankedOverrides(const AItems: TArray<TCompletionItem>;
+  const AScores: TArray<Integer>): TArray<TCompletionItem>;
+var
+  mOrder: TArray<Integer>;
+  mIndex, mPlace: Integer;
+begin
+  SetLength(mOrder, Length(AItems));
+  for mIndex := 0 to High(mOrder) do
+  begin
+    mPlace := mIndex;
+    while (mPlace > 0) and (AScores[mOrder[mPlace - 1]] < AScores[mIndex]) do
+    begin
+      mOrder[mPlace] := mOrder[mPlace - 1];
+      Dec(mPlace);
+    end;
+    mOrder[mPlace] := mIndex;
+  end;
+  SetLength(Result, Length(AItems));
+  for mIndex := 0 to High(mOrder) do
+  begin
+    Result[mIndex] := AItems[mOrder[mIndex]];
+  end;
+end;
+
 class function TCompletionDeclarations.OverrideItems(ARequest: TCompletionRequest;
   out AItems: TCompletionItems): Boolean;
 var
@@ -552,6 +604,8 @@ var
   mSourceLines: TArray<string>;
   mFiles: TDictionary<string, TArray<string>>;
   mDefaultValue: TRegEx;
+  mScore: Integer;
+  mScores: TArray<Integer>;
 begin
   AItems := Default(TCompletionItems);
   Result := OverrideSiteAt(ARequest, mSite);
@@ -562,20 +616,26 @@ begin
   // Je Vorfahren-Unit einmal lesen und zerlegen statt je Kandidat; das Muster für
   // Standardwerte einmal übersetzen. Lokal, weil die Vervollständigung nebenläufig läuft.
   mDefaultValue := TRegEx.Create('\s*=\s*[^;)]+');
+  mScores := nil;
   mFiles := TDictionary<string, TArray<string>>.Create;
   try
     for mCandidate in ARequest.Resolver.Queries.OverridableMembers(ARequest.UnitIndex, mSite.TypeName) do
     begin
-      if CachedLines(mFiles, mCandidate.FileName, ARequest.FileName, ARequest.Text, ARequest.ReadText,
-        mSourceLines) and OverrideDeclarationOf(mSite, TInterfaceStubs.DeclarationOf(mSourceLines,
-        mCandidate.Range), mDecl) then
+      // Nur Namen, die zum Getippten passen ("procedure No" → Notification), wie bei den Property-Zugriffen.
+      mScore := MatchScore(mCandidate.Name, mSite.Prefix, ARequest.Matching);
+      if (mScore <> TFuzzyMatch.cNoMatch) and CachedLines(mFiles, mCandidate.FileName, ARequest.FileName,
+        ARequest.Text, ARequest.ReadText, mSourceLines) and OverrideDeclarationOf(mSite,
+        TInterfaceStubs.DeclarationOf(mSourceLines, mCandidate.Range), mDecl) then
       begin
         AItems.Items := AItems.Items + [OverrideItem(ARequest, mSite, mCandidate, mDecl, mDefaultValue)];
+        mScores := mScores + [mScore];
       end;
     end;
   finally
     mFiles.Free;
   end;
+  // Präfix-Treffer vor Teilwort und Teilfolge; ohne Getipptes haben alle 0 und die Reihenfolge bleibt.
+  AItems.Items := RankedOverrides(AItems.Items, mScores);
 end;
 
 { TInterfaceItemsBuilder }

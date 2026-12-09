@@ -1,7 +1,8 @@
 ﻿unit dpcc.Common.Semantics.NameResolver.Locals;
 
 // Lokale Namen der Namensauflösung: Parameter, Result, Typparameter aus dem Kopf, lokale var/const/type,
-// verschachtelte Routinen und Inline-Variablen vor der Stelle, in den umgebenden Routinen von innen nach außen.
+// verschachtelte Routinen und Inline-Variablen vor der Stelle, die Variable eines Zweigs "on E: EFoo do" um die
+// Stelle, in den umgebenden Routinen von innen nach außen.
 
 interface
 
@@ -30,6 +31,9 @@ type
     function InlineDeclaration(ANode: TSyntaxNode; const AName: string; out AResult: TResolvedSymbol): Boolean;
     /// <summary>for var I := ...: das Wort nach "for" ist "var".</summary>
     function IsForVar(ANode: TSyntaxNode): Boolean;
+    /// <summary>Gilt die Variable des Zweigs AHandler (on E: EFoo do) an der Stelle? Im Zweig ja, im Typ nicht.
+    /// </summary>
+    function InHandlerScope(AHandler: TSyntaxNode): Boolean;
     /// <summary>Parameter, Typparameter oder Result aus dem Kopf von ARoutine.</summary>
     function LookupInHeader(ARoutine: TSyntaxNode; const AName: string; out AResult: TResolvedSymbol): Boolean;
     function LookupParameter(AHeader: TSyntaxNode; const AName: string; out AResult: TResolvedSymbol): Boolean;
@@ -52,6 +56,13 @@ type
     function LookupInDeclarations(ANode: TSyntaxNode; const AName: string; out AResult: TResolvedSymbol): Boolean;
     /// <summary>Inline-Variablen in ANode vor der Stelle; verschachtelte Routinen nicht.</summary>
     function LookupInlineVars(ANode: TSyntaxNode; const AName: string; out AResult: TResolvedSymbol): Boolean;
+    /// <summary>Zweige "on E: EFoo do …" in ARoutine, in denen die Stelle liegt und die eine Variable nennen,
+    /// innerster zuerst; verschachtelte Routinen nicht. Die Variable gilt im ganzen Zweig, nur nicht im Typ dahinter.
+    /// </summary>
+    function HandlersAround(ARoutine: TSyntaxNode): TArray<TSyntaxNode>;
+    /// <summary>Variable AName eines Zweigs "on AName: EFoo do" um die Stelle; ihr Typ ist die genannte Klasse.
+    /// </summary>
+    function LookupHandlerVariable(ARoutine: TSyntaxNode; const AName: string; out AResult: TResolvedSymbol): Boolean;
     /// <summary>Alle gleichnamigen verschachtelten Routinen neben der lokalen Routine ASymbol (#881), also
     /// ihre Überladungen in derselben umgebenden Routine, ASymbol eingeschlossen.</summary>
     function LocalOverloads(const ASymbol: TResolvedSymbol): TArray<TResolvedSymbol>;
@@ -355,6 +366,58 @@ begin
   end;
 end;
 
+function TResolverLocals.HandlersAround(ARoutine: TSyntaxNode): TArray<TSyntaxNode>;
+var
+  mNode: TSyntaxNode;
+begin
+  // Dem Knoten um die Stelle von außen nach innen folgen: Ein Zweig weiter innen verdeckt einen äußeren mit
+  // demselben Namen (on E: EA do try … except on E: EB do …), darum kommt er vorn.
+  Result := nil;
+  mNode := TResolverNodes.ChildAround(ARoutine, FPlace.Offset);
+  while (mNode <> nil) and (mNode.Kind <> TSyntaxKind.RoutineDecl) do
+  begin
+    if (mNode.Kind = TSyntaxKind.ExceptionHandler) and (mNode.Name <> '') and InHandlerScope(mNode) then
+    begin
+      Result := [mNode] + Result;
+    end;
+    mNode := TResolverNodes.ChildAround(mNode, FPlace.Offset);
+  end;
+end;
+
+function TResolverLocals.InHandlerScope(AHandler: TSyntaxNode): Boolean;
+var
+  mType: TSyntaxNode;
+  mName: Integer;
+begin
+  // Hinter dem Typ (im Zweig) gilt die Variable; davor nur auf ihrem Namen selbst (Hover, Sprung). Zwischen
+  // Doppelpunkt und Typ (on E: |, on E: EConv|) wird erst die Klasse getippt.
+  mType := TIndexExtractor.DeclaredTypeNode(AHandler);
+  if (mType = nil) or (FPlace.Offset > mType.EndOffset) then
+  begin
+    Exit(True);
+  end;
+  // Das Token hinter "on" ist der Name.
+  mName := FPlace.Tree.FirstTokenFrom(AHandler.StartOffset) + 1;
+  Result := (mName <= High(FPlace.Tree.Tokens)) and
+    (FPlace.Offset <= FPlace.Tree.Tokens[mName].Offset + Length(FPlace.Tree.Tokens[mName].Text));
+end;
+
+function TResolverLocals.LookupHandlerVariable(ARoutine: TSyntaxNode; const AName: string;
+  out AResult: TResolvedSymbol): Boolean;
+var
+  mHandler: TSyntaxNode;
+begin
+  for mHandler in HandlersAround(ARoutine) do
+  begin
+    if SameText(mHandler.Name, AName) then
+    begin
+      AResult := FromNode(mHandler, mHandler.Name, TIndexSymbolKind.Variable, False);
+      Exit(True);
+    end;
+  end;
+  Result := False;
+end;
+
 function TResolverLocals.LookupParameter(AHeader: TSyntaxNode; const AName: string;
   out AResult: TResolvedSymbol): Boolean;
 var
@@ -451,8 +514,10 @@ var
 begin
   for mRoutine in FPlace.EnclosingRoutines do
   begin
-    if LookupInlineVars(mRoutine, AName, AResult) or LookupInHeader(mRoutine, AName, AResult) or
-      LookupInDeclarations(mRoutine, AName, AResult) then
+    // Die Variable eines Zweigs "on E: EFoo do" ist der innerste Name an der Stelle: Sie verdeckt Inline-Variablen,
+    // Parameter und lokale Variablen gleichen Namens.
+    if LookupHandlerVariable(mRoutine, AName, AResult) or LookupInlineVars(mRoutine, AName, AResult) or
+      LookupInHeader(mRoutine, AName, AResult) or LookupInDeclarations(mRoutine, AName, AResult) then
     begin
       Exit(True);
     end;

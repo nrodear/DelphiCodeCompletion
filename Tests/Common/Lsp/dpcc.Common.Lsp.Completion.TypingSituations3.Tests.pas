@@ -24,12 +24,6 @@ uses
   dpcc.Common.Lsp.Completion.TypingSituations3.Fixture;
 
 const
-  cFindingOverrideOrder =
-    'Befund: die Liste zum Überschreiben folgt der Reihenfolge der Vorfahren, nicht dem Getippten: bei ' +
-    '"procedure No" steht Loaded vor Notification (das Plugin filtert)';
-  cFindingNoDestructorToOverride =
-    'Befund: Destroy wird nie zum Überschreiben angeboten: "override De" bringt Loaded, Notification und ' +
-    'ToString, "destructor " die allgemeine Liste der Typen';
   cFindingListTypeOrder =
     'Befund: rechts von "L := " steht bei T der Typ der Variablen, TList, nicht vorn: Tag, Trim, Text, True und ' +
     'TForm stehen davor';
@@ -37,11 +31,6 @@ const
     'Befund: bei "read F" steht das angepinnte Angebot "GetName anlegen" vor dem Feld FName';
   cFindingExceptOrder =
     'Befund: bei "ex" stehen Exp, Exit, Exclude, Extended, Exception und Extended80 vor except';
-  cFindingHandlerVariableUnknown =
-    'Befund: im Zweig "on E: EConvertError do" kennt der Server E nicht: "E." und "E.Me" bringen keinen Eintrag';
-  cFindingTypeArgumentOrder =
-    'Befund: bei Typargumenten stehen die Grundtypen nicht nach dem Getippten geordnet: bei "TList<Int" Int64 ' +
-    'vor Integer, bei "TDictionary<st" string hinter zehn anderen Typen';
 
 type
   [TestFixture]
@@ -170,11 +159,7 @@ type
     procedure S11NotificationKeepsItsParameters;
     /// <summary>Bei No steht Notification vorn.</summary>
     [Test]
-    [Ignore(cFindingOverrideOrder)]
     procedure S11NotificationLeadsForNo;
-    /// <summary>Heute: bei "procedure No" kommen Loaded und Notification in dieser Reihenfolge.</summary>
-    [Test]
-    procedure S11TodayLoadedStaysInFrontForNo;
     /// <summary>"function " bringt die virtuelle Funktion ToString; ihr Rumpf liefert "Result := inherited ToString;".
     /// </summary>
     [Test]
@@ -192,16 +177,10 @@ type
     /// <summary>"override De" bietet den virtuellen Destruktor Destroy an; der Rumpf ruft inherited ohne Result.
     /// </summary>
     [Test]
-    [Ignore(cFindingNoDestructorToOverride)]
     procedure S11DestroyIsOfferedAfterOverride;
     /// <summary>"destructor " bietet Destroy mit override an.</summary>
     [Test]
-    [Ignore(cFindingNoDestructorToOverride)]
     procedure S11DestroyIsOfferedAfterDestructor;
-    /// <summary>Heute: "override De" bringt Loaded, Notification und ToString, "destructor " die Typen, beide ohne
-    /// Destroy.</summary>
-    [Test]
-    procedure S11TodayDestroyIsNotOffered;
     /// <summary>Hinter dem Kopf einer Methode wird bei ov die Direktive override angeboten.</summary>
     [Test]
     procedure S11OverrideIsOfferedAsDirective;
@@ -358,15 +337,22 @@ type
     procedure S13HandlerListKeepsOnlyExceptionClassesWhileTyping;
     /// <summary>Nach "E." im Zweig wird Message angeboten.</summary>
     [Test]
-    [Ignore(cFindingHandlerVariableUnknown)]
     procedure S13MessageIsOfferedBehindTheHandlerVariable;
     /// <summary>Bei Me steht Message vorn.</summary>
     [Test]
-    [Ignore(cFindingHandlerVariableUnknown)]
     procedure S13MessageLeadsForMe;
-    /// <summary>Heute: "E." und "E.Me" im Zweig bringen keinen Eintrag.</summary>
+    /// <summary>Im Zweig steht die Variable E selbst in der Liste.</summary>
     [Test]
-    procedure S13TodayTheHandlerVariableBringsNothing;
+    procedure S13HandlerVariableIsOfferedInTheBranch;
+    /// <summary>Hinter dem try … end kennt der Server E nicht mehr.</summary>
+    [Test]
+    procedure S13HandlerVariableIsUnknownBehindTheTry;
+    /// <summary>Auch in einem Zweig mit begin … end bringt "E." Message.</summary>
+    [Test]
+    procedure S13MessageIsOfferedInABeginEndBranch;
+    /// <summary>Die Parameterhilfe zeigt eine Methode der Klasse hinter "E.".</summary>
+    [Test]
+    procedure S13ParameterHelpBehindTheHandlerVariable;
     /// <summary>Im zweiten Zweig fehlt EConvertError, das der erste schon behandelt; Exception bleibt.</summary>
     [Test]
     procedure S13HandledClassIsMissingInTheNextBranch;
@@ -386,11 +372,17 @@ type
     procedure S14NoVariablesAsTypeArgument;
     /// <summary>Bei Int steht Integer vorn.</summary>
     [Test]
-    [Ignore(cFindingTypeArgumentOrder)]
     procedure S14IntegerLeadsForInt;
-    /// <summary>Heute: bei Int steht Int64 vor Integer.</summary>
+    /// <summary>Bei Int folgen auf Integer Int64; beide tragen ihren Rang der Tabelle (data.commonType).</summary>
     [Test]
-    procedure S14TodayInt64PrecedesIntegerForInt;
+    procedure S14CommonTypesCarryTheirRank;
+    /// <summary>Ohne Getipptes stehen Integer, string und Boolean vorn; der eigene Typ TCustomer steht vor den
+    /// seltenen Grundtypen ShortInt und AnsiChar.</summary>
+    [Test]
+    procedure S14CommonTypesLeadWithoutTypedText;
+    /// <summary>Im Ausdruck rechts von "L := " gilt der Vorrang nicht: kein Eintrag trägt data.commonType.</summary>
+    [Test]
+    procedure S14NoCommonTypesInAnExpression;
     /// <summary>Die Typargumente tragen den Typparameter T.</summary>
     [Test]
     procedure S14TypeParameterIsNamed;
@@ -399,11 +391,7 @@ type
     procedure S14ObjectListOffersOnlyClasses;
     /// <summary>Beim Schlüssel des Wörterbuchs steht bei st string vorn.</summary>
     [Test]
-    [Ignore(cFindingTypeArgumentOrder)]
     procedure S14StringLeadsForTheKey;
-    /// <summary>Heute: beim Schlüssel steht bei st string als letzter von elf Einträgen.</summary>
-    [Test]
-    procedure S14TodayStringStandsLastForTheKey;
     /// <summary>Nach "TDictionary<string, " wird Integer für TValue angeboten.</summary>
     [Test]
     procedure S14ValueTypeIsOfferedForTheSecondParameter;
@@ -1096,16 +1084,6 @@ begin
   Leads(TSituation3Server.InForm(cS11ProcNo), 'Notification');
 end;
 
-procedure TCompletionTypingSituations3Tests.S11TodayLoadedStaysInFrontForNo;
-var
-  mMarked: string;
-  mReply: TJSONObject;
-begin
-  mMarked := TSituation3Server.InForm(cS11ProcNo);
-  mReply := Ask(mMarked);
-  Assert.AreEqual('Loaded Notification', ReplyNames(mReply, MaxInt), Where(mMarked));
-end;
-
 procedure TCompletionTypingSituations3Tests.S11FunctionOffersToString;
 var
   mReply, mItem: TJSONObject;
@@ -1160,20 +1138,6 @@ begin
   mItem := ReplyItem(mReply, 'Destroy');
   Assert.IsNotNull(mItem, 'Destroy angeboten; ' + ReplyHead(mReply, cShown));
   Assert.AreEqual('Destroy; override;', InsertedText(mItem), 'Deklaration mit override');
-end;
-
-procedure TCompletionTypingSituations3Tests.S11TodayDestroyIsNotOffered;
-var
-  mMarked: string;
-  mReply: TJSONObject;
-begin
-  mMarked := TSituation3Server.InForm(cS11OverrideDe);
-  mReply := Ask(mMarked);
-  Assert.AreEqual('Loaded Notification ToString', ReplyNames(mReply, MaxInt), Where(mMarked));
-  mMarked := TSituation3Server.InForm(cS11Destructor);
-  mReply := Ask(mMarked);
-  Assert.AreEqual(-1, ReplyIndexOf(mReply, 'Destroy'), Where(mMarked) + 'kein Destroy');
-  Assert.AreEqual('EOrderError TCustomer TfrmCustomer', ReplyNames(mReply, 3), Where(mMarked) + 'die Typen');
 end;
 
 procedure TCompletionTypingSituations3Tests.S11OverrideIsOfferedAsDirective;
@@ -1509,17 +1473,26 @@ begin
   Leads(TSituation3Server.InBody(cS13MessageMe), 'Message');
 end;
 
-procedure TCompletionTypingSituations3Tests.S13TodayTheHandlerVariableBringsNothing;
-var
-  mMarked: string;
-  mReply: TJSONObject;
+procedure TCompletionTypingSituations3Tests.S13HandlerVariableIsOfferedInTheBranch;
 begin
-  mMarked := TSituation3Server.InBody(cS13MessageDot);
-  mReply := Ask(mMarked, '.');
-  Assert.AreEqual(0, ReplyCount(mReply), Where(mMarked) + ReplyHead(mReply, cShown));
-  mMarked := TSituation3Server.InBody(cS13MessageMe);
-  mReply := Ask(mMarked);
-  Assert.AreEqual(0, ReplyCount(mReply), Where(mMarked) + ReplyHead(mReply, cShown));
+  OffersAll(TSituation3Server.InBody(cS13HandlerLine + '      s := E'), ['E']);
+end;
+
+procedure TCompletionTypingSituations3Tests.S13HandlerVariableIsUnknownBehindTheTry;
+begin
+  OffersNone(TSituation3Server.InBody(cS13Done + cEol + '  s := E'), ['E']);
+  BringsNothing(TSituation3Server.InBody(cS13Done + cEol + '  s := E.'), '.');
+end;
+
+procedure TCompletionTypingSituations3Tests.S13MessageIsOfferedInABeginEndBranch;
+begin
+  OffersAll(TSituation3Server.InBody(cS13HandlerLine + '    begin' + cEol + '      n := 0;' + cEol + '      s := E.'),
+    ['Message'], '.');
+end;
+
+procedure TCompletionTypingSituations3Tests.S13ParameterHelpBehindTheHandlerVariable;
+begin
+  HelpShows(TSituation3Server.InBody(cS13HandlerLine + '      E.CreateFmt('), 'CreateFmt', 0, 'Msg');
 end;
 
 procedure TCompletionTypingSituations3Tests.S13HandledClassIsMissingInTheNextBranch;
@@ -1558,14 +1531,50 @@ begin
   Leads(TSituation3Server.InVar(cS14VarInt), 'Integer');
 end;
 
-procedure TCompletionTypingSituations3Tests.S14TodayInt64PrecedesIntegerForInt;
+procedure TCompletionTypingSituations3Tests.S14CommonTypesCarryTheirRank;
 var
   mMarked: string;
   mReply: TJSONObject;
 begin
   mMarked := TSituation3Server.InVar(cS14VarInt);
   mReply := Ask(mMarked);
-  Assert.AreEqual('Int64 Integer UInt64', ReplyNames(mReply, 3), Where(mMarked));
+  Assert.AreEqual('Integer Int64', ReplyNames(mReply, 2), Where(mMarked) + ReplyHead(mReply, cShown));
+  Assert.AreEqual(1, ReplyItem(mReply, 'Integer').GetValue<Integer>('data.commonType', 0), 'Rang von Integer');
+  Assert.AreEqual(6, ReplyItem(mReply, 'Int64').GetValue<Integer>('data.commonType', 0), 'Rang von Int64');
+end;
+
+procedure TCompletionTypingSituations3Tests.S14CommonTypesLeadWithoutTypedText;
+var
+  mMarked: string;
+  mReply: TJSONObject;
+  mOwn: Integer;
+begin
+  mMarked := TSituation3Server.InVar(cS14Var);
+  mReply := Ask(mMarked);
+  Assert.AreEqual('Integer string Boolean', ReplyNames(mReply, 3), Where(mMarked) + ReplyHead(mReply, cShown));
+  // Seltene Grundtypen haben keinen Rang und rücken nicht vor den eigenen Typ.
+  mOwn := ReplyIndexOf(mReply, 'TCustomer');
+  Assert.IsTrue(mOwn >= 0, 'TCustomer; ' + ReplyHead(mReply, cShown));
+  Assert.IsTrue((ReplyIndexOf(mReply, 'ShortInt') < 0) or (mOwn < ReplyIndexOf(mReply, 'ShortInt')),
+    'TCustomer vor ShortInt; ' + ReplyHead(mReply, cShown));
+  Assert.IsTrue((ReplyIndexOf(mReply, 'AnsiChar') < 0) or (mOwn < ReplyIndexOf(mReply, 'AnsiChar')),
+    'TCustomer vor AnsiChar; ' + ReplyHead(mReply, cShown));
+end;
+
+procedure TCompletionTypingSituations3Tests.S14NoCommonTypesInAnExpression;
+var
+  mMarked: string;
+  mReply: TJSONObject;
+  mIndex: Integer;
+begin
+  mMarked := TSituation3Server.InBody(cS14AssignT);
+  mReply := Ask(mMarked);
+  Assert.IsTrue(ReplyCount(mReply) > 0, Where(mMarked));
+  for mIndex := 0 to ReplyCount(mReply) - 1 do
+  begin
+    Assert.AreEqual(0, (ReplyItems(mReply).Items[mIndex] as TJSONObject).GetValue<Integer>('data.commonType', 0),
+      Where(mMarked) + ReplyLabel(mReply, mIndex));
+  end;
 end;
 
 procedure TCompletionTypingSituations3Tests.S14TypeParameterIsNamed;
@@ -1590,18 +1599,6 @@ end;
 procedure TCompletionTypingSituations3Tests.S14StringLeadsForTheKey;
 begin
   Leads(TSituation3Server.InVar(cS14DictSt), 'string');
-end;
-
-procedure TCompletionTypingSituations3Tests.S14TodayStringStandsLastForTheKey;
-var
-  mMarked: string;
-  mReply: TJSONObject;
-begin
-  mMarked := TSituation3Server.InVar(cS14DictSt);
-  mReply := Ask(mMarked);
-  Assert.AreEqual(11, ReplyCount(mReply), Where(mMarked) + ReplyHead(mReply, cShown));
-  Assert.AreEqual(10, ReplyIndexOf(mReply, 'string'), Where(mMarked) + ReplyHead(mReply, cShown));
-  Assert.AreEqual('AnsiString', ReplyLabel(mReply, 0), Where(mMarked));
 end;
 
 procedure TCompletionTypingSituations3Tests.S14ValueTypeIsOfferedForTheSecondParameter;

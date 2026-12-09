@@ -21,6 +21,9 @@
 //   - Zielvariable einer Zuweisung (AssignTarget, "Fertig := |" bietet auch Fertig an): bei gleicher Treffergüte
 //     hinter den übrigen passenden Einträgen; sie bleibt in der Liste, und ganz getippt steht sie als genauer
 //     Treffer wieder vorn.
+//   - Gebräuchliche Grundtypen an Typ-Stellen (CommonType vom Server: Integer, string, Boolean …): bei gleicher
+//     Treffergüte und Gültigkeit vor den übrigen Einträgen, untereinander nach dem Rang der Tabelle; Gelerntes steht
+//     davor. Wie die Reihenfolge des Servers (TCompletionCommonTypes); ohne solchen Eintrag gilt nichts davon.
 //   - Am Anfang einer Deklaration (Preselect vom Server) gilt kein vorhandener Bezeichner: Ein Schlüsselwort, dessen
 //     Name mit dem Getippten beginnt, steht vor allen anderen Treffern seiner Gruppe und ist damit vorgewählt
 //     ("v" vor dem Rumpf wählt var, "b" und "be" wählen begin), auch vor einem Eintrag, der genau so heißt wie das
@@ -471,6 +474,8 @@ type
     FAnyFits: Boolean;
     FNoPattern: Boolean;
     FGrouped: Boolean;
+    /// <summary>Ein Eintrag trägt CommonType: Typ-Stelle mit gebräuchlichen Grundtypen.</summary>
+    FCommonTypes: Boolean;
     /// <summary>Leerer Eintrag als Vorgänger des ersten nach den Favoriten.</summary>
     FNone: TDpccCompletionItem;
     function ScoreOf(AIndex: Integer; const APattern: string): Integer;
@@ -479,6 +484,7 @@ type
     function CompareGroup(A, B: Integer): Integer;
     function CompareGrouped(A, B: Integer): Integer;
     function LeadRank(AIndex: Integer): Integer;
+    function CommonRank(AIndex: Integer): Integer;
     function CompareScored(A, B: Integer): Integer;
     function Compare(A, B: Integer): Integer;
     function NeedsHeader(const AItem, APrevious: TDpccCompletionItem; AIsFirst: Boolean;
@@ -512,6 +518,15 @@ begin
     if FItems[mIndex].Fits then
     begin
       FAnyFits := True;
+      Break;
+    end;
+  end;
+  FCommonTypes := False;
+  for mIndex := 0 to High(FItems) do
+  begin
+    if FItems[mIndex].CommonType > 0 then
+    begin
+      FCommonTypes := True;
       Break;
     end;
   end;
@@ -622,6 +637,11 @@ function TRanker.CompareGrouped(A, B: Integer): Integer;
 begin
   // Die Zielvariable der Zuweisung hinter den übrigen passenden Einträgen.
   Result := Ord(FItems[A].AssignTarget) - Ord(FItems[B].AssignTarget);
+  // An Typ-Stellen die gebräuchlichen Grundtypen zuerst (CommonRank).
+  if Result = 0 then
+  begin
+    Result := CommonRank(A) - CommonRank(B);
+  end;
   if Result = 0 then
   begin
     Result := ScopeRank(FItems[A]) - ScopeRank(FItems[B]);
@@ -687,9 +707,33 @@ begin
   end;
 end;
 
+const
+  /// <summary>CommonRank der übrigen Einträge an einer Typ-Stelle: hinter allen Rängen der Tabelle.</summary>
+  cCommonRankOther = 1000;
+
+/// <summary>Gebräuchliche Grundtypen an Typ-Stellen (CommonType, Tabelle des Servers): 0 für Gelerntes (zuletzt
+/// benutzte Typen bleiben vorn), sonst der Rang der Tabelle, die übrigen dahinter. Ohne Eintrag mit CommonType in der
+/// Liste (keine Typ-Stelle) 0 für alle: Dann ändert sich nichts.</summary>
+function TRanker.CommonRank(AIndex: Integer): Integer;
+begin
+  if not FCommonTypes or (FBoosts[AIndex] > 0) then
+  begin
+    Result := 0;
+  end
+  else if FItems[AIndex].CommonType > 0 then
+  begin
+    Result := FItems[AIndex].CommonType;
+  end
+  else
+  begin
+    Result := cCommonRankOther;
+  end;
+end;
+
 /// <summary>Vorzuwählendes Schlüsselwort (LeadRank), dann Güte (Stufe), darin die Zielvariable der Zuweisung
 /// zuletzt, dann Gültigkeit ohne Zutun vor Code-Vorlagen der IDE vor Einträgen aus nicht eingebundenen Units, dann
-/// die Schreibweise, dann Bereich (#488), dann Gelerntes (#418).</summary>
+/// an Typ-Stellen die gebräuchlichen Grundtypen (CommonRank), dann die Schreibweise, dann Bereich (#488), dann
+/// Gelerntes (#418).</summary>
 function TRanker.CompareScored(A, B: Integer): Integer;
 begin
   Result := LeadRank(A) - LeadRank(B);
@@ -706,6 +750,11 @@ begin
   if Result = 0 then
   begin
     Result := ValidityTier(FItems[A]) - ValidityTier(FItems[B]);
+  end;
+  // An Typ-Stellen: "Int" bringt Integer vor Int64, "Bo" Boolean vor BOOL, unabhängig von der Schreibweise.
+  if Result = 0 then
+  begin
+    Result := CommonRank(A) - CommonRank(B);
   end;
   if Result = 0 then
   begin

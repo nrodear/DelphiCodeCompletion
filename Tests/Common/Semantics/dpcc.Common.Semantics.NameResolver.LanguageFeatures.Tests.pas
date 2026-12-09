@@ -3,6 +3,7 @@
 // Tests für die Namensauflösung, Ausbaustufe 2 (#263): Überladungen,
 // Generics, Helfer, with, Inline-Variablen, Sichtbarkeit und Ausdrücke
 // als Empfänger. Je Punkt ein positiver und ein negativer Fall.
+// Dazu die Variable eines Zweigs "on E: EFoo do" (Auflösung und Kandidaten).
 // Zurückgeholt aus dem früheren Stand (L3, Punkt 14).
 
 interface
@@ -24,6 +25,9 @@ type
     function ResolveAllAt(const AText, AMarker: string; AOccurrence: Integer = 1): TArray<TResolvedSymbol>;
     /// <summary>Erste Deklaration zum AOccurrence-ten Vorkommen von AMarker; leer ohne Treffer.</summary>
     function ResolveAt(const AText, AMarker: string; AOccurrence: Integer = 1): TResolvedSymbol;
+    /// <summary>Kandidat AName der Vervollständigung vor dem ersten Vorkommen von AMarker in AText; leer ohne.
+    /// </summary>
+    function CandidateAt(const AText, AMarker, AName: string): TResolvedSymbol;
   public
     [Setup]
     procedure Setup;
@@ -64,6 +68,22 @@ type
     procedure IndexKeepsSignaturesAndGenerics;
     [Test]
     procedure MissingMembersOfGenericInterfaces;
+    /// <summary>on E: EInOutError do: E hat die genannte Klasse, mit ihren Mitgliedern und denen von Exception.
+    /// </summary>
+    [Test]
+    procedure HandlerVariableHasTheNamedClass;
+    /// <summary>E gilt nur im Zweig: nicht im Zweig ohne Variable und nicht hinter dem try.</summary>
+    [Test]
+    procedure HandlerVariableOnlyInsideItsBranch;
+    /// <summary>Geschachtelte try und mehrere Zweige mit E: Jedes E hat die Klasse seines Zweigs.</summary>
+    [Test]
+    procedure NestedHandlerVariablesKeepTheirClass;
+    /// <summary>Sprung zur Definition (und Hover): auf das E im on seines Zweigs.</summary>
+    [Test]
+    procedure HandlerVariableLeadsToItsOn;
+    /// <summary>Kandidaten: E im Zweig mit der Klasse des innersten Zweigs, hinter dem try nicht.</summary>
+    [Test]
+    procedure HandlerVariableIsACandidateInItsBranch;
   end;
 
 implementation
@@ -112,6 +132,20 @@ const
     'function FileAge(const FileName: string): LongInt; overload; deprecated;'#10 +
     'function FileAge(const FileName: string; out FileDateTime: TDateTime;'#10 +
     '  FollowLink: Boolean = True): Boolean; overload;'#10 +
+    'type'#10 +
+    '  Exception = class(TObject)'#10 +
+    '  private'#10 +
+    '    FMessage: string;'#10 +
+    '  public'#10 +
+    '    constructor Create(const Msg: string);'#10 +
+    '    property Message: string read FMessage write FMessage;'#10 +
+    '  end;'#10 +
+    '  EConvertError = class(Exception)'#10 +
+    '  end;'#10 +
+    '  EInOutError = class(Exception)'#10 +
+    '  public'#10 +
+    '    ErrorCode: Integer;'#10 +
+    '  end;'#10 +
     'implementation'#10 +
     'end.';
 
@@ -249,6 +283,28 @@ begin
   Tree := TPascalParser.Parse(AText);
   try
     Result := FResolver.ResolveAll(Tree, 'C:\P\Haupt.pas', PositionOf(AText, AMarker, AOccurrence));
+  finally
+    Tree.Free;
+  end;
+end;
+
+function TNameResolverLanguageFeatureTests.CandidateAt(const AText, AMarker, AName: string): TResolvedSymbol;
+var
+  Tree: TSyntaxTree;
+  Candidate: TResolvedSymbol;
+begin
+  Result := Default(TResolvedSymbol);
+  Tree := TPascalParser.Parse(AText);
+  try
+    for Candidate in FResolver.Candidates.OwnScopeCandidates(Tree, 'C:\P\Haupt.pas', Pos(AMarker, AText) - 1) do
+    begin
+      if SameText(Candidate.Name, AName) then
+      begin
+        Result := Candidate;
+        Break;
+      end;
+    end;
+    FResolver.Candidates.UsedScopeCandidates;
   finally
     Tree.Free;
   end;
@@ -482,6 +538,84 @@ begin
   R := ResolveAt(Source, 'Lauf;');
   Assert.IsTrue(R.Kind = TResolvedKind.Local);
   Assert.IsFalse(ResolveAt(Source, 'Lauf;', 2).Found);
+end;
+
+procedure TNameResolverLanguageFeatureTests.HandlerVariableHasTheNamedClass;
+const
+  Source = Head + '  try'#10'    S := '''';'#10'  except'#10'    on E: EInOutError do'#10 +
+    '      S := E.Message + IntToStr(E.ErrorCode);'#10'  end;' + Tail;
+var
+  R: TResolvedSymbol;
+begin
+  R := ResolveAt(Source, 'E.Message');
+  Assert.IsTrue(R.Kind = TResolvedKind.Local);
+  Assert.AreEqual('EInOutError', R.TypeName);
+  Assert.AreEqual('Exception', ResolveAt(Source, 'Message +').Container);
+  Assert.AreEqual('EInOutError', ResolveAt(Source, 'ErrorCode)').Container);
+end;
+
+procedure TNameResolverLanguageFeatureTests.HandlerVariableOnlyInsideItsBranch;
+const
+  Source = Head + '  try'#10'    S := '''';'#10'  except'#10'    on E: EConvertError do'#10'      S := E.Message;'#10 +
+    '    on EInOutError do'#10'      S := E.Message;'#10'  end;'#10'  S := E.Message;' + Tail;
+begin
+  Assert.AreEqual('EConvertError', ResolveAt(Source, 'E.Message').TypeName);
+  // Zweig ohne Variable: unverändert, E ist dort unbekannt.
+  Assert.IsFalse(ResolveAt(Source, 'E.Message', 2).Found);
+  Assert.IsFalse(ResolveAt(Source, 'Message;', 2).Found);
+  // Hinter dem try.
+  Assert.IsFalse(ResolveAt(Source, 'E.Message', 3).Found);
+  Assert.IsFalse(ResolveAt(Source, 'Message;', 3).Found);
+end;
+
+procedure TNameResolverLanguageFeatureTests.NestedHandlerVariablesKeepTheirClass;
+const
+  Source = Head + '  try'#10'    S := '''';'#10'  except'#10'    on E: EConvertError do'#10'    begin'#10 +
+    '      try'#10'        I := 0;'#10'      except'#10'        on E: EInOutError do'#10 +
+    '          I := E.ErrorCode;'#10'      end;'#10'      S := E.Message;'#10'    end;'#10 +
+    '    on E: EInOutError do'#10'      I := E.ErrorCode;'#10'  end;' + Tail;
+begin
+  // Innerer Zweig im begin … end des äußeren: das innere E.
+  Assert.AreEqual('EInOutError', ResolveAt(Source, 'E.ErrorCode').TypeName);
+  Assert.AreEqual('EInOutError', ResolveAt(Source, 'ErrorCode;').Container);
+  // Hinter dem inneren try wieder das äußere E.
+  Assert.AreEqual('EConvertError', ResolveAt(Source, 'E.Message').TypeName);
+  // Zweiter Zweig desselben except mit eigenem E.
+  Assert.AreEqual('EInOutError', ResolveAt(Source, 'E.ErrorCode', 2).TypeName);
+end;
+
+procedure TNameResolverLanguageFeatureTests.HandlerVariableLeadsToItsOn;
+const
+  Source = Head + '  try'#10'    S := '''';'#10'  except'#10'    on E: EConvertError do'#10'      S := E.Message;'#10 +
+    '    on E: EInOutError do'#10'    begin'#10'      S := E.Message;'#10'    end;'#10'  end;' + Tail;
+var
+  R: TResolvedSymbol;
+  Declared: TTextPosition;
+begin
+  R := ResolveAt(Source, 'E.Message');
+  Declared := PositionOf(Source, 'E: EConvertError', 1);
+  Assert.AreEqual(Declared.Line, R.SelectionRange.StartPos.Line);
+  Assert.AreEqual(Declared.Character, R.SelectionRange.StartPos.Character);
+  R := ResolveAt(Source, 'E.Message', 2);
+  Declared := PositionOf(Source, 'E: EInOutError', 1);
+  Assert.AreEqual(Declared.Line, R.SelectionRange.StartPos.Line);
+  Assert.AreEqual(Declared.Character, R.SelectionRange.StartPos.Character);
+end;
+
+procedure TNameResolverLanguageFeatureTests.HandlerVariableIsACandidateInItsBranch;
+const
+  Source = Head + '  try'#10'    S := '''';'#10'  except'#10'    on E: EConvertError do'#10'    begin'#10 +
+    '      try'#10'        I := 0;'#10'      except'#10'        on E: EInOutError do'#10 +
+    '          I := 1; {M1}'#10'      end;'#10'      S := ''''; {M2}'#10'    end;'#10'  end;'#10 +
+    '  S := ''''; {M3}' + Tail;
+var
+  R: TResolvedSymbol;
+begin
+  R := CandidateAt(Source, '1; {M1}', 'E');
+  Assert.IsTrue(R.Kind = TResolvedKind.Local);
+  Assert.AreEqual('EInOutError', R.TypeName);
+  Assert.AreEqual('EConvertError', CandidateAt(Source, '''''; {M2}', 'E').TypeName);
+  Assert.AreEqual('', CandidateAt(Source, '''''; {M3}', 'E').Name);
 end;
 
 procedure TNameResolverLanguageFeatureTests.HidesMembersByVisibility;

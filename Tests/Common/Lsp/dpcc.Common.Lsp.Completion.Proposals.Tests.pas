@@ -19,6 +19,9 @@ type
     /// <summary>T2: Erwarteter Typ an ALine im Rumpf einer Funktion mit Ergebnis Boolean; jeder Name aus AFit ist
     /// passend, keiner aus ANotFit; passende stehen vorn, in Bedingungen ohne Umwandlungseinträge.</summary>
     procedure CheckExpected(const ALine, AExpected, AFit, ANotFit: string);
+    /// <summary>OverrideItems in TLogList = class(TBasisListe) aus cKindsBasis; ALine ist die Zeile bis zum Cursor.
+    /// Der Aufrufer trägt cKindsBasis vorher in den Index ein.</summary>
+    function OverridesAt(const ALine: string): TCompletionItems;
   public
     [Setup]
     procedure Setup;
@@ -29,6 +32,25 @@ type
     procedure WarmUpFirstUse;
     [Test]
     procedure OffersOverridesWithDeclarationAndBody;
+    /// <summary>Nach "destructor " der virtuelle Destruktor: "Destroy; override;", Rumpf mit inherited; am Ende.
+    /// Nach "override De" wird die Zeile zu "destructor Destroy; override;".</summary>
+    [Test]
+    procedure OffersTheVirtualDestructorToOverride;
+    /// <summary>Nach "constructor " nur der virtuelle Konstruktor samt Parametern; der Rumpf ruft
+    /// "inherited Create(AOwner, AName);", der Standardwert bleibt in der Deklaration.</summary>
+    [Test]
+    procedure OffersTheVirtualConstructorWithParameters;
+    /// <summary>"procedure " und "function " bringen weder Konstruktor noch Destruktor; ohne Getipptes in der
+    /// Reihenfolge der Deklaration, nach "override " alle Arten.</summary>
+    [Test]
+    procedure OverrideListsKeepTheirKindAndOrder;
+    /// <summary>Mit getipptem Anfang nur passende Namen, Präfix-Treffer vor Teilwort ("Ch": Changed vor Recheck).
+    /// </summary>
+    [Test]
+    procedure OverrideListFollowsTheTypedName;
+    /// <summary>Abstrakte Funktion: Rumpf ohne inherited und ohne Result.</summary>
+    [Test]
+    procedure AbstractFunctionGetsABodyWithoutInherited;
     [Test]
     procedure OffersMatchingHandlersAndNewMethodForEvents;
     /// <summary>L4: Nach "FLog := " mit einer Methodenreferenz ohne Ergebnis und ohne "of object" (und nach
@@ -37,6 +59,11 @@ type
     /// bekommen ihre Typargumente.</summary>
     [Test]
     procedure EventsWithMethodReferences;
+    /// <summary>S9: Für Ereignisse des Formulars, Datenmoduls oder Frames selbst heißt die neue Methode wie in
+    /// Delphi FormClick, DataModuleCreate bzw. FrameResize (auch nach "Self."), mit Zähler, wenn es den Namen schon
+    /// gibt; eine passende Methode mit diesem Namen steht vor den übrigen, nil vor der neuen Methode.</summary>
+    [Test]
+    procedure EventsOfTheDesignerRootAreNamedLikeDelphi;
     [Test]
     procedure OffersEnumValuesAndSetValues;
     [Test]
@@ -263,6 +290,146 @@ begin
 end;
 
 const
+  cKindsBasisFile = 'C:\P\Basis.pas';
+  // Alle Arten zum Überschreiben: Prozeduren, Funktionen (eine abstrakt), ein virtueller Konstruktor mit
+  // Standardwert, ein nicht virtueller Konstruktor und der virtuelle Destruktor.
+  cKindsBasis =
+    'unit Basis;'#13#10 +
+    'interface'#13#10 +
+    'type'#13#10 +
+    '  TBasisListe = class'#13#10 +
+    '  protected'#13#10 +
+    '    procedure Recheck; virtual;'#13#10 +
+    '    procedure Changed; virtual;'#13#10 +
+    '    procedure Pruefe(A: Integer); virtual; abstract;'#13#10 +
+    '    procedure Pause; virtual;'#13#10 +
+    '    function Count: Integer; virtual;'#13#10 +
+    '    function Wert(const AName: string): Integer; virtual; abstract;'#13#10 +
+    '  public'#13#10 +
+    '    constructor Create(AOwner: TObject; const AName: string = ''''); virtual;'#13#10 +
+    '    constructor CreateLeer;'#13#10 +
+    '    destructor Destroy; virtual;'#13#10 +
+    '  end;'#13#10 +
+    'implementation'#13#10 +
+    'end.';
+  // Die Zeile des Cursors steht an Stelle von @@.
+  cKindsText =
+    'unit Haupt;'#13#10 +
+    'interface'#13#10 +
+    'uses Basis;'#13#10 +
+    'type'#13#10 +
+    '  TLogList = class(TBasisListe)'#13#10 +
+    '  protected'#13#10 +
+    '@@'#13#10 +
+    '  end;'#13#10 +
+    'implementation'#13#10 +
+    'end.';
+
+function TLspCompletionProposalTests.OverridesAt(const ALine: string): TCompletionItems;
+var
+  Text: string;
+  Tree: TSyntaxTree;
+  Resolver: TNameResolver;
+begin
+  Text := StringReplace(cKindsText, '@@', ALine, []);
+  Tree := TPascalParser.Parse(Text);
+  Resolver := TNameResolver.Create(FIndex);
+  try
+    Assert.IsTrue(OverrideAt(LookupOf(Resolver, nil, Tree, Text,
+      function(const AFileName: string; out AText: string): Boolean
+      begin
+        AText := cKindsBasis;
+        Result := SameText(AFileName, cKindsBasisFile);
+      end),
+      PositionOf(Text, ALine), Result), 'Kontext zum Überschreiben bei "' + ALine + '"');
+  finally
+    Resolver.Free;
+    Tree.Free;
+  end;
+end;
+
+procedure TLspCompletionProposalTests.OffersTheVirtualDestructorToOverride;
+var
+  Items: TCompletionItems;
+  Body: string;
+begin
+  FIndex.AddUnit(TIndexExtractor.ExtractText(cKindsBasis, cKindsBasisFile, nil));
+  Items := OverridesAt('    destructor ');
+  // Nur der Destruktor: keine Konstruktoren, Prozeduren oder Funktionen.
+  Assert.AreEqual('Destroy', Names(Items));
+  Assert.AreEqual('Destroy; override;', Items.Items[0].InsertText);
+  Assert.AreEqual(cKindMethod, Items.Items[0].Kind);
+  Assert.AreEqual(1, Integer(Length(Items.Items[0].AdditionalEdits)));
+  Body := Items.Items[0].AdditionalEdits[0].NewText;
+  Assert.IsTrue(Body.Contains('destructor TLogList.Destroy;'#13#10'begin'#13#10'  inherited;'#13#10'end;'), Body);
+  Assert.IsFalse(Body.Contains('Result'), Body);
+  // Nach "override De" steht Destroy vorn; die Zeile wird zur Deklaration des Destruktors.
+  Items := OverridesAt('    override De');
+  Assert.IsTrue(Length(Items.Items) > 0, 'Destroy angeboten');
+  Assert.AreEqual('Destroy', Items.Items[0].Name);
+  Assert.IsTrue(Items.Items[0].HasTextEdit);
+  Assert.AreEqual('destructor Destroy; override;', Items.Items[0].TextEdit.NewText);
+end;
+
+procedure TLspCompletionProposalTests.OffersTheVirtualConstructorWithParameters;
+var
+  Items: TCompletionItems;
+  Body: string;
+begin
+  FIndex.AddUnit(TIndexExtractor.ExtractText(cKindsBasis, cKindsBasisFile, nil));
+  Items := OverridesAt('    constructor ');
+  // CreateLeer ist nicht virtuell.
+  Assert.AreEqual('Create', Names(Items));
+  Assert.AreEqual(cKindConstructor, Items.Items[0].Kind);
+  Assert.AreEqual('Create(AOwner: TObject; const AName: string = ''''); override;', Items.Items[0].InsertText);
+  Assert.AreEqual(1, Integer(Length(Items.Items[0].AdditionalEdits)));
+  Body := Items.Items[0].AdditionalEdits[0].NewText;
+  Assert.IsTrue(Body.Contains('constructor TLogList.Create(AOwner: TObject; const AName: string);'#13#10 +
+    'begin'#13#10'  inherited Create(AOwner, AName);'#13#10'end;'), Body);
+  // Nach "override Cr" wird die Zeile zur Deklaration des Konstruktors.
+  Items := OverridesAt('    override Cr');
+  Assert.IsTrue(Length(Items.Items) > 0, 'Create angeboten');
+  Assert.AreEqual('Create', Items.Items[0].Name);
+  Assert.AreEqual('constructor Create(AOwner: TObject; const AName: string = ''''); override;',
+    Items.Items[0].TextEdit.NewText);
+end;
+
+procedure TLspCompletionProposalTests.OverrideListsKeepTheirKindAndOrder;
+begin
+  FIndex.AddUnit(TIndexExtractor.ExtractText(cKindsBasis, cKindsBasisFile, nil));
+  Assert.AreEqual('Recheck Changed Pruefe Pause', Names(OverridesAt('    procedure ')));
+  Assert.AreEqual('Count Wert', Names(OverridesAt('    function ')));
+  Assert.AreEqual('Recheck Changed Pruefe Pause Count Wert Create Destroy', Names(OverridesAt('    override ')));
+end;
+
+procedure TLspCompletionProposalTests.OverrideListFollowsTheTypedName;
+begin
+  FIndex.AddUnit(TIndexExtractor.ExtractText(cKindsBasis, cKindsBasisFile, nil));
+  // Changed beginnt mit Ch, Recheck enthält es nur: Changed vorn, obwohl Recheck zuerst deklariert ist.
+  Assert.AreEqual('Changed Recheck', Names(OverridesAt('    procedure Ch')));
+  Assert.AreEqual('Pause', Names(OverridesAt('    procedure Pa')));
+  // Passt kein Name, bleibt die Liste leer.
+  Assert.AreEqual('', Names(OverridesAt('    procedure Xy')));
+end;
+
+procedure TLspCompletionProposalTests.AbstractFunctionGetsABodyWithoutInherited;
+var
+  Items: TCompletionItems;
+  Body: string;
+begin
+  FIndex.AddUnit(TIndexExtractor.ExtractText(cKindsBasis, cKindsBasisFile, nil));
+  Items := OverridesAt('    function We');
+  Assert.AreEqual('Wert', Names(Items));
+  Assert.AreEqual('Wert(const AName: string): Integer; override;', Items.Items[0].InsertText);
+  Assert.AreEqual(1, Integer(Length(Items.Items[0].AdditionalEdits)));
+  Body := Items.Items[0].AdditionalEdits[0].NewText;
+  Assert.IsTrue(Body.Contains('function TLogList.Wert(const AName: string): Integer;'#13#10'begin'#13#10#13#10 +
+    'end;'), Body);
+  Assert.IsFalse(Body.Contains('inherited'), Body);
+  Assert.IsFalse(Body.Contains('Result'), Body);
+end;
+
+const
   cEventsUnitBasis =
     'unit Basis;'#13#10 +
     'interface'#13#10 +
@@ -318,7 +485,8 @@ begin
         Result := SameText(AFileName, 'C:\P\Basis.pas');
       end),
       PositionOf(cEventsText, 'btnSave.OnClick := '), Items));
-    // Nur Methoden mit (Sender: TObject); Fertig hat zwei Parameter.
+    // Nur Methoden mit (Sender: TObject); Fertig hat zwei Parameter. btnSaveClick heißt nach Komponente und
+    // Ereignis und steht vorn (S9), nil vor der neuen Methode.
     Handlers := '';
     for Item in Items.Items do
     begin
@@ -329,7 +497,7 @@ begin
         Assert.IsTrue(Item.Fits);
       end;
     end;
-    Assert.AreEqual(' FormCreate btnSaveClick', Handlers);
+    Assert.AreEqual(' btnSaveClick FormCreate nil', Handlers);
     // Zuletzt die neue Methode; btnSaveClick ist vergeben.
     Item := Items.Items[High(Items.Items)];
     Assert.AreEqual('create', Item.Action);
@@ -391,7 +559,7 @@ const
     'end;'#13#10 +
     'end.';
 
-/// <summary>Namen der passenden Methoden (ohne "Neue Methode …"), mit Leerzeichen davor.</summary>
+/// <summary>Namen der passenden Methoden und nil (ohne "Neue Methode …"), mit Leerzeichen davor.</summary>
 function HandlerNames(const AItems: TCompletionItems): string;
 var
   mItem: TCompletionItem;
@@ -425,15 +593,128 @@ begin
       end);
     // reference to procedure(const AMessage: string): Gruppen 4 und 5 fehlen.
     Assert.IsTrue(EventsAt(Lookup, PositionOf(cRefText, 'FLog := '), Items), 'FLog');
-    Assert.AreEqual(' Schreibe', HandlerNames(Items), 'FLog');
+    Assert.AreEqual(' Schreibe nil', HandlerNames(Items), 'FLog');
     // reference to procedure; ohne Klammern: Gruppen 3 bis 5 fehlen.
     Assert.IsTrue(EventsAt(Lookup, PositionOf(cRefText, 'FDone := '), Items), 'FDone');
-    Assert.AreEqual(' Run', HandlerNames(Items), 'FDone');
+    Assert.AreEqual(' Run nil', HandlerNames(Items), 'FDone');
     // TProc<Integer>: nicht das nicht generische TProc; Merke(AValue: Integer) passt.
     if EventsAt(Lookup, PositionOf(cRefText, 'FPin := '), Items) then
     begin
-      Assert.AreEqual(' Merke', HandlerNames(Items), 'FPin');
+      Assert.AreEqual(' Merke nil', HandlerNames(Items), 'FPin');
     end;
+  finally
+    Resolver.Free;
+    Tree.Free;
+  end;
+end;
+
+const
+  cRootUnitBasis =
+    'unit Basis;'#13#10 +
+    'interface'#13#10 +
+    'type'#13#10 +
+    '  TNotifyEvent = procedure(Sender: TObject) of object;'#13#10 +
+    '  TComponent = class'#13#10 +
+    '  end;'#13#10 +
+    '  TDataModule = class(TComponent)'#13#10 +
+    '  published'#13#10 +
+    '    property OnCreate: TNotifyEvent read FOnCreate write FOnCreate;'#13#10 +
+    '  end;'#13#10 +
+    '  TCustomFrame = class(TComponent)'#13#10 +
+    '  published'#13#10 +
+    '    property OnResize: TNotifyEvent read FOnResize write FOnResize;'#13#10 +
+    '  end;'#13#10 +
+    '  TFrame = class(TCustomFrame)'#13#10 +
+    '  end;'#13#10 +
+    '  TForm = class(TComponent)'#13#10 +
+    '  published'#13#10 +
+    '    property OnClick: TNotifyEvent read FOnClick write FOnClick;'#13#10 +
+    '  end;'#13#10 +
+    'implementation'#13#10 +
+    'end.';
+  cRootText =
+    'unit Haupt;'#13#10 +
+    'interface'#13#10 +
+    'uses Basis;'#13#10 +
+    'type'#13#10 +
+    '  TdmOrders = class(TDataModule)'#13#10 +
+    '    procedure DataModuleDestroy(Sender: TObject);'#13#10 +
+    '  end;'#13#10 +
+    '  TfraFilter = class(TFrame)'#13#10 +
+    '    procedure Init;'#13#10 +
+    '  end;'#13#10 +
+    '  TfrmMain = class(TForm)'#13#10 +
+    '    procedure FormCreate(Sender: TObject);'#13#10 +
+    '    procedure Schliessen(Sender: TObject);'#13#10 +
+    '    procedure FormClick(Sender: TObject);'#13#10 +
+    '  end;'#13#10 +
+    'implementation'#13#10 +
+    'procedure TdmOrders.DataModuleDestroy(Sender: TObject);'#13#10 +
+    'begin'#13#10 +
+    '  OnCreate := '#13#10 +
+    'end;'#13#10 +
+    'procedure TfraFilter.Init;'#13#10 +
+    'begin'#13#10 +
+    '  Self.OnResize := '#13#10 +
+    'end;'#13#10 +
+    'procedure TfrmMain.FormCreate(Sender: TObject);'#13#10 +
+    'begin'#13#10 +
+    '  OnClick := '#13#10 +
+    'end;'#13#10 +
+    'procedure TfrmMain.Schliessen(Sender: TObject);'#13#10 +
+    'begin'#13#10 +
+    'end;'#13#10 +
+    'procedure TfrmMain.FormClick(Sender: TObject);'#13#10 +
+    'begin'#13#10 +
+    'end;'#13#10 +
+    'end.';
+
+/// <summary>Was "Neue Methode …" einsetzt; '' ohne.</summary>
+function NewMethodName(const AItems: TCompletionItems): string;
+var
+  mItem: TCompletionItem;
+begin
+  Result := '';
+  for mItem in AItems.Items do
+  begin
+    if mItem.Action = 'create' then
+    begin
+      Result := mItem.InsertText;
+    end;
+  end;
+end;
+
+procedure TLspCompletionProposalTests.EventsOfTheDesignerRootAreNamedLikeDelphi;
+var
+  Tree: TSyntaxTree;
+  Resolver: TNameResolver;
+  Lookup: TEnumLookup;
+  Items: TCompletionItems;
+begin
+  FIndex.AddUnit(TIndexExtractor.ExtractText(cRootUnitBasis, 'C:\P\Basis.pas', nil));
+  Tree := TPascalParser.Parse(cRootText);
+  Resolver := TNameResolver.Create(FIndex);
+  try
+    Lookup := LookupOf(Resolver, nil, Tree, cRootText,
+      function(const AFileName: string; out AText: string): Boolean
+      begin
+        AText := cRootUnitBasis;
+        Result := SameText(AFileName, 'C:\P\Basis.pas');
+      end);
+    // Datenmodul: DataModuleCreate, wie Delphi das OnCreate des Datenmoduls nennt.
+    Assert.IsTrue(EventsAt(Lookup, PositionOf(cRootText, '  OnCreate := '), Items), 'OnCreate');
+    Assert.AreEqual(' DataModuleDestroy nil', HandlerNames(Items), 'OnCreate');
+    Assert.AreEqual('DataModuleCreate', NewMethodName(Items), 'OnCreate');
+    // Frame, auch nach "Self.": FrameResize; Init passt nicht.
+    Assert.IsTrue(EventsAt(Lookup, PositionOf(cRootText, '  Self.OnResize := '), Items), 'OnResize');
+    Assert.AreEqual(' nil', HandlerNames(Items), 'OnResize');
+    Assert.AreEqual('FrameResize', NewMethodName(Items), 'OnResize');
+    // Formular: FormClick gibt es schon und steht vorn, die übrigen in der Reihenfolge der Deklaration; die neue
+    // Methode bekommt den Zähler.
+    Assert.IsTrue(EventsAt(Lookup, PositionOf(cRootText, '  OnClick := '), Items), 'OnClick');
+    Assert.AreEqual(' FormClick FormCreate Schliessen nil', HandlerNames(Items), 'OnClick');
+    Assert.AreEqual('FormClick2', NewMethodName(Items), 'OnClick');
+    Assert.AreEqual('nil', Items.Items[High(Items.Items) - 1].Name, 'nil vor der neuen Methode');
   finally
     Resolver.Free;
     Tree.Free;

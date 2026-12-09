@@ -5,7 +5,8 @@
 // Name, Detail, Art, Strafpunkten und dem aufgelösten Symbol; Quelle und Merkmale kommen aus dem Symbol,
 // nicht aus geteiltem Zustand. Bewertet wird nach Treffer (unscharf oder Anfang), Strafpunkten für die
 // Gruppen (eingebunden, Schlüsselwörter, Projekt-Import, Bibliotheks-Import, nicht verfügbar), dann nach
-// Reihenfolge der Gültigkeitsbereiche; passende Einträge zum erwarteten Typ (#417) kommen zuerst.
+// Reihenfolge der Gültigkeitsbereiche; passende Einträge zum erwarteten Typ (#417) kommen zuerst. An Typ-Stellen
+// stehen gebräuchliche Grundtypen (Integer, string, Boolean …) vor gleich guten Treffern (TCompletionCommonTypes).
 // Gestaffelt (#616) gibt SendStage den bisherigen Stand an den Aufrufer weiter.
 // Ausschlussliste (T6, completion.exclude): Was nur über einen neuen uses-Eintrag erreichbar wäre (Importe, IDE-Typen,
 // Helper-Mitglieder, gleichnamige Varianten, Units einer Typkonvertierung), fällt weg, wenn die Liste seine Unit oder
@@ -273,6 +274,41 @@ type
     /// seiner Sichtbarkeit in Hidden und ohne erwarteten Typ; ohne die Namen, die die Antwort schon hat. Nach Finish
     /// aufrufen und hinter alle übrigen Einträge hängen.</summary>
     function HiddenItems(const AMembers: TArray<TResolvedSymbol>): TArray<TCompletionItem>;
+  end;
+
+  /// <summary>Gebräuchliche Grundtypen an Typ-Stellen: hinter dem Doppelpunkt einer Deklaration (var, Parameter,
+  /// Ergebnis, Feld) und als Typargument nach "TFoo&lt;". Zuerst gilt der Treffer (genau vor Anfang vor
+  /// Wortanfängen vor Teilwort vor Teilfolge, wie TDpccCompletionMatcher im Plugin), innerhalb gleich guter Treffer
+  /// stehen sie vor allen übrigen Einträgen, untereinander in der Reihenfolge der Tabelle; die übrigen bleiben, wie
+  /// sie waren. Nicht in der Tabelle und damit ohne Vorrang: seltene Grundtypen (ShortInt, LongWord, BOOL, Real,
+  /// AnsiString …), sie rücken so nicht vor eigene Typen. Die Regel ordnet nur um: Was die Stelle ausschließt
+  /// (Constraint class nach "TObjectList&lt;"), kommt nicht dazu. Jeder dieser Einträge trägt seinen Rang
+  /// (CommonType, data.commonType), danach ordnet das Plugin gleich.</summary>
+  TCompletionCommonTypes = class
+  private const
+    /// <summary>Stufen der Treffergüte (MatchTier); nicht passende zum erwarteten Typ zählen so viel tiefer.</summary>
+    cTierCount = 5;
+  public const
+    /// <summary>Die Tabelle; ihre Reihenfolge ist der Rang. Vorn, was die meisten Deklarationen tragen (Zähler,
+    /// Texte, Schalter, Gleitkomma, Sender: TObject), dann große und vorzeichenlose Ganzzahlen, Zeichen, Datum und
+    /// Geld, zuletzt die seltener gebrauchten.</summary>
+    cNames: array[0..17] of string = ('Integer', 'string', 'Boolean', 'Double', 'TObject', 'Int64', 'Cardinal',
+      'Byte', 'Char', 'TDateTime', 'Currency', 'Single', 'Word', 'Extended', 'Variant', 'Pointer', 'NativeInt',
+      'UInt64');
+  public
+    /// <summary>Rang von AName in cNames ab 1, ohne Groß-/Kleinschreibung; 0, wenn er nicht darin steht.</summary>
+    class function RankOf(const AName: string): Integer; static;
+    /// <summary>Gilt der Vorrang an der Stelle AContext? Nur an Typ-Stellen nach ":" und bei Typargumenten; nicht
+    /// in Ausdrücken, nicht nach "is", "as", "class(", in Attributklammern und bei Exception-Klassen.</summary>
+    class function Applies(const AContext: TCompletionContext): Boolean; static;
+    /// <summary>Treffergüte von AName für APrefix, kleiner ist besser: 0 genau, 1 Anfang (auch ohne Eingabe),
+    /// 2 Wortanfänge, 3 Teilwort, 4 sonst.</summary>
+    class function MatchTier(const AName, APrefix: string): Integer; static;
+    /// <summary>AItems umgeordnet: jeder gebräuchliche Grundtyp vor dem ersten übrigen Eintrag mit gleicher oder
+    /// schlechterer Treffergüte (mit erwartetem Typ: in seiner Gruppe), untereinander nach Güte und Rang; dazu
+    /// CommonType gesetzt. Die übrigen behalten ihre Reihenfolge. Ohne solchen Eintrag AItems unverändert.</summary>
+    class function Order(const AItems: TArray<TCompletionItem>; const APrefix: string): TArray<TCompletionItem>;
+      static;
   end;
 
 /// <summary>CompletionItemKind des LSP zur Symbolart.</summary>
@@ -2775,6 +2811,11 @@ begin
   end;
   Inc(FSent, FList.Count);
   FList.Clear;
+  // An Typ-Stellen gebräuchliche Grundtypen vor gleich gute Treffer; gestaffelt innerhalb jeder Stufe.
+  if TCompletionCommonTypes.Applies(FContext) then
+  begin
+    Result := TCompletionCommonTypes.Order(Result, FContext.Prefix);
+  end;
 end;
 
 procedure TCompletionCollector.SendStage;
@@ -3055,6 +3096,146 @@ begin
     FList := mUsual;
     FExpected := mExpected;
     FAnyFits := mAnyFits;
+  end;
+end;
+
+{ TCompletionCommonTypes }
+
+type
+  /// <summary>Gebräuchlicher Grundtyp in der Liste für TCompletionCommonTypes.Order: Stelle, Güte und Rang.
+  /// </summary>
+  TCommonTypeEntry = record
+    Index: Integer;
+    Tier: Integer;
+    Rank: Integer;
+  end;
+
+class function TCompletionCommonTypes.RankOf(const AName: string): Integer;
+var
+  mIndex: Integer;
+begin
+  for mIndex := Low(cNames) to High(cNames) do
+  begin
+    if SameText(AName, cNames[mIndex]) then
+    begin
+      Exit(mIndex + 1);
+    end;
+  end;
+  Result := 0;
+end;
+
+class function TCompletionCommonTypes.Applies(const AContext: TCompletionContext): Boolean;
+begin
+  // TypeKeywords gilt nur nach ":" einer Typ-Stelle; "on E: " ist eine Stelle für Exception-Klassen.
+  Result := (AContext.Kind = TCompletionContextKind.Scope) and (AContext.Filter = TCompletionFilter.Types) and
+    not AContext.Attribute and not AContext.Exceptions and (AContext.Generic or AContext.TypeKeywords);
+end;
+
+class function TCompletionCommonTypes.MatchTier(const AName, APrefix: string): Integer;
+begin
+  if SameText(AName, APrefix) then
+  begin
+    Result := 0;
+  end
+  else if AName.StartsWith(APrefix, True) then
+  begin
+    Result := 1;
+  end
+  else if TTextFuzzy.MatchesWordStarts(APrefix, AName) then
+  begin
+    Result := 2;
+  end
+  else if ContainsText(AName, APrefix) then
+  begin
+    Result := 3;
+  end
+  else
+  begin
+    Result := 4;
+  end;
+end;
+
+class function TCompletionCommonTypes.Order(const AItems: TArray<TCompletionItem>;
+  const APrefix: string): TArray<TCompletionItem>;
+var
+  mAnyFits: Boolean;
+  mTiers, mRanks: TArray<Integer>;
+  mCommon: TList<TCommonTypeEntry>;
+  mEntry: TCommonTypeEntry;
+  mOrdered: TArray<TCompletionItem>;
+  mIndex, mNext, mCount: Integer;
+begin
+  Result := AItems;
+  mAnyFits := False;
+  for mIndex := 0 to High(AItems) do
+  begin
+    mAnyFits := mAnyFits or AItems[mIndex].Fits;
+  end;
+  SetLength(mTiers, Length(AItems));
+  SetLength(mRanks, Length(AItems));
+  mCommon := TList<TCommonTypeEntry>.Create;
+  try
+    for mIndex := 0 to High(AItems) do
+    begin
+      // Passende zum erwarteten Typ (#417) bleiben als Gruppe vorn: Die übrigen zählen um alle Stufen tiefer.
+      mTiers[mIndex] := MatchTier(AItems[mIndex].Name, APrefix) +
+        IfThen(mAnyFits and not AItems[mIndex].Fits, cTierCount, 0);
+      mRanks[mIndex] := RankOf(AItems[mIndex].Name);
+      if mRanks[mIndex] > 0 then
+      begin
+        mEntry.Index := mIndex;
+        mEntry.Tier := mTiers[mIndex];
+        mEntry.Rank := mRanks[mIndex];
+        mCommon.Add(mEntry);
+      end;
+    end;
+    if mCommon.Count = 0 then
+    begin
+      Exit;
+    end;
+    mCommon.Sort(TComparer<TCommonTypeEntry>.Construct(
+      function(const ALeft, ARight: TCommonTypeEntry): Integer
+      begin
+        Result := ALeft.Tier - ARight.Tier;
+        if Result = 0 then
+        begin
+          Result := ALeft.Rank - ARight.Rank;
+        end;
+        if Result = 0 then
+        begin
+          Result := ALeft.Index - ARight.Index;
+        end;
+      end));
+    // Die übrigen in ihrer Reihenfolge; vor jeden die Grundtypen, deren Güte mindestens so gut ist wie seine.
+    SetLength(mOrdered, Length(AItems));
+    mCount := 0;
+    mNext := 0;
+    for mIndex := 0 to High(AItems) do
+    begin
+      if mRanks[mIndex] > 0 then
+      begin
+        Continue;
+      end;
+      while (mNext < mCommon.Count) and (mCommon[mNext].Tier <= mTiers[mIndex]) do
+      begin
+        mOrdered[mCount] := AItems[mCommon[mNext].Index];
+        mOrdered[mCount].CommonType := mCommon[mNext].Rank;
+        Inc(mCount);
+        Inc(mNext);
+      end;
+      mOrdered[mCount] := AItems[mIndex];
+      Inc(mCount);
+    end;
+    while mNext < mCommon.Count do
+    begin
+      mOrdered[mCount] := AItems[mCommon[mNext].Index];
+      mOrdered[mCount].CommonType := mCommon[mNext].Rank;
+      Inc(mCount);
+      Inc(mNext);
+    end;
+    Result := mOrdered;
+  finally
+    mCommon.Free;
   end;
 end;
 

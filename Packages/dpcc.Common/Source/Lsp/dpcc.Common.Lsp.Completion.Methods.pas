@@ -1,8 +1,11 @@
 ﻿unit dpcc.Common.Lsp.Completion.Methods;
 
-// Vervollständigung für Methodenzeiger und Methodenreferenzen: passende Methoden und „Neue Methode …“ nach
+// Vervollständigung für Methodenzeiger und Methodenreferenzen: passende Methoden, nil und „Neue Methode …“ nach
 // "Objekt.Ereignis := " (#444) und das Gerüst einer anonymen Methode, wo ein Methodenreferenztyp erwartet
 // wird (#468). Aus dpcc.Common.Lsp.Completion herausgelöst.
+// Namen wie in Delphi (S9): Die Methode heißt nach dem Objekt und dem Ereignis ohne "On" (btnOk.OnClick →
+// btnOkClick); beim Formular, Datenmodul oder Frame selbst ist das Objekt Form, DataModule bzw. Frame (OnClick →
+// FormClick). Eine passende Methode mit diesem Namen steht vorn.
 
 interface
 
@@ -19,8 +22,9 @@ type
   TCompletionMethods = class
   public
     /// <summary>Nach "Objekt.Ereignis := " (#444): Methoden der umgebenden Klasse, deren Parameter zum
-    /// Methodenzeigertyp des Ereignisses passen, zuletzt "Neue Methode …" mit Deklaration im private-Abschnitt
-    /// und leerem Rumpf. False außerhalb dieses Kontexts.</summary>
+    /// Methodenzeigertyp des Ereignisses passen, die nach Objekt und Ereignis benannte zuerst (btnOkClick bzw.
+    /// FormClick), die übrigen in der Reihenfolge der Deklaration; dann nil (S9), zuletzt "Neue Methode …" mit
+    /// Deklaration im private-Abschnitt und leerem Rumpf. False außerhalb dieses Kontexts.</summary>
     class function EventItems(ARequest: TCompletionRequest; out AItems: TCompletionItems): Boolean; static;
     /// <summary>Methodenreferenztyp ATypeText, so aufgelöst, wie er in AFromUnit stünde (#468): Deklaration aus
     /// dem Index, Aliase bis TCompletionAnonymous.cMaxAliasDepth verfolgt, Typparameter durch die Typargumente
@@ -61,6 +65,24 @@ const
   cTexts: array[TMethodsText] of TDpccText = (
     (De: 'Neue Methode %s …'; En: 'New method %s …'),
     (De: 'anonyme Methode'; En: 'anonymous method'));
+
+type
+  /// <summary>Vorfahr, nach dem Delphi die Methoden für Ereignisse des Formulars selbst benennt (S9).</summary>
+  TDesignerRoot = record
+    TypeName: string;
+    Prefix: string;
+  end;
+
+const
+  /// <summary>Formular, Datenmodul und Frame: FormClick, DataModuleCreate, FrameResize.</summary>
+  cDesignerRoots: array[0..4] of TDesignerRoot = (
+    (TypeName: 'TForm'; Prefix: 'Form'),
+    (TypeName: 'TCustomForm'; Prefix: 'Form'),
+    (TypeName: 'TDataModule'; Prefix: 'DataModule'),
+    (TypeName: 'TFrame'; Prefix: 'Frame'),
+    (TypeName: 'TCustomFrame'; Prefix: 'Frame'));
+  /// <summary>So vielen Vorfahren folgt die Suche nach Formular, Datenmodul und Frame höchstens.</summary>
+  cMaxAncestors = 32;
 
 type
   /// <summary>Zuweisung "Objekt.Ereignis := Anfang" am Cursor.</summary>
@@ -343,14 +365,74 @@ begin
   end;
 end;
 
-/// <summary>Name der neuen Methode: Objekt + Ereignis ohne "On" (btnSave.OnClick → btnSaveClick).</summary>
-function NewMethodBase(const ATarget: TEventTarget; const ATypeName: string): string;
+/// <summary>Vorfahren der Klasse ATypeName, der nächste zuerst: der in der eigenen Unit genannte, dann die über den
+/// Index aufgelösten. Ohne Vorfahren im Index bleibt der genannte.</summary>
+function AncestorNamesOf(ARequest: TCompletionRequest; const ATypeName: string): TArray<string>;
+var
+  mSymbol: TIndexSymbol;
+  mType, mAncestor: TResolvedSymbol;
+  mDepth: Integer;
+begin
+  Result := nil;
+  for mSymbol in ARequest.UnitIndex.Symbols do
+  begin
+    if (mSymbol.Kind = TIndexSymbolKind.ClassType) and (mSymbol.Container = '') and
+      SameText(mSymbol.Name, ATypeName) and (Length(mSymbol.Ancestors) > 0) then
+    begin
+      Result := [mSymbol.Ancestors[0]];
+      Break;
+    end;
+  end;
+  if not ARequest.Resolver.ResolveTypeFrom(ARequest.UnitIndex, ATypeName, mType) then
+  begin
+    Exit;
+  end;
+  for mDepth := 1 to cMaxAncestors do
+  begin
+    if not ARequest.Resolver.AncestorOf(mType, mAncestor) then
+    begin
+      Break;
+    end;
+    Result := Result + [mAncestor.Name];
+    mType := mAncestor;
+  end;
+end;
+
+/// <summary>Wort, mit dem Delphi Methoden für Ereignisse des Formulars selbst beginnt: Form, DataModule bzw. Frame,
+/// wenn die Klasse ATypeName davon abstammt; '' sonst.</summary>
+function DesignerPrefix(ARequest: TCompletionRequest; const ATypeName: string): string;
+var
+  mName: string;
+  mRoot: TDesignerRoot;
+begin
+  for mName in AncestorNamesOf(ARequest, ATypeName) do
+  begin
+    for mRoot in cDesignerRoots do
+    begin
+      if SameText(mName.Substring(mName.LastIndexOf('.') + 1), mRoot.TypeName) then
+      begin
+        Exit(mRoot.Prefix);
+      end;
+    end;
+  end;
+  Result := '';
+end;
+
+/// <summary>Objekt, nach dem die Methode heißt: die Komponente (btnSave.OnClick → btnSave); beim Ereignis der
+/// umgebenden Klasse ATypeName selbst ("OnClick", "Self.OnClick") Form, DataModule bzw. Frame wie in Delphi, sonst
+/// der Klassenname ohne T.</summary>
+function HandlerOwner(ARequest: TCompletionRequest; const ATarget: TEventTarget; const ATypeName: string): string;
 begin
   if (Length(ATarget.Names) > 1) and not SameText(ATarget.Names[High(ATarget.Names) - 1], 'Self') then
   begin
-    Result := ATarget.Names[High(ATarget.Names) - 1];
-  end
-  else if StartsText('T', ATypeName) and (Pos('.', ATypeName) = 0) then
+    Exit(ATarget.Names[High(ATarget.Names) - 1]);
+  end;
+  Result := DesignerPrefix(ARequest, ATypeName);
+  if Result <> '' then
+  begin
+    Exit;
+  end;
+  if StartsText('T', ATypeName) and (Pos('.', ATypeName) = 0) then
   begin
     Result := Copy(ATypeName, 2, MaxInt);
   end
@@ -358,6 +440,13 @@ begin
   begin
     Result := ATypeName.Substring(ATypeName.LastIndexOf('.') + 1);
   end;
+end;
+
+/// <summary>Name der Methode für das Ereignis wie in Delphi: Objekt + Ereignis ohne "On" (btnSave.OnClick →
+/// btnSaveClick, OnClick des Formulars → FormClick).</summary>
+function HandlerName(ARequest: TCompletionRequest; const ATarget: TEventTarget; const ATypeName: string): string;
+begin
+  Result := HandlerOwner(ARequest, ATarget, ATypeName);
   if StartsText('On', ATarget.EventName) then
   begin
     Result := Result + Copy(ATarget.EventName, 3, MaxInt);
@@ -366,6 +455,39 @@ begin
   begin
     Result := Result + ATarget.EventName;
   end;
+end;
+
+/// <summary>AItems mit der Methode AName vorn, dem Handler, den Delphi für das Ereignis anlegen würde (S9); die
+/// übrigen in ihrer Reihenfolge.</summary>
+function HandlerFirst(const AItems: TArray<TCompletionItem>; const AName: string): TArray<TCompletionItem>;
+var
+  mItem: TCompletionItem;
+  mRest: TArray<TCompletionItem>;
+begin
+  Result := nil;
+  mRest := nil;
+  for mItem in AItems do
+  begin
+    if SameText(mItem.Name, AName) then
+    begin
+      Result := Result + [mItem];
+    end
+    else
+    begin
+      mRest := mRest + [mItem];
+    end;
+  end;
+  Result := Result + mRest;
+end;
+
+/// <summary>nil löst das Ereignis (S9): ein Schlüsselwort, das zu jedem Methodenzeiger passt.</summary>
+function NilItem(const ASignature: TEventSignature): TCompletionItem;
+begin
+  Result := Default(TCompletionItem);
+  Result.Name := 'nil';
+  Result.Kind := cKindKeyword;
+  Result.Expected := ASignature.TypeName;
+  Result.Fits := True;
 end;
 
 /// <summary>ABase, mit Ziffer eindeutig gemacht gegenüber ATaken.</summary>
@@ -433,7 +555,7 @@ class function TCompletionMethods.EventItems(ARequest: TCompletionRequest; out A
 var
   mTarget: TEventTarget;
   mSignature: TEventSignature;
-  mTypeName, mName: string;
+  mTypeName, mBase, mName: string;
   mSymbol: TIndexSymbol;
   mTaken: TDictionary<string, Boolean>;
 begin
@@ -457,12 +579,14 @@ begin
         mTaken.AddOrSetValue(LowerCase(mSymbol.Name), True);
       end;
     end;
-    AItems.Items := FittingItems(ARequest, mTarget, mSignature, mTaken);
-    mName := UniqueName(NewMethodBase(mTarget, mTypeName), mTaken);
+    mBase := HandlerName(ARequest, mTarget, mTypeName);
+    AItems.Items := HandlerFirst(FittingItems(ARequest, mTarget, mSignature, mTaken), mBase);
+    mName := UniqueName(mBase, mTaken);
   finally
     mTaken.Free;
   end;
-  AItems.Items := AItems.Items + [NewMethodItem(ARequest, mSignature, mTarget, mTypeName, mName)];
+  AItems.Items := AItems.Items + [NilItem(mSignature),
+    NewMethodItem(ARequest, mSignature, mTarget, mTypeName, mName)];
 end;
 
 /// <summary>Signatur des Typs ATypeText aus dem Index, ohne Quellen der RTL die von System.SysUtils; '' ohne.

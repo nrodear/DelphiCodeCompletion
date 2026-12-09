@@ -35,8 +35,6 @@ const
   cFindingNewName =
     'Befund: beim Namen einer neuen Variable im var-Abschnitt antwortet der Server mit der ganzen Liste des ' +
     'Gültigkeitsbereichs, vorn das getippte Wort selbst als Variable';
-  cFindingBooleanOrder =
-    'Befund: bei "Boo" reiht der Server BOOL vor Boolean (das Plugin stellt Boolean nach vorn)';
   cFindingBeginOnly =
     'Befund: nach dem var-Abschnitt stehen neben begin auch Bezeichner, vorn das getippte Wort selbst als ' +
     'Variable (b, be)';
@@ -118,13 +116,10 @@ type
     /// <summary>Boolean ist bei B, Bo und Boo dabei.</summary>
     [Test]
     procedure Step4BooleanIsOfferedForEachTypedLetter;
-    /// <summary>Erwartung: Boolean steht bei Boo vorn (Reihenfolge des Servers).</summary>
+    /// <summary>Erwartung: Boolean steht bei Boo vorn (Reihenfolge des Servers), vor BOOL aus der eingebundenen
+    /// Unit: gebräuchlicher Grundtyp an einer Typ-Stelle.</summary>
     [Test]
-    [Ignore(cFindingBooleanOrder)]
     procedure Step4BooleanLeadsTheServerOrderForBoo;
-    /// <summary>Heute: BOOL aus der eingebundenen Unit steht vor Boolean.</summary>
-    [Test]
-    procedure Step4TodayBoolPrecedesBooleanForBoo;
     /// <summary>Übernehmen ergibt Boolean: Der Eintrag setzt sein label ein (kein eigener Einfügetext).</summary>
     [Test]
     procedure Step4AcceptingInsertsBoolean;
@@ -730,14 +725,6 @@ var
 begin
   mAnswer := Ask(TTypingStage.TypeBoo);
   Assert.AreEqual('Boolean', AnswerLabel(mAnswer, 0), AnswerHead(mAnswer, cShown));
-end;
-
-procedure TCompletionTypingSequenceTests.Step4TodayBoolPrecedesBooleanForBoo;
-var
-  mAnswer: TJSONObject;
-begin
-  mAnswer := Ask(TTypingStage.TypeBoo);
-  Assert.AreEqual('BOOL Boolean', Head(mAnswer, 2), AnswerHead(mAnswer, cShown));
 end;
 
 procedure TCompletionTypingSequenceTests.Step4AcceptingInsertsBoolean;

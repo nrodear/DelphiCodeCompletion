@@ -418,8 +418,8 @@ begin
   end;
 end;
 
-/// <summary>Feld- und Parameternamen (#461), Freigabe (#489), Typargumente (#450), Attribute (#465), anonyme
-/// Methoden (#468), Exception-Klassen (#483).</summary>
+/// <summary>Feld- und Parameternamen (#461), Freigabe (#489), Typargumente (#450), gebräuchliche Grundtypen,
+/// Attribute (#465), anonyme Methoden (#468), Exception-Klassen (#483).</summary>
 procedure ReadNames(AData: TJSONObject; var AResult: TDpccCompletionItem);
 begin
   AResult.DataSet := AData.GetValue<string>('dataSet', '');
@@ -429,6 +429,8 @@ begin
   AResult.Constraint := AData.GetValue<string>('constraint', '');
   AResult.ConstraintHint := AData.GetValue<string>('constraintHint', '');
   AResult.HiddenKinds := AData.GetValue<string>('hiddenKinds', '');
+  // Gebräuchlicher Grundtyp an einer Typ-Stelle: die Rangfolge stellt ihn vor gleich gute Treffer.
+  AResult.CommonType := AData.GetValue<Integer>('commonType', 0);
   AResult.Attribute := AData.GetValue('attribute') is TJSONTrue;
   AResult.MethodRef := AData.GetValue<string>('methodRef', '');
   AResult.ExceptionGroup := AData.GetValue<string>('exceptionGroup', '');

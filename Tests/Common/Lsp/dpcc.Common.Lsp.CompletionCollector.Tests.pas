@@ -1,7 +1,8 @@
 ﻿unit dpcc.Common.Lsp.CompletionCollector.Tests;
 
 // Sammler der Vervollständigung: kein geteilter Zustand zwischen
-// Einträgen, Strafpunkte legen die Gruppen fest, Staffelung und Unvollständigkeit; Typkonvertierung (#490).
+// Einträgen, Strafpunkte legen die Gruppen fest, Staffelung und Unvollständigkeit; Typkonvertierung (#490);
+// gebräuchliche Grundtypen an Typ-Stellen (TCompletionCommonTypes).
 
 interface
 
@@ -33,6 +34,24 @@ type
     procedure TypeConversionPairs;
     [Test]
     procedure ConversionStandsBeforeOriginal;
+    /// <summary>Tabelle der gebräuchlichen Grundtypen: Reihenfolge ist der Rang, ohne Groß-/Kleinschreibung;
+    /// seltene Grundtypen stehen nicht darin.</summary>
+    [Test]
+    procedure CommonTypesTableGivesTheRank;
+    /// <summary>Der Vorrang gilt nach ":" einer Typ-Stelle und bei Typargumenten, nicht in Ausdrücken, nach "is",
+    /// in Attributklammern und bei Exception-Klassen.</summary>
+    [Test]
+    procedure CommonTypesOnlyAtTypePositions;
+    /// <summary>Erst der Treffer (Anfang vor Mitte), dann der Rang; die übrigen behalten ihre Reihenfolge, ein
+    /// eigener Typ bleibt vor einem seltenen Grundtyp; ohne Getipptes die Tabelle vorn; nichts kommt dazu.</summary>
+    [Test]
+    procedure CommonTypesLeadEqualMatches;
+    /// <summary>Der Sammler ordnet so an einer Typ-Stelle; im Ausdruck bleibt kürzer vor länger.</summary>
+    [Test]
+    procedure CollectorOrdersCommonTypesAtTypePositions;
+    /// <summary>Der Rang steht unter data.commonType, sonst kein Feld.</summary>
+    [Test]
+    procedure CommonTypeIsWrittenToData;
   end;
 
 implementation
@@ -40,6 +59,7 @@ implementation
 uses
   dpcc.Common.Lsp.Completion.Lists,
   System.SysUtils,
+  System.JSON,
   dpcc.Common.Documents.Contract,
   dpcc.Common.Configuration.Contract,
   dpcc.Common.Rules.Contract,
@@ -414,6 +434,147 @@ begin
   List := Items('lblCount.Caption := Lines.Cou', TCompletionTypeConversion.Off);
   Assert.AreEqual('Count', Joined(List));
   Assert.AreEqual('', List[0].Lossy);
+end;
+
+/// <summary>Einträge mit den Namen ANames in dieser Reihenfolge; AFits: die ersten so viele passen zum erwarteten
+/// Typ.</summary>
+function NamedItems(const ANames: array of string; AFits: Integer = 0): TArray<TCompletionItem>;
+var
+  Index: Integer;
+begin
+  SetLength(Result, Length(ANames));
+  for Index := 0 to High(ANames) do
+  begin
+    Result[Index] := Default(TCompletionItem);
+    Result[Index].Name := ANames[Index];
+    Result[Index].Fits := Index < AFits;
+    if AFits > 0 then
+    begin
+      Result[Index].Expected := 'TFarbe';
+    end;
+  end;
+end;
+
+/// <summary>Stelle des Typs nach ":" (AColon) bzw. ohne beides im Gültigkeitsbereich.</summary>
+function TypeContext(const APrefix: string; AColon, AGeneric: Boolean): TCompletionContext;
+begin
+  Result := Default(TCompletionContext);
+  Result.Kind := TCompletionContextKind.Scope;
+  Result.Prefix := APrefix;
+  Result.Filter := TCompletionFilter.Types;
+  Result.TypeKeywords := AColon;
+  Result.Generic := AGeneric;
+end;
+
+procedure TCompletionCollectorTests.CommonTypesTableGivesTheRank;
+begin
+  Assert.AreEqual('Integer string Boolean Double TObject Int64 Cardinal Byte Char TDateTime Currency Single Word ' +
+    'Extended Variant Pointer NativeInt UInt64', string.Join(' ', TCompletionCommonTypes.cNames));
+  Assert.AreEqual(1, TCompletionCommonTypes.RankOf('Integer'));
+  Assert.AreEqual(2, TCompletionCommonTypes.RankOf('STRING'), 'ohne Groß-/Kleinschreibung');
+  Assert.AreEqual(18, TCompletionCommonTypes.RankOf('UInt64'));
+  Assert.AreEqual(0, TCompletionCommonTypes.RankOf('BOOL'), 'selten');
+  Assert.AreEqual(0, TCompletionCommonTypes.RankOf('ShortInt'), 'selten');
+  Assert.AreEqual(0, TCompletionCommonTypes.RankOf('TCustomer'));
+end;
+
+procedure TCompletionCollectorTests.CommonTypesOnlyAtTypePositions;
+var
+  Context: TCompletionContext;
+begin
+  Assert.IsTrue(TCompletionCommonTypes.Applies(TypeContext('Int', True, False)), 'nach ":"');
+  Assert.IsTrue(TCompletionCommonTypes.Applies(TypeContext('Int', False, True)), 'Typargument');
+  Assert.IsFalse(TCompletionCommonTypes.Applies(ScopeContext('Int')), 'Ausdruck');
+  Assert.IsFalse(TCompletionCommonTypes.Applies(TypeContext('Int', False, False)), 'nach "is", "as", "class("');
+  Context := TypeContext('E', True, False);
+  Context.Exceptions := True;
+  Assert.IsFalse(TCompletionCommonTypes.Applies(Context), '"on E: "');
+  Context := TypeContext('T', False, False);
+  Context.Attribute := True;
+  Assert.IsFalse(TCompletionCommonTypes.Applies(Context), 'Attributklammer');
+  Context := TypeContext('Int', True, False);
+  Context.Kind := TCompletionContextKind.Member;
+  Assert.IsFalse(TCompletionCommonTypes.Applies(Context), 'nach einem Punkt');
+end;
+
+procedure TCompletionCollectorTests.CommonTypesLeadEqualMatches;
+var
+  Items: TArray<TCompletionItem>;
+begin
+  // "Int": Anfang vor Mitte (UInt64), darin der Rang (Integer vor Int64), dann die übrigen wie geliefert.
+  Items := TCompletionCommonTypes.Order(NamedItems(['UInt64', 'Int8', 'Int64', 'IntRange', 'Integer']), 'Int');
+  Assert.AreEqual('Integer Int64 Int8 IntRange UInt64', Joined(Items));
+  Assert.AreEqual(1, Items[0].CommonType);
+  Assert.AreEqual(6, Items[1].CommonType);
+  Assert.AreEqual(0, Items[2].CommonType, 'Int8 ist selten');
+  Assert.AreEqual(0, Items[3].CommonType);
+  Assert.AreEqual(18, Items[4].CommonType);
+  // Der bessere Treffer bleibt vorn: genau getippt.
+  Assert.AreEqual('Int Integer', Joined(TCompletionCommonTypes.Order(NamedItems(['Int', 'Integer']), 'Int')));
+  // "Bo": Boolean vor BOOL.
+  Assert.AreEqual('Boolean BOOL', Joined(TCompletionCommonTypes.Order(NamedItems(['BOOL', 'Boolean']), 'Bo')));
+  // Ohne Getipptes die Tabelle vorn; der eigene Typ bleibt vor den seltenen Grundtypen.
+  Items := TCompletionCommonTypes.Order(NamedItems(['TCustomer', 'AnsiString', 'Boolean', 'ShortInt', 'string',
+    'Integer']), '');
+  Assert.AreEqual('Integer string Boolean TCustomer AnsiString ShortInt', Joined(Items));
+  // "T": TObject und TDateTime vor dem eigenen Typ; der folgt wie bisher.
+  Assert.AreEqual('TObject TDateTime TDate TCustomer TTextLineBreakStyle', Joined(TCompletionCommonTypes.Order(
+    NamedItems(['TDate', 'TObject', 'TCustomer', 'TDateTime', 'TTextLineBreakStyle']), 'T')));
+  // Passende zum erwarteten Typ bleiben als Gruppe vorn.
+  Assert.AreEqual('Rot Integer Gruen', Joined(TCompletionCommonTypes.Order(NamedItems(['Rot', 'Gruen', 'Integer'],
+    1), '')));
+  // Ohne gebräuchlichen Grundtyp unverändert; nichts kommt dazu.
+  Assert.AreEqual('TCustomer TKunde', Joined(TCompletionCommonTypes.Order(NamedItems(['TCustomer', 'TKunde']), 'T')));
+  Assert.AreEqual(0, Integer(Length(TCompletionCommonTypes.Order(nil, 'Int'))));
+end;
+
+procedure TCompletionCollectorTests.CollectorOrdersCommonTypesAtTypePositions;
+
+  function Collected(const AContext: TCompletionContext): string;
+  const
+    Names: array[0..3] of string = ('IntRange', 'Integer', 'Int8', 'Int64');
+  var
+    Request: TCompletionRequest;
+    Collector: TCompletionCollector;
+    Incomplete: Boolean;
+    Name: string;
+  begin
+    Request := TCompletionRequest.Create('', 'C:\P\Haupt.pas', TTextPosition.Create(0, 0));
+    Request.Matching := TCompletionMatching.Fuzzy;
+    Collector := TCompletionCollector.Create(Request, AContext, '', nil);
+    try
+      for Name in Names do
+      begin
+        Collector.Add(Name, '', cKindStruct, Default(TResolvedSymbol));
+      end;
+      Result := Joined(Collector.Finish(Incomplete));
+    finally
+      Collector.Free;
+      Request.Free;
+    end;
+  end;
+
+begin
+  // Ohne Vorrang entscheidet die Länge: kürzere Namen zuerst.
+  Assert.AreEqual('Int8 Int64 Integer IntRange', Collected(ScopeContext('Int')));
+  Assert.AreEqual('Integer Int64 Int8 IntRange', Collected(TypeContext('Int', True, False)));
+end;
+
+procedure TCompletionCollectorTests.CommonTypeIsWrittenToData;
+var
+  Items: TCompletionItems;
+  Json: TJSONObject;
+begin
+  Items := Default(TCompletionItems);
+  Items.Items := NamedItems(['Integer', 'TCustomer']);
+  Items.Items[0].CommonType := 1;
+  Json := TLspCompletion.ToJson(Items);
+  try
+    Assert.AreEqual(1, Json.GetValue<Integer>('items[0].data.commonType'));
+    Assert.IsNull(Json.FindValue('items[1].data'), 'ohne Rang kein data');
+  finally
+    Json.Free;
+  end;
 end;
 
 initialization

@@ -620,9 +620,15 @@ end;
 
 procedure TResolverCandidates.CollectRoutineScope(ARoutine: TSyntaxNode; AList: TResolverCandidateList);
 var
-  mHeader, mParams: TSyntaxNode;
+  mHeader, mParams, mHandler: TSyntaxNode;
   mIndex: Integer;
 begin
+  // Die Variable eines Zweigs "on E: EFoo do" um die Stelle zuerst, der innerste Zweig vorn: Sie verdeckt alle
+  // gleichnamigen Namen weiter außen, wie in LookupLocal.
+  for mHandler in FParts.Locals.HandlersAround(ARoutine) do
+  begin
+    AList.Add(FParts.Locals.FromNode(mHandler, mHandler.Name, TIndexSymbolKind.Variable, False));
+  end;
   // Lokale Namen vor den Parametern (#488): Stufe 1 vor Stufe 2.
   CollectInlineVars(ARoutine, AList);
   CollectDeclarations(ARoutine, AList);

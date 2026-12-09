@@ -30,17 +30,11 @@ uses
   dpcc.Core.Completion.TypingSituations.Tests;
 
 const
-  cFindingNoDestructorToOverride =
-    'Befund: Destroy wird nie zum Überschreiben angeboten; bei "override De" zeigt die Liste nur Loaded';
   cFindingListTypeNotSelected =
     'Befund: rechts von "L := " ist bei T die Eigenschaft Tag vorgewählt; der Typ der Variablen, TList, steht an ' +
     'neunter Stelle';
   cFindingCreateOfferSelected =
     'Befund: nach "read " ist das angepinnte Angebot "GetName anlegen" vorgewählt, nicht das Feld FName';
-  cFindingHandlerVariableUnknown =
-    'Befund: im Zweig "on E: EConvertError do" bleibt die Liste bei "E.Me" leer, der Server kennt E nicht';
-  cFindingTypeArgumentOrder =
-    'Befund: bei "TList<Int" ist Int64 vorgewählt, Integer steht an zweiter Stelle';
 
 type
   [TestFixture]
@@ -162,11 +156,7 @@ type
     procedure S11FunctionListShowsToString;
     /// <summary>Bei "override De" ist der Destruktor Destroy vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingNoDestructorToOverride)]
     procedure S11DestroyIsPreselectedAfterOverride;
-    /// <summary>Heute: bei "override De" zeigt die Liste nur Loaded und wählt es vor.</summary>
-    [Test]
-    procedure S11TodayOnlyLoadedIsShownAfterOverrideDe;
     /// <summary>Hinter dem Kopf einer Methode ist bei overr die Direktive override vorgewählt.</summary>
     [Test]
     procedure S11OverrideIsPreselectedForOverr;
@@ -256,22 +246,18 @@ type
     procedure S13ClassFromTheTryBlockIsPreselected;
     /// <summary>Im Zweig ist nach "E." bei Me Message vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingHandlerVariableUnknown)]
     procedure S13MessageIsPreselectedForMe;
-    /// <summary>Heute: bei "E.Me" bleibt die Liste zu.</summary>
-    [Test]
-    procedure S13TodayNoListForTheHandlerVariable;
 
     { S14: Numbers: TList<Int ▸ Integer>; / Customers: TObjectList< / Ages: TDictionary<st ▸ string, … /
       L := T ▸ TList<Integer>.Cr ▸ Create; / L.Ad ▸ Add( / for x in L / TryGetValue(s, / D.Items[ }
 
     /// <summary>Nach "TList<" ist bei Int der Typ Integer vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingTypeArgumentOrder)]
     procedure S14IntegerIsPreselectedForInt;
-    /// <summary>Heute: bei Int ist Int64 vorgewählt, Integer steht an zweiter Stelle.</summary>
+    /// <summary>Nach "TList<" ohne Getipptes steht Integer vor den übrigen Typen; der eigene Typ TCustomer steht vor
+    /// dem seltenen Grundtyp ShortInt.</summary>
     [Test]
-    procedure S14TodayInt64IsPreselectedForInt;
+    procedure S14CommonTypesLeadWithoutTypedText;
     /// <summary>Nach "TList<" zeigt die Liste Typen, keine Variablen und keine Mitglieder des Formulars.</summary>
     [Test]
     procedure S14TypeArgumentListShowsNoVariables;
@@ -843,15 +829,6 @@ begin
   Assert.AreEqual('destructor Destroy; override;', FCommitted.TextEdit.NewText, 'Deklaration des Destruktors');
 end;
 
-procedure TDpccTypingSituations3Tests.S11TodayOnlyLoadedIsShownAfterOverrideDe;
-begin
-  Open(TSituation3Server.InForm(cS11OverrideDe));
-  Assert.AreEqual(1, FView.Count, 'nur ein Eintrag; ' + State);
-  Assert.AreEqual(-1, FView.PlaceOf('Destroy'), 'kein Destroy; ' + State);
-  AcceptsSelected(TSituation3Server.InForm(cS11OverrideDe), 'Loaded');
-  Assert.AreEqual('procedure Loaded; override;', FCommitted.TextEdit.NewText, 'Deklaration von Loaded');
-end;
-
 procedure TDpccTypingSituations3Tests.S11OverrideIsPreselectedForOverr;
 begin
   SelectsKeyword(TSituation3Server.InForm(cS11DirectiveOverr), 'override');
@@ -1036,13 +1013,6 @@ begin
   Selects(TSituation3Server.InBody(cS13MessageMe), 'Message');
 end;
 
-procedure TDpccTypingSituations3Tests.S13TodayNoListForTheHandlerVariable;
-begin
-  Open(TSituation3Server.InBody(cS13MessageMe));
-  Assert.IsFalse(FView.Shown, State);
-  Assert.AreEqual(0, FView.Count, State);
-end;
-
 { S14 }
 
 procedure TDpccTypingSituations3Tests.S14IntegerIsPreselectedForInt;
@@ -1050,11 +1020,12 @@ begin
   Selects(TSituation3Server.InVar(cS14VarInt), 'Integer');
 end;
 
-procedure TDpccTypingSituations3Tests.S14TodayInt64IsPreselectedForInt;
+procedure TDpccTypingSituations3Tests.S14CommonTypesLeadWithoutTypedText;
 begin
-  Selects(TSituation3Server.InVar(cS14VarInt), 'Int64');
-  Open(TSituation3Server.InVar(cS14VarInt));
-  Assert.AreEqual(1, FView.PlaceOf('Integer'), 'Integer an zweiter Stelle; ' + State);
+  Open(TSituation3Server.InVar(cS14Var));
+  Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
+  Assert.AreEqual('Integer', FirstOf(['Integer', 'string', 'Boolean', 'TCustomer', 'AnsiString']), State);
+  Assert.AreEqual('TCustomer', FirstOf(['TCustomer', 'ShortInt']), 'TCustomer vor ShortInt; ' + State);
 end;
 
 procedure TDpccTypingSituations3Tests.S14TypeArgumentListShowsNoVariables;

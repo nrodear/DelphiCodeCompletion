@@ -272,6 +272,9 @@ type
     Constraint: string;
     ConstraintHint: string;
     HiddenKinds: string;
+    /// <summary>Gebräuchlicher Grundtyp an einer Typ-Stelle (Server data.commonType): Rang in dessen Tabelle ab 1
+    /// (Integer, string, Boolean …); 0 sonst. Bei gleicher Treffergüte steht er vor den übrigen Einträgen.</summary>
+    CommonType: Integer;
     /// <summary>Attribut nach "[" (#465): Name ohne Endung Attribute, Badge "at".</summary>
     Attribute: Boolean;
     /// <summary>Gerüst einer anonymen Methode (#468): erwarteter Methodenreferenztyp, als Tag gezeigt; '' sonst.

@@ -37,12 +37,6 @@ const
   cFindingUsedCaseValueLeads =
     'Befund: am Anfang des zweiten case-Zweigs steht der schon vergebene Wert okOffer weiter vor den fehlenden ' +
     '(okOrder, okInvoice)';
-  cFindingHandlerOrder =
-    'Befund: rechts von "btnOk.OnClick := " stehen die passenden Methoden in der Reihenfolge der Deklaration ' +
-    '(FormCreate zuerst); btnOkClick steht an zweiter Stelle';
-  cFindingNoNilForEvent =
-    'Befund: rechts von "OnClick := " fehlt nil; die Liste enthält nur die passenden Methoden und das Angebot ' +
-    'einer neuen Methode, auch bei ni';
 
 type
   [TestFixture]
@@ -68,7 +62,7 @@ type
     /// (ab 0), dessen Text AParameterPart enthält.</summary>
     procedure HelpShows(const ATyped, ARoutine: string; AParameter: Integer; const AParameterPart: string);
     /// <summary>Hinter ATyped stehen die drei Methoden, die zu TNotifyEvent passen, und sonst nichts aus der
-    /// allgemeinen Liste.</summary>
+    /// allgemeinen Liste; als Schlüsselwort nur nil.</summary>
     procedure OffersOnlyFittingHandlers(const ATyped: string);
   public
     /// <summary>Erste Benutzung ungemessen vorwegnehmen.</summary>
@@ -361,7 +355,7 @@ type
     procedure S9OnClickLeadsForOn;
     /// <summary>Rechts von "btnOk.OnClick := " stehen die Methoden des Formulars, die zu TNotifyEvent passen
     /// (FormCreate, btnOkClick, btnCancelClick), und keine Methode mit anderer Signatur, keine lokale Variable,
-    /// keine Komponente, kein Schlüsselwort.</summary>
+    /// keine Komponente, als Schlüsselwort nur nil.</summary>
     [Test]
     procedure S9OnlyFittingMethodsFollowTheAssignment;
     /// <summary>Die passenden Methoden sind Methoden, passen zur linken Seite (data.fits) und nennen TNotifyEvent
@@ -371,11 +365,18 @@ type
     /// <summary>Rechts von "btnOk.OnClick := " steht die Methode vorn, die nach Komponente und Ereignis heißt:
     /// btnOkClick.</summary>
     [Test]
-    [Ignore(cFindingHandlerOrder)]
     procedure S9HandlerOfTheButtonLeads;
-    /// <summary>Heute: FormCreate steht vor btnOkClick und btnCancelClick.</summary>
+    /// <summary>Hinter dem Handler der Komponente stehen die übrigen passenden Methoden in der Reihenfolge der
+    /// Deklaration: btnOkClick, FormCreate, btnCancelClick.</summary>
     [Test]
-    procedure S9TodayFittingMethodsStandInDeclarationOrder;
+    procedure S9OtherFittingMethodsFollowInDeclarationOrder;
+    /// <summary>Bei "btnCancel.OnClick := " steht btnCancelClick vorn, auch wenn es zuletzt deklariert ist.</summary>
+    [Test]
+    procedure S9HandlerOfTheOtherButtonLeads;
+    /// <summary>Für die zur Laufzeit erzeugte Schaltfläche gibt es keinen Handler btnNewClick: Die passenden
+    /// Methoden stehen in der Reihenfolge der Deklaration.</summary>
+    [Test]
+    procedure S9WithoutHandlerTheDeclarationOrderStays;
     /// <summary>An letzter Stelle steht das Angebot, eine neue Methode anzulegen: btnOkClick2 (btnOkClick gibt es
     /// schon), mit Deklaration und leerem Rumpf.</summary>
     [Test]
@@ -387,16 +388,22 @@ type
     /// <summary>Rechts von "OnClick := " wird auch nil angeboten, bei ni ebenso: Ein Ereignis lässt sich lösen.
     /// </summary>
     [Test]
-    [Ignore(cFindingNoNilForEvent)]
     procedure S9NilIsOfferedForTheEvent;
-    /// <summary>Heute: rechts von "OnClick := " stehen nur die drei passenden Methoden und das Angebot einer
-    /// neuen Methode, auch bei ni; nil fehlt.</summary>
+    /// <summary>nil steht hinter den passenden Methoden und direkt vor der neuen Methode, als Schlüsselwort, das
+    /// zum Ereignis passt (data.fits, TNotifyEvent), und setzt nur nil ein.</summary>
     [Test]
-    procedure S9TodayNilIsMissingForTheEvent;
+    procedure S9NilStandsBeforeTheNewMethod;
     /// <summary>Auch beim eigenen Ereignis des Formulars ("OnClick := ") stehen die passenden Methoden und keine
     /// andere.</summary>
     [Test]
     procedure S9OwnEventOffersTheFittingMethods;
+    /// <summary>Die neue Methode für das eigene Ereignis des Formulars heißt wie in Delphi FormClick, nicht nach der
+    /// Klasse (frmOrderListClick); ebenso nach "Self.".</summary>
+    [Test]
+    procedure S9NewMethodOfTheFormIsNamedFormClick;
+    /// <summary>Beim eigenen OnCreate steht FormCreate vorn.</summary>
+    [Test]
+    procedure S9FormCreateLeadsForOnCreate;
     /// <summary>Die zur Laufzeit erzeugte Schaltfläche zeigt nach dem Punkt ihr Ereignis OnClick, bei On steht es
     /// vorn.</summary>
     [Test]
@@ -448,6 +455,10 @@ const
   cLocals: array[0..5] of string = ('i', 'item', 'List', 'x', 'Kind', 'btnNew');
   /// <summary>Komponenten des Formulars.</summary>
   cComponents: array[0..3] of string = ('edtFilter', 'btnOk', 'btnCancel', 'qry');
+  /// <summary>S9: Ereignis der zweiten Schaltfläche, eigenes OnCreate und eigenes Ereignis nach "Self.".</summary>
+  cS9CancelAssign = '  btnCancel.OnClick := ';
+  cS9OwnCreate = '  OnCreate := ';
+  cS9SelfAssign = '  Self.OnClick := ';
   /// <summary>Member der Abfrage, die einen Wahrheitswert liefern.</summary>
   cQueryBooleans: array[0..3] of string = ('IsEmpty', 'Active', 'Bof', 'Eof');
 
@@ -816,6 +827,7 @@ end;
 procedure TCompletionTypingSituations2Tests.OffersOnlyFittingHandlers(const ATyped: string);
 var
   mReply: TJSONObject;
+  mIndex: Integer;
 begin
   mReply := Ask(ATyped);
   Assert.AreEqual('', FirstMissing(mReply, cFittingHandlers),
@@ -826,8 +838,15 @@ begin
     Where(ATyped) + ': keine lokale Variable; ' + ReplyHead(mReply, cShown));
   Assert.AreEqual('', FirstOfNames(mReply, cComponents),
     Where(ATyped) + ': keine Komponente; ' + ReplyHead(mReply, cShown));
-  Assert.AreEqual('', FirstOfKind(mReply, cKindKeyword),
-    Where(ATyped) + ': kein Schlüsselwort; ' + ReplyHead(mReply, cShown));
+  // Als Schlüsselwort nur nil (S9): ein Ereignis lässt sich lösen.
+  for mIndex := 0 to ReplyCount(mReply) - 1 do
+  begin
+    if ReplyKind(mReply, mIndex) = cKindKeyword then
+    begin
+      Assert.AreEqual('nil', ReplyLabel(mReply, mIndex),
+        Where(ATyped) + ': als Schlüsselwort nur nil; ' + ReplyHead(mReply, cShown));
+    end;
+  end;
 end;
 
 procedure TCompletionTypingSituations2Tests.StagesBuildTheTypedLines;
@@ -1532,10 +1551,22 @@ begin
   Leads(cS9Assign, 'btnOkClick');
 end;
 
-procedure TCompletionTypingSituations2Tests.S9TodayFittingMethodsStandInDeclarationOrder;
+procedure TCompletionTypingSituations2Tests.S9OtherFittingMethodsFollowInDeclarationOrder;
 begin
-  Assert.AreEqual('FormCreate btnOkClick btnCancelClick', NamesWithoutActions(Ask(cS9Assign), MaxInt),
+  Assert.AreEqual('btnOkClick FormCreate btnCancelClick', NamesWithoutActions(Ask(cS9Assign), 3),
     Where(cS9Assign));
+end;
+
+procedure TCompletionTypingSituations2Tests.S9HandlerOfTheOtherButtonLeads;
+begin
+  Leads(cS9CancelAssign, 'btnCancelClick');
+  Assert.AreEqual('btnCancelClick FormCreate btnOkClick', NamesWithoutActions(FReply, 3), Where(cS9CancelAssign));
+end;
+
+procedure TCompletionTypingSituations2Tests.S9WithoutHandlerTheDeclarationOrderStays;
+begin
+  Assert.AreEqual('FormCreate btnOkClick btnCancelClick', NamesWithoutActions(Ask(cS9NewAssign), 3),
+    Where(cS9NewAssign));
 end;
 
 procedure TCompletionTypingSituations2Tests.S9NewMethodIsOfferedLast;
@@ -1581,23 +1612,58 @@ begin
     Where(cS9Assign + 'ni') + ': nil angeboten; ' + ReplyHead(mReply, cShown));
 end;
 
-procedure TCompletionTypingSituations2Tests.S9TodayNilIsMissingForTheEvent;
+procedure TCompletionTypingSituations2Tests.S9NilStandsBeforeTheNewMethod;
 var
   mTyped: string;
-  mReply: TJSONObject;
+  mReply, mItem: TJSONObject;
 begin
-  for mTyped in TArray<string>.Create(cS9Own, cS9Ni, cS9Assign + 'ni') do
+  for mTyped in TArray<string>.Create(cS9Assign, cS9Own, cS9Ni) do
   begin
     mReply := Ask(mTyped);
-    Assert.AreEqual(-1, ReplyIndexOf(mReply, 'nil'), Where(mTyped) + ': kein nil');
-    Assert.AreEqual('FormCreate btnOkClick btnCancelClick', NamesWithoutActions(mReply, MaxInt), Where(mTyped));
-    Assert.AreEqual(4, ReplyCount(mReply), Where(mTyped) + ': drei Methoden und die neue Methode');
+    Assert.AreEqual(5, ReplyCount(mReply), Where(mTyped) + ': drei Methoden, nil und die neue Methode; ' +
+      ReplyNames(mReply, MaxInt));
+    Assert.AreEqual(3, ReplyIndexOf(mReply, 'nil'), Where(mTyped) + ': nil hinter den Methoden; ' +
+      ReplyNames(mReply, MaxInt));
+    Assert.IsTrue(ItemAt(mReply, 4) = ItemWithAction(mReply, 'create'),
+      Where(mTyped) + ': die neue Methode zuletzt; ' + ReplyNames(mReply, MaxInt));
+    mItem := ReplyItem(mReply, 'nil');
+    Assert.AreEqual(cKindKeyword, mItem.GetValue<Integer>('kind', 0), Where(mTyped) + ': nil als Schlüsselwort');
+    Assert.IsTrue(Fits(mItem), Where(mTyped) + ': nil passt zum Ereignis');
+    Assert.AreEqual('TNotifyEvent', TextOf(mItem, 'data.expected'), Where(mTyped) + ': erwarteter Typ');
+    Assert.AreEqual('nil', InsertedText(mItem), Where(mTyped) + ': eingesetzter Text');
+    Assert.IsFalse(HasMoreEdits(mItem), Where(mTyped) + ': keine weiteren Änderungen');
   end;
 end;
 
 procedure TCompletionTypingSituations2Tests.S9OwnEventOffersTheFittingMethods;
 begin
   OffersOnlyFittingHandlers(cS9Own);
+end;
+
+procedure TCompletionTypingSituations2Tests.S9NewMethodOfTheFormIsNamedFormClick;
+var
+  mTyped: string;
+  mReply, mItem: TJSONObject;
+begin
+  for mTyped in TArray<string>.Create(cS9Own, cS9Ni, cS9SelfAssign) do
+  begin
+    mReply := Ask(mTyped);
+    mItem := ItemWithAction(mReply, 'create');
+    Assert.IsNotNull(mItem, Where(mTyped) + ': Angebot, eine neue Methode anzulegen; ' + ReplyHead(mReply, cShown));
+    Assert.AreEqual('FormClick', InsertedText(mItem), Where(mTyped) + ': Name der neuen Methode');
+    Assert.IsTrue(MoreEditsText(mItem).Contains('procedure TfrmOrderList.FormClick(Sender: TObject)'),
+      Where(mTyped) + ': legt den Rumpf an: ' + Esc(MoreEditsText(mItem)));
+  end;
+end;
+
+procedure TCompletionTypingSituations2Tests.S9FormCreateLeadsForOnCreate;
+var
+  mItem: TJSONObject;
+begin
+  Leads(cS9OwnCreate, 'FormCreate');
+  mItem := ItemWithAction(FReply, 'create');
+  Assert.IsNotNull(mItem, Where(cS9OwnCreate) + ': Angebot, eine neue Methode anzulegen');
+  Assert.AreEqual('FormCreate2', InsertedText(mItem), Where(cS9OwnCreate) + ': Name der neuen Methode');
 end;
 
 procedure TCompletionTypingSituations2Tests.S9EventOfTheRuntimeComponentIsOffered;

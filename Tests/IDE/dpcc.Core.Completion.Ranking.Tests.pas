@@ -85,6 +85,17 @@ type
     procedure ListModeRestSkipsTyposAndEmptyPattern;
     [Test]
     procedure ListModeNames;
+    /// <summary>Typ-Stelle (CommonType vom Server): gebräuchliche Grundtypen vor gleich guten Treffern, nach dem Rang
+    /// der Tabelle, auch gegen die Schreibweise; der bessere Treffer bleibt vorn, ohne Getipptes die Tabelle vorn und
+    /// ein eigener Typ vor einem seltenen Grundtyp.</summary>
+    [Test]
+    procedure CommonTypesLeadEqualMatchesAtTypePositions;
+    /// <summary>Ohne CommonType in der Liste (Ausdruck) bleibt die Reihenfolge wie bisher.</summary>
+    [Test]
+    procedure CommonTypesChangeNothingElsewhere;
+    /// <summary>Gelernte (zuletzt benutzte) Typen stehen vor den gebräuchlichen Grundtypen.</summary>
+    [Test]
+    procedure LearnedTypesStayBeforeCommonTypes;
   end;
 
   [TestFixture]
@@ -1043,6 +1054,81 @@ begin
     Items[Index].UsesGroup := '';
   end;
   Assert.IsFalse(Names(Items, TDpccRanking.Order(Items, 'Gener', TDpccRankOptions.Defaults)).Contains('#'));
+end;
+
+/// <summary>Typ an einer Typ-Stelle; ACommonType wie vom Server (Rang der Tabelle, 0 sonst).</summary>
+function TypeItem(const AName: string; ARank, AScope, ACommonType: Integer): TDpccCompletionItem;
+begin
+  Result := Used(AName, ARank, AScope, TDpccItemKind.Type_);
+  Result.CommonType := ACommonType;
+end;
+
+/// <summary>"Int" an einer Typ-Stelle, wie der Server ordnet: Int64 vor IntRange vor Integer, UInt64 nur als
+/// Teilwort.</summary>
+function IntItems(AMarked: Boolean): TDpccCompletionItems;
+begin
+  Result := [TypeItem('Int64', 0, 5, 6), TypeItem('IntRange', 1, 4, 0), TypeItem('Integer', 2, 5, 1),
+    TypeItem('UInt64', 3, 5, 18)];
+  if not AMarked then
+  begin
+    Result[0].CommonType := 0;
+    Result[2].CommonType := 0;
+    Result[3].CommonType := 0;
+  end;
+end;
+
+procedure TDpccRankingTests.CommonTypesLeadEqualMatchesAtTypePositions;
+var
+  Items: TDpccCompletionItems;
+begin
+  // Gleicher Anfang: Rang der Tabelle vor Bereich und Reihenfolge des Servers; das Teilwort bleibt dahinter.
+  Items := IntItems(True);
+  Assert.AreEqual('Integer,Int64,IntRange,UInt64', Names(Items, TDpccRanking.Order(Items, 'Int',
+    TDpccRankOptions.Defaults)));
+  // Unabhängig von der Schreibweise: "BOO" passt genauer auf BOOL, Boolean steht trotzdem vorn.
+  Items := [TypeItem('BOOL', 0, 5, 0), TypeItem('Boolean', 1, 5, 3)];
+  Assert.AreEqual('Boolean,BOOL', Names(Items, TDpccRanking.Order(Items, 'BOO', TDpccRankOptions.Defaults)));
+  // Der bessere Treffer bleibt vorn: ein eigener Typ, der genau so heißt wie das Getippte.
+  Items := [TypeItem('Integer', 0, 5, 1), TypeItem('Int', 1, 4, 0)];
+  Assert.AreEqual('Int,Integer', Names(Items, TDpccRanking.Order(Items, 'Int', TDpccRankOptions.Defaults)));
+  // Ohne Getipptes die Tabelle vorn; der eigene Typ bleibt vor dem seltenen Grundtyp ShortInt (ohne Rang).
+  Items := [TypeItem('ShortInt', 0, 5, 0), TypeItem('TCustomer', 1, 4, 0), TypeItem('string', 2, 0, 2),
+    TypeItem('Integer', 3, 5, 1)];
+  Assert.AreEqual('Integer,string,TCustomer,ShortInt', Names(Items, TDpccRanking.Order(Items, '',
+    TDpccRankOptions.Defaults)));
+end;
+
+procedure TDpccRankingTests.CommonTypesChangeNothingElsewhere;
+var
+  Items: TDpccCompletionItems;
+begin
+  // Ohne CommonType (keine Typ-Stelle, etwa ein Ausdruck): Bereich, dann Reihenfolge des Servers wie bisher.
+  Items := IntItems(False);
+  Assert.AreEqual('IntRange,Int64,Integer,UInt64', Names(Items, TDpccRanking.Order(Items, 'Int',
+    TDpccRankOptions.Defaults)));
+end;
+
+procedure TDpccRankingTests.LearnedTypesStayBeforeCommonTypes;
+var
+  Options: TDpccRankOptions;
+  Items: TDpccCompletionItems;
+begin
+  Items := IntItems(True);
+  Options := TDpccRankOptions.Defaults;
+  Options.Boost :=
+    function(AIndex: Integer): Integer
+    begin
+      // Zuletzt benutzt: IntRange.
+      if AIndex = 1 then
+      begin
+        Result := 40;
+      end
+      else
+      begin
+        Result := 0;
+      end;
+    end;
+  Assert.AreEqual('IntRange,Integer,Int64,UInt64', Names(Items, TDpccRanking.Order(Items, 'Int', Options)));
 end;
 
 { TDpccUsageTests }

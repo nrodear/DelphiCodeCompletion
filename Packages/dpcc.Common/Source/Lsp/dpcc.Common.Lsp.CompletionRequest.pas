@@ -285,6 +285,10 @@ type
     /// </summary>
     ExceptionGroup: string;
     Unreachable: string;
+    /// <summary>Gebräuchlicher Grundtyp an einer Typ-Stelle (TCompletionCommonTypes): Rang in der Tabelle ab 1
+    /// (Integer, string, Boolean …); 0 sonst. Bei gleich gutem Treffer steht er vor den übrigen Einträgen
+    /// (data.commonType).</summary>
+    CommonType: Integer;
   end;
 
   TCompletionItems = record

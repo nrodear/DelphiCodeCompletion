@@ -34,7 +34,8 @@ type
   TInterfaceStubs = class
   public
     /// <summary>Kopf "Name(...): T" und Direktiven (klein, mit Leerzeichen umgeben, z. B. " virtual overload ")
-    /// aus einer Methodendeklaration; AIsClass bei "class procedure". False ohne procedure bzw. function.</summary>
+    /// aus einer Methodendeklaration; AIsClass bei "class procedure". AKind: procedure, function, constructor oder
+    /// destructor (klein); False ohne eines dieser Wörter.</summary>
     class function Split(const ADeclaration: string; out AIsClass: Boolean; out AKind, AHead,
       ADirectives: string): Boolean; static;
     /// <summary>Ergebnistyp aus "Name(A: T): R" bzw. "Name: R"; '' bei Prozeduren.</summary>
@@ -74,8 +75,11 @@ uses
 
 class function TInterfaceStubs.Split(const ADeclaration: string; out AIsClass: Boolean; out AKind, AHead,
   ADirectives: string): Boolean;
+const
+  // Konstruktoren und Destruktoren für das Überschreiben (#443); in Interfaces kommen sie nicht vor.
+  cKinds: array[0..3] of string = ('procedure', 'function', 'constructor', 'destructor');
 var
-  mText: string;
+  mText, mKind: string;
   mIndex, mDepth: Integer;
 begin
   AKind := '';
@@ -87,15 +91,14 @@ begin
   begin
     mText := TrimLeft(Copy(mText, 7, MaxInt));
   end;
-  if StartsText('procedure ', mText) then
+  for mKind in cKinds do
   begin
-    AKind := 'procedure';
-  end
-  else if StartsText('function ', mText) then
-  begin
-    AKind := 'function';
-  end
-  else
+    if StartsText(mKind + ' ', mText) then
+    begin
+      AKind := mKind;
+    end;
+  end;
+  if AKind = '' then
   begin
     Exit(False);
   end;
