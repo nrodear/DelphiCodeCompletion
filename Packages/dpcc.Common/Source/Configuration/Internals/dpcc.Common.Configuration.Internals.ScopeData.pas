@@ -13,7 +13,7 @@ interface
 
 const
   /// <summary>Schlüssel für alle Projekte (settings.json).</summary>
-  cGlobalSettingPaths: array[0..74] of string = (
+  cGlobalSettingPaths: array[0..75] of string = (
     'delphiVersion',
     'language',
     'rules',
@@ -40,6 +40,7 @@ const
     'completion.sameNameVariants',
     'completion.sameNameInsert',
     'completion.showFmxUnits',
+    'completion.chainProposals',
     'completion.nameSuggestions',
     'completion.exclude',
     'usesCommand',

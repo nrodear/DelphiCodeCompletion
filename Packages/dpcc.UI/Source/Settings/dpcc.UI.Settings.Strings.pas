@@ -12,7 +12,8 @@
 // „Anweisung vervollständigen“ samt Hint; seit K2 im Abschnitt Beim Übernehmen „Argumente beim Übernehmen vorbelegen“
 // samt Hint; seit dem Nachhelfen im Abschnitt IDE „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ samt Hint;
 // seit T6 im Abschnitt Beim Übernehmen die Ausschlussliste samt Hint;
-// seit K5 im Abschnitt Vervollständigung „Weiteres Strg+Leertaste zeigt mehr“ samt Hint.
+// seit K5 im Abschnitt Vervollständigung „Weiteres Strg+Leertaste zeigt mehr“ samt Hint;
+// seit K7 darunter „Ketten zum erwarteten Typ vorschlagen“ samt Hint.
 // Texte der Reiter, des Baums, der Suche, des Filters, der
 // Geändert-Markierung, der experimentellen Funktionen, der Favoritenliste und der fest verdrahteten Optionen sind
 // entfallen.
@@ -63,7 +64,9 @@ type
     // Beim Übernehmen (T6): Ausschlussliste (completion.exclude), mit Hint zur Syntax.
     SettingsCompletionExclude, SettingsCompletionExcludeHint,
     // Vervollständigung (K5): gestufte Liste (nur Plugin), mit Hint.
-    SettingsListLevels, SettingsListLevelsHint);
+    SettingsListLevels, SettingsListLevelsHint,
+    // K7: Kettenvorschläge zum erwarteten Typ.
+    SettingsChainProposals, SettingsChainProposalsHint);
 
   TDpccSettingsStrings = class
   public
@@ -174,7 +177,11 @@ const
      'Weiteres Strg+Leertaste zeigt mehr',
      'Ein zweites Strg+Leertaste an derselben Stelle, solange die Liste offen ist, zeigt mehr: Mitglieder, die dort ' +
      'nicht sichtbar sind (private, protected), markiert am Ende, und Bezeichner aller Units des Index schon ohne ' +
-     'getippten Anfang. Ein drittes zeigt wieder die übliche Liste. Wirkt nach OK ohne Neustart.'),
+     'getippten Anfang. Ein drittes zeigt wieder die übliche Liste. Wirkt nach OK ohne Neustart.',
+     'Ketten zum erwarteten Typ vorschlagen',
+     'Auf der Stufe „mehr“ auch Ketten wie Customer.Address.City, deren Ergebnis zum erwarteten Typ passt (nach ' +
+     '„:=“, als Argument): höchstens zwei Punkte, eigene Gruppe hinter den passenden Einträgen, Marke „Kette“. ' +
+     'Liegt als completion.chainProposals in settings.json; der Server liest denselben Wert.'),
     ('Mode',
      'Completion',
      'When accepting',
@@ -270,7 +277,11 @@ const
      'Pressing Ctrl+Space again shows more',
      'A second Ctrl+Space at the same position while the list is open shows more: members that are not visible ' +
      'there (private, protected), marked at the end, and identifiers from all units of the index even without a ' +
-     'typed prefix. A third one shows the usual list again. Takes effect after OK without a restart.'));
+     'typed prefix. A third one shows the usual list again. Takes effect after OK without a restart.',
+     'Suggest chains for the expected type',
+     'At the "more" level, also chains like Customer.Address.City whose result fits the expected type (after ":=", ' +
+     'as an argument): at most two dots, a group of their own after the fitting entries, tagged "chain". Stored ' +
+     'as completion.chainProposals in settings.json; the server reads the same value.'));
 
 { TDpccSettingsStrings }
 

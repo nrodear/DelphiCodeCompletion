@@ -608,7 +608,8 @@ begin
     TFlagOption.Create('exceptionClasses', ACompletion.ExceptionClasses),
     TFlagOption.Create('syntaxNotice', ACompletion.SyntaxNotice),
     TFlagOption.Create('sameNameVariants', ACompletion.SameNameVariants),
-    TFlagOption.Create('showFmxUnits', ACompletion.ShowFmxUnits)];
+    TFlagOption.Create('showFmxUnits', ACompletion.ShowFmxUnits),
+    TFlagOption.Create('chainProposals', ACompletion.ChainProposals)];
 end;
 
 procedure ReadCompletion(AReader: TConfigurationReader; ANode: TJsonNode; var ASettings: TServerSettings);

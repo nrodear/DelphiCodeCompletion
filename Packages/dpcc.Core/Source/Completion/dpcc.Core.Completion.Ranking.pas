@@ -176,7 +176,8 @@ end;
 
 function NameOf(const AItem: TDpccCompletionItem): string;
 begin
-  if AItem.FilterText <> '' then
+  // Ketten (K7) filtern über ihre Glieder (ScoreOf), nicht über das filterText des Servers.
+  if (AItem.FilterText <> '') and not AItem.Chain then
   begin
     Result := AItem.FilterText;
   end
@@ -309,14 +310,19 @@ begin
   end;
 end;
 
-/// <summary>0 = passt zum erwarteten Typ, 1 = übrige, 2 = ohne erwarteten Typ.</summary>
+/// <summary>0 = passt zum erwarteten Typ, 1 = Ketten zum erwarteten Typ (K7), 2 = übrige, 3 = ohne erwarteten Typ.
+/// </summary>
 function GroupOf(const AItem: TDpccCompletionItem; AAnyFits: Boolean): Integer;
 begin
   // Gruppen nur, wenn etwas passt: Teilergebnisse (#616) behalten den erwarteten Typ, auch wenn erst ein
   // späteres Teil einen passenden Eintrag bringt.
   if not AAnyFits or (AItem.ExpectedType = '') then
   begin
-    Result := 2;
+    Result := 3;
+  end
+  else if AItem.Fits and AItem.Chain then
+  begin
+    Result := 1;
   end
   else if AItem.Fits then
   begin
@@ -324,7 +330,17 @@ begin
   end
   else
   begin
-    Result := 1;
+    Result := 2;
+  end;
+end;
+
+/// <summary>Punkte einer Kette (K7): Customer.Address.City hat zwei; 0 für alle übrigen Einträge.</summary>
+function ChainDots(const AItem: TDpccCompletionItem): Integer;
+begin
+  Result := 0;
+  if AItem.Chain then
+  begin
+    Result := AItem.Name.CountChar('.');
   end;
 end;
 
@@ -540,6 +556,11 @@ begin
   begin
     Result := 0;
   end
+  else if FItems[AIndex].Chain then
+  begin
+    // Ketten (K7): über jedes Glied, ein Gliedanfang vor einem Treffer mitten im Namen.
+    Result := TDpccCompletionMatcher.ChainScore(APattern, FItems[AIndex].Name);
+  end
   else
   begin
     Result := TDpccCompletionMatcher.Score(APattern, NameOf(FItems[AIndex]));
@@ -611,6 +632,11 @@ end;
 function TRanker.CompareGroup(A, B: Integer): Integer;
 begin
   Result := GroupOf(FItems[A], FAnyFits) - GroupOf(FItems[B], FAnyFits);
+  // Ketten (K7) ohne Eingabe: kürzere vor längeren; mit Eingabe entscheidet zuerst die Güte über die Glieder.
+  if (Result = 0) and FNoPattern then
+  begin
+    Result := ChainDots(FItems[A]) - ChainDots(FItems[B]);
+  end;
   // Vollständige inherited-Aufrufe vor den Namen der Vorfahrmethoden (#482).
   if Result = 0 then
   begin

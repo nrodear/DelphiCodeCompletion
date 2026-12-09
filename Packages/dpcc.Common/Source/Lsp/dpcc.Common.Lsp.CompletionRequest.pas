@@ -25,7 +25,8 @@ uses
   dpcc.Common.Semantics.NameResolver,
   dpcc.Common.Lsp.Documentation,
   dpcc.Common.Lsp.IdeTypes,
-  dpcc.Common.Lsp.CompiledUnits;
+  dpcc.Common.Lsp.CompiledUnits,
+  dpcc.Common.Pascal.Contract;
 
 const
   /// <summary>Höchstzahl der Namen, die das Auflisten eines Ordners liefert (TCompletionListFiles, K6).</summary>
@@ -296,6 +297,10 @@ type
     /// (Integer, string, Boolean …); 0 sonst. Bei gleich gutem Treffer steht er vor den übrigen Einträgen
     /// (data.commonType).</summary>
     CommonType: Integer;
+    /// <summary>Kettenvorschlag auf Stufe 2 (K7, TCompletionChains): Name ist die ganze Kette
+    /// ("Customer.Address.City"), TextEdit setzt sie anstelle des Getippten ein, Fits ist True (data.chain). False bei
+    /// anderen Einträgen.</summary>
+    Chain: Boolean;
   end;
 
   TCompletionItems = record
@@ -343,6 +348,7 @@ type
     FMore: Boolean;
     FCompiledUnitsFor: TCompletionCompiledUnitsFunc;
     FListFiles: TCompletionListFiles;
+    FCancellation: IPascalCancellation;
     procedure SetTree(AValue: TSyntaxTree);
     procedure SetResolver(AValue: TNameResolver);
   public
@@ -398,6 +404,9 @@ type
     /// <summary>Dateien eines Ordners für Dateinamen in Direktiven (K6); nicht gesetzt: von der Platte. Tests
     /// setzen eine Liste im Speicher.</summary>
     property ListFiles: TCompletionListFiles read FListFiles write FListFiles;
+    /// <summary>Abbruch der Anfrage (veraltet oder abgebrochen); nil ohne, etwa in Tests. Lange Schritte wie die
+    /// Kettensuche (K7) fragen ihn zwischendurch ab und hören dann auf.</summary>
+    property Cancellation: IPascalCancellation read FCancellation write FCancellation;
   end;
 
 /// <summary>Zeilen von AText ohne Zeilenende (getrennt an LF, ein CR davor fällt weg).</summary>

@@ -219,9 +219,28 @@ A second Ctrl+Space at the same position while the list is open shows more (step
 - members that are not visible at that position (`private`, `protected` of a foreign class), dimmed and marked with
   their visibility, at the very end;
 - identifiers from all units of the index from the first typed character or with none at all (otherwise from two);
-- more entries before the list is cut.
+- more entries before the list is cut;
+- where a type is expected (after `:=`, as an argument), chains to the expected type.
 
 What the exclusion list (`completion.exclude`) names stays out here as well.
+
+**Chains to the expected type.** After `edtCity.Text := `, with a local variable `Customer: TCustomer` whose `Address`
+has a field `City: string`, the list also offers `Customer.Address.City`, tagged “chain” and with the result type next
+to it. The chains form a group of their own (“Chains to string”) after the entries that fit directly; shorter chains
+come before longer ones, local variables before parameters before fields.
+
+- A chain starts at a local variable, a parameter or a field or property of the own class, not at `Self`.
+- It continues over readable fields, properties and functions without parameters, at most two dots deep.
+- No index access, no calls with parameters, no functions with side effects (`Free`, `Clear`, `Execute` …) and no
+  type twice in one chain (`Parent.Parent`).
+- Library types (RTL, VCL) go only one step and only from local variables and parameters, only over fields and
+  properties and not over those of `TObject`, `TPersistent` and `TComponent`. Fields of a form (mostly components)
+  lead only into your own types.
+
+The typed text filters over every link: `ci` finds `Customer.Address.City`; a link that starts with it comes before a
+match in the middle of a name. Enter inserts the whole chain and replaces the typed text; a function at the end gets
+no parentheses. Can be switched off with “Suggest chains for the expected type” (`completion.chainProposals`, see
+[Settings](settings.md)).
 
 The footer names the level: “Ctrl+Space: show more” or “All entries · Ctrl+Space: fewer”. A third Ctrl+Space shows
 the usual list again. The open list stays until the answer has arrived. Typing on keeps the level; another position

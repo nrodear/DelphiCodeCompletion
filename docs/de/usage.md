@@ -219,9 +219,28 @@ Ein zweites Strg+Leertaste an derselben Stelle, solange die Liste offen ist, zei
 - Mitglieder, die an der Stelle nicht sichtbar sind (`private`, `protected` einer fremden Klasse), gedämpft und mit
   ihrer Sichtbarkeit markiert, ganz am Ende;
 - Bezeichner aus allen Units des Index schon ab dem ersten getippten Zeichen oder ganz ohne (sonst erst ab zwei);
-- mehr Einträge, bevor die Liste kürzt.
+- mehr Einträge, bevor die Liste kürzt;
+- wo ein Typ erwartet wird (nach `:=`, als Argument), Ketten zum erwarteten Typ.
 
 Was die Ausschlussliste (`completion.exclude`) nennt, bleibt auch hier weg.
+
+**Ketten zum erwarteten Typ.** Nach `edtCity.Text := ` steht mit einer lokalen Variablen `Customer: TCustomer`, deren
+`Address` ein Feld `City: string` hat, auch `Customer.Address.City` in der Liste, mit der Marke „Kette“ und dem
+Ergebnistyp daneben. Die Ketten bilden eine eigene Gruppe („Ketten zu string“) hinter den direkt passenden Einträgen;
+kürzere stehen vor längeren, lokale Variablen vor Parametern vor Feldern.
+
+- Am Anfang stehen lokale Variablen, Parameter sowie Felder und Eigenschaften der eigenen Klasse, nicht `Self`.
+- Weiter geht es über lesbare Felder, Eigenschaften und Funktionen ohne Parameter, höchstens zwei Punkte weit.
+- Keine Indexzugriffe, keine Aufrufe mit Parametern, keine Funktionen mit Nebenwirkung (`Free`, `Clear`, `Execute` …)
+  und kein Typ zweimal in einer Kette (`Parent.Parent`).
+- Typen aus der Bibliothek (RTL, VCL) gehen nur einen Schritt weit und nur von lokalen Variablen und Parametern aus,
+  nur über Felder und Eigenschaften und nicht über die von `TObject`, `TPersistent` und `TComponent`. Felder eines
+  Formulars (meist Komponenten) führen nur in eigene Typen.
+
+Das Getippte filtert über jedes Glied: `ci` findet `Customer.Address.City`; ein Glied, das damit anfängt, steht vor
+einem Treffer mitten im Namen. Enter setzt die ganze Kette ein und ersetzt das Getippte; eine Funktion am Ende bekommt
+keine Klammern. Abschaltbar unter „Ketten zum erwarteten Typ vorschlagen“ (`completion.chainProposals`, siehe
+[Einstellungen](settings.md)).
 
 Die Fußzeile nennt die Stufe: „Strg+Leertaste: mehr zeigen“ bzw. „Alle Einträge · Strg+Leertaste: weniger“. Ein
 drittes Strg+Leertaste zeigt wieder die übliche Liste. Die offene Liste bleibt stehen, bis die Antwort da ist. Tippt

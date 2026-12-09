@@ -188,6 +188,11 @@ type
     ExpectedType: string;
     /// <summary>Eintrag passt zu ExpectedType.</summary>
     Fits: Boolean;
+    /// <summary>Kettenvorschlag zum erwarteten Typ (K7, Server data.chain, nur auf Stufe More): Name ist die ganze
+    /// Kette ("Customer.Address.City"), Detail der Ergebnistyp. Eigene Gruppe hinter den direkt passenden Einträgen,
+    /// das Getippte filtert über jedes Glied; der textEdit ersetzt das Getippte durch die Kette, ohne Klammern.
+    /// </summary>
+    Chain: Boolean;
     /// <summary>Zielvariable der Zuweisung, deren rechte Seite hier beginnt ("Fertig := |", Server data.target), wenn
     /// der erwartete Typ eigene Werte hat (Aufzählung, Boolean): Bei gleicher Treffergüte steht sie hinter den
     /// übrigen passenden Einträgen, sie bleibt aber in der Liste.</summary>

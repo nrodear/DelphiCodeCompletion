@@ -22,7 +22,9 @@
 //   seit T6 zweiundzwanzig Optionen, zuletzt im Abschnitt Beim Übernehmen das Feld „Nie vorschlagen und nie in uses
 //   eintragen“ (CompletionExclude, completion.exclude in settings.json);
 //   seit K5 dreiundzwanzig Optionen, im Abschnitt Vervollständigung hinter dem Befehl „Anweisung vervollständigen“
-//   der Schalter „Weiteres Strg+Leertaste zeigt mehr“ (ListLevels, nur Plugin).
+//   der Schalter „Weiteres Strg+Leertaste zeigt mehr“ (ListLevels, nur Plugin);
+//   seit K7 vierundzwanzig Optionen, darunter eingerückt der Schalter „Ketten zum erwarteten Typ vorschlagen“
+//   (ChainProposals, completion.chainProposals in settings.json).
 //   Die Seite (dpcc.UI.Settings.Page) baut genau diese Liste, und TDpccPluginSettings speichert genau diese Optionen;
 //   die Tests prüfen beides gegeneinander.
 // - TDpccFixedSettings: Optionen, die es seit OPT1 nicht mehr auf der Seite gibt, gelten mit ihrer bisherigen Vorgabe.
@@ -64,8 +66,8 @@ const
   /// sichtbaren Zeilen. Seit CI-OPT sechzehn Optionen (OpenAfterDot, CompletionKeywords), seit P1 siebzehn
   /// (CompletionDocs), seit den IDE-Vorlagen achtzehn (IdeTemplates), seit K1 neunzehn (StatementCommand), seit K2
   /// zwanzig (ArgumentPlaceholders), seit dem Nachhelfen einundzwanzig (CtrlClickAssist), seit T6 zweiundzwanzig
-  /// (CompletionExclude), seit K5 dreiundzwanzig (ListLevels).</summary>
-  cPageItems: array[0..26] of TDpccPageItem = (
+  /// (CompletionExclude), seit K5 dreiundzwanzig (ListLevels), seit K7 vierundzwanzig (ChainProposals).</summary>
+  cPageItems: array[0..27] of TDpccPageItem = (
     // Seit Stufe 2 von dpcc.LspServer.exe die Betriebsart (Aus, Plugin, Server) statt des Hauptschalters; der Name
     // ohne Version (TDpccOperatingModes.ValueName('')), gespeichert wird je Version „OperatingMode <Version>“.
     (Section: psMaster; Kind: pkSetting; Name: 'OperatingMode'),
@@ -85,6 +87,8 @@ const
     (Section: psCompletion; Kind: pkSetting; Name: 'StatementCommand'),
     // Seit K5: Weiteres Strg+Leertaste zeigt mehr (gestufte Liste, nur Plugin).
     (Section: psCompletion; Kind: pkSetting; Name: 'ListLevels'),
+    // Seit K7: Kettenvorschläge zum erwarteten Typ auf Stufe 2 (settings.json, der Server sucht sie).
+    (Section: psCompletion; Kind: pkSetting; Name: 'ChainProposals'),
     (Section: psCommit; Kind: pkSetting; Name: 'AutoParentheses'),
     // Seit K2: Argumente beim Übernehmen vorbelegen (nur Plugin, braucht die Klammern).
     (Section: psCommit; Kind: pkSetting; Name: 'ArgumentPlaceholders'),

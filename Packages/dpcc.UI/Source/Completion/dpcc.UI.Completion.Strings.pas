@@ -21,7 +21,9 @@ type
     // Doku zum gewählten Eintrag neben der Liste (P1).
     DocOverloads, DocMoreOverloads, AccessDocs,
     // Gestufte Liste (K5): Fußzeile der üblichen Liste bzw. der Stufe mit allen Einträgen.
-    LevelMoreKeys, LevelAllKeys);
+    LevelMoreKeys, LevelAllKeys,
+    // Kettenvorschläge zum erwarteten Typ (K7): Marke am Eintrag und Überschrift der Gruppe.
+    TagChain, ChainGroup);
 
   TDpccCompletionStrings = class
   public
@@ -95,7 +97,9 @@ const
      '+ %d weitere',
      'Doku zum gewählten Eintrag',
      'Strg+Leertaste: mehr zeigen',
-     'Alle Einträge · Strg+Leertaste: weniger'),
+     'Alle Einträge · Strg+Leertaste: weniger',
+     'Kette',
+     'Ketten zu %s'),
     ('Enter to accept · Esc to close',
      '%d of %d',
      'No matches for “%s”',
@@ -153,7 +157,9 @@ const
      '+ %d more',
      'Documentation of the selected entry',
      'Ctrl+Space: show more',
-     'All entries · Ctrl+Space: fewer'));
+     'All entries · Ctrl+Space: fewer',
+     'chain',
+     'Chains to %s'));
 
 { TDpccCompletionStrings }
 

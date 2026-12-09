@@ -398,6 +398,8 @@ begin
     end;
     mRequest.Trigger := mTrigger;
     mRequest.More := mLevel >= 2;
+    // Kettenvorschläge (K7) fragen den Abbruch der Anfrage zwischendurch ab.
+    mRequest.Cancellation := mCancellation;
     if TCompletionCases.Run(FTextCases, mRequest, mAnswer) then
     begin
       Exit(ToJson(mAnswer.Exclusive));

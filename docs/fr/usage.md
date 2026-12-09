@@ -235,9 +235,29 @@ Un deuxième Ctrl+Espace au même endroit, tant que la liste est ouverte, affich
   marqués de leur visibilité, tout à la fin ;
 - les identificateurs de toutes les unités de l'index dès le premier caractère saisi, ou sans aucun (sinon à partir de
   deux) ;
-- plus d'entrées avant que la liste ne soit raccourcie.
+- plus d'entrées avant que la liste ne soit raccourcie ;
+- là où un type est attendu (après `:=`, comme argument), des chaînes vers le type attendu.
 
 Ce que nomme la liste d'exclusion (`completion.exclude`) reste écarté ici aussi.
+
+**Chaînes vers le type attendu.** Après `edtCity.Text := `, avec une variable locale `Customer: TCustomer` dont
+`Address` a un champ `City: string`, la liste propose aussi `Customer.Address.City`, marqué « chain » (en allemand
+« Kette ») et avec le type du résultat à côté. Les chaînes forment leur propre groupe après les entrées qui conviennent
+directement ; les plus courtes avant les plus longues, les variables locales avant les paramètres avant les champs.
+
+- Une chaîne part d'une variable locale, d'un paramètre ou d'un champ ou d'une propriété de la classe courante, pas de
+  `Self`.
+- Elle continue par des champs et propriétés lisibles et des fonctions sans paramètres, au plus deux points.
+- Pas d'accès indexé, pas d'appels avec paramètres, pas de fonctions à effet de bord (`Free`, `Clear`, `Execute` …) et
+  pas deux fois le même type dans une chaîne (`Parent.Parent`).
+- Les types de la bibliothèque (RTL, VCL) ne vont qu'à un pas, et seulement depuis les variables locales et les
+  paramètres, uniquement par des champs et propriétés, et pas par ceux de `TObject`, `TPersistent` et `TComponent`.
+  Les champs d'une fiche (surtout des composants) ne mènent que vers vos propres types.
+
+Le texte saisi filtre sur chaque maillon : `ci` trouve `Customer.Address.City` ; un maillon qui commence par lui passe
+avant une correspondance au milieu d'un nom. Entrée insère toute la chaîne et remplace le texte saisi ; une fonction en
+fin de chaîne ne reçoit pas de parenthèses. Désactivable avec « Suggest chains for the expected type »
+(`completion.chainProposals`, voir [Paramètres](settings.md)).
 
 Le pied de la liste indique le niveau : « Ctrl+Space: show more » ou « All entries · Ctrl+Space: fewer » (l'interface
 existe en allemand et en anglais). Un troisième Ctrl+Espace revient à la liste habituelle. La liste ouverte reste

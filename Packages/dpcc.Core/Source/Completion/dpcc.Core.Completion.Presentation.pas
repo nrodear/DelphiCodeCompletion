@@ -29,8 +29,8 @@ type
   TDpccTagKind = (Neutral, Accent, Add, Warn, Error);
 
   /// <summary>Übersetzbare Marken (#446); Plain = Text unverändert zeigen; Cycle = Zirkelbezug im uses-Abschnitt
-  /// (#469).</summary>
-  TDpccTagId = (Plain, Recent, Frequent, Cycle, SameParams, Overload, Active, VariantBranch);
+  /// (#469); Chain = Kettenvorschlag zum erwarteten Typ (K7).</summary>
+  TDpccTagId = (Plain, Recent, Frequent, Cycle, SameParams, Overload, Active, VariantBranch, Chain);
 
   TDpccTag = record
     Text: string;
@@ -120,7 +120,7 @@ uses
 type
   /// <summary>Benutzertexte dieser Unit (#1458).</summary>
   TPresentationText = (NeverReached, Before, CircularReference, Active, SameParameters, Overload, PropertyText,
-    Field, From, Hides, Local, Parameter, Only, Branch, AsText, Recent, Frequent, FormOf);
+    Field, From, Hides, Local, Parameter, Only, Branch, AsText, Recent, Frequent, FormOf, Chain);
 {$SCOPEDENUMS OFF}
 
 const
@@ -142,7 +142,8 @@ const
      'als ',
      'zuletzt',
      'häufig',
-     'Formular '),
+     'Formular ',
+     'Kette'),
     ('never reached: ',
      ' before',
      'circular reference',
@@ -160,7 +161,8 @@ const
      'as ',
      'recent',
      'frequent',
-     'form '));
+     'form ',
+     'chain'));
 
 /// <summary>Text AId in der Sprache der Oberfläche.</summary>
 function UiText(AId: TPresentationText): string;
@@ -749,6 +751,15 @@ begin
   end;
 end;
 
+/// <summary>Stufe 2 der Liste (K7): Kettenvorschlag zum erwarteten Typ als kurze Marke „Kette“.</summary>
+procedure AddChainTag(const AItem: TDpccCompletionItem; var ATags: TDpccTags);
+begin
+  if AItem.Chain then
+  begin
+    AddIdTag(ATags, UiText(TPresentationText.Chain), TDpccTagKind.Accent, TDpccTagId.Chain);
+  end;
+end;
+
 /// <summary>Lernende Gewichtung (#418): zuletzt bzw. häufig gewählt.</summary>
 procedure AddUsageTag(const AItem: TDpccCompletionItem; var ATags: TDpccTags);
 begin
@@ -765,6 +776,7 @@ class function TDpccItemPresentation.Tags(const AItem: TDpccCompletionItem): TDp
 begin
   Result := nil;
   AddHiddenTag(AItem, Result);
+  AddChainTag(AItem, Result);
   AddLeadTags(AItem, Result);
   AddInheritedTag(AItem, Result);
   AddKindTags(AItem, Result);

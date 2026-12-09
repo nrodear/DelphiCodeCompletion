@@ -341,6 +341,8 @@ begin
   AResult.HasParameters := AData.GetValue('parameters') is TJSONTrue;
   AResult.ExpectedType := AData.GetValue<string>('expected', '');
   AResult.Fits := AData.GetValue('fits') is TJSONTrue;
+  // Stufe 2 der Liste (K7): Kettenvorschlag zum erwarteten Typ.
+  AResult.Chain := AData.GetValue('chain') is TJSONTrue;
   // Zielvariable der Zuweisung: hinter den übrigen passenden Einträgen.
   AResult.AssignTarget := AData.GetValue('target') is TJSONTrue;
 end;

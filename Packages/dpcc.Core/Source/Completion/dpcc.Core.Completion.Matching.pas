@@ -27,6 +27,9 @@ type
   public
     /// <summary>Punktzahl von AName für APattern; NoMatch, wenn er nicht passt. Leeres Muster passt immer.</summary>
     class function Score(const APattern, AName: string): Integer; static;
+    /// <summary>Punktzahl einer Kette (K7, "Customer.Address.City") für APattern: die beste über die ganze Kette und
+    /// jedes Glied; "ci" passt über City als Anfang, ein Treffer mitten im Namen zählt weniger.</summary>
+    class function ChainScore(const APattern, AChain: string): Integer; static;
     /// <summary>Indizes der passenden Einträge, beste zuerst.</summary>
     class function Filter(const AItems: TDpccCompletionItems; const APattern: string): TArray<Integer>; static;
     /// <summary>AName[AIndex] (1-basiert) beginnt ein Wort; Regel aus TTextFuzzy (wie beim Server).</summary>
@@ -176,6 +179,17 @@ begin
   end;
 end;
 
+class function TDpccCompletionMatcher.ChainScore(const APattern, AChain: string): Integer;
+var
+  mLink: string;
+begin
+  Result := Score(APattern, AChain);
+  for mLink in AChain.Split(['.']) do
+  begin
+    Result := Max(Result, Score(APattern, mLink));
+  end;
+end;
+
 class function TDpccCompletionMatcher.Filter(const AItems: TDpccCompletionItems;
   const APattern: string): TArray<Integer>;
 var
@@ -190,7 +204,11 @@ begin
   try
     for mIndex := 0 to High(mItems) do
     begin
-      if mItems[mIndex].FilterText <> '' then
+      if mItems[mIndex].Chain then
+      begin
+        mScores[mIndex] := ChainScore(APattern, mItems[mIndex].Name);
+      end
+      else if mItems[mIndex].FilterText <> '' then
       begin
         mScores[mIndex] := Score(APattern, mItems[mIndex].FilterText);
       end

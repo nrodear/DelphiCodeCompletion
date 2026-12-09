@@ -106,6 +106,7 @@ begin
     TDpccTagId.Active: Result := TDpccCompletionStrings.Text(TDpccCompletionTextId.SameNameActiveTag);
     TDpccTagId.VariantBranch: Result := TDpccCompletionStrings.Fmt(TDpccCompletionTextId.TagVariantBranch,
       [ATag.Arg]);
+    TDpccTagId.Chain: Result := TDpccCompletionStrings.Text(TDpccCompletionTextId.TagChain);
   else
     Result := ATag.Text;
   end;
@@ -284,7 +285,12 @@ begin
   end
   else if AItem.ExpectedType <> '' then
   begin
-    if AItem.Fits then
+    if AItem.Fits and AItem.Chain then
+    begin
+      // Ketten zum erwarteten Typ (K7): eigene Gruppe hinter den direkt passenden Einträgen.
+      Result := TDpccCompletionStrings.Fmt(TDpccCompletionTextId.ChainGroup, [AItem.ExpectedType]);
+    end
+    else if AItem.Fits then
     begin
       Result := TDpccCompletionStrings.Fmt(TDpccCompletionTextId.FitsType, [AItem.ExpectedType]);
     end

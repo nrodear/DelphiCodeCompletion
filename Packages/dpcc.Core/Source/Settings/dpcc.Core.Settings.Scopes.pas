@@ -9,6 +9,8 @@
 //   dpcc.LspServer.exe ihn sieht, ohne dass der Nutzer die Seite öffnet;
 // - completion.exclude (T6, Text mit ";"): Ausschlussliste der Seite „dpcc“, gelesen und geschrieben; der Server
 //   filtert damit seine Liste (in der Datei auch als Liste erlaubt);
+// - completion.chainProposals (K7, true/false): „Ketten zum erwarteten Typ vorschlagen“, gelesen und geschrieben;
+//   der Server bringt damit auf Stufe 2 der Liste die Kettenvorschläge;
 // - hints.xmlDocMaxLines: nur gelesen; über settings.json einstellbar, dpcc schreibt den Wert nicht.
 // TDpccRoutedSettingsStore leitet diese Namen in den Text von settings.json um, alle übrigen in die Registry. Steht
 // ein umgeleiteter Wert noch nicht in der Datei, gilt ein alter Registry-Wert (aus der Zeit vor der Umleitung), sonst
@@ -141,7 +143,9 @@ begin
     // eingebundenen Units. Bis dahin DWORD AutoUses in der Registry (Legacy).
     LegacySetting('AutoUses', 'completion.autoUses', True),
     // T6: Ausschlussliste (Text mit ";"); der Server übersetzt die Muster beim Lesen der Datei.
-    TextSetting(TDpccPluginSettings.cCompletionExcludeName, 'completion.exclude')];
+    TextSetting(TDpccPluginSettings.cCompletionExcludeName, 'completion.exclude'),
+    // K7: Kettenvorschläge zum erwarteten Typ auf Stufe 2 der Liste (true/false); der Server sucht sie.
+    Setting(TDpccPluginSettings.cChainProposalsName, 'completion.chainProposals', True)];
 end;
 
 class function TDpccSettingsScopes.TryRouted(const AName: string; out ASetting: TDpccRoutedSetting): Boolean;

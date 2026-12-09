@@ -289,6 +289,11 @@ type
     /// seiner Sichtbarkeit in Hidden und ohne erwarteten Typ; ohne die Namen, die die Antwort schon hat. Nach Finish
     /// aufrufen und hinter alle übrigen Einträge hängen.</summary>
     function HiddenItems(const AMembers: TArray<TResolvedSymbol>): TArray<TCompletionItem>;
+    /// <summary>Passt ein Wert wie ASymbol zum erwarteten Typ? Dieselbe Prüfung wie für Fits der Einträge (#417);
+    /// False ohne erwarteten Typ. Für die Kettenvorschläge (K7).</summary>
+    function SymbolFits(const ASymbol: TResolvedSymbol): Boolean;
+    /// <summary>Erwarteter Typ der Liste (#417); '' ohne.</summary>
+    property Expected: string read FExpected;
   end;
 
   /// <summary>Gebräuchliche Grundtypen an Typ-Stellen: hinter dem Doppelpunkt einer Deklaration (var, Parameter,
@@ -3341,6 +3346,11 @@ begin
     FExpected := mExpected;
     FAnyFits := mAnyFits;
   end;
+end;
+
+function TCompletionCollector.SymbolFits(const ASymbol: TResolvedSymbol): Boolean;
+begin
+  Result := (FExpected <> '') and (ASymbol.Name <> '') and MemberFits(ASymbol);
 end;
 
 { TCompletionCommonTypes }

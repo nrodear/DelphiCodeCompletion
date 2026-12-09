@@ -50,6 +50,8 @@
 // settings.json; der Server liest denselben Wert und filtert damit seine Liste (Plugin und Server gleich).
 // Seit K5 dreiundzwanzig Optionen: „Weiteres Strg+Leertaste zeigt mehr“ (DWORD ListLevels, Vorgabe an, nur Plugin),
 // gespeichert nach dem Befehl „Anweisung vervollständigen“.
+// Seit K7 vierundzwanzig Optionen: „Ketten zum erwarteten Typ vorschlagen“ (ChainProposals, Vorgabe an), gespeichert
+// nach ListLevels. Liegt als completion.chainProposals in settings.json; der Server liest denselben Wert.
 
 interface
 
@@ -103,6 +105,9 @@ type
     cCompletionExcludeName = 'CompletionExclude';
     /// <summary>Registry-Name von „Weiteres Strg+Leertaste zeigt mehr“ (K5, DWORD, nur Plugin).</summary>
     cListLevelsName = 'ListLevels';
+    /// <summary>Name von „Ketten zum erwarteten Typ vorschlagen“ (K7); liegt als completion.chainProposals in
+    /// settings.json.</summary>
+    cChainProposalsName = 'ChainProposals';
     /// <summary>Anfang der Merker „aus der IDE übernommen“ (DWORD 1): "IdeAdopted OpenAfterDot",
     /// "IdeAdopted CompletionKeywords" (je Schalter, für alle Delphi-Versionen) und "IdeAdopted &lt;Version&gt;
     /// IdeFeatures" (je Version: Funktionen der IDE in den Satz von dpcc übernommen).</summary>
@@ -148,6 +153,10 @@ type
     /// offenen Liste zeigt mehr (nicht sichtbare Mitglieder, alle Units des Index), ein drittes wieder die übliche
     /// Liste. Aus: Jedes Strg+Leertaste fragt die übliche Liste neu. Vorgabe an.</summary>
     ListLevels: Boolean;
+    /// <summary>Kettenvorschläge auf Stufe 2 der Liste (K7, completion.chainProposals in settings.json): Wo ein Typ
+    /// erwartet wird, auch Ketten wie Customer.Address.City, deren Ergebnis passt. Der Server sucht sie (Plugin und
+    /// Server gleich); wirkt nur mit ListLevels. Vorgabe an.</summary>
+    ChainProposals: Boolean;
     /// <summary>Nach Load: Für OpenAfterDot bzw. completion.keywords stand schon ein Wert im Speicher (dann gilt er,
     /// und die Übernahme aus der IDE liest nichts). Nicht gespeichert.</summary>
     OpenAfterDotStored: Boolean;
@@ -295,6 +304,7 @@ begin
   Result.IdeTemplates := True;
   Result.CompleteStatement := True;
   Result.ListLevels := True;
+  Result.ChainProposals := True;
   Result.OpenAfterDotStored := False;
   Result.KeywordsStored := False;
   Result.OpenAfterDotAdopted := False;
@@ -426,6 +436,7 @@ begin
   AIo.Flag('Learning', Learning); // completion.learning
   AIo.Flag(cCompleteStatementName, CompleteStatement); // nur Registry, kein Schlüssel in settings.json
   AIo.Flag(cListLevelsName, ListLevels); // nur Plugin, kein Schlüssel in settings.json
+  AIo.Flag(cChainProposalsName, ChainProposals); // completion.chainProposals (K7, settings.json, der Server liest ihn)
   AIo.Flag('AutoParentheses', AutoParentheses); // completion.autoParentheses
   AIo.Flag(cArgumentPlaceholdersName, ArgumentPlaceholders); // nur Plugin, kein Schlüssel in settings.json
   AIo.Flag('CommitCharacters', CommitCharacters); // completion.commitCharacters

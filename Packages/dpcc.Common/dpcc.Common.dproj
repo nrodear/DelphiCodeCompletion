@@ -166,6 +166,7 @@
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Directives.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Strings.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Lists.pas"/>
+        <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Chains.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Hooks.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Completion.Cases.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.CompletionEnums.pas"/>

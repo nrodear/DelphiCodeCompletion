@@ -33,6 +33,8 @@
 // Zeile, darunter ein Feld über die ganze Breite (TDpccPluginSettings.CompletionExclude, Muster mit „;“) mit Hint.
 // Seit K5 hinter dem Befehl „Anweisung vervollständigen“ der Schalter „Weiteres Strg+Leertaste zeigt mehr“
 // (TDpccPluginSettings.ListLevels, gestufte Liste) mit Hint.
+// Seit K7 darunter eingerückt „Ketten zum erwarteten Typ vorschlagen“ (TDpccPluginSettings.ChainProposals,
+// completion.chainProposals) mit Hint; gesperrt, solange die gestufte Liste aus ist.
 // Seit Stufe 2 von dpcc.LspServer.exe steht oben statt des Hauptschalters die Betriebsart als Dreifachwahl (Aus,
 // Plugin, Server; TDpccPluginSettings.Mode), je mit einem gedämpften Satz darunter. „Server“ ist nur wählbar, wenn die
 // IDE-Schicht den Ort von dpcc.LspServer.exe gesetzt hat (ServerExe); sonst steht darunter ein Hinweis.
@@ -138,6 +140,8 @@ type
     FCompleteStatement: TCheckBox;
     /// <summary>„Weiteres Strg+Leertaste zeigt mehr“ (K5, gestufte Liste, nur Plugin).</summary>
     FListLevels: TCheckBox;
+    /// <summary>„Ketten zum erwarteten Typ vorschlagen“ (K7, unter der gestuften Liste eingerückt).</summary>
+    FChainProposals: TCheckBox;
     /// <summary>Zahlen als Auswahl (0 bis 10 bzw. 5 bis 20): ohne Fenster nutzbar, ohne Tippfehler.</summary>
     FAutoMinChars: TDpccChoiceBox;
     FListMode: TDpccChoiceBox;
@@ -278,6 +282,9 @@ type
     property CompleteStatement: TCheckBox read FCompleteStatement;
     /// <summary>„Weiteres Strg+Leertaste zeigt mehr“ (K5, TDpccPluginSettings.ListLevels, nur Plugin).</summary>
     property ListLevels: TCheckBox read FListLevels;
+    /// <summary>„Ketten zum erwarteten Typ vorschlagen“ (K7, TDpccPluginSettings.ChainProposals,
+    /// completion.chainProposals).</summary>
+    property ChainProposals: TCheckBox read FChainProposals;
     /// <summary>„Argumente beim Übernehmen vorbelegen“ (K2, TDpccPluginSettings.ArgumentPlaceholders, nur Plugin).
     /// </summary>
     property ArgumentPlaceholders: TCheckBox read FArgumentPlaceholders;
@@ -576,7 +583,18 @@ begin
     FListLevels := AddCheckRow(TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsListLevels), cIndent);
     FListLevels.ShowHint := True;
     FListLevels.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsListLevelsHint);
+    // K7: schaltet „Ketten zum erwarteten Typ vorschlagen“ frei.
+    FListLevels.OnClick := ToggleClick;
     AddEntry(AItem, FListLevels, nil);
+  end
+  else if AItem.Name = TDpccPluginSettings.cChainProposalsName then
+  begin
+    // K7: unter der gestuften Liste eingerückt; die Ketten kommen nur auf Stufe 2.
+    FChainProposals := AddCheckRow(TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsChainProposals),
+      cSubIndent);
+    FChainProposals.ShowHint := True;
+    FChainProposals.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsChainProposalsHint);
+    AddEntry(AItem, FChainProposals, nil);
   end
   else if AItem.Name = 'AutoMinChars' then
   begin
@@ -1163,6 +1181,8 @@ begin
   FDebugHoverValues.Enabled := mOn and FHoverTooltip.Checked;
   // Argumente vorbelegt gibt es nur mit automatischen Klammern (K2).
   FArgumentPlaceholders.Enabled := mOn and FAutoParentheses.Checked;
+  // Ketten gibt es nur auf Stufe 2 der gestuften Liste (K7).
+  FChainProposals.Enabled := mOn and FListLevels.Checked;
   FResetHistory.Enabled := mOn and not FHistoryReset;
   // „Index neu aufbauen“ hängt wie bisher nicht am Hauptschalter, nur daran, ob die IDE-Schicht ihn ausführt und ob
   // er gerade im Hintergrund läuft.
@@ -1241,6 +1261,7 @@ begin
   FLearning.Checked := ASettings.Learning;
   FCompleteStatement.Checked := ASettings.CompleteStatement;
   FListLevels.Checked := ASettings.ListLevels;
+  FChainProposals.Checked := ASettings.ChainProposals;
   FAutoParentheses.Checked := ASettings.AutoParentheses;
   FArgumentPlaceholders.Checked := ASettings.ArgumentPlaceholders;
   FCommitCharacters.Checked := ASettings.CommitCharacters;
@@ -1291,6 +1312,7 @@ begin
   ASettings.Learning := FLearning.Checked;
   ASettings.CompleteStatement := FCompleteStatement.Checked;
   ASettings.ListLevels := FListLevels.Checked;
+  ASettings.ChainProposals := FChainProposals.Checked;
   ASettings.AutoParentheses := FAutoParentheses.Checked;
   ASettings.ArgumentPlaceholders := FArgumentPlaceholders.Checked;
   ASettings.CommitCharacters := FCommitCharacters.Checked;

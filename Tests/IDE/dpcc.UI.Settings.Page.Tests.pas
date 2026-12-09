@@ -57,6 +57,14 @@ type
     [TestCase('Deutsch', 'False')]
     [TestCase('Englisch', 'True')]
     procedure ArgumentPlaceholdersCheckBox(AEnglish: Boolean);
+    /// <summary>K7: Kettenvorschläge zum erwarteten Typ (englisch "Suggest chains for the expected type") als Häkchen
+    /// direkt unter der gestuften Liste, tiefer eingerückt; Vorgabe an; Hint nennt completion.chainProposals; geladen
+    /// und gespeichert über ChainProposals; grau, solange die gestufte Liste aus ist, und in der Betriebsart Aus.
+    /// </summary>
+    [Test]
+    [TestCase('Deutsch', 'False')]
+    [TestCase('Englisch', 'True')]
+    procedure ChainProposalsCheckBox(AEnglish: Boolean);
     /// <summary>K1: Schalter für den Befehl „Anweisung vervollständigen“ (englisch „“Complete statement” command“)
     /// zuletzt im Abschnitt Vervollständigung, eingerückt wie die übrigen; Vorgabe an; Hint sagt, wo und ab wann er
     /// wirkt; geladen und gespeichert über StatementCommand; frei in Plugin und Server, grau in Aus.</summary>
@@ -222,15 +230,15 @@ end;
 
 procedure TDpccSettingsPageTests.PageHasSixteenOptionsAndThreeButtonsInSections;
 const
-  cNames: array[0..26] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
+  cNames: array[0..27] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
     'VisibleRows', 'ListWidth', 'CompletionDocs', 'CompletionKeywords', 'IdeTemplates', 'Learning', 'ResetHistory',
-    'StatementCommand', 'ListLevels', 'AutoParentheses', 'ArgumentPlaceholders', 'CommitCharacters', 'AutoUses',
-    'CompletionExclude', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues', 'PopupLook', 'IndexExtraSourceFolders',
-    'RebuildIndex', 'CheckIde', 'CtrlClickAssist', 'Diagnose');
-  cSections: array[0..26] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
+    'StatementCommand', 'ListLevels', 'ChainProposals', 'AutoParentheses', 'ArgumentPlaceholders', 'CommitCharacters',
+    'AutoUses', 'CompletionExclude', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues', 'PopupLook',
+    'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'CtrlClickAssist', 'Diagnose');
+  cSections: array[0..27] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
     psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion,
-    psCommit, psCommit, psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex, psIndex, psIde,
-    psIde, psIde);
+    psCompletion, psCommit, psCommit, psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex,
+    psIndex, psIde, psIde, psIde);
   cTitles: array[TDpccPageSection] of string = ('', 'VERVOLLSTÄNDIGUNG', 'BEIM ÜBERNEHMEN',
     'PARAMETER-HINT UND TOOLTIP', 'INDEX', 'IDE');
 var
@@ -290,7 +298,7 @@ begin
       end;
       Assert.AreEqual(Ord(mEntry.Item.Section), Ord(mFound), cNames[mIndex] + ': unter der Überschrift');
     end;
-    Assert.AreEqual(23, mOptions, 'Optionen');
+    Assert.AreEqual(24, mOptions, 'Optionen');
     Assert.AreEqual(3, mButtons, 'Knöpfe');
     // Art der Elemente.
     Assert.IsTrue(mPage.ControlOf('CtrlClickAssist') = mPage.CtrlClickAssist, 'Strg+Klick: nachhelfen');
@@ -298,6 +306,7 @@ begin
     Assert.IsTrue(mPage.ControlOf('ArgumentPlaceholders') = mPage.ArgumentPlaceholders, 'Argumente vorbelegen');
     Assert.IsTrue(mPage.ControlOf('StatementCommand') = mPage.CompleteStatement, 'Anweisung vervollständigen');
     Assert.IsTrue(mPage.ControlOf('ListLevels') = mPage.ListLevels, 'gestufte Liste');
+    Assert.IsTrue(mPage.ControlOf('ChainProposals') = mPage.ChainProposals, 'Kettenvorschläge');
     Assert.IsTrue(mPage.ControlOf('OpenAfterDot') = mPage.OpenAfterDot, 'Nach dem Punkt');
     Assert.IsTrue(mPage.ControlOf('CompletionKeywords') = mPage.Keywords, 'Reservierte Wörter');
     Assert.IsTrue(mPage.ControlOf('IdeTemplates') = mPage.IdeTemplates, 'Code-Vorlagen der IDE');
@@ -564,6 +573,7 @@ begin
   mLoaded.Learning := False;
   mLoaded.CompleteStatement := False;
   mLoaded.ListLevels := False;
+  mLoaded.ChainProposals := False;
   mLoaded.AutoParentheses := False;
   // Vorgabe aus: abweichend an.
   mLoaded.ArgumentPlaceholders := True;
@@ -593,6 +603,7 @@ begin
     Assert.IsFalse(mPage.IdeTemplates.Checked, 'Code-Vorlagen der IDE');
     Assert.IsFalse(mPage.CompleteStatement.Checked, 'Anweisung vervollständigen');
     Assert.IsFalse(mPage.ListLevels.Checked, 'gestufte Liste');
+    Assert.IsFalse(mPage.ChainProposals.Checked, 'Kettenvorschläge');
     Assert.IsTrue(mPage.ArgumentPlaceholders.Checked, 'Argumente vorbelegen');
     // Gespeichert in die Vorgabe mit abweichenden Werten, die die Seite nicht zeigt (seit OPT2 nur noch die nur
     // gelesenen): Die bleiben.
@@ -613,6 +624,7 @@ begin
     Assert.IsFalse(mTarget.Learning, 'Learning');
     Assert.IsFalse(mTarget.CompleteStatement, 'CompleteStatement');
     Assert.IsFalse(mTarget.ListLevels, 'ListLevels');
+    Assert.IsFalse(mTarget.ChainProposals, 'ChainProposals');
     Assert.IsFalse(mTarget.AutoParentheses, 'AutoParentheses');
     Assert.IsTrue(mTarget.ArgumentPlaceholders, 'ArgumentPlaceholders');
     Assert.IsFalse(mTarget.CommitCharacters, 'CommitCharacters');
@@ -636,6 +648,7 @@ begin
     Assert.IsTrue(mTarget.IdeTemplates, 'IdeTemplates Vorgabe an');
     Assert.IsTrue(mTarget.CompleteStatement, 'CompleteStatement Vorgabe an');
     Assert.IsTrue(mTarget.ListLevels, 'ListLevels Vorgabe an');
+    Assert.IsTrue(mTarget.ChainProposals, 'ChainProposals Vorgabe an');
     Assert.IsFalse(mTarget.ArgumentPlaceholders, 'ArgumentPlaceholders Vorgabe aus');
     Assert.AreEqual(PluginDefaults.AutoMinChars, mTarget.AutoMinChars, 'AutoMinChars Vorgabe');
     Assert.AreEqual(PluginDefaults.VisibleRows, mTarget.VisibleRows, 'VisibleRows Vorgabe');
@@ -1161,9 +1174,9 @@ begin
     // für „Anweisung vervollständigen“ 1040; seit K2 mit „Argumente beim Übernehmen vorbelegen“ 1065; der gemessene
     // Satz aus Schritt 3a braucht zwei Zeilen, dafür ist der Satz zu Server um zwei Zeilen gekürzt, die Grenze
     // bleibt; seit T6 mit Beschriftung und Feld der Ausschlussliste 1095, seit K5 mit „Weiteres Strg+Leertaste zeigt
-    // mehr“ 1120).
+    // mehr“ 1120, seit K7 mit „Ketten zum erwarteten Typ vorschlagen“ 1145, gemessen 1138 bei 96 dpi).
     // Der Bereich der IDE rollt, wenn er kleiner ist.
-    Assert.IsTrue(mPage.Height <= mPage.ScaleValue(1120), 'Höhe ' + IntToStr(mPage.Height));
+    Assert.IsTrue(mPage.Height <= mPage.ScaleValue(1145), 'Höhe ' + IntToStr(mPage.Height));
     // CI-OPT: die beiden Häkchen eingerückt wie die übrigen Optionen.
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.OpenAfterDot.Left, 'Einrückung Nach dem Punkt');
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.Keywords.Left, 'Einrückung Reservierte Wörter');
@@ -1566,6 +1579,67 @@ begin
   end;
 end;
 
+procedure TDpccSettingsPageTests.ChainProposalsCheckBox(AEnglish: Boolean);
+var
+  mPage: TDpccSettingsPage;
+  mSettings: TDpccPluginSettings;
+begin
+  if AEnglish then
+  begin
+    TDpccStrings.Language := High(TDpccLanguage);
+  end
+  else
+  begin
+    TDpccStrings.Language := Low(TDpccLanguage);
+  end;
+  mPage := TDpccSettingsPage.Create(nil);
+  try
+    // Lage: direkt unter der gestuften Liste, vor dem Abschnitt Beim Übernehmen, tiefer eingerückt.
+    Assert.IsTrue(mPage.ControlOf(TDpccPluginSettings.cChainProposalsName) = mPage.ChainProposals, 'ControlOf');
+    Assert.IsTrue(mPage.ChainProposals.Parent.Top > mPage.ListLevels.Parent.Top, 'nach der gestuften Liste');
+    Assert.IsTrue(mPage.ChainProposals.Parent.Top < mPage.ControlOf('AutoParentheses').Parent.Top,
+      'vor den Klammern');
+    Assert.IsTrue(mPage.ChainProposals.Left > mPage.ListLevels.Left, 'Unterpunkt eingerückt');
+    if AEnglish then
+    begin
+      Assert.AreEqual('Suggest chains for the expected type', mPage.ChainProposals.Caption, 'Beschriftung');
+    end
+    else
+    begin
+      Assert.AreEqual('Ketten zum erwarteten Typ vorschlagen', mPage.ChainProposals.Caption, 'Beschriftung');
+    end;
+    Assert.IsTrue(ContainsText(mPage.ChainProposals.Hint, 'completion.chainProposals'), mPage.ChainProposals.Hint);
+    Assert.IsTrue(ContainsText(mPage.ChainProposals.Hint, 'Customer.Address.City'), mPage.ChainProposals.Hint);
+    Assert.IsTrue(mPage.ChainProposals.ShowHint, 'Hint an');
+    // Vorgabe an; geladen und gespeichert.
+    mPage.LoadFrom(PluginDefaults);
+    Assert.IsTrue(mPage.ChainProposals.Checked, 'Vorgabe an');
+    Assert.IsTrue(mPage.ChainProposals.Enabled, 'mit gestufter Liste frei');
+    mSettings := PluginDefaults;
+    mSettings.ChainProposals := False;
+    mPage.LoadFrom(mSettings);
+    Assert.IsFalse(mPage.ChainProposals.Checked, 'geladen aus');
+    mPage.ChainProposals.Checked := True;
+    mPage.SaveTo(mSettings);
+    Assert.IsTrue(mSettings.ChainProposals, 'gespeichert an');
+    // Ohne gestufte Liste grau; der Wert bleibt und wird gespeichert.
+    mPage.ListLevels.Checked := False;
+    Assert.IsFalse(mPage.ChainProposals.Enabled, 'gestufte Liste aus: grau');
+    Assert.IsTrue(mPage.ChainProposals.Checked, 'Wert bleibt');
+    mPage.SaveTo(mSettings);
+    Assert.IsTrue(mSettings.ChainProposals, 'gespeichert trotz grau');
+    mPage.ListLevels.Checked := True;
+    Assert.IsTrue(mPage.ChainProposals.Enabled, 'gestufte Liste an: frei');
+    // In Aus grau; in Server wie in Plugin frei.
+    mPage.Mode := TDpccOperatingMode.Off;
+    Assert.IsFalse(mPage.ChainProposals.Enabled, 'Aus: grau');
+    mPage.Mode := TDpccOperatingMode.Server;
+    Assert.IsTrue(mPage.ChainProposals.Enabled, 'Server: frei');
+  finally
+    mPage.Free;
+    TDpccStrings.Language := Low(TDpccLanguage);
+  end;
+end;
 procedure TDpccSettingsPageTests.CompleteStatementCheckBox(AEnglish: Boolean);
 var
   mPage: TDpccSettingsPage;

@@ -79,7 +79,8 @@ uses
   dpcc.Common.Lsp.CompletionAttributes,
   dpcc.Common.Lsp.CompletionExceptions,
   dpcc.Common.Lsp.Completion.Context,
-  dpcc.Common.Lsp.Completion.InheritedCalls;
+  dpcc.Common.Lsp.Completion.InheritedCalls,
+  dpcc.Common.Lsp.Completion.Chains;
 
 const
   /// <summary>Art der Stelle im Diagnoselog (#647).</summary>
@@ -102,6 +103,8 @@ type
     FPreset: Boolean;
     // Stufe 2 der Liste (K5): an der Stelle nicht sichtbare Mitglieder, hinter allen übrigen Einträgen.
     FHiddenMembers: TArray<TResolvedSymbol>;
+    // Stufe 2 der Liste (K7): erwarteter Typ für die Kettenvorschläge, '' ohne.
+    FExpected: string;
     procedure PrepareGeneric;
     procedure PrepareFilters;
     procedure NoteDiagnostics;
@@ -597,6 +600,11 @@ begin
     // Platzhalter wie bei den Postfix-Vorlagen nach snippetSupport des Clients.
     Result.Items := TCompletionExceptions.Apply(FRequest, FContext, FPostfix.Snippet, Result.Items);
   end;
+  // Stufe 2 (K7): Ketten zum erwarteten Typ (Customer.Address.City) hinter den direkt passenden Einträgen.
+  if TCompletionChains.Applies(FRequest, FContext, FExpected) then
+  begin
+    Result.Items := TCompletionChains.Insert(Result.Items, TCompletionChains.Items(FRequest, FContext, FCollector));
+  end;
   Result.Items := Result.Items + mPostfix;
   // Stufe 2 (K5): nicht sichtbare Mitglieder markiert ganz am Ende.
   Result.Items := Result.Items + FCollector.HiddenItems(FHiddenMembers);
@@ -620,6 +628,7 @@ begin
     mExpected := TCompletionContexts.ExpectedType(FRequest.Resolver, FRequest.Tree, FRequest.FileName,
       FRequest.Position);
   end;
+  FExpected := mExpected;
   // Viele Auflösungen auf demselben Baum: einmal auswerten. Hat Handle den Baum schon
   // gepinnt, zählt das nur hoch.
   if FRequest.Tree <> nil then
