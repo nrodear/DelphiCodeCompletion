@@ -159,6 +159,7 @@ showing “Delphi (Language Server Protocol)” there: who answers is said by th
 | Frequently and recently chosen entries first | `Learning` | `completion.learning` | on | Learned ranking: accepted entries get a bonus in the ranking. From 5 acceptances on, an entry counts as “frequent”. Stored in `%APPDATA%\dpcc\usage.json`, at most 5,000 entries. |
 | Button “Reset history” | – | – | – | To the right of “Frequently and recently chosen entries first”. Clears the learned ranking immediately; after that the button stays grayed out until the dialog closes. |
 | “Complete statement” command (Alt+Enter) | `StatementCommand` | – | on | Alt+Enter in the editor completes the statement at the cursor and moves the cursor to the next line, as one undo step (see [Usage](usage.md#complete-statement)). Off: Alt+Enter stays with the IDE. Changes no IDE setting. Takes effect after OK without a restart. Can be used in the Plugin and Server modes, grayed out in Off. |
+| Pressing Ctrl+Space again shows more | `ListLevels` | – | on | A second Ctrl+Space at the same position while the list is open adds members that are not visible (marked, at the end) and identifiers from all units of the index without a minimum length; a third one shows the usual list again (see [Usage](usage.md#show-more-with-ctrlspace)). Off: every Ctrl+Space asks for the usual list again. Plugin side only, no key in `settings.json`. Takes effect after OK without a restart. |
 
 ## When accepting
 

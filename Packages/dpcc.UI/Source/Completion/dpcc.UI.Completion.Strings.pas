@@ -19,7 +19,9 @@ type
     UsesGroupRtl, UsesGroupLibrary, UsesInInterface, UsesInImplementation, UsesCycleTag, InheritedSameTag,
     InheritedOverloadTag, SameNameActiveTag, SameNameHiddenFooter, TagVariantBranch, IdeListAgain,
     // Doku zum gewählten Eintrag neben der Liste (P1).
-    DocOverloads, DocMoreOverloads, AccessDocs);
+    DocOverloads, DocMoreOverloads, AccessDocs,
+    // Gestufte Liste (K5): Fußzeile der üblichen Liste bzw. der Stufe mit allen Einträgen.
+    LevelMoreKeys, LevelAllKeys);
 
   TDpccCompletionStrings = class
   public
@@ -92,7 +94,9 @@ const
      'Strg+Leertaste erneut für die Liste der IDE',
      '%d Überladungen',
      '+ %d weitere',
-     'Doku zum gewählten Eintrag'),
+     'Doku zum gewählten Eintrag',
+     'Strg+Leertaste: mehr zeigen',
+     'Alle Einträge · Strg+Leertaste: weniger'),
     ('Enter to accept · Esc to close',
      '%d of %d',
      'No matches for “%s”',
@@ -149,7 +153,9 @@ const
      'Press Ctrl+Space again for the IDE list',
      '%d overloads',
      '+ %d more',
-     'Documentation of the selected entry'));
+     'Documentation of the selected entry',
+     'Ctrl+Space: show more',
+     'All entries · Ctrl+Space: fewer'));
 
 { TDpccCompletionStrings }
 

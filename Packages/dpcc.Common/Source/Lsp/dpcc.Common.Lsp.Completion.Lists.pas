@@ -99,6 +99,8 @@ type
     FCandidates: TArray<TResolvedSymbol>;
     /// <summary>FContext ist vorgegeben (CollectAt), nicht aus dem Baum.</summary>
     FPreset: Boolean;
+    // Stufe 2 der Liste (K5): an der Stelle nicht sichtbare Mitglieder, hinter allen übrigen Einträgen.
+    FHiddenMembers: TArray<TResolvedSymbol>;
     procedure PrepareGeneric;
     procedure PrepareFilters;
     procedure NoteDiagnostics;
@@ -317,6 +319,8 @@ begin
   mSite.ReceiverEnd := FContext.ReceiverEnd;
   mSite.ReceiverNames := FContext.ReceiverNames;
   FCollector.SetNameFilter(True);
+  // Stufe 2 (K5): dazu die Mitglieder, die hier nicht sichtbar sind (private, protected fremder Klassen).
+  FRequest.Resolver.Candidates.CollectHiddenMembers := FRequest.More;
   try
     // Verweise (cref, CollectAt) nennen nach einem Typnamen auch dessen Instanzmitglieder: alle Mitglieder.
     if FPreset then
@@ -327,8 +331,10 @@ begin
     else
     begin
       FCandidates := FRequest.Resolver.Candidates.MemberCandidatesAt(FRequest.Tree, FRequest.FileName, mSite);
+      FHiddenMembers := FRequest.Resolver.Candidates.HiddenMembers;
     end;
   finally
+    FRequest.Resolver.Candidates.CollectHiddenMembers := False;
     FCollector.SetNameFilter(False);
   end;
   FCollector.AddCandidates(FCandidates);
@@ -414,8 +420,8 @@ begin
   FCollector.SetNameFilter(True);
   try
     // Mit Eingabe auch die Bezeichner von System ohne Quelltext (#880): Assigned, SetLength, Integer ... Ohne
-    // Eingabe nicht, die Liste ist dann ohnehin unvollständig (Incomplete).
-    FCandidates := FRequest.Resolver.Candidates.UsedScopeCandidates(FContext.Prefix <> '');
+    // Eingabe nicht, die Liste ist dann ohnehin unvollständig (Incomplete); auf Stufe 2 (K5) auch ohne Eingabe.
+    FCandidates := FRequest.Resolver.Candidates.UsedScopeCandidates((FContext.Prefix <> '') or FRequest.More);
   finally
     FCollector.SetNameFilter(False);
   end;
@@ -427,9 +433,9 @@ end;
 
 procedure TListBuilder.AddImports;
 begin
-  // Danach die nicht eingebundenen Units.
+  // Danach die nicht eingebundenen Units; auf Stufe 2 (K5) ohne Mindestlänge des Anfangs.
   FCollector.SendStage;
-  if Length(FContext.Prefix) >= cCompletionMinImportPrefix then
+  if FRequest.More or (Length(FContext.Prefix) >= cCompletionMinImportPrefix) then
   begin
     FCollector.AddFromOtherUnits;
     // Typen aus den Packages der IDE, die der Index nicht kennt (Units ohne Quelltext).
@@ -499,6 +505,8 @@ begin
     Result.Items := TCompletionExceptions.Apply(FRequest, FContext, FPostfix.Snippet, Result.Items);
   end;
   Result.Items := Result.Items + mPostfix;
+  // Stufe 2 (K5): nicht sichtbare Mitglieder markiert ganz am Ende.
+  Result.Items := Result.Items + FCollector.HiddenItems(FHiddenMembers);
 end;
 
 function TListBuilder.Build: TCompletionItems;

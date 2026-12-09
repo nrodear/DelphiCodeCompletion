@@ -222,14 +222,15 @@ end;
 
 procedure TDpccSettingsPageTests.PageHasSixteenOptionsAndThreeButtonsInSections;
 const
-  cNames: array[0..25] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
+  cNames: array[0..26] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
     'VisibleRows', 'ListWidth', 'CompletionDocs', 'CompletionKeywords', 'IdeTemplates', 'Learning', 'ResetHistory',
-    'StatementCommand', 'AutoParentheses', 'ArgumentPlaceholders', 'CommitCharacters', 'AutoUses', 'CompletionExclude',
-    'ParameterHints', 'HoverTooltip', 'DebugHoverValues', 'PopupLook', 'IndexExtraSourceFolders', 'RebuildIndex',
-    'CheckIde', 'CtrlClickAssist', 'Diagnose');
-  cSections: array[0..25] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
-    psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCommit,
-    psCommit, psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex, psIndex, psIde, psIde, psIde);
+    'StatementCommand', 'ListLevels', 'AutoParentheses', 'ArgumentPlaceholders', 'CommitCharacters', 'AutoUses',
+    'CompletionExclude', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues', 'PopupLook', 'IndexExtraSourceFolders',
+    'RebuildIndex', 'CheckIde', 'CtrlClickAssist', 'Diagnose');
+  cSections: array[0..26] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
+    psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion,
+    psCommit, psCommit, psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex, psIndex, psIde,
+    psIde, psIde);
   cTitles: array[TDpccPageSection] of string = ('', 'VERVOLLSTÄNDIGUNG', 'BEIM ÜBERNEHMEN',
     'PARAMETER-HINT UND TOOLTIP', 'INDEX', 'IDE');
 var
@@ -289,13 +290,14 @@ begin
       end;
       Assert.AreEqual(Ord(mEntry.Item.Section), Ord(mFound), cNames[mIndex] + ': unter der Überschrift');
     end;
-    Assert.AreEqual(22, mOptions, 'Optionen');
+    Assert.AreEqual(23, mOptions, 'Optionen');
     Assert.AreEqual(3, mButtons, 'Knöpfe');
     // Art der Elemente.
     Assert.IsTrue(mPage.ControlOf('CtrlClickAssist') = mPage.CtrlClickAssist, 'Strg+Klick: nachhelfen');
     Assert.IsTrue(mPage.ControlOf('OperatingMode') = mPage.ModeButton[TDpccOperatingMode.Plugin], 'Betriebsart');
     Assert.IsTrue(mPage.ControlOf('ArgumentPlaceholders') = mPage.ArgumentPlaceholders, 'Argumente vorbelegen');
     Assert.IsTrue(mPage.ControlOf('StatementCommand') = mPage.CompleteStatement, 'Anweisung vervollständigen');
+    Assert.IsTrue(mPage.ControlOf('ListLevels') = mPage.ListLevels, 'gestufte Liste');
     Assert.IsTrue(mPage.ControlOf('OpenAfterDot') = mPage.OpenAfterDot, 'Nach dem Punkt');
     Assert.IsTrue(mPage.ControlOf('CompletionKeywords') = mPage.Keywords, 'Reservierte Wörter');
     Assert.IsTrue(mPage.ControlOf('IdeTemplates') = mPage.IdeTemplates, 'Code-Vorlagen der IDE');
@@ -561,6 +563,7 @@ begin
   mLoaded.IdeTemplates := False;
   mLoaded.Learning := False;
   mLoaded.CompleteStatement := False;
+  mLoaded.ListLevels := False;
   mLoaded.AutoParentheses := False;
   // Vorgabe aus: abweichend an.
   mLoaded.ArgumentPlaceholders := True;
@@ -589,6 +592,7 @@ begin
     Assert.IsFalse(mPage.CompletionDocs.Checked, 'Doku zum Eintrag');
     Assert.IsFalse(mPage.IdeTemplates.Checked, 'Code-Vorlagen der IDE');
     Assert.IsFalse(mPage.CompleteStatement.Checked, 'Anweisung vervollständigen');
+    Assert.IsFalse(mPage.ListLevels.Checked, 'gestufte Liste');
     Assert.IsTrue(mPage.ArgumentPlaceholders.Checked, 'Argumente vorbelegen');
     // Gespeichert in die Vorgabe mit abweichenden Werten, die die Seite nicht zeigt (seit OPT2 nur noch die nur
     // gelesenen): Die bleiben.
@@ -608,6 +612,7 @@ begin
     Assert.IsFalse(mTarget.IdeTemplates, 'IdeTemplates');
     Assert.IsFalse(mTarget.Learning, 'Learning');
     Assert.IsFalse(mTarget.CompleteStatement, 'CompleteStatement');
+    Assert.IsFalse(mTarget.ListLevels, 'ListLevels');
     Assert.IsFalse(mTarget.AutoParentheses, 'AutoParentheses');
     Assert.IsTrue(mTarget.ArgumentPlaceholders, 'ArgumentPlaceholders');
     Assert.IsFalse(mTarget.CommitCharacters, 'CommitCharacters');
@@ -630,6 +635,7 @@ begin
     Assert.IsTrue(mTarget.OpenAfterDot and mTarget.ShowKeywords, 'Vorgabe der beiden Schalter an');
     Assert.IsTrue(mTarget.IdeTemplates, 'IdeTemplates Vorgabe an');
     Assert.IsTrue(mTarget.CompleteStatement, 'CompleteStatement Vorgabe an');
+    Assert.IsTrue(mTarget.ListLevels, 'ListLevels Vorgabe an');
     Assert.IsFalse(mTarget.ArgumentPlaceholders, 'ArgumentPlaceholders Vorgabe aus');
     Assert.AreEqual(PluginDefaults.AutoMinChars, mTarget.AutoMinChars, 'AutoMinChars Vorgabe');
     Assert.AreEqual(PluginDefaults.VisibleRows, mTarget.VisibleRows, 'VisibleRows Vorgabe');
@@ -1153,10 +1159,11 @@ begin
     // Zeilen mehr im Abschnitt Vervollständigung 950; seit den Sätzen zu sofort bzw. nach dem Neustart je Delphi-Version
     // 990; seit den IDE-Vorlagen mit einer Zeile mehr im Abschnitt Vervollständigung 1015; seit K1 mit dem Schalter
     // für „Anweisung vervollständigen“ 1040; seit K2 mit „Argumente beim Übernehmen vorbelegen“ 1065; der gemessene
-    // Satz aus Schritt 3a braucht zwei Zeilen, dafür ist der Satz zu Server um zwei Zeilen gekürzt, die Grenze bleibt;
-    // seit T6 mit Beschriftung und Feld der Ausschlussliste 1095).
+    // Satz aus Schritt 3a braucht zwei Zeilen, dafür ist der Satz zu Server um zwei Zeilen gekürzt, die Grenze
+    // bleibt; seit T6 mit Beschriftung und Feld der Ausschlussliste 1095, seit K5 mit „Weiteres Strg+Leertaste zeigt
+    // mehr“ 1120).
     // Der Bereich der IDE rollt, wenn er kleiner ist.
-    Assert.IsTrue(mPage.Height <= mPage.ScaleValue(1095), 'Höhe ' + IntToStr(mPage.Height));
+    Assert.IsTrue(mPage.Height <= mPage.ScaleValue(1120), 'Höhe ' + IntToStr(mPage.Height));
     // CI-OPT: die beiden Häkchen eingerückt wie die übrigen Optionen.
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.OpenAfterDot.Left, 'Einrückung Nach dem Punkt');
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.Keywords.Left, 'Einrückung Reservierte Wörter');

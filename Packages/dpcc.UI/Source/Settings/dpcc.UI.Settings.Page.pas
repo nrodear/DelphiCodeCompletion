@@ -31,6 +31,8 @@
 // also unter Delphi 12); sonst unsichtbar und ohne Höhe, der Wert bleibt beim Speichern, wie er geladen wurde.
 // Seit T6 zuletzt im Abschnitt Beim Übernehmen „Nie vorschlagen und nie in uses eintragen“: Beschriftung in einer
 // Zeile, darunter ein Feld über die ganze Breite (TDpccPluginSettings.CompletionExclude, Muster mit „;“) mit Hint.
+// Seit K5 hinter dem Befehl „Anweisung vervollständigen“ der Schalter „Weiteres Strg+Leertaste zeigt mehr“
+// (TDpccPluginSettings.ListLevels, gestufte Liste) mit Hint.
 // Seit Stufe 2 von dpcc.LspServer.exe steht oben statt des Hauptschalters die Betriebsart als Dreifachwahl (Aus,
 // Plugin, Server; TDpccPluginSettings.Mode), je mit einem gedämpften Satz darunter. „Server“ ist nur wählbar, wenn die
 // IDE-Schicht den Ort von dpcc.LspServer.exe gesetzt hat (ServerExe); sonst steht darunter ein Hinweis.
@@ -134,6 +136,8 @@ type
     FIdeTemplates: TCheckBox;
     /// <summary>Befehl „Anweisung vervollständigen“ (K1, Plugin und Server).</summary>
     FCompleteStatement: TCheckBox;
+    /// <summary>„Weiteres Strg+Leertaste zeigt mehr“ (K5, gestufte Liste, nur Plugin).</summary>
+    FListLevels: TCheckBox;
     /// <summary>Zahlen als Auswahl (0 bis 10 bzw. 5 bis 20): ohne Fenster nutzbar, ohne Tippfehler.</summary>
     FAutoMinChars: TDpccChoiceBox;
     FListMode: TDpccChoiceBox;
@@ -272,6 +276,8 @@ type
     /// <summary>Befehl „Anweisung vervollständigen“ (TDpccPluginSettings.CompleteStatement, Plugin und Server).
     /// </summary>
     property CompleteStatement: TCheckBox read FCompleteStatement;
+    /// <summary>„Weiteres Strg+Leertaste zeigt mehr“ (K5, TDpccPluginSettings.ListLevels, nur Plugin).</summary>
+    property ListLevels: TCheckBox read FListLevels;
     /// <summary>„Argumente beim Übernehmen vorbelegen“ (K2, TDpccPluginSettings.ArgumentPlaceholders, nur Plugin).
     /// </summary>
     property ArgumentPlaceholders: TCheckBox read FArgumentPlaceholders;
@@ -563,6 +569,14 @@ begin
     FCompleteStatement.ShowHint := True;
     FCompleteStatement.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsCompleteStatementHint);
     AddEntry(AItem, FCompleteStatement, nil);
+  end
+  else if AItem.Name = TDpccPluginSettings.cListLevelsName then
+  begin
+    // K5: gestufte Liste, hinter dem Befehl „Anweisung vervollständigen“.
+    FListLevels := AddCheckRow(TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsListLevels), cIndent);
+    FListLevels.ShowHint := True;
+    FListLevels.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsListLevelsHint);
+    AddEntry(AItem, FListLevels, nil);
   end
   else if AItem.Name = 'AutoMinChars' then
   begin
@@ -1226,6 +1240,7 @@ begin
   FCompletionDocs.Checked := ASettings.CompletionDocs;
   FLearning.Checked := ASettings.Learning;
   FCompleteStatement.Checked := ASettings.CompleteStatement;
+  FListLevels.Checked := ASettings.ListLevels;
   FAutoParentheses.Checked := ASettings.AutoParentheses;
   FArgumentPlaceholders.Checked := ASettings.ArgumentPlaceholders;
   FCommitCharacters.Checked := ASettings.CommitCharacters;
@@ -1275,6 +1290,7 @@ begin
   ASettings.CompletionDocs := FCompletionDocs.Checked;
   ASettings.Learning := FLearning.Checked;
   ASettings.CompleteStatement := FCompleteStatement.Checked;
+  ASettings.ListLevels := FListLevels.Checked;
   ASettings.AutoParentheses := FAutoParentheses.Checked;
   ASettings.ArgumentPlaceholders := FArgumentPlaceholders.Checked;
   ASettings.CommitCharacters := FCommitCharacters.Checked;

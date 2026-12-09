@@ -79,6 +79,11 @@ type
     cMaxItems = cCompletionMaxItems;
     /// <summary>Höchstzahl der Vorschläge aus nicht eingebundenen Units.</summary>
     cMaxImportItems = cCompletionMaxImportItems;
+    /// <summary>Stufe der Liste in den Parametern von textDocument/completion (K5): 2 = zweites Strg+Leertaste,
+    /// mehr Einträge. Fehlt das Feld oder steht 1 darin, antwortet der Server wie bisher.</summary>
+    cLevelParam = 'dpccLevel';
+    /// <summary>Höchstzahl der Vorschläge auf Stufe 2.</summary>
+    cMaxItemsMore = cCompletionMaxItemsMore;
   private
     FStore: IDocumentStore;
     FIndex: ISymbolIndex;
@@ -357,6 +362,7 @@ var
   mWatch: TStopwatch;
   mCancellation: IPascalCancellation;
   mTrigger: string;
+  mLevel: Integer;
   mRequest: TCompletionRequest;
   mAnswer: TCompletionAnswer;
   mShared: ISharedSyntaxTree;
@@ -383,11 +389,15 @@ begin
     // Dateinamen in {$R}, {$I} und {$L} (K6); ohne Zuweisung von der Platte.
     mRequest.ListFiles := FHooks.ListFiles;
     mTrigger := '';
+    mLevel := 1;
     if AParams <> nil then
     begin
       AParams.TryGetValue<string>('context.triggerCharacter', mTrigger);
+      // Stufe der Liste (K5): nur das Plugin schickt "dpccLevel"; ohne das Feld antwortet der Server wie bisher.
+      AParams.TryGetValue<Integer>(cLevelParam, mLevel);
     end;
     mRequest.Trigger := mTrigger;
+    mRequest.More := mLevel >= 2;
     if TCompletionCases.Run(FTextCases, mRequest, mAnswer) then
     begin
       Exit(ToJson(mAnswer.Exclusive));

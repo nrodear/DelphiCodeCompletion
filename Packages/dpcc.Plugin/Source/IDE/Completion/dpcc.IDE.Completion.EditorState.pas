@@ -22,6 +22,7 @@ uses
   dpcc.Core.Completion.Composite,
   dpcc.Core.Completion.Controller,
   dpcc.Core.Completion.Fallback,
+  dpcc.Core.Completion.Levels,
   dpcc.Core.Completion.Parentheses,
   dpcc.Core.Editor.CloseRules,
   dpcc.Core.Lsp.Session,
@@ -134,6 +135,8 @@ type
     FCall: TDpccEditorCall;
     // Zweites Strg+Leertaste nach leerem Ergebnis öffnet die Liste der IDE (L3).
     FFallback: TDpccCompletionFallback;
+    // Gestufte Liste (K5): weiteres Strg+Leertaste an der Stelle der offenen Liste wechselt die Stufe.
+    FLevels: TDpccListLevels;
     // Tippen eines Bezeichners (L5): letzter Stand der Zeile des Cursors.
     FTyping: TDpccTypingTracker;
     // Haken des Managers für das Öffnen beim Tippen (L5); nil = nicht gesetzt.
@@ -300,6 +303,7 @@ begin
   WirePopup;
   FFallback := TDpccCompletionFallback.Create;
   WireFallback;
+  FLevels := TDpccListLevels.Create;
   FTimer := TTimer.Create(nil);
   FTimer.Enabled := False;
   FTimer.Interval := cTickMs;
@@ -320,6 +324,7 @@ begin
   FDelay.Timer.Free;
   FController.Free;
   FreeAndNil(FFallback);
+  FreeAndNil(FLevels);
   FPopup.Free;
   FKeys.Free;
   FSources := Default(TDpccCompletionSources);
@@ -495,8 +500,9 @@ end;
 procedure TDpccEditorCompletionState.ViewChanged;
 begin
   Close;
-  // Anderer Reiter oder Hauptschalter aus: Das zweite Strg+Leertaste gilt nur für dieselbe Stelle (L3).
+  // Anderer Reiter oder Hauptschalter aus: Das zweite Strg+Leertaste gilt nur für dieselbe Stelle (L3, K5).
   FFallback.Reset;
+  FLevels.Reset;
   if FPlaceholders <> nil then
   begin
     FPlaceholders.Stop;

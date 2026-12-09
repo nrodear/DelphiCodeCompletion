@@ -150,6 +150,10 @@ type
     VariantBranch: string;
     /// <summary>Unter der aktiven Konfiguration nicht deklariert; dpcc zeigt es abgeschwächt am Ende (#476).</summary>
     Unavailable: Boolean;
+    /// <summary>Nur auf Stufe 2 (K5): Mitglied, das an der Stelle nicht sichtbar ist, mit seiner Sichtbarkeit
+    /// ("private", "strict private", "protected", "strict protected"); '' = sichtbar. dpcc zeigt es markiert am
+    /// Ende.</summary>
+    Hidden: string;
     /// <summary>Gültigkeitsbereich ohne Punkt davor (#488): 1 lokal, 2 Parameter, 3 Mitglied von Self,
     /// 4 eigene Unit, 5 andere Unit, 6 Mitglied eines with-Objekts (#481); 0 = keine Angabe (nach einem Punkt,
     /// Schlüsselwörter …).</summary>
@@ -325,6 +329,7 @@ type
     FUnitIndexReady: Boolean;
     FIdeTypes: TArray<TIdeTypeEntry>;
     FIndexLoading: Boolean;
+    FMore: Boolean;
     FCompiledUnitsFor: TCompletionCompiledUnitsFunc;
     FListFiles: TCompletionListFiles;
     procedure SetTree(AValue: TSyntaxTree);
@@ -373,6 +378,10 @@ type
     /// <summary>Der Index lädt noch (Bibliothek oder Projekt): Aus nicht eingebundenen Units kommen dann nur Treffer
     /// am Namens- oder Wortanfang (S1), lieber weniger als beliebige.</summary>
     property IndexLoading: Boolean read FIndexLoading write FIndexLoading;
+    /// <summary>Zweite Stufe der Liste (dpccLevel 2, zweites Strg+Leertaste): dazu nicht sichtbare Mitglieder am
+    /// Ende, Units des Index ohne Mindestlänge des Anfangs und eine großzügigere Grenze. Vorgabe aus: wie bisher.
+    /// </summary>
+    property More: Boolean read FMore write FMore;
     /// <summary>Units nur als .dcu für die uses-Klausel (S3); nicht gesetzt: keine.</summary>
     property CompiledUnitsFor: TCompletionCompiledUnitsFunc read FCompiledUnitsFor write FCompiledUnitsFor;
     /// <summary>Dateien eines Ordners für Dateinamen in Direktiven (K6); nicht gesetzt: von der Platte. Tests

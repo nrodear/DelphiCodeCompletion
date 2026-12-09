@@ -227,6 +227,25 @@ inactive, que l'éditeur défile ou que la vue change.
 Après une fermeture avec Échap, un démarrage automatique dans le même mot ne rouvre pas la liste. Ctrl+Espace l'ouvre
 et lève ce blocage.
 
+### Afficher plus avec Ctrl+Espace
+
+Un deuxième Ctrl+Espace au même endroit, tant que la liste est ouverte, affiche davantage (liste par niveaux) :
+
+- les membres qui ne sont pas visibles à cet endroit (`private`, `protected` d'une classe étrangère), atténués et
+  marqués de leur visibilité, tout à la fin ;
+- les identificateurs de toutes les unités de l'index dès le premier caractère saisi, ou sans aucun (sinon à partir de
+  deux) ;
+- plus d'entrées avant que la liste ne soit raccourcie.
+
+Ce que nomme la liste d'exclusion (`completion.exclude`) reste écarté ici aussi.
+
+Le pied de la liste indique le niveau : « Ctrl+Space: show more » ou « All entries · Ctrl+Space: fewer » (l'interface
+existe en allemand et en anglais). Un troisième Ctrl+Espace revient à la liste habituelle. La liste ouverte reste
+affichée jusqu'à l'arrivée de la réponse. En continuant à taper, le niveau reste ; un autre endroit ou une liste fermée
+recommence avec la liste habituelle. Si la liste est restée vide et que la liste de l'IDE est accessible, le deuxième
+Ctrl+Espace va à l'IDE comme avant (voir [plus haut](#liste-de-lide-quand-dpcc-ne-trouve-rien)). Désactivable avec
+« Pressing Ctrl+Space again shows more » (voir [Réglages](settings.md)).
+
 ### Filtrage et ordre
 
 Pendant la saisie, dpcc filtre lui-même la liste existante, sans nouvelle requête. Ordre des résultats :

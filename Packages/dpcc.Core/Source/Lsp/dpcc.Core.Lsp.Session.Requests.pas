@@ -135,9 +135,10 @@ type
       overload;
     /// <summary>Wie oben, gestaffelt (#616): AOnPartial bekommt Teilergebnisse (CompletionItem[]) im
     /// Lese-Thread, bevor die Antwort den Rest bringt. ATrigger: Zeichen, nach dem automatisch geöffnet wurde
-    /// (context.triggerCharacter, #448); '' bei Strg+Leer.</summary>
+    /// (context.triggerCharacter, #448); '' bei Strg+Leer. AMore: zweite Stufe der Liste (K5), schickt
+    /// "dpccLevel": 2 mit; False fragt wie bisher ohne das Feld.</summary>
     function Completion(const AFileName: string; ALine, ACharacter: Integer; ATimeoutMs: Cardinal;
-      const ATrigger: string; const AOnPartial: TLspPartialProc): TJSONValue; overload;
+      const ATrigger: string; AMore: Boolean; const AOnPartial: TLspPartialProc): TJSONValue; overload;
     /// <summary>textDocument/signatureHelp ohne Abgleich, wie Completion.</summary>
     function SignatureHelp(const AFileName: string; ALine, ACharacter: Integer; ATimeoutMs: Cardinal): TJSONValue;
     /// <summary>textDocument/prepareRename (#397): Lässt sich hier umbenennen? APlaceholder ist der
@@ -929,7 +930,7 @@ begin
 end;
 
 function TLspSessionRequests.Completion(const AFileName: string; ALine, ACharacter: Integer; ATimeoutMs: Cardinal;
-  const ATrigger: string; const AOnPartial: TLspPartialProc): TJSONValue;
+  const ATrigger: string; AMore: Boolean; const AOnPartial: TLspPartialProc): TJSONValue;
 var
   mParams: TJSONObject;
 begin
@@ -939,6 +940,11 @@ begin
   begin
     mParams.AddPair('context', TJSONObject.Create.AddPair('triggerKind', TJSONNumber.Create(2))
       .AddPair('triggerCharacter', ATrigger));
+  end;
+  // Stufe der Liste (K5) wie "dpccLocals" als eigenes Feld; fremde Server übergehen es.
+  if AMore then
+  begin
+    mParams.AddPair('dpccLevel', TJSONNumber.Create(2));
   end;
   Result := FClient.Request('textDocument/completion', mParams, ATimeoutMs, AOnPartial);
 end;

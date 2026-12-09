@@ -212,6 +212,24 @@ inaktiv wird, der Editor scrollt oder die Ansicht wechselt.
 Nach dem Schließen mit Esc öffnet ein automatischer Start im selben Wort die Liste nicht wieder. Strg+Leertaste
 öffnet sie und hebt diese Sperre auf.
 
+### Mehr zeigen mit Strg+Leertaste
+
+Ein zweites Strg+Leertaste an derselben Stelle, solange die Liste offen ist, zeigt mehr (gestufte Liste):
+
+- Mitglieder, die an der Stelle nicht sichtbar sind (`private`, `protected` einer fremden Klasse), gedämpft und mit
+  ihrer Sichtbarkeit markiert, ganz am Ende;
+- Bezeichner aus allen Units des Index schon ab dem ersten getippten Zeichen oder ganz ohne (sonst erst ab zwei);
+- mehr Einträge, bevor die Liste kürzt.
+
+Was die Ausschlussliste (`completion.exclude`) nennt, bleibt auch hier weg.
+
+Die Fußzeile nennt die Stufe: „Strg+Leertaste: mehr zeigen“ bzw. „Alle Einträge · Strg+Leertaste: weniger“. Ein
+drittes Strg+Leertaste zeigt wieder die übliche Liste. Die offene Liste bleibt stehen, bis die Antwort da ist. Tippt
+man weiter, gilt die Stufe weiter; eine andere Stelle oder eine geschlossene Liste beginnt mit der üblichen Liste.
+Blieb die Liste leer und ist die Liste der IDE erreichbar, geht das zweite Strg+Leertaste wie bisher an die IDE (siehe
+[oben](#liste-der-ide-wenn-dpcc-nichts-findet)). Abschaltbar unter „Weiteres Strg+Leertaste zeigt mehr“ (siehe
+[Einstellungen](settings.md)).
+
 ### Filtern und Reihenfolge
 
 Beim Weitertippen filtert dpcc die vorhandene Liste selbst, ohne neue Anfrage. Reihenfolge der Treffer:

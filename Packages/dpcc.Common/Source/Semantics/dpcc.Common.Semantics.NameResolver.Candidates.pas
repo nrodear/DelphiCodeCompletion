@@ -60,7 +60,15 @@ type
     FScopeUnit: TUnitIndex;
     FScopeInImplementation: Boolean;
     FScopeOpen: Boolean;
+    // Stufe 2 der Liste (K5): nicht sichtbare Mitglieder, nur während MemberCandidatesAt gesetzt.
+    FCollectHidden: Boolean;
+    FHidden: TResolverCandidateList;
+    FHiddenMembers: TArray<TResolvedSymbol>;
     function NameWanted(const AName: string): Boolean;
+    /// <summary>Nimmt das an der Stelle unsichtbare Mitglied ASymbol in FHidden auf (K5), wenn es eine
+    /// Deklaration mit eingeschränkter Sichtbarkeit ist und sein Name noch fehlt.</summary>
+    procedure CollectHidden(const AType: TResolvedSymbol; const AUnit: TUnitIndex; const ASymbol: TIndexSymbol;
+      ADepth: Integer);
     procedure CollectNames(ANode: TSyntaxNode; AKind: TIndexSymbolKind; AIsParameter: Boolean;
       AList: TResolverCandidateList);
     procedure CollectHelperLevel(const AHelper: TResolvedSymbol; ADepth: Integer; AList: TResolverCandidateList);
@@ -130,6 +138,12 @@ type
     /// <summary>Überladungen der lokalen Routine ASymbol in ihrer umgebenden Routine (#881).</summary>
     function LocalOverloads(const ASymbol: TResolvedSymbol): TArray<TResolvedSymbol>;
     property NameFilter: TCandidateNameFilter read FNameFilter write FNameFilter;
+    /// <summary>Stufe 2 der Liste (K5): MemberCandidatesAt sammelt zusätzlich die Mitglieder, die an der Stelle
+    /// nicht sichtbar sind (private, protected fremder Klassen), in HiddenMembers. Vorgabe aus.</summary>
+    property CollectHiddenMembers: Boolean read FCollectHidden write FCollectHidden;
+    /// <summary>Nicht sichtbare Mitglieder aus dem letzten MemberCandidatesAt mit CollectHiddenMembers, je Name
+    /// einmal und ohne die Namen, die dort sichtbar sind; nil sonst.</summary>
+    property HiddenMembers: TArray<TResolvedSymbol> read FHiddenMembers;
   end;
 
 implementation
@@ -393,6 +407,31 @@ begin
   end;
 end;
 
+procedure TResolverCandidates.CollectHidden(const AType: TResolvedSymbol; const AUnit: TUnitIndex;
+  const ASymbol: TIndexSymbol; ADepth: Integer);
+var
+  mMember: TResolvedSymbol;
+begin
+  // Nur Deklarationen, die der Typ selbst mit eingeschränkter Sichtbarkeit nennt; Rümpfe aus implementation
+  // fremder Units nicht.
+  if not (ASymbol.Visibility in [TIndexVisibility.Protected, TIndexVisibility.StrictProtected,
+    TIndexVisibility.Private, TIndexVisibility.StrictPrivate]) then
+  begin
+    Exit;
+  end;
+  if not ASymbol.InInterface and not FParts.Place.IsCurrentFile(AUnit.FileName) then
+  begin
+    Exit;
+  end;
+  if FHidden.IsSeen(ASymbol.Name) or not NameWanted(ASymbol.Name) then
+  begin
+    Exit;
+  end;
+  mMember := TResolvedSymbol.FromIndex(AUnit, ASymbol).AsMember(ADepth, False);
+  mMember.Bindings := AType.Bindings;
+  FHidden.Append(mMember);
+end;
+
 procedure TResolverCandidates.CollectOwnMembers(const AType: TResolvedSymbol; const AUnit: TUnitIndex;
   ADepth: Integer; ALocalChain: Boolean; AList: TResolverCandidateList);
 var
@@ -411,6 +450,10 @@ begin
     begin
       // Unsichtbare Deklaration: auch ihren Rumpf aus implementation nicht anbieten.
       AList.MarkSeen(AUnit.Symbols[mPosition].Name);
+      if FHidden <> nil then
+      begin
+        CollectHidden(AType, AUnit, AUnit.Symbols[mPosition], ADepth);
+      end;
     end
     else if NameWanted(AUnit.Symbols[mPosition].Name) then
     begin
@@ -855,6 +898,21 @@ begin
   AType := FParts.Typing.MemberHost(AType);
 end;
 
+/// <summary>Steht in AList ein Eintrag namens AName (K5: ein sichtbares Mitglied gleichen Namens)?</summary>
+function HasVisibleName(AList: TResolverCandidateList; const AName: string): Boolean;
+var
+  mSymbol: TResolvedSymbol;
+begin
+  for mSymbol in AList.ToArray do
+  begin
+    if SameText(mSymbol.Name, AName) then
+    begin
+      Exit(True);
+    end;
+  end;
+  Result := False;
+end;
+
 function TResolverCandidates.MemberCandidatesAt(ATree: TSyntaxTree; const AFileName: string;
   const ASite: TResolverMemberSite): TArray<TResolvedSymbol>;
 var
@@ -864,6 +922,7 @@ var
   mTypeName: Boolean;
 begin
   Result := nil;
+  FHiddenMembers := nil;
   if not SiteOwner(ATree, AFileName, ASite, mOwner, mTypeName) then
   begin
     Exit;
@@ -888,6 +947,10 @@ begin
   end;
   mList := TResolverCandidateList.Create;
   try
+    if FCollectHidden then
+    begin
+      FHidden := TResolverCandidateList.Create;
+    end;
     CollectMembers(mType, mList);
     for mCandidate in mList.ToArray do
     begin
@@ -896,7 +959,19 @@ begin
         Result := Result + [mCandidate];
       end;
     end;
+    // Stufe 2 (K5): nicht sichtbare Mitglieder, deren Name nicht schon sichtbar ist (Überschreibung im Nachfahren).
+    if FHidden <> nil then
+    begin
+      for mCandidate in FHidden.ToArray do
+      begin
+        if (not mTypeName or IsClassLevel(mCandidate)) and not HasVisibleName(mList, mCandidate.Name) then
+        begin
+          FHiddenMembers := FHiddenMembers + [mCandidate];
+        end;
+      end;
+    end;
   finally
+    FreeAndNil(FHidden);
     mList.Free;
   end;
 end;

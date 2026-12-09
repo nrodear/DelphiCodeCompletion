@@ -231,6 +231,12 @@ type
     FUserChose: Boolean;
     /// <summary>Look-ahead: Das letzte Refresh hat den Eintrag Präfix + Rest gewählt.</summary>
     FLookAhead: Boolean;
+    /// <summary>Stufe der offenen Liste (K5).</summary>
+    FLevel: TDpccListLevel;
+    /// <summary>Stufenwechsel läuft (K5): Die offene Liste bleibt stehen, die Einträge der neuen Stufe sammeln sich
+    /// in FHeld und ersetzen sie erst mit der Endantwort (kein Flackern).</summary>
+    FHold: Boolean;
+    FHeld: TDpccCompletionItems;
     function GetVisible: Boolean;
     procedure SelectByName(const AName: string);
   public
@@ -266,6 +272,10 @@ type
     property Selected: Integer read FSelected;
     /// <summary>Position des ersten Eintrags ohne Treffer in Order (#497); -1 ohne.</summary>
     property RestStart: Integer read FRestStart;
+    /// <summary>Stufe der offenen Liste (K5); Usual ohne Liste.</summary>
+    property Level: TDpccListLevel read FLevel;
+    /// <summary>Ein Stufenwechsel wartet auf die Antwort (K5); die bisherige Liste steht noch.</summary>
+    property Holding: Boolean read FHold;
   end;
 
   /// <summary>Ablauf der Vervollständigung; Einstellungen und Stand in den Vorfahren.</summary>
@@ -321,6 +331,8 @@ type
     procedure ShowSyntax;
     procedure Query(const AContext: TDpccContext);
     procedure Completed(AGeneration: Integer);
+    /// <summary>Stufenwechsel (K5) abschließen: FHeld ersetzt die Liste, wenn etwas kam.</summary>
+    procedure ReplaceByHeld;
     procedure Refresh(AKeepSelection: Boolean);
     /// <summary>Liste, Liste ohne Auswahl (Passive) oder leeren Zustand zeigen.</summary>
     procedure ShowResult;
@@ -345,8 +357,14 @@ type
     procedure UpdatePrefix(const APrefix: string); overload;
     /// <summary>Wie oben mit dem aktuellen Wortrest rechts des Cursors (Look-ahead, TDpccContext.Rest).</summary>
     procedure UpdatePrefix(const APrefix, ARest: string); overload;
-    /// <summary>Wie UpdatePrefix, fragt aber zusätzlich neu an (gekürzte Liste, #431).</summary>
+    /// <summary>Wie UpdatePrefix, fragt aber zusätzlich neu an (gekürzte Liste, #431). Die Stufe der offenen Liste
+    /// (K5) bleibt, gleich was AContext.Level sagt.</summary>
     procedure Requery(const AContext: TDpccContext);
+    /// <summary>Gestufte Liste (K5): fragt an AContext mit AContext.Level neu an. Die offene Liste bleibt sichtbar
+    /// und bedienbar, bis die Antwort vollständig da ist, und wird dann in einem Schritt ersetzt; eine eigene Wahl
+    /// bleibt auf demselben Namen. Bringt die Antwort nichts, bleibt die bisherige Liste. Ohne offene Liste wie
+    /// Start.</summary>
+    procedure ChangeLevel(const AContext: TDpccContext);
     procedure Close;
     /// <summary>True, wenn die Taste verbraucht wurde; nur bei sichtbarer Liste.</summary>
     function HandleKey(AKey: TDpccNavigationKey): Boolean;
@@ -566,7 +584,7 @@ var
   mFlags: Integer;
 begin
   mFlags := Ord(AItem.IsAction) or (Ord(AItem.Postfix) shl 1) or (Ord(AItem.Hint) shl 2) or
-    (Ord(AItem.Pinned) shl 3) or (Ord(AItem.Unavailable) shl 4);
+    (Ord(AItem.Pinned) shl 3) or (Ord(AItem.Unavailable) shl 4) or (Ord(AItem.Hidden) shl 5);
   // Name, Unit und Klasse ohne Groß-/Kleinschreibung wie in Delphi; Signatur, Bedingung und Texte genau.
   Result := AnsiUpperCase(AItem.Name) + cSeparator + IntToStr(Ord(AItem.Kind)) + cSeparator +
     AnsiUpperCase(AItem.DeclaringUnit) + cSeparator + AnsiUpperCase(AItem.DeclaringClass) + cSeparator +
@@ -889,6 +907,9 @@ begin
   FLookAhead := False;
   FTrigger := AContext.Trigger;
   FTyped := AContext.Typed;
+  FLevel := AContext.Level;
+  FHold := False;
+  FHeld := nil;
   FMembers := AContext.Kind = TDpccContextKind.MemberAccess;
   FRestStart := -1;
   FToggled := False;
@@ -916,6 +937,8 @@ begin
 end;
 
 procedure TDpccCompletionController.Requery(const AContext: TDpccContext);
+var
+  mContext: TDpccContext;
 begin
   if not FActive then
   begin
@@ -924,10 +947,32 @@ begin
   end;
   // Sofort lokal filtern, damit das Popup ohne Warten folgt (#409) ...
   UpdatePrefix(AContext.Prefix, AContext.Rest);
-  // ... und im Hintergrund die vollständigere Liste holen; ältere Antworten verfallen.
+  // ... und im Hintergrund die vollständigere Liste holen; ältere Antworten verfallen. Die Stufe der Liste (K5)
+  // gilt weiter; ein laufender Stufenwechsel geht in dieser Anfrage auf.
   Inc(FGeneration);
   FLoading := True;
   FReplace := True;
+  FHold := False;
+  FHeld := nil;
+  mContext := AContext;
+  mContext.Level := FLevel;
+  Query(mContext);
+end;
+
+procedure TDpccCompletionController.ChangeLevel(const AContext: TDpccContext);
+begin
+  if not FActive then
+  begin
+    Start(AContext);
+    Exit;
+  end;
+  // Die offene Liste bleibt stehen (kein Close, kein HideList); ältere Antworten verfallen.
+  Inc(FGeneration);
+  FLevel := AContext.Level;
+  FLoading := True;
+  FReplace := False;
+  FHold := True;
+  FHeld := nil;
   Query(AContext);
 end;
 
@@ -973,6 +1018,9 @@ begin
   FSyntax := Default(TDpccSyntaxNotice);
   FPendingSyntax := FSyntax;
   FReplace := False;
+  FLevel := TDpccListLevel.Usual;
+  FHold := False;
+  FHeld := nil;
   Inc(FGeneration);
   FProvider.Cancel;
   FItems := nil;
@@ -996,6 +1044,12 @@ var
 begin
   if not FActive or (AGeneration <> FGeneration) or (Length(AItems) = 0) then
   begin
+    Exit;
+  end;
+  // Stufenwechsel (K5): sammeln, die offene Liste bleibt bis zur Endantwort.
+  if FHold then
+  begin
+    FHeld := FHeld + AItems;
     Exit;
   end;
   if FReplace then
@@ -1085,6 +1139,36 @@ begin
   Result := ToggleFavorite(FSelected, AItem);
 end;
 
+procedure TDpccCompletionController.ReplaceByHeld;
+var
+  mItem: TDpccCompletionItem;
+  mSelectedName: string;
+  mHeld: TDpccCompletionItems;
+begin
+  FHold := False;
+  mHeld := FHeld;
+  FHeld := nil;
+  if Length(mHeld) = 0 then
+  begin
+    Exit;
+  end;
+  // Wie Requery: Eine eigene Wahl bleibt auf demselben Namen, sonst gilt die Vorauswahl der neuen Liste.
+  mSelectedName := '';
+  if FUserChose and SelectedItem(mItem) then
+  begin
+    mSelectedName := mItem.Name;
+  end;
+  FDedup.Clear;
+  FItems := Deduplicated(mHeld);
+  MarkItems(FItems, 0);
+  Refresh(False);
+  if (mSelectedName <> '') and (Length(FOrder) > 0) then
+  begin
+    SelectByName(mSelectedName);
+    FView.ShowList(FItems, FOrder, FSelected, FPrefix);
+  end;
+end;
+
 procedure TDpccCompletionController.Completed(AGeneration: Integer);
 begin
   if not FActive or (AGeneration <> FGeneration) then
@@ -1095,6 +1179,11 @@ begin
   // Der Hinweis gilt für die Liste dieser Abfrage (#457).
   FSyntax := FPendingSyntax;
   ShowSyntax;
+  // Stufenwechsel (K5): jetzt in einem Schritt ersetzen; ohne Einträge bleibt die bisherige Liste.
+  if FHold then
+  begin
+    ReplaceByHeld;
+  end;
   // Requery ohne Einträge: Die alte Liste gilt nicht mehr.
   if FReplace then
   begin

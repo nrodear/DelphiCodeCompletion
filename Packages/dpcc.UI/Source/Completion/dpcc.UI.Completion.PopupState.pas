@@ -78,6 +78,8 @@ type
     ShowVariantBranch: Boolean;
     Limited: Boolean;
     Target: string;
+    Levels: Boolean;
+    Level: TDpccListLevel;
   end;
 
   TDpccCompletionPopupState = class(TDpccPopupWindow)

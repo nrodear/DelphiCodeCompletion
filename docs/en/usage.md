@@ -212,6 +212,23 @@ the editor scrolls or the view changes.
 After closing with Esc, an automatic start in the same word does not open the list again. Ctrl+Space opens it and
 lifts this block.
 
+### Show more with Ctrl+Space
+
+A second Ctrl+Space at the same position while the list is open shows more (stepped list):
+
+- members that are not visible at that position (`private`, `protected` of a foreign class), dimmed and marked with
+  their visibility, at the very end;
+- identifiers from all units of the index from the first typed character or with none at all (otherwise from two);
+- more entries before the list is cut.
+
+What the exclusion list (`completion.exclude`) names stays out here as well.
+
+The footer names the level: “Ctrl+Space: show more” or “All entries · Ctrl+Space: fewer”. A third Ctrl+Space shows
+the usual list again. The open list stays until the answer has arrived. Typing on keeps the level; another position
+or a closed list starts with the usual list. If the list stayed empty and the IDE list can be reached, the second
+Ctrl+Space goes to the IDE as before (see [above](#ide-list-when-dpcc-finds-nothing)). Can be switched off with
+“Pressing Ctrl+Space again shows more” (see [Settings](settings.md)).
+
 ### Filtering and order
 
 While you keep typing, dpcc filters the existing list itself, without a new request. Order of the matches:

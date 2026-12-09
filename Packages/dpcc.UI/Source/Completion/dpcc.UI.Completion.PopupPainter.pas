@@ -389,10 +389,10 @@ begin
   mRow := RowRect(ARow);
   mSelected := APosition = FSelected;
   mPlain := RowOf(mItem);
-  // Geerbt (#419), in der aktiven Konfiguration nicht vorhanden (#476) bzw. Rest ohne Treffer (#497): gedämpft;
-  // die gewählte Zeile bleibt voll lesbar.
-  FDimRow := ((FOptions.DimInherited and (mItem.Depth > 0)) or mItem.Unavailable or ((FRestFrom >= 0) and
-    (APosition > FRestFrom))) and not mSelected;
+  // Geerbt (#419), in der aktiven Konfiguration nicht vorhanden (#476), an der Stelle nicht sichtbar (K5) bzw.
+  // Rest ohne Treffer (#497): gedämpft; die gewählte Zeile bleibt voll lesbar.
+  FDimRow := ((FOptions.DimInherited and (mItem.Depth > 0)) or mItem.Unavailable or mItem.Hidden or
+    ((FRestFrom >= 0) and (APosition > FRestFrom))) and not mSelected;
   // Farben nach der Stufe (LOOK1), die gewählte Zeile in denen von Look.Marked; Aktionen (#444, #471) und Hinweise
   // (#466) in Look.Action.
   mColors := TDpccCompletionRowColors.Row(Look, mPlain.Kind, mItem.IsAction or mItem.Hint, mSelected, FDimRow);

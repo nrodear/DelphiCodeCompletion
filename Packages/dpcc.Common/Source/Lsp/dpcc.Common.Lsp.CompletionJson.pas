@@ -124,6 +124,15 @@ begin
   end;
 end;
 
+/// <summary>Stufe 2 der Liste (K5): Sichtbarkeit eines an der Stelle nicht sichtbaren Mitglieds.</summary>
+procedure WriteHidden(const AItem: TCompletionItem; AData: TJSONObject);
+begin
+  if AItem.Hidden <> '' then
+  begin
+    AData.AddPair('hidden', AItem.Hidden);
+  end;
+end;
+
 procedure WriteUnavailable(const AItem: TCompletionItem; AData: TJSONObject);
 begin
   if AItem.Unavailable then
@@ -537,13 +546,13 @@ end;
 const
   /// <summary>Reihenfolge der Felder unter data; das Plugin liest nach Namen, die Golden-Tests nach Text.
   /// </summary>
-  cDataWriters: array[0..37] of TItemDataWriter = (WriteSource, WriteExpected, WriteAction, WriteContainer,
+  cDataWriters: array[0..38] of TItemDataWriter = (WriteSource, WriteExpected, WriteAction, WriteContainer,
     WriteDepth, WriteHelper, WriteParameters, WriteCondition, WriteVariant, WriteUnavailable, WriteScope, WriteOrdinal,
     WriteSetOf, WriteLinked, WritePinned, WriteCount, WriteUnknown, WriteBatch, WriteHint, WriteForm, WriteByType,
       WriteSender,
     WriteConversion, WriteAssignments, WriteDataSet, WriteGuard, WriteUnit, WriteHides, WriteOverloads, WriteTypeArg,
     WriteBindings, WriteUses, WriteInherited, WriteSameName, WriteAttribute,
-    WriteMethodRef, WriteWith, WriteException);
+    WriteMethodRef, WriteWith, WriteException, WriteHidden);
 
 function NeedsData(const AItem: TCompletionItem): Boolean;
 begin
@@ -555,7 +564,7 @@ begin
     (Length(AItem.Assignments) > 0) or (AItem.UsesGroup <> '') or (AItem.UsesFilter <> '') or
     (AItem.InheritedMatch <> '') or
     (Length(AItem.InheritedAbstract) > 0) or (Length(AItem.SameNameUnits) > 0) or AItem.Attribute or
-    (AItem.MethodRef <> '') or (AItem.ExceptionGroup <> '') or (AItem.Unreachable <> '');
+    (AItem.MethodRef <> '') or (AItem.ExceptionGroup <> '') or (AItem.Unreachable <> '') or (AItem.Hidden <> '');
 end;
 
 function EditToJson(const AEdit: TRuleEdit): TJSONObject;

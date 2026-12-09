@@ -66,6 +66,11 @@ const
   cCompletionMaxImportItems = 200;
   /// <summary>So viele Zeichen muss der Name haben, bevor nicht eingebundene Units mitsuchen.</summary>
   cCompletionMinImportPrefix = 2;
+  /// <summary>Höchstzahl der Einträge auf Stufe 2 der Liste (K5, zweites Strg+Leertaste); gilt, wenn
+  /// CompletionMaxItems nicht ohnehin höher liegt.</summary>
+  cCompletionMaxItemsMore = 5000;
+  /// <summary>Höchstzahl der Vorschläge aus nicht eingebundenen Units auf Stufe 2 der Liste (K5).</summary>
+  cCompletionMaxImportItemsMore = 1000;
 
 var
   /// <summary>Höchstzahl der Einträge einer Antwort im laufenden Prozess; Vorgabe cCompletionMaxItems. Nur
@@ -198,6 +203,10 @@ type
     /// nil an anderen Stellen.</summary>
     function Ancestry: TCompletionAncestry;
     function TakeStage(AStaged: Boolean): TArray<TCompletionItem>;
+    /// <summary>Höchstzahl der Einträge der Antwort: auf Stufe 2 (K5) großzügiger.</summary>
+    function MaxItems: Integer;
+    /// <summary>Höchstzahl der Vorschläge aus nicht eingebundenen Units: auf Stufe 2 (K5) großzügiger.</summary>
+    function ImportCap: Integer;
   public
     /// <summary>ARequest liefert Baum, Resolver, Index, Datei und Matching; AExpected ist der erwartete Typ
     /// (#417), '' ohne. AOnPartial bekommt die Teilergebnisse von SendStage; nil = alles in Finish.</summary>
@@ -260,6 +269,10 @@ type
     /// <summary>Rest der Liste, sortiert und gekürzt. AIncomplete nur, wenn beim Weitertippen etwas dazukommen
     /// kann (#616): gekürzt, Importe gekappt oder noch nicht gesucht (zu kurzer Name).</summary>
     function Finish(out AIncomplete: Boolean): TArray<TCompletionItem>;
+    /// <summary>Stufe 2 der Liste (K5): Einträge für die nicht sichtbaren Mitglieder AMembers, sortiert, jeder mit
+    /// seiner Sichtbarkeit in Hidden und ohne erwarteten Typ; ohne die Namen, die die Antwort schon hat. Nach Finish
+    /// aufrufen und hinter alle übrigen Einträge hängen.</summary>
+    function HiddenItems(const AMembers: TArray<TResolvedSymbol>): TArray<TCompletionItem>;
   end;
 
 /// <summary>CompletionItemKind des LSP zur Symbolart.</summary>
@@ -2115,7 +2128,7 @@ begin
         MergeImport(ACollector, mPosition, mSymbol);
         Continue;
       end;
-      if mAdded >= cCompletionMaxImportItems then
+      if mAdded >= ACollector.ImportCap then
       begin
         ACollector.FImportsCapped := True;
         // Überladungen des letzten Eintrags stehen gleichauf dahinter; danach ist Schluss.
@@ -2241,7 +2254,7 @@ begin
         end;
         mKnown.AddOrSetValue(UpperCase(mType.Name), True);
         Inc(mAdded);
-        if mAdded >= cCompletionMaxImportItems then
+        if mAdded >= ImportCap then
         begin
           FImportsCapped := True;
           Exit;
@@ -2747,7 +2760,7 @@ begin
   begin
     ClearExpected(FList);
   end;
-  mRoom := Max(0, CompletionMaxItems - FSent);
+  mRoom := Max(0, MaxItems - FSent);
   if FList.Count > mRoom then
   begin
     FTruncated := True;
@@ -2954,8 +2967,95 @@ end;
 function TCompletionCollector.Finish(out AIncomplete: Boolean): TArray<TCompletionItem>;
 begin
   Result := TakeStage(FSent > 0);
+  // Auf Stufe 2 (K5) suchen nicht eingebundene Units auch ohne Mindestlänge mit.
   AIncomplete := FTruncated or FImportsCapped or
-    ((FContext.Kind = TCompletionContextKind.Scope) and (Length(FContext.Prefix) < cCompletionMinImportPrefix));
+    ((FContext.Kind = TCompletionContextKind.Scope) and not FRequest.More and
+    (Length(FContext.Prefix) < cCompletionMinImportPrefix));
+end;
+
+function TCompletionCollector.MaxItems: Integer;
+begin
+  Result := CompletionMaxItems;
+  if FRequest.More then
+  begin
+    Result := Max(Result, cCompletionMaxItemsMore);
+  end;
+end;
+
+function TCompletionCollector.ImportCap: Integer;
+begin
+  Result := cCompletionMaxImportItems;
+  if FRequest.More then
+  begin
+    Result := cCompletionMaxImportItemsMore;
+  end;
+end;
+
+const
+  /// <summary>Wort der Sichtbarkeit nicht sichtbarer Mitglieder (K5) wie im Quelltext; '' für sichtbare.</summary>
+  cHiddenWords: array[TIndexVisibility] of string = ('', '', 'protected', 'strict protected', 'private',
+    'strict private');
+
+/// <summary>Sichtbarkeit des Mitglieds namens AName aus AMembers als Wort (K5); '' ohne.</summary>
+function HiddenWordOf(const AMembers: TArray<TResolvedSymbol>; const AName: string): string;
+var
+  mMember: TResolvedSymbol;
+begin
+  for mMember in AMembers do
+  begin
+    if SameText(mMember.Name, AName) then
+    begin
+      Exit(cHiddenWords[mMember.Visibility]);
+    end;
+  end;
+  Result := '';
+end;
+
+function TCompletionCollector.HiddenItems(const AMembers: TArray<TResolvedSymbol>): TArray<TCompletionItem>;
+var
+  mUsual: TList<TScoredItem>;
+  mExpected: string;
+  mAnyFits: Boolean;
+  mIndex: Integer;
+  mItem: TCompletionItem;
+begin
+  Result := nil;
+  if Length(AMembers) = 0 then
+  begin
+    Exit;
+  end;
+  // Eigene Liste: Die nicht sichtbaren Mitglieder zählen nicht zur Höchstzahl und mischen sich nicht unter die
+  // übrigen; ohne erwarteten Typ, sie gruppieren nicht nach oben.
+  mUsual := FList;
+  mExpected := FExpected;
+  mAnyFits := FAnyFits;
+  FList := TList<TScoredItem>.Create(TScoredItemComparer.Create);
+  try
+    FExpected := '';
+    AddCandidates(AMembers);
+    FList.Sort;
+    for mIndex := 0 to FList.Count - 1 do
+    begin
+      mItem := FList[mIndex].Item;
+      if FSentNames.ContainsKey(UpperCase(mItem.Name)) then
+      begin
+        Continue;
+      end;
+      mItem.Hidden := HiddenWordOf(AMembers, mItem.Name);
+      if mItem.Hidden = '' then
+      begin
+        Continue;
+      end;
+      mItem.Expected := '';
+      mItem.Fits := False;
+      Result := Result + [mItem];
+    end;
+  finally
+    FList.Free;
+    FList := mUsual;
+    FExpected := mExpected;
+    FAnyFits := mAnyFits;
+  end;
 end;
 
 initialization

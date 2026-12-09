@@ -35,6 +35,11 @@ type
   /// <summary>Lernende Gewichtung (#418): zuletzt bzw. häufig gewählt.</summary>
   TDpccUsageMark = (None, Recent, Frequent);
 
+  /// <summary>Stufe der Liste (K5): Usual ist die übliche Liste; More kommt mit einem zweiten Strg+Leertaste an
+  /// derselben Stelle und bringt dazu nicht sichtbare Mitglieder (markiert, am Ende), Symbole aller Units des
+  /// Index ohne Mindestlänge des Anfangs und eine großzügigere Grenze.</summary>
+  TDpccListLevel = (Usual, More);
+
   /// <summary>Wie sicher die Quelle den Kontext bestimmen konnte (#457): sicher, eingeschränkt (Syntaxfehler vor dem
   /// Cursor in der aktuellen Routine), unbekannt (dazu keine Einträge).</summary>
   TDpccSyntaxTrust = (Sure, Limited, Unknown);
@@ -101,6 +106,9 @@ type
     /// <summary>Diagnosemodus (#479): Zeitstempel (TDpccQueryTimings.Stamp) des auslösenden Ereignisses, ab dem
     /// der Kontext ermittelt wurde; 0 = nicht gemessen.</summary>
     Started: Int64;
+    /// <summary>Stufe der Liste (K5); Vorgabe Usual. More schickt der Server-Anbieter als "dpccLevel": 2 mit.
+    /// </summary>
+    Level: TDpccListLevel;
   end;
 
   /// <summary>Zeile von „Alle Felder zuweisen“ (#491): Feld, sein Typ und die Zuweisung samt Zeilenumbruch und
@@ -154,6 +162,9 @@ type
     VariantBranch: string;
     /// <summary>Unter der aktiven Konfiguration nicht deklariert: abgeschwächt und am Ende (#476).</summary>
     Unavailable: Boolean;
+    /// <summary>Nur auf Stufe More (K5): Mitglied, das an der Stelle nicht sichtbar ist (private, protected einer
+    /// fremden Klasse); Visibility nennt seine Sichtbarkeit. Markiert, abgeschwächt und ganz am Ende.</summary>
+    Hidden: Boolean;
     /// <summary>Gültigkeitsbereich (#488): 1 lokal, 2 Parameter, 3 Mitglied von Self, 4 eigene Unit,
     /// 5 andere Unit, 6 Mitglied eines with-Objekts (#481); 0 ohne Angabe.</summary>
     Scope: Integer;

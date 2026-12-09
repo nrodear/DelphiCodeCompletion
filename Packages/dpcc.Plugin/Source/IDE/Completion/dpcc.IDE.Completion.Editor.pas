@@ -39,6 +39,10 @@
 //     (DelphiLSP öffnet ihre Liste); die Fußzeile des leeren Zustands weist darauf hin. L4: nur, wenn die Liste der
 //     IDE erreichbar ist (dpcc nicht der gewählte Code-Insight-Anbieter); ist sie schon offen, gehört ihr die Taste
 //     und dpcc öffnet keine zweite Liste (TDpccIdeList, ermittelt vom Code Insight-Manager).
+//   - Gestufte Liste (K5, Einstellung ListLevels): Gehört die Taste nicht der IDE, fragt KeyInvoke TDpccListLevels.
+//     Steht die offene Liste genau an der Stelle des Cursors, wechselt ein weiteres Strg+Leertaste ihre Stufe
+//     (üblich, mehr, wieder üblich); die Liste bleibt stehen, bis die Antwort da ist. Refilter meldet die Stelle
+//     nach jeder Eingabe mit.
 //   - Tippen (L5, completion.autoMinChars, Regel in TDpccAutoOpen): Jede Änderung führt den Stand der Zeile nach
 //     (TDpccTypingTracker). Ist genau ein Zeichen eines Bezeichners ohne Punkt davor getippt worden und hat das Wort
 //     die Schwelle erreicht (Vorgabe 0 = aus, eingeschaltet etwa 5 Zeichen), öffnet dpcc die Liste wie ein
@@ -778,10 +782,18 @@ begin
 end;
 
 function TDpccEditorCompletion.KeyInvoke(const AView: IOTAEditView; const AIde: TDpccIdeList): Boolean;
+var
+  mPlace: TDpccCompletionPlace;
+  mLevel: TDpccListLevel;
 begin
   Result := True;
-  if (AView <> nil) and (AView.Buffer <> nil) and
-    (FFallback.Press(CursorPlace(AView), AIde) = TDpccCompletionRoute.Ide) then
+  if (AView = nil) or (AView.Buffer = nil) then
+  begin
+    Invoke(AView);
+    Exit;
+  end;
+  mPlace := CursorPlace(AView);
+  if FFallback.Press(mPlace, AIde) = TDpccCompletionRoute.Ide then
   begin
     // Ablaufprotokoll (LOG1): Ende der Kette dieses Strg+Leer.
     if AIde.Open then
@@ -797,7 +809,10 @@ begin
     Close;
     Exit(False);
   end;
-  Invoke(AView);
+  // Gestufte Liste (K5): Ein weiteres Strg+Leertaste an der Stelle der offenen Liste wechselt ihre Stufe, die Liste
+  // bleibt bis zur Antwort stehen; sonst wie bisher die übliche Liste.
+  mLevel := FLevels.Press(mPlace, FController.Active, FController.Level, TDpccIdeSettings.Current.ListLevels);
+  Invoke(AView, mLevel, FLevels.Stepped);
 end;
 
 procedure TDpccEditorCompletion.EditorModified(const AView: IOTAEditView);
@@ -952,6 +967,8 @@ begin
   mRest := Copy(ALineText, ACharacter + 1, TDpccWord.EndAfter(ALineText, ACharacter) - ACharacter);
   // Gekürzte Liste (#431) oder Wort nicht mehr Fortsetzung der Anfrage (Rücktaste, #616): lokal weiterfiltern
   // und im Hintergrund neu fragen. Sonst nur lokal; der Server wird beim Tippen nicht mehr gefragt.
+  // Gestufte Liste (K5): Die offene Liste steht jetzt hier; ein Strg+Leertaste an dieser Stelle wechselt ihre Stufe.
+  FLevels.Follow(TDpccCompletionPlace.At(FOpen.View.Buffer.FileName, ALine, ACharacter, ALineText));
   if (mPrefix <> FController.Prefix) and FController.NeedsQuery(mPrefix) then
   begin
     FController.Requery(ContextAt(FOpen.View, ALineText, ALine, ACharacter, FOpen.WordStart));

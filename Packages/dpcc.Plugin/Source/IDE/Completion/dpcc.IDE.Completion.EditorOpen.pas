@@ -8,6 +8,8 @@
 // Popup, eine offene Liste filtert weiter. Strg+Leertaste und Auslösezeichen gehen wie bisher durch.
 // Ablaufprotokoll (LOG1, TDpccFlow): Invoke schreibt unter der Kennung des Einstiegs (Manager; Tippen beginnt eine
 // eigene) jeden frühen Ausstieg mit Grund, die Verzögerung und die Anfrage; das Ergebnis schreibt der Controller.
+// Gestufte Liste (K5): Strg+Leertaste fragt mit der Stufe aus TDpccListLevels; wechselt nur die Stufe der offenen
+// Liste, bleibt sie stehen (TDpccCompletionController.ChangeLevel), bis die Antwort da ist.
 
 interface
 
@@ -40,6 +42,10 @@ type
       ASource: TDpccCompletionSource);
     /// <summary>Zeichen, nach dem die IDE automatisch geöffnet hat ('' ohne besonderes).</summary>
     function AutomaticTrigger(const AView: IOTAEditView; const ALineText: string; ACharacter: Integer): string;
+    /// <summary>Gemeinsamer Weg aller Invoke: Öffnen mit dem Auslöser ASource und der Stufe ALevel (K5). AKeep: Die
+    /// offene Liste bleibt stehen, nur ihre Stufe wechselt.</summary>
+    function Open(const AView: IOTAEditView; ASource: TDpccCompletionSource; ALevel: TDpccListLevel;
+      AKeep: Boolean): Boolean;
   public
     /// <summary>Öffnet die Vervollständigung an der Cursorstelle von AView; False, wenn nicht möglich.
     /// AAutomatic: von der IDE nach einem Zeichen ausgelöst, nicht über Strg+Leer. Steht dann "[" vor dem
@@ -50,6 +56,9 @@ type
     /// <summary>Wie oben mit dem Auslöser: Key = Strg+Leer, Trigger = automatisch nach einem Zeichen, Typing = beim
     /// Tippen eines Bezeichners (L5): nur ab completion.autoMinChars Zeichen und nur ohne offene Liste.</summary>
     function Invoke(const AView: IOTAEditView; ASource: TDpccCompletionSource): Boolean; overload;
+    /// <summary>Strg+Leertaste mit der Stufe ALevel (K5); AKeep: Die offene Liste bleibt stehen, bis die Antwort der
+    /// neuen Stufe da ist (kein Flackern).</summary>
+    function Invoke(const AView: IOTAEditView; ALevel: TDpccListLevel; AKeep: Boolean): Boolean; overload;
   end;
 
 implementation
@@ -60,6 +69,7 @@ uses
   dpcc.Core.Diagnostics.Timing,
   dpcc.Core.Diagnostics.Flow,
   dpcc.Core.Completion.Word,
+  dpcc.Core.Completion.Fallback,
   dpcc.Core.Completion.Ranking,
   dpcc.Core.Editor.CloseRules,
   dpcc.Core.Lsp.Session,
@@ -263,6 +273,18 @@ begin
 end;
 
 function TDpccEditorCompletionOpen.Invoke(const AView: IOTAEditView; ASource: TDpccCompletionSource): Boolean;
+begin
+  Result := Open(AView, ASource, TDpccListLevel.Usual, False);
+end;
+
+function TDpccEditorCompletionOpen.Invoke(const AView: IOTAEditView; ALevel: TDpccListLevel;
+  AKeep: Boolean): Boolean;
+begin
+  Result := Open(AView, TDpccCompletionSource.Key, ALevel, AKeep);
+end;
+
+function TDpccEditorCompletionOpen.Open(const AView: IOTAEditView; ASource: TDpccCompletionSource;
+  ALevel: TDpccListLevel; AKeep: Boolean): Boolean;
 var
   mAutomatic: Boolean;
   mContext: TDpccContext;
@@ -326,6 +348,7 @@ begin
   mContext.Automatic := mAutomatic;
   mContext.Typed := ASource = TDpccCompletionSource.Typing;
   mContext.Started := mStarted;
+  mContext.Level := ALevel;
   // Mit Esc geschlossen (#414): im selben Wort nicht automatisch wieder öffnen.
   if mAutomatic and FController.Dismissed(mContext) then
   begin
@@ -342,6 +365,10 @@ begin
   FCall.Opened := False;
   ApplyStyle(mAnchor);
   ApplyOptions;
+  // Gestufte Liste (K5): Die Fußzeile nennt die Stufe; die offene Liste steht ab jetzt an dieser Stelle.
+  FPopup.Levels := TDpccIdeSettings.Current.ListLevels;
+  FPopup.Level := ALevel;
+  FLevels.Follow(TDpccCompletionPlace.At(AView.Buffer.FileName, mCursor.Line, mCharacter, mLineText));
   Anchor(AView, mWindow, mAnchor, mCursor.Line, mWordStart, mLineText, mContext.Prefix);
   // Ohne Datei- und Bezeichnernamen: Das Diagnoselog soll weitergegeben werden können (#647). Seit LOG1 als Zeile der
   // Kette; das Ergebnis schreibt der Controller (Completed). Spalte und Zeilenlänge zeigen, ob der Cursor hinter dem
@@ -357,7 +384,19 @@ begin
   // Frühstart: Startet der eingebaute Server noch, liefert er zu dieser Anfrage nichts. Die Stelle merken; ist er
   // bereit, holt SessionStartDone die Anfrage nach, wenn der Cursor noch im Wort steht.
   NoteStartRequest(mContext.FileName, mLineText, mCursor.Line, mCharacter, ASource, mContext.Trigger);
-  FController.Start(mContext);
+  if AKeep then
+  begin
+    if TDpccFlow.Enabled then
+    begin
+      TDpccFlow.Step(mFlow, TDpccFlowArea.Completion, Format('Stufe der offenen Liste wechselt auf %d (K5), die ' +
+        'Liste bleibt bis zur Antwort stehen', [Ord(ALevel) + 1]));
+    end;
+    FController.ChangeLevel(mContext);
+  end
+  else
+  begin
+    FController.Start(mContext);
+  end;
   ActiveChanged;
   Result := True;
 end;

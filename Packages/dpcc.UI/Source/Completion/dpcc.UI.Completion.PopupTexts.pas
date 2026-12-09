@@ -25,6 +25,10 @@ type
     Target: string;
     /// <summary>Hinweis der Fußzeile (#458); '' ohne.</summary>
     Notice: string;
+    /// <summary>Gestufte Liste (K5) eingeschaltet: Die Fußzeile nennt die Stufe statt der Tasten.</summary>
+    Levels: Boolean;
+    /// <summary>Stufe der gezeigten Liste (K5).</summary>
+    Level: TDpccListLevel;
   end;
 
   /// <summary>Linker und rechter Text der Fußzeile.</summary>
@@ -77,6 +81,9 @@ type
     class function SyntaxLineText(ALine: Integer): string; static;
     /// <summary>Voller Text einer gekürzten Zeile für den Tooltip (#420).</summary>
     class function TipText(const AItem: TDpccCompletionItem; const ATags: TDpccTags): string; static;
+    /// <summary>Tastenzeile der Fußzeile ohne Ziel (K5): mit ALevels die Stufe ALevel („Strg+Leertaste: mehr
+    /// zeigen“ bzw. „Alle Einträge · Strg+Leertaste: weniger“), sonst die üblichen Tasten.</summary>
+    class function LevelKeysText(ALevels: Boolean; ALevel: TDpccListLevel): string; static;
   end;
 
 implementation
@@ -360,7 +367,23 @@ begin
   end
   else
   begin
+    Result := LevelKeysText(AList.Levels, AList.Level);
+  end;
+end;
+
+class function TDpccCompletionTexts.LevelKeysText(ALevels: Boolean; ALevel: TDpccListLevel): string;
+begin
+  if not ALevels then
+  begin
     Result := TDpccCompletionStrings.Text(TDpccCompletionTextId.FooterKeys);
+  end
+  else if ALevel = TDpccListLevel.More then
+  begin
+    Result := TDpccCompletionStrings.Text(TDpccCompletionTextId.LevelAllKeys);
+  end
+  else
+  begin
+    Result := TDpccCompletionStrings.Text(TDpccCompletionTextId.LevelMoreKeys);
   end;
 end;
 

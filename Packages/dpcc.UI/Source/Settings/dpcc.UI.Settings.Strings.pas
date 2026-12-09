@@ -11,7 +11,8 @@
 // den IDE-Vorlagen dort „Code-Vorlagen der IDE in der Liste zeigen“ samt Hint, seit K1 der Schalter für den Befehl
 // „Anweisung vervollständigen“ samt Hint; seit K2 im Abschnitt Beim Übernehmen „Argumente beim Übernehmen vorbelegen“
 // samt Hint; seit dem Nachhelfen im Abschnitt IDE „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ samt Hint;
-// seit T6 im Abschnitt Beim Übernehmen die Ausschlussliste samt Hint.
+// seit T6 im Abschnitt Beim Übernehmen die Ausschlussliste samt Hint;
+// seit K5 im Abschnitt Vervollständigung „Weiteres Strg+Leertaste zeigt mehr“ samt Hint.
 // Texte der Reiter, des Baums, der Suche, des Filters, der
 // Geändert-Markierung, der experimentellen Funktionen, der Favoritenliste und der fest verdrahteten Optionen sind
 // entfallen.
@@ -60,7 +61,9 @@ type
     // IDE (Nachhelfen): Strg+Klick, wo dpcc nicht der Code-Insight-Manager ist (Delphi 12), mit Hint.
     SettingsCtrlClickAssist, SettingsCtrlClickAssistHint,
     // Beim Übernehmen (T6): Ausschlussliste (completion.exclude), mit Hint zur Syntax.
-    SettingsCompletionExclude, SettingsCompletionExcludeHint);
+    SettingsCompletionExclude, SettingsCompletionExcludeHint,
+    // Vervollständigung (K5): gestufte Liste (nur Plugin), mit Hint.
+    SettingsListLevels, SettingsListLevelsHint);
 
   TDpccSettingsStrings = class
   public
@@ -167,7 +170,11 @@ const
      '„Winapi.*; Vcl.Imaging.pngimage; System.SysUtils.StrToIntDef; *.TFoo“. „*“ steht für beliebig viele ' +
      'Zeichen; Groß-/Kleinschreibung egal. Steht die Unit schon in uses, bleibt alles wie bisher; Mitglieder nach ' +
      '„.“ ebenso. Liegt als completion.exclude in settings.json; wirkt nach OK ohne Neustart ab der nächsten ' +
-     'Liste.'),
+     'Liste.',
+     'Weiteres Strg+Leertaste zeigt mehr',
+     'Ein zweites Strg+Leertaste an derselben Stelle, solange die Liste offen ist, zeigt mehr: Mitglieder, die dort ' +
+     'nicht sichtbar sind (private, protected), markiert am Ende, und Bezeichner aller Units des Index schon ohne ' +
+     'getippten Anfang. Ein drittes zeigt wieder die übliche Liste. Wirkt nach OK ohne Neustart.'),
     ('Mode',
      'Completion',
      'When accepting',
@@ -259,7 +266,11 @@ const
      '“Winapi.*; Vcl.Imaging.pngimage; System.SysUtils.StrToIntDef; *.TFoo”. “*” stands for any number of ' +
      'characters; case does not matter. If the unit is already in uses, nothing changes; members after “.” ' +
      'neither. Stored as completion.exclude in settings.json; takes effect after OK without a restart, from the ' +
-     'next list on.'));
+     'next list on.',
+     'Pressing Ctrl+Space again shows more',
+     'A second Ctrl+Space at the same position while the list is open shows more: members that are not visible ' +
+     'there (private, protected), marked at the end, and identifiers from all units of the index even without a ' +
+     'typed prefix. A third one shows the usual list again. Takes effect after OK without a restart.'));
 
 { TDpccSettingsStrings }
 

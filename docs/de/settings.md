@@ -161,6 +161,7 @@ dpcc zeigt seine Fenster daneben; die Antworten kommen in Plugin vom eingebauten
 | Häufig und zuletzt gewählte Einträge nach oben | `Learning` | `completion.learning` | an | Lernende Gewichtung: Übernommene Einträge bekommen einen Zuschlag in der Rangfolge. Ab 5 Übernahmen gilt ein Eintrag als „häufig“. Gespeichert in `%APPDATA%\dpcc\usage.json`, höchstens 5.000 Einträge. |
 | Knopf „Verlauf zurücksetzen“ | – | – | – | Steht rechts neben „Häufig und zuletzt gewählte Einträge nach oben“. Leert die lernende Gewichtung sofort; danach bleibt der Knopf grau, bis der Dialog schließt. |
 | Befehl „Anweisung vervollständigen“ (Alt+Eingabe) | `StatementCommand` | – | an | Alt+Eingabe im Editor ergänzt die Anweisung an der Schreibmarke und setzt die Schreibmarke in die nächste Zeile, als ein Rückgängig-Schritt (siehe [Bedienung](usage.md#anweisung-vervollständigen)). Aus: Alt+Eingabe bleibt bei der IDE. Ändert keine Einstellung der IDE. Wirkt nach OK ohne Neustart. Bedienbar in den Betriebsarten Plugin und Server, gesperrt in Aus. |
+| Weiteres Strg+Leertaste zeigt mehr | `ListLevels` | – | an | Ein zweites Strg+Leertaste an derselben Stelle, solange die Liste offen ist, zeigt dazu nicht sichtbare Mitglieder (markiert, am Ende) und Bezeichner aller Units des Index ohne Mindestlänge; ein drittes wieder die übliche Liste (siehe [Bedienung](usage.md#mehr-zeigen-mit-strgleertaste)). Aus: Jedes Strg+Leertaste fragt die übliche Liste neu. Nur Plugin-Seite, kein Schlüssel in `settings.json`. Wirkt nach OK ohne Neustart. |
 
 ## Beim Übernehmen
 

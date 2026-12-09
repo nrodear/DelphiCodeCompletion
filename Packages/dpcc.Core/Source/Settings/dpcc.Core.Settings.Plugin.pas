@@ -48,6 +48,8 @@
 // Seit T6 zweiundzwanzig Optionen: „Nie vorschlagen und nie in uses eintragen“ (Text CompletionExclude, Muster mit
 // „;“ getrennt, Vorgabe leer), gespeichert nach „Unit automatisch in uses eintragen“. Liegt als completion.exclude in
 // settings.json; der Server liest denselben Wert und filtert damit seine Liste (Plugin und Server gleich).
+// Seit K5 dreiundzwanzig Optionen: „Weiteres Strg+Leertaste zeigt mehr“ (DWORD ListLevels, Vorgabe an, nur Plugin),
+// gespeichert nach dem Befehl „Anweisung vervollständigen“.
 
 interface
 
@@ -99,6 +101,8 @@ type
     cCtrlClickAssistName = 'CtrlClickAssist';
     /// <summary>Name der Ausschlussliste (T6, Text); liegt als completion.exclude in settings.json.</summary>
     cCompletionExcludeName = 'CompletionExclude';
+    /// <summary>Registry-Name von „Weiteres Strg+Leertaste zeigt mehr“ (K5, DWORD, nur Plugin).</summary>
+    cListLevelsName = 'ListLevels';
     /// <summary>Anfang der Merker „aus der IDE übernommen“ (DWORD 1): "IdeAdopted OpenAfterDot",
     /// "IdeAdopted CompletionKeywords" (je Schalter, für alle Delphi-Versionen) und "IdeAdopted &lt;Version&gt;
     /// IdeFeatures" (je Version: Funktionen der IDE in den Satz von dpcc übernommen).</summary>
@@ -140,6 +144,10 @@ type
     /// <summary>Befehl „Anweisung vervollständigen“ (K1, Alt+Eingabe im Editor; DWORD StatementCommand) in den
     /// Betriebsarten Plugin und Server; ändert keine Einstellung der IDE. Vorgabe an.</summary>
     CompleteStatement: Boolean;
+    /// <summary>Gestufte Liste (K5, DWORD ListLevels, nur Plugin): Ein weiteres Strg+Leertaste an der Stelle der
+    /// offenen Liste zeigt mehr (nicht sichtbare Mitglieder, alle Units des Index), ein drittes wieder die übliche
+    /// Liste. Aus: Jedes Strg+Leertaste fragt die übliche Liste neu. Vorgabe an.</summary>
+    ListLevels: Boolean;
     /// <summary>Nach Load: Für OpenAfterDot bzw. completion.keywords stand schon ein Wert im Speicher (dann gilt er,
     /// und die Übernahme aus der IDE liest nichts). Nicht gespeichert.</summary>
     OpenAfterDotStored: Boolean;
@@ -286,6 +294,7 @@ begin
   Result.ShowKeywords := True;
   Result.IdeTemplates := True;
   Result.CompleteStatement := True;
+  Result.ListLevels := True;
   Result.OpenAfterDotStored := False;
   Result.KeywordsStored := False;
   Result.OpenAfterDotAdopted := False;
@@ -416,6 +425,7 @@ begin
   AIo.Flag(cIdeTemplatesName, IdeTemplates); // nur Plugin, kein Schlüssel in settings.json
   AIo.Flag('Learning', Learning); // completion.learning
   AIo.Flag(cCompleteStatementName, CompleteStatement); // nur Registry, kein Schlüssel in settings.json
+  AIo.Flag(cListLevelsName, ListLevels); // nur Plugin, kein Schlüssel in settings.json
   AIo.Flag('AutoParentheses', AutoParentheses); // completion.autoParentheses
   AIo.Flag(cArgumentPlaceholdersName, ArgumentPlaceholders); // nur Plugin, kein Schlüssel in settings.json
   AIo.Flag('CommitCharacters', CommitCharacters); // completion.commitCharacters

@@ -295,6 +295,31 @@ begin
   end;
 end;
 
+/// <summary>Sichtbarkeit aus data.hidden (K5); Unknown bei '' und unbekannten Wörtern.</summary>
+function VisibilityOf(const AWord: string): TDpccVisibility;
+begin
+  if SameText(AWord, 'private') then
+  begin
+    Result := TDpccVisibility.Private_;
+  end
+  else if SameText(AWord, 'strict private') then
+  begin
+    Result := TDpccVisibility.StrictPrivate;
+  end
+  else if SameText(AWord, 'protected') then
+  begin
+    Result := TDpccVisibility.Protected_;
+  end
+  else if SameText(AWord, 'strict protected') then
+  begin
+    Result := TDpccVisibility.StrictProtected;
+  end
+  else
+  begin
+    Result := TDpccVisibility.Unknown;
+  end;
+end;
+
 /// <summary>Herkunft, Vererbungstiefe, Helper (#419, #425, #456), andere Unit und verdeckte Deklarationen (#488),
 /// Mitglied eines with-Objekts (#481).</summary>
 procedure ReadOrigin(AData: TJSONObject; var AResult: TDpccCompletionItem);
@@ -305,6 +330,9 @@ begin
   AResult.Condition := AData.GetValue<string>('condition', '');
   AResult.VariantBranch := AData.GetValue<string>('variant', '');
   AResult.Unavailable := AData.GetValue('unavailable') is TJSONTrue;
+  // Stufe 2 der Liste (K5): an der Stelle nicht sichtbares Mitglied mit seiner Sichtbarkeit.
+  AResult.Visibility := VisibilityOf(AData.GetValue<string>('hidden', ''));
+  AResult.Hidden := AResult.Visibility <> TDpccVisibility.Unknown;
   AResult.Scope := AData.GetValue<Integer>('scope', 0);
   AResult.DeclaringUnit := AData.GetValue<string>('unit', '');
   AResult.Hides := StringsOf(AData.GetValue('hides'));
@@ -722,8 +750,9 @@ begin
   mEmit := AEmit;
   mWatch := TStopwatch.StartNew;
   // Teilergebnisse kommen im Lese-Thread nacheinander und alle vor der Antwort.
+  // Stufe der Liste (K5): Nur More schickt "dpccLevel" mit, die übliche Liste fragt wie bisher.
   mResponse := TLspSession(AData).Completion(AContext.FileName, AContext.Line, AContext.Character, FTimeoutMs,
-    AContext.Trigger,
+    AContext.Trigger, AContext.Level = TDpccListLevel.More,
     procedure(const AValue: TJSONValue)
     var
       Items: TDpccCompletionItems;

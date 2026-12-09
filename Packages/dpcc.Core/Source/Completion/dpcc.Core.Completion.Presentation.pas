@@ -728,6 +728,19 @@ begin
   end;
 end;
 
+/// <summary>Stufe 2 der Liste (K5): Nicht sichtbares Mitglied mit seiner Sichtbarkeit als Warnung ("private",
+/// "strict protected"); Pascal-Wörter, daher ohne Übersetzung.</summary>
+procedure AddHiddenTag(const AItem: TDpccCompletionItem; var ATags: TDpccTags);
+const
+  cWords: array[TDpccVisibility] of string = ('', 'strict private', 'private', 'strict protected', 'protected', '',
+    '');
+begin
+  if AItem.Hidden and (cWords[AItem.Visibility] <> '') then
+  begin
+    AddTag(ATags, cWords[AItem.Visibility], TDpccTagKind.Warn);
+  end;
+end;
+
 /// <summary>Lernende Gewichtung (#418): zuletzt bzw. häufig gewählt.</summary>
 procedure AddUsageTag(const AItem: TDpccCompletionItem; var ATags: TDpccTags);
 begin
@@ -743,6 +756,7 @@ end;
 class function TDpccItemPresentation.Tags(const AItem: TDpccCompletionItem): TDpccTags;
 begin
   Result := nil;
+  AddHiddenTag(AItem, Result);
   AddLeadTags(AItem, Result);
   AddInheritedTag(AItem, Result);
   AddKindTags(AItem, Result);

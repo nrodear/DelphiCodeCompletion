@@ -206,8 +206,12 @@ begin
     mMatches.Sort(TComparer<Integer>.Construct(
       function(const A, B: Integer): Integer
       begin
-        // In der aktiven Konfiguration nicht vorhanden: immer ans Ende (#476).
-        Result := Ord(mItems[A].Unavailable) - Ord(mItems[B].Unavailable);
+        // Nicht sichtbare Mitglieder (K5) und in der aktiven Konfiguration nicht vorhandene: immer ans Ende (#476).
+        Result := Ord(mItems[A].Hidden) - Ord(mItems[B].Hidden);
+        if Result = 0 then
+        begin
+          Result := Ord(mItems[A].Unavailable) - Ord(mItems[B].Unavailable);
+        end;
         if Result = 0 then
         begin
           Result := mScores[B] - mScores[A];

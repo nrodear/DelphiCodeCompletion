@@ -374,7 +374,11 @@ begin
     mRest.Sort(TComparer<Integer>.Construct(
       function(const A, B: Integer): Integer
       begin
-        Result := Ord(mItems[A].Unavailable) - Ord(mItems[B].Unavailable);
+        Result := Ord(mItems[A].Hidden) - Ord(mItems[B].Hidden);
+        if Result = 0 then
+        begin
+          Result := Ord(mItems[A].Unavailable) - Ord(mItems[B].Unavailable);
+        end;
         if Result = 0 then
         begin
           Result := mItems[A].Rank - mItems[B].Rank;
@@ -550,11 +554,17 @@ begin
   end;
 end;
 
-/// <summary>Art des Eintrags: Favoriten, Hinweise, Formular, Angeheftetes, Aktionen, Postfix, Verfügbarkeit.</summary>
+/// <summary>Art des Eintrags: Sichtbarkeit (K5), Favoriten, Hinweise, Formular, Angeheftetes, Aktionen, Postfix,
+/// Verfügbarkeit.</summary>
 function TRanker.CompareKind(A, B: Integer): Integer;
 begin
+  // Stufe 2 der Liste (K5): Nicht sichtbare Mitglieder stehen hinter allen übrigen Einträgen.
+  Result := Ord(FItems[A].Hidden) - Ord(FItems[B].Hidden);
   // Angeheftete Favoriten (#458) vor allem anderen.
-  Result := Ord(FItems[B].Favorite) - Ord(FItems[A].Favorite);
+  if Result = 0 then
+  begin
+    Result := Ord(FItems[B].Favorite) - Ord(FItems[A].Favorite);
+  end;
   if Result = 0 then
   begin
     Result := Ord(FItems[B].Hint) - Ord(FItems[A].Hint);

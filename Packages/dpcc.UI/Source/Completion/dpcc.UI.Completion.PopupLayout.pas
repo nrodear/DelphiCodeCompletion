@@ -61,6 +61,10 @@ type
     property Limited: Boolean read FOptions.Limited write FOptions.Limited;
     /// <summary>Aktives Ziel („Win32 · Debug“) für die Fußzeile (#476); '' = keins bekannt.</summary>
     property Target: string read FOptions.Target write FOptions.Target;
+    /// <summary>Gestufte Liste (K5, Einstellung ListLevels): Die Fußzeile nennt die Stufe statt der Tasten.</summary>
+    property Levels: Boolean read FOptions.Levels write FOptions.Levels;
+    /// <summary>Stufe der gezeigten Liste (K5) für die Fußzeile.</summary>
+    property Level: TDpccListLevel read FOptions.Level write FOptions.Level;
   end;
 
 implementation
@@ -256,6 +260,9 @@ begin
   Canvas.Font := UIFont;
   mWidest := Max(mWidest, Canvas.TextWidth(TDpccCompletionStrings.Text(TDpccCompletionTextId.FooterKeys)) +
     Scale(cFooterPadding));
+  // Gestufte Liste (K5): die Fußzeile der Stufe.
+  mWidest := Max(mWidest, Canvas.TextWidth(TDpccCompletionTexts.LevelKeysText(FOptions.Levels, FOptions.Level)) +
+    Scale(cFooterPadding));
   Canvas.Font := Font;
   Result := TDpccPopupWidth.Fit(mWidest, Scale(cMinWidth), Scale(cMaxWidth));
 end;
@@ -323,6 +330,8 @@ begin
   Result.Limited := FOptions.Limited;
   Result.Target := FOptions.Target;
   Result.Notice := FNotice;
+  Result.Levels := FOptions.Levels;
+  Result.Level := FOptions.Level;
 end;
 
 end.
