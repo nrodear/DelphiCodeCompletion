@@ -50,10 +50,22 @@ type
     /// trotzdem (eigener Anteil fürs Lesen) statt ein leeres Schema abzulegen.</summary>
     [Test]
     procedure SlowListingStillReads;
-    /// <summary>"**" fragt vor jedem Ordner, ob es weitergehen soll; nach False bleiben die bis dahin gefundenen
-    /// Dateien, ohne weitere Fragen.</summary>
+    /// <summary>"**" fragt vor jedem Ordner außer dem ersten, ob es weitergehen soll; nach False bleiben die bis
+    /// dahin gefundenen Dateien, ohne weitere Fragen.</summary>
     [Test]
     procedure DeepListingStopsWhenAsked;
+    /// <summary>"**" listet die Dateien schon beim Gang durch die Ordner, der Ordner vor "**" zuerst und ohne Frage:
+    /// Auch wenn die Zeit gleich abläuft, bleiben seine Dateien.</summary>
+    [Test]
+    procedure DeepListingKeepsBaseFolder;
+    /// <summary>Mehr als cMaxSchemaFiles Treffer: Es bleiben die zuerst gefundenen (Ordner vor "**" zuerst), erst
+    /// danach wird nach dem Pfad geordnet.</summary>
+    [Test]
+    procedure CutKeepsFirstFound;
+    /// <summary>Ordner mit vielen Einträgen: Auch innerhalb eines Ordners fragt das Auflisten alle 64 Einträge,
+    /// ob es weitergehen soll, bei Dateien wie bei Unterordnern.</summary>
+    [Test]
+    procedure ManyEntriesAskToGoOn;
     /// <summary>Ein Auflisten ohne Ende hört nach cMaxSchemaListMs auf; die bis dahin gefundenen Dateien liest
     /// Load.</summary>
     [Test]
@@ -264,16 +276,71 @@ var
   mCalls: Integer;
 begin
   Assert.AreEqual('db\a\artikel.sql,db\a\b\c\tief.sql,db\kunde.sql', ListUntilOf('db\**\*.sql', MaxInt, mCalls));
-  // Vier Ordner (db, a, b, c): je eine Frage beim Sammeln der Ordner und beim Lesen ihrer Dateien.
-  Assert.AreEqual(8, mCalls, 'Fragen ohne Abbruch');
-  // Nein beim Sammeln der Ordner: keine Dateien (die Frage vor dem ersten Ordner bekommt auch Nein).
-  Assert.AreEqual('', ListUntilOf('db\**\*.sql', 0, mCalls), 'sofort aufhören');
+  // Vier Ordner (db, a, b, c): je eine Frage vor a, b und c.
+  Assert.AreEqual(3, mCalls, 'Fragen ohne Abbruch');
+  // db, a und b gelistet, vor c aufgehört: Was gefunden ist, bleibt.
+  Assert.AreEqual('db\a\artikel.sql,db\kunde.sql', ListUntilOf('db\**\*.sql', 2, mCalls), 'Abbruch vor c');
+  Assert.AreEqual(3, mCalls, 'keine Frage nach False');
+end;
+
+procedure TSqlSchemaDeepFolderTests.DeepListingKeepsBaseFolder;
+var
+  mCalls: Integer;
+begin
+  // Nein schon bei der ersten Frage (vor a): die Dateien von db bleiben.
+  Assert.AreEqual('db\kunde.sql', ListUntilOf('db\**\*.sql', 0, mCalls), 'sofort aufhören');
+  Assert.AreEqual(1, mCalls);
+  // Nein vor b: db und a sind gelistet.
+  Assert.AreEqual('db\a\artikel.sql,db\kunde.sql', ListUntilOf('db\**\*.sql', 1, mCalls), 'Abbruch vor b');
   Assert.AreEqual(2, mCalls);
-  Assert.AreEqual('', ListUntilOf('db\**\*.sql', 1, mCalls), 'Abbruch beim Sammeln');
-  Assert.AreEqual(3, mCalls);
-  // Ordner gesammelt, Dateien von db gelesen, vor a aufgehört: Was gefunden ist, bleibt.
-  Assert.AreEqual('db\kunde.sql', ListUntilOf('db\**\*.sql', 5, mCalls), 'Abbruch nach dem ersten Ordner');
-  Assert.AreEqual(6, mCalls, 'keine Frage nach False');
+end;
+
+procedure TSqlSchemaDeepFolderTests.CutKeepsFirstFound;
+var
+  mIndex: Integer;
+  mList: string;
+begin
+  Put('gross\kunde.sql', 'create table KUNDE (ID integer);');
+  for mIndex := 0 to cMaxSchemaFiles + 9 do
+  begin
+    Put(Format('gross\a\m%.3d.sql', [mIndex]), Format('create table M%d (ID integer);', [mIndex]));
+  end;
+  mList := ListOf('gross\**\*.sql');
+  Assert.AreEqual(cMaxSchemaFiles, Length(mList.Split([','])), 'höchstens cMaxSchemaFiles');
+  Assert.IsTrue(Pos('gross\kunde.sql', mList) > 0, 'Datei im Ordner vor "**" bleibt');
+  Assert.IsTrue(Pos('gross\a\m000.sql', mList) > 0, 'zuerst gefundene aus a');
+  Assert.IsFalse(Pos(Format('gross\a\m%.3d.sql', [cMaxSchemaFiles + 9]), mList) > 0, 'die letzten aus a fallen weg');
+  // Danach nach dem ganzen Pfad geordnet: a\… vor kunde.sql.
+  Assert.IsTrue(mList.EndsWith('gross\kunde.sql'), 'geordnet');
+end;
+
+procedure TSqlSchemaDeepFolderTests.ManyEntriesAskToGoOn;
+var
+  mIndex, mCalls, mCount: Integer;
+  mList: string;
+begin
+  for mIndex := 0 to 149 do
+  begin
+    Put(Format('viele\f%.3d.sql', [mIndex]), 'create table F (ID integer);');
+  end;
+  Put('tief\a-kopf.sql', 'create table KOPF (ID integer);');
+  for mIndex := 0 to 99 do
+  begin
+    Put(Format('tief\sub\d%.3d\x.sql', [mIndex]), 'create table X (ID integer);');
+  end;
+  // Einfache Maske: Nein nach 64 Einträgen, es bleiben die bis dahin gefundenen.
+  mList := ListUntilOf('viele\*.sql', 0, mCalls);
+  mCount := Length(mList.Split([',']));
+  Assert.IsTrue((mList <> '') and (mCount <= 64), Format('%d Dateien', [mCount]));
+  Assert.AreEqual(1, mCalls, 'Frage nach 64 Einträgen');
+  Assert.AreEqual(150, Length(ListUntilOf('viele\*.sql', MaxInt, mCalls).Split([','])), 'ohne Abbruch alle');
+  Assert.AreEqual(2, mCalls, 'nach 64 und 128 Einträgen');
+  // "**": in sub je eine Frage beim Listen der Dateien und der Unterordner, dazu je Ordner außer dem ersten.
+  Assert.AreEqual(101, Length(ListUntilOf('tief\**\*.sql', MaxInt, mCalls).Split([','])), 'ohne Abbruch alle');
+  Assert.AreEqual(1 + 2 + 100, mCalls, 'Fragen ohne Abbruch');
+  // Nein beim Sammeln der Unterordner von sub: nur die Datei im Ordner vor "**".
+  Assert.AreEqual('tief\a-kopf.sql', ListUntilOf('tief\**\*.sql', 2, mCalls), 'Abbruch unter den Unterordnern');
+  Assert.AreEqual(3, mCalls, 'keine Frage nach False');
 end;
 
 /// <summary>Zugriff im Speicher: ListUntil liefert je Frage mit True eine weitere Datei (bis AGoOn False sagt),

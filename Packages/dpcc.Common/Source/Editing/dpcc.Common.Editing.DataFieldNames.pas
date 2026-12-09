@@ -157,7 +157,7 @@ type
     cBareCallStart = '(?:^|[^\w.\s]|(?:^|[^.\s])\s+)';
   public
     /// <summary>Steht der Cursor (ACharacter Zeichen vor ihm, 0-basiert) im ersten Argument von FieldByName,
-    /// FindField oder ParamByName an einer Datenmenge? "DM.qryOrders" setzt Owner; längere Ketten und ein
+    /// FindField, ParamByName oder FindParam an einer Datenmenge? "DM.qryOrders" setzt Owner; längere Ketten und ein
     /// fehlender Name vor dem Punkt liefern False.</summary>
     class function CallAt(const ALine: string; ACharacter: Integer; out ACall: TDataNameCall): Boolean; overload;
       static;
@@ -203,7 +203,8 @@ type
     /// oder FindParam, auch hinter Fields., Params., Parameters. bzw. ParamData. (ALine und ACharacter wie bei
     /// CallAt). Die Datenmenge ist das einzige Ziel des innersten with um den Aufruf (TSqlInCode.WithTarget) im
     /// Text AText, in dem ALine die Zeile ALineIndex ist (bis zum Aufruf gleich). Mehrere Ziele, ein Ziel, das kein
-    /// Name ist, eine Kette mit mehr als zwei Teilen oder kein with: False.</summary>
+    /// Name ist, eine Kette mit mehr als zwei Teilen oder kein with: False; ebenso am Zeilenanfang, wenn die
+    /// Codezeile davor mit einem Punkt endet (Kette über zwei Zeilen).</summary>
     class function WithCallAt(const ALine: string; ACharacter: Integer; const AText: string; ALineIndex: Integer;
       out ACall: TDataNameCall): Boolean; static;
     /// <summary>Wie MemberCallAt für "FieldByName('Preis')." ohne Datenmenge davor im Rumpf von "with Q do"; die
@@ -772,6 +773,54 @@ begin
   Result := TSqlInCode.WithTarget(AText, ALineIndex, AColumn, mTarget) and SplitDataSet(mTarget, AOwner, ADataSet);
 end;
 
+/// <summary>Endet die letzte Codezeile vor Zeile ALineIndex (0-basiert) von AText mit einem Punkt? Leerzeilen und
+/// Zeilen, die mit "//" beginnen, zählen nicht.</summary>
+function LineBeforeEndsWithDot(const AText: string; ALineIndex: Integer): Boolean;
+var
+  mPos, mLine, mStart, mEnd: Integer;
+  mCode: string;
+begin
+  Result := False;
+  mPos := 1;
+  mLine := 0;
+  while (mLine < ALineIndex) and (mPos <= Length(AText)) do
+  begin
+    if AText[mPos] = #10 then
+    begin
+      Inc(mLine);
+    end;
+    Inc(mPos);
+  end;
+  if mLine < ALineIndex then
+  begin
+    Exit;
+  end;
+  // mEnd: das #10 am Ende der Zeile davor; rückwärts bis zur ersten Codezeile.
+  mEnd := mPos - 1;
+  while mEnd >= 1 do
+  begin
+    mStart := mEnd - 1;
+    while (mStart >= 1) and (AText[mStart] <> #10) do
+    begin
+      Dec(mStart);
+    end;
+    mCode := Trim(Copy(AText, mStart + 1, mEnd - mStart - 1));
+    if (mCode <> '') and not StartsStr('//', mCode) then
+    begin
+      Exit(mCode[Length(mCode)] = '.');
+    end;
+    mEnd := mStart;
+  end;
+end;
+
+/// <summary>Setzt der Aufruf ab Spalte ACallStart (ab 1) der Zeile ALine eine Kette aus der Zeile davor fort ("X :=
+/// qryB." und darunter "FieldByName('…')")? Nur Leerraum vor ihm und ein Punkt am Ende der vorigen Codezeile von
+/// AText (ALine ist dort die Zeile ALineIndex). Dann ist er kein Aufruf ohne Datenmenge.</summary>
+function ContinuesChain(const ALine: string; ACallStart: Integer; const AText: string; ALineIndex: Integer): Boolean;
+begin
+  Result := (Trim(Copy(ALine, 1, ACallStart - 1)) = '') and LineBeforeEndsWithDot(AText, ALineIndex);
+end;
+
 { TDataFieldNames }
 
 class function TDataFieldNames.CallAt(const ALine: string; ACharacter: Integer; out ACall: TDataNameCall): Boolean;
@@ -829,8 +878,9 @@ begin
   end;
   mMatch := TRegEx.Match(Copy(ALine, 1, mOpen - 1), cBareCallStart + '(' + cBarePrefix + ')' +
     '(FieldByName|FindField|ParamByName|FindParam)\s*\(\s*$', [roIgnoreCase]);
-  Result := mMatch.Success and WithDataSet(AText, ALineIndex, mMatch.Groups[2].Index - 1, ACall.Owner,
-    ACall.DataSet);
+  Result := mMatch.Success and
+    not ContinuesChain(ALine, mMatch.Groups[2].Index - Length(mMatch.Groups[1].Value), AText, ALineIndex) and
+    WithDataSet(AText, ALineIndex, mMatch.Groups[2].Index - 1, ACall.Owner, ACall.DataSet);
   if not Result then
   begin
     ACall := Default(TDataNameCall);
@@ -1453,7 +1503,7 @@ begin
     mChain := '(' + cBarePrefix + ')';
   end;
   AMatch := TRegEx.Match(Copy(ALine, 1, ACharacter),
-    mStart + mChain + '(FieldByName|FindField|ParamByName)\s*\(\s*''((?:[^'']|'''')+)''' +
+    mStart + mChain + '(FieldByName|FindField|ParamByName|FindParam)\s*\(\s*''((?:[^'']|'''')+)''' +
     '\s*\)\s*\.\s*\w*$', [roIgnoreCase]);
   Result := AMatch.Success and (ABare or SplitDataSet(AMatch.Groups[1].Value, ACall.Owner, ACall.DataSet));
   if not Result then
@@ -1490,6 +1540,7 @@ var
   mMatch: TMatch;
 begin
   Result := MemberCall(ALine, ACharacter, True, mMatch, ACall) and
+    not ContinuesChain(ALine, mMatch.Groups[2].Index - Length(mMatch.Groups[1].Value), AText, ALineIndex) and
     WithDataSet(AText, ALineIndex, mMatch.Groups[2].Index - 1, ACall.Owner, ACall.DataSet);
   if not Result then
   begin

@@ -54,6 +54,10 @@ type
     /// bleibt ungelesen.</summary>
     [Test]
     procedure SpaceAfterDotReadsNoText;
+    /// <summary>"X := Q2." am Ende der Zeile davor und "FieldByName('" am Anfang der nächsten: kein Aufruf ohne
+    /// Datenmenge.</summary>
+    [Test]
+    procedure ChainOverTwoLinesIsNoWithString;
   end;
 
 implementation
@@ -237,6 +241,25 @@ begin
   mLine := LineOf(mText, 6);
   Assert.IsTrue(TDpccWord.InWithDataNameString(mLine, Pos('Na''', mLine) + 1, 6, mGet));
   Assert.AreEqual(1, mCalls);
+end;
+
+procedure TWithQuoteTests.ChainOverTwoLinesIsNoWithString;
+var
+  mText, mLine: string;
+  mGet: TFunc<string>;
+begin
+  mText := InBody('  with Q do'#13#10'    X := Q2.'#13#10'      FieldByName(''Na'');'#13#10);
+  mGet :=
+    function: string
+    begin
+      Result := mText;
+    end;
+  mLine := LineOf(mText, 8);
+  Assert.IsFalse(TDpccWord.InWithDataNameString(mLine, Pos('Na''', mLine) + 1, 8, mGet));
+  // Ohne Punkt am Ende der Zeile davor: Aufruf im with.
+  mText := InBody('  with Q do'#13#10'    X :='#13#10'      FieldByName(''Na'');'#13#10);
+  mLine := LineOf(mText, 8);
+  Assert.IsTrue(TDpccWord.InWithDataNameString(mLine, Pos('Na''', mLine) + 1, 8, mGet));
 end;
 
 initialization

@@ -72,6 +72,11 @@ type
     /// anderem als einem Punkt ändert nichts.</summary>
     [Test]
     procedure SpaceAfterDotIsNoBareCall;
+    /// <summary>Endet die Codezeile davor mit einem Punkt ("X := qryB." und darunter "FieldByName('"), gehört der
+    /// Aufruf zu dieser Kette, nicht zum Ziel des with; Leerzeilen und Kommentarzeilen dazwischen zählen nicht.
+    /// </summary>
+    [Test]
+    procedure ChainOverTwoLinesIsNoBareCall;
   end;
 
 implementation
@@ -477,6 +482,34 @@ begin
   mLineText := mText.Split([#10])[mLine].TrimRight([#13]);
   Assert.IsTrue(TDataFieldNames.WithMemberCallAt(mLineText, mCharacter, mText, mLine, mCall), 'nach (');
   Assert.AreEqual('Q', mCall.DataSet);
+end;
+
+procedure TWithCallTests.ChainOverTwoLinesIsNoBareCall;
+var
+  mText, mLineText: string;
+  mLine, mCharacter: Integer;
+  mCall: TDataNameCall;
+begin
+  Assert.IsFalse(WithCallOf('  with qryA do'#13#10'    X := qryB.'#13#10'      FieldByName(''|'').AsString;'#13#10,
+    mCall), 'Punkt am Ende der Zeile davor');
+  Assert.IsFalse(WithCallOf('  with qryA do'#13#10'    X := qryB .'#13#10#13#10'      Fields.FieldByName(''|'');'#13#10,
+    mCall), 'mit Leerzeile und Fields.');
+  Assert.IsFalse(WithCallOf('  with qryA do'#13#10'    X := qryB.'#13#10'      // Feld'#13#10 +
+    '      ParamByName(''|'');'#13#10, mCall), 'mit Kommentarzeile');
+  Locate(InBody('  with qryA do'#13#10'    X := qryB.'#13#10'      FieldByName(''Preis'').As|'#13#10), mText, mLine,
+    mCharacter);
+  mLineText := mText.Split([#10])[mLine].TrimRight([#13]);
+  Assert.IsFalse(TDataFieldNames.WithMemberCallAt(mLineText, mCharacter, mText, mLine, mCall), 'hinter dem Literal');
+  // Endet die Zeile davor anders, bleibt es ein Aufruf ohne Datenmenge.
+  Assert.IsTrue(WithCallOf('  with qryA do'#13#10'    X :='#13#10'      FieldByName(''|'').AsString;'#13#10, mCall),
+    'nach :=');
+  Assert.AreEqual('qryA', mCall.DataSet);
+  Assert.IsTrue(WithCallOf('  with qryA do'#13#10'    X := Trim('#13#10'      FieldByName(''|'').AsString);'#13#10,
+    mCall), 'nach (');
+  Assert.AreEqual('qryA', mCall.DataSet);
+  Assert.IsTrue(WithCallOf('  with qryA do'#13#10'  begin'#13#10'    X := qryB.Name;'#13#10 +
+    '    FieldByName(''|'');'#13#10'  end;'#13#10, mCall), 'nach ;');
+  Assert.AreEqual('qryA', mCall.DataSet);
 end;
 
 initialization

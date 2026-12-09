@@ -417,7 +417,7 @@ Ce qui apparaît dépend de l'endroit. Le serveur examine les cas dans un ordre 
 | dans l'unité d'une fiche | composants de la fiche comme des champs ordinaires de la classe, avec la marque « form … » (fiche …) : en tête seulement si leur nom commence par la saisie, jamais devant les mots-clés, les valeurs du type attendu ou les classes d'exception ; dès deux lettres aussi par leur type (« button » trouve `btnSave: TButton`), alors derrière les correspondances de nom |
 | `Sender.` dans un gestionnaire d'événement | membres du type commun des composants auxquels la méthode est affectée dans la fiche |
 | dans `FieldByName('…')`, `FindField('…')`, `ParamByName('…')`, `FindParam('…')` (aussi après `.Fields` ou `.Params`) | noms de champs ou de paramètres de l'ensemble de données, aussi depuis le SQL du code source de la routine ; avec `select *` et `completion.schemaFiles`, aussi les colonnes des tables de `FROM`/`JOIN`, détail par exemple « Column of CLIENT: VARCHAR(40) » (voir [FieldByName et fiches](#fieldbyname-et-fiches)) |
-| après `FieldByName('…').`, `FindField('…').`, `ParamByName('…').` | membres du champ ou du paramètre ; la propriété `As…` adaptée au type de champ est présélectionnée (voir [FieldByName et fiches](#fieldbyname-et-fiches)) |
+| après `FieldByName('…').`, `FindField('…').`, `ParamByName('…').`, `FindParam('…').` | membres du champ ou du paramètre ; la propriété `As…` adaptée au type de champ est présélectionnée (voir [FieldByName et fiches](#fieldbyname-et-fiches)) |
 | dans `DS.FieldValues['…']`, la forme courte `DS['…']` et `DS.ParamValues['…']`, si `DS` est un ensemble de données de la fiche | noms de champs ou de paramètres de l'ensemble de données ; pour la forme courte, seulement avec Ctrl+Espace |
 | dans le premier argument de `DS.Locate('…', …)`, dans le premier et le troisième de `DS.Lookup('…', …, '…')` | noms de champs ; dans les listes avec « ; » seulement pour le morceau au curseur, sans ceux déjà nommés |
 | à droite de `X.DataField :=`, `X.IndexFieldNames :=`, `X.MasterFields :=`, `X.KeyFields :=`, `X.LookupKeyFields :=`, `X.LookupResultField :=`, `X.KeyField :=`, `X.ListField :=` | noms de champs de l'ensemble de données auquel mène la chaîne dans le fichier de fiche (voir [FieldByName et fiches](#fieldbyname-et-fiches)) |
@@ -559,7 +559,8 @@ sans ce paramètre. Limites : 4 Mo par fichier, 200 fichiers, 3 secondes par ch
 par motif) représente le dossier qui le précède et tous ses sous-dossiers (`"db/**/*.sql"`) ; au plus 2000 dossiers
 jusqu'à la profondeur 16, sans les dossiers cachés (nom commençant par « . »), `__history` et `__recovery`.
 La recherche des fichiers, `**` compris, prend au plus la moitié des 3 secondes ; dpcc lit ce qu'il a
-trouvé jusque-là.
+trouvé jusque-là. Avec `**`, dpcc cherche niveau par niveau et commence toujours par le dossier qui précède `**` ;
+au-delà de 200 fichiers trouvés, il garde les premiers.
 
 ```json
 {
@@ -616,8 +617,9 @@ Les mêmes noms viennent à d'autres endroits, avec Ctrl+Espace et (Delphi 13) a
 
 Après l'appel, donc à `qryOrders.FieldByName('Preis').`, dpcc présélectionne la propriété `As…` qui correspond au
 type de champ. Le type de champ vient du champ persistant dans le fichier de fiche (`TCurrencyField` →
-`AsCurrency`), pour `ParamByName` de `DataType` dans la collection Params (`ftInteger` → `AsInteger`). Cela vaut
-aussi pour `FindField`, `Fields.FieldByName` et les ensembles de données d'autres modules de données ; le nom dans le
+`AsCurrency`), pour `ParamByName` et `FindParam` de `DataType` dans la collection Params (`ftInteger` →
+`AsInteger`). Cela vaut aussi pour `FindField`, `Fields.FieldByName` et les ensembles de données d'autres modules de
+données ; le nom dans le
 littéral est comparé sans tenir compte de la casse. Le détail de l'entrée en donne la raison, par exemple « Feld
 Preis: TCurrencyField » (ce texte est en allemand dans toutes les langues).
 

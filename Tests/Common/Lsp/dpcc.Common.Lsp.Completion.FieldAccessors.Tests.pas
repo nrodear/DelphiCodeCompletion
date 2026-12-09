@@ -53,6 +53,10 @@ type
     /// weiteren Eigenschaft: keine solche Stelle.</summary>
     [Test]
     procedure MemberCallAtSkipsOtherPlaces;
+    /// <summary>Hinter FindParam('…'). wie hinter ParamByName: Parametername, Feldart aus DataType, mit und ohne
+    /// Datenmenge davor (im Rumpf von "with Q do").</summary>
+    [Test]
+    procedure FindParamGivesTheParamAccessor;
     /// <summary>Ohne erwarteten Typ: vorn, vorgewählt, Detail mit Feld und Klasse.</summary>
     [Test]
     procedure ApplyPutsTheAccessorFirst;
@@ -373,6 +377,37 @@ begin
   // Cursor mitten im getippten Namen: nur der Teil davor zählt.
   mLine := '  qryOrders.FieldByName(''Preis'').AsCurrency := 1;';
   Assert.IsTrue(TDataFieldNames.MemberCallAt(mLine, Length('  qryOrders.FieldByName(''Preis'').AsC'), mCall));
+end;
+
+procedure TCompletionFieldAccessorsTests.FindParamGivesTheParamAccessor;
+const
+  cWithLine = '  with qryOrders do X := FindParam(''Limit'').As';
+var
+  mCall: TDataNameCall;
+  mLine, mText, mSql: string;
+  mNames: TArray<TDataName>;
+  mFound: Boolean;
+  mKind: TDataFieldKind;
+begin
+  mLine := '  X := qryOrders.FindParam(''Limit'').As';
+  Assert.IsTrue(TDataFieldNames.MemberCallAt(mLine, Length(mLine), mCall), mLine);
+  Assert.AreEqual('qryOrders', mCall.DataSet);
+  Assert.AreEqual('FindParam', mCall.Method);
+  Assert.AreEqual('Limit', mCall.Content);
+  Assert.IsTrue(mCall.Kind = TDataNameKind.Param);
+  mNames := TDataFieldNames.FromForm(cFormText, mCall.DataSet, mCall.Kind, mSql, mFound);
+  Assert.IsTrue(TDataFieldNames.FieldKindOf(mNames, mCall.Content, mKind));
+  Assert.AreEqual('AsBCD', FirstAccessor(mKind, mCall.Kind));
+  // Ohne Datenmenge davor im Rumpf von "with qryOrders do".
+  mText := 'unit uOrders;'#13#10'interface'#13#10'implementation'#13#10'procedure TfrmOrders.Lade;'#13#10'begin'#13#10 + cWithLine +
+    #13#10'end;'#13#10'end.'#13#10;
+  Assert.IsTrue(TDataFieldNames.WithMemberCallAt(cWithLine, Length(cWithLine), mText, 5, mCall), cWithLine);
+  Assert.AreEqual('qryOrders', mCall.DataSet);
+  Assert.AreEqual('FindParam', mCall.Method);
+  Assert.IsTrue(mCall.Kind = TDataNameKind.Param);
+  mNames := TDataFieldNames.FromForm(cFormText, mCall.DataSet, mCall.Kind, mSql, mFound);
+  Assert.IsTrue(TDataFieldNames.FieldKindOf(mNames, mCall.Content, mKind));
+  Assert.AreEqual('AsBCD', FirstAccessor(mKind, mCall.Kind));
 end;
 
 procedure TCompletionFieldAccessorsTests.MemberCallAtSkipsOtherPlaces;

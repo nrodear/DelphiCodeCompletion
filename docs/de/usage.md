@@ -399,7 +399,7 @@ antwortet.
 | in der Unit eines Formulars | Komponenten des Formulars wie gewöhnliche Felder der Klasse, mit der Marke „Formular …“: vorn nur, wenn ihr Name mit dem Getippten beginnt, nie vor Schlüsselwörtern, Werten des erwarteten Typs oder Exception-Klassen; ab zwei Buchstaben auch über ihren Typ („button“ findet `btnSave: TButton`), dann hinter den Namenstreffern |
 | `Sender.` in einem Ereignisbehandler | Mitglieder des gemeinsamen Typs der Komponenten, denen die Methode im Formular zugewiesen ist |
 | in `FieldByName('…')`, `FindField('…')`, `ParamByName('…')`, `FindParam('…')` (auch hinter `.Fields` bzw. `.Params`) | Feld- bzw. Parameternamen der Datenmenge, auch aus SQL im Quelltext der Routine; bei `select *` mit `completion.schemaFiles` auch die Spalten der Tabellen aus `FROM`/`JOIN`, Detail etwa „Spalte von KUNDE: VARCHAR(40)“ (siehe [FieldByName und Formulare](#fieldbyname-und-formulare)) |
-| hinter `FieldByName('…').`, `FindField('…').`, `ParamByName('…').` | Mitglieder des Feldes bzw. Parameters; die `As…`-Eigenschaft zur Feldart vorgewählt (siehe [FieldByName und Formulare](#fieldbyname-und-formulare)) |
+| hinter `FieldByName('…').`, `FindField('…').`, `ParamByName('…').`, `FindParam('…').` | Mitglieder des Feldes bzw. Parameters; die `As…`-Eigenschaft zur Feldart vorgewählt (siehe [FieldByName und Formulare](#fieldbyname-und-formulare)) |
 | in `DS.FieldValues['…']`, der Kurzform `DS['…']` und `DS.ParamValues['…']`, wenn `DS` eine Datenmenge des Formulars ist | Feld- bzw. Parameternamen der Datenmenge; bei der Kurzform nur mit Strg+Leertaste |
 | im ersten Argument von `DS.Locate('…', …)`, im ersten und dritten von `DS.Lookup('…', …, '…')` | Feldnamen; in Listen mit „;“ nur für das Stück am Cursor, ohne die schon genannten |
 | rechts von `X.DataField :=`, `X.IndexFieldNames :=`, `X.MasterFields :=`, `X.KeyFields :=`, `X.LookupKeyFields :=`, `X.LookupResultField :=`, `X.KeyField :=`, `X.ListField :=` | Feldnamen der Datenmenge, zu der die Kette in der Formulardatei führt (siehe [FieldByName und Formulare](#fieldbyname-und-formulare)) |
@@ -531,7 +531,9 @@ dpcc lädt die Dateien im Hintergrund beim ersten Bedarf und danach nur geänder
 verhält es sich wie ohne Einstellung. Grenzen: 4 MB je Datei, 200 Dateien, 3 Sekunden je Ladelauf. Ein Ordner `**`
 (einmal je Muster) steht für den Ordner davor und alle Unterordner (`"db/**/*.sql"`); dabei höchstens 2000 Ordner
 bis zur Tiefe 16, ohne versteckte Ordner (Name mit „.“ am Anfang), `__history` und `__recovery`. Das Suchen der
-Dateien, auch über `**`, braucht höchstens die Hälfte der 3 Sekunden; was bis dahin gefunden ist, liest dpcc.
+Dateien, auch über `**`, braucht höchstens die Hälfte der 3 Sekunden; was bis dahin gefunden ist, liest dpcc. Bei
+`**` sucht dpcc Ebene für Ebene und beginnt immer mit dem Ordner vor `**`; bei mehr als 200 Treffern bleiben die zuerst
+gefundenen.
 
 ```json
 {
@@ -587,9 +589,9 @@ Dieselben Namen kommen an weiteren Stellen, mit Strg+Leertaste und (Delphi 13) n
 
 Hinter dem Aufruf, also bei `qryOrders.FieldByName('Preis').`, wählt dpcc die `As…`-Eigenschaft vor, die zur
 Feldart passt. Die Feldart kommt aus dem persistenten Feld in der Formulardatei (`TCurrencyField` → `AsCurrency`),
-bei `ParamByName` aus `DataType` der Params-Sammlung (`ftInteger` → `AsInteger`). Das gilt ebenso für `FindField`,
-`Fields.FieldByName` und Datenmengen anderer Datenmodule; der Name im Literal wird ohne Rücksicht auf Groß- und
-Kleinschreibung verglichen. Das Detail des Eintrags nennt den Grund, etwa „Feld Preis: TCurrencyField“.
+bei `ParamByName` und `FindParam` aus `DataType` der Params-Sammlung (`ftInteger` → `AsInteger`). Das gilt ebenso
+für `FindField`, `Fields.FieldByName` und Datenmengen anderer Datenmodule; der Name im Literal wird ohne Rücksicht
+auf Groß- und Kleinschreibung verglichen. Das Detail des Eintrags nennt den Grund, etwa „Feld Preis: TCurrencyField“.
 
 | Feldart | vorgewählt |
 | --- | --- |

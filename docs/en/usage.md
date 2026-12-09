@@ -396,7 +396,7 @@ What appears depends on the position. The server checks the cases in a fixed ord
 | in the unit of a form | components of the form like ordinary fields of the class, marked “form …”: at the top only when their name starts with what you typed, never ahead of keywords, values of the expected type or exception classes; from two letters on also by their type (“button” finds `btnSave: TButton`), then behind the name matches |
 | `Sender.` in an event handler | members of the common type of the components to which the method is assigned in the form |
 | in `FieldByName('…')`, `FindField('…')`, `ParamByName('…')`, `FindParam('…')` (also after `.Fields` or `.Params`) | field or parameter names of the dataset, also from SQL in the source code of the routine; with `select *` and `completion.schemaFiles` also the columns of the tables from `FROM`/`JOIN`, detail e.g. “Column of CUSTOMER: VARCHAR(40)” (see [FieldByName and forms](#fieldbyname-and-forms)) |
-| after `FieldByName('…').`, `FindField('…').`, `ParamByName('…').` | members of the field or parameter; the `As…` property for the field kind preselected (see [FieldByName and forms](#fieldbyname-and-forms)) |
+| after `FieldByName('…').`, `FindField('…').`, `ParamByName('…').`, `FindParam('…').` | members of the field or parameter; the `As…` property for the field kind preselected (see [FieldByName and forms](#fieldbyname-and-forms)) |
 | in `DS.FieldValues['…']`, the short form `DS['…']` and `DS.ParamValues['…']`, if `DS` is a dataset of the form | field or parameter names of the dataset; for the short form only with Ctrl+Space |
 | in the first argument of `DS.Locate('…', …)`, in the first and third of `DS.Lookup('…', …, '…')` | field names; in lists with “;” only for the piece at the cursor, without those already named |
 | right of `X.DataField :=`, `X.IndexFieldNames :=`, `X.MasterFields :=`, `X.KeyFields :=`, `X.LookupKeyFields :=`, `X.LookupResultField :=`, `X.KeyField :=`, `X.ListField :=` | field names of the dataset the chain in the form file leads to (see [FieldByName and forms](#fieldbyname-and-forms)) |
@@ -528,6 +528,8 @@ source. dpcc loads the files in the background when they are first needed and af
 per load. A folder `**` (once per pattern) stands for the folder before it and all subfolders (`"db/**/*.sql"`); at
 most 2000 folders down to depth 16, without hidden folders (name starting with “.”), `__history` and `__recovery`.
 Searching for the files, `**` included, takes at most half of the 3 seconds; dpcc reads what it has found by then.
+With `**`, dpcc searches level by level and always starts with the folder before `**`; with more than 200 matches,
+the ones found first are kept.
 
 ```json
 {
@@ -583,8 +585,8 @@ The same names come at further places, with Ctrl+Space and (Delphi 13) after typ
 
 After the call, i.e. at `qryOrders.FieldByName('Preis').`, dpcc preselects the `As…` property that matches the field
 kind. The field kind comes from the persistent field in the form file (`TCurrencyField` → `AsCurrency`), for
-`ParamByName` from `DataType` of the Params collection (`ftInteger` → `AsInteger`). This also applies to
-`FindField`, `Fields.FieldByName` and datasets of other data modules; the name in the literal is compared
+`ParamByName` and `FindParam` from `DataType` of the Params collection (`ftInteger` → `AsInteger`). This also
+applies to `FindField`, `Fields.FieldByName` and datasets of other data modules; the name in the literal is compared
 case-insensitively. The entry's detail names the reason, e.g. “Feld Preis: TCurrencyField” (this text is German in
 every language).
 

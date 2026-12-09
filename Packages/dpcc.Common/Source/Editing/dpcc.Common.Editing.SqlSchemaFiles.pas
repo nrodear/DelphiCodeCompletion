@@ -9,15 +9,18 @@
 // Zwischenspeicher. Technik wie beim Sichern der Nutzungsdaten im Index (TIndexService): ein Thread ohne
 // FreeOnTerminate, freigegeben beim nächsten Anstoß bzw. in Destroy nach WaitFor; immer nur einer zur Zeit.
 // Grenzen: cMaxSchemaFileBytes je Datei, cMaxSchemaFiles Dateien, cMaxSchemaLoadMs je Lauf. Davon darf das Auflisten
-// höchstens cMaxSchemaListMs brauchen (zwischen zwei Ordnern geprüft, ebenso das Herunterfahren); was bis dahin
-// gefunden ist, wird gelesen. Das Lesen bekommt den Rest, mindestens cMaxSchemaLoadMs - cMaxSchemaListMs.
+// höchstens cMaxSchemaListMs brauchen (geprüft vor jedem weiteren Ordner und alle cGoOnEvery Einträge eines Ordners,
+// ebenso das Herunterfahren); was bis dahin gefunden ist, wird gelesen. Das Lesen bekommt den Rest, mindestens
+// cMaxSchemaLoadMs - cMaxSchemaListMs.
 //
 // Muster: Pfade mit * und ? im Dateinamen (nicht in Ordnernamen), "/" oder "\", relativ zur Wurzel (Projektordner,
 // sonst Wurzel des Arbeitsbereichs, ohne beide der Arbeitsordner des Servers) oder absolut. Ein Ordner "**" (einmal
 // je Muster) steht für den Ordner davor und alle Unterordner beliebiger Tiefe ("sql/**/*.sql"); dabei höchstens
 // cMaxSchemaFolders Ordner bis zur Tiefe cMaxSchemaDepth, ohne versteckte Ordner (Name mit "." am Anfang), ohne
-// __history und __recovery und ohne Verknüpfungen. Die Dateien eines Musters zählen nach dem ganzen Pfad geordnet;
-// bei gleichem Tabellennamen gewinnt die zuletzt gelistete Datei.
+// __history und __recovery und ohne Verknüpfungen. Bei "**" werden die Dateien schon beim Gang durch die Ordner
+// gelistet (Breite zuerst): der Ordner davor zuerst und ohne Rückfrage, dann Ebene für Ebene. Sind es mehr als
+// cMaxSchemaFiles, bleiben die zuerst gefundenen. Die Dateien eines Musters zählen danach nach dem ganzen Pfad
+// geordnet; bei gleichem Tabellennamen gewinnt die zuletzt gelistete Datei.
 
 interface
 
@@ -49,14 +52,17 @@ const
   cMaxSchemaDepth = 16;
   /// <summary>Ordnername für beliebig tiefe Unterordner in completion.schemaFiles.</summary>
   cDeepFolders = '**';
+  /// <summary>Beim Auflisten fragt dpcc innerhalb eines Ordners nach so vielen Einträgen, ob es weitergehen soll.
+  /// </summary>
+  cGoOnEvery = 64;
 
 type
   /// <summary>Dateien zu einem absoluten Muster, nach Namen geordnet; leer ohne Treffer.</summary>
   TSqlSchemaListFunc = reference to function(const APattern: string): TArray<string>;
   /// <summary>Weiter auflisten? False, wenn die Zeit fürs Auflisten um ist oder dpcc herunterfährt.</summary>
   TSqlSchemaGoOnFunc = reference to function: Boolean;
-  /// <summary>Wie TSqlSchemaListFunc; fragt zwischen zwei Ordnern AGoOn und liefert nach False die bis dahin
-  /// gefundenen Dateien.</summary>
+  /// <summary>Wie TSqlSchemaListFunc; fragt vor jedem weiteren Ordner und alle cGoOnEvery Einträge eines Ordners
+  /// AGoOn und liefert nach False die bis dahin gefundenen Dateien.</summary>
   TSqlSchemaListUntilFunc = reference to function(const APattern: string;
     const AGoOn: TSqlSchemaGoOnFunc): TArray<string>;
   /// <summary>Änderungsstand (Zeit und Größe) als Text und Größe in Bytes; False, wenn die Datei fehlt.</summary>
@@ -69,7 +75,8 @@ type
   TSqlSchemaFileAccess = record
     /// <summary>Ohne ListUntil; List von der Platte hört nach cMaxSchemaListMs auf.</summary>
     List: TSqlSchemaListFunc;
-    /// <summary>Gesetzt, nimmt Load diese statt List (Zeit und Herunterfahren zwischen Ordnern geprüft).</summary>
+    /// <summary>Gesetzt, nimmt Load diese statt List (Zeit und Herunterfahren vor jedem weiteren Ordner und alle
+    /// cGoOnEvery Einträge geprüft).</summary>
     ListUntil: TSqlSchemaListUntilFunc;
     Stamp: TSqlSchemaStampFunc;
     Read: TSqlSchemaReadFunc;
@@ -141,6 +148,12 @@ end;
 
 function DiskListUntil(const APattern: string; const AGoOn: TSqlSchemaGoOnFunc): TArray<string>; forward;
 
+/// <summary>Aufhören nach ASeen Einträgen eines Ordners? Alle cGoOnEvery Einträge fragt es AGoOn.</summary>
+function StopsAt(ASeen: Integer; const AGoOn: TSqlSchemaGoOnFunc): Boolean;
+begin
+  Result := (ASeen mod cGoOnEvery = 0) and not AGoOn();
+end;
+
 function ByName(const AFiles: TArray<string>): TArray<string>;
 begin
   Result := AFiles;
@@ -204,79 +217,97 @@ begin
   {$WARN SYMBOL_PLATFORM DEFAULT}
 end;
 
-/// <summary>ABase und seine Unterordner (Breite zuerst), höchstens cMaxSchemaFolders bis zur Tiefe
-/// cMaxSchemaDepth; vor jedem Ordner fragt es AGoOn und hört bei False auf.</summary>
-function DeepFolders(const ABase: string; const AGoOn: TSqlSchemaGoOnFunc): TArray<string>;
+/// <summary>Hängt die Unterordner von AFolders[AIndex] an (ohne die nach SkipsFolder), bis es cMaxSchemaFolders
+/// sind; fragt alle cGoOnEvery Einträge AGoOn und hört bei False auf.</summary>
+procedure AddSubFolders(var AFolders: TArray<string>; var ADepths: TArray<Integer>; AIndex: Integer;
+  const AGoOn: TSqlSchemaGoOnFunc);
 var
-  mDepths: TArray<Integer>;
-  mIndex: Integer;
   mRecord: TSearchRec;
+  mSeen: Integer;
 begin
-  Result := [ABase];
-  mDepths := [0];
-  mIndex := 0;
-  while (mIndex < Length(Result)) and (Length(Result) < cMaxSchemaFolders) and AGoOn() do
+  if (Length(AFolders) >= cMaxSchemaFolders) or (FindFirst(AFolders[AIndex] + '*', faDirectory, mRecord) <> 0) then
   begin
-    if (mDepths[mIndex] < cMaxSchemaDepth) and (FindFirst(Result[mIndex] + '*', faDirectory, mRecord) = 0) then
-    begin
-      try
-        repeat
-          if not SkipsFolder(mRecord) and (Length(Result) < cMaxSchemaFolders) then
-          begin
-            Result := Result + [Result[mIndex] + mRecord.Name + PathDelim];
-            mDepths := mDepths + [mDepths[mIndex] + 1];
-          end;
-        until FindNext(mRecord) <> 0;
-      finally
-        FindClose(mRecord);
+    Exit;
+  end;
+  mSeen := 0;
+  try
+    repeat
+      if not SkipsFolder(mRecord) then
+      begin
+        AFolders := AFolders + [AFolders[AIndex] + mRecord.Name + PathDelim];
+        ADepths := ADepths + [ADepths[AIndex] + 1];
       end;
-    end;
-    Inc(mIndex);
+      Inc(mSeen);
+    until (Length(AFolders) >= cMaxSchemaFolders) or StopsAt(mSeen, AGoOn) or (FindNext(mRecord) <> 0);
+  finally
+    FindClose(mRecord);
   end;
 end;
 
-/// <summary>Dateien zu "Ordner\**\Rest": Rest in Ordner und allen Unterordnern, nach dem ganzen Pfad geordnet.
-/// Fragt vor jedem Ordner AGoOn; nach False bleiben die bis dahin gefundenen Dateien.</summary>
+/// <summary>Dateien zu "Ordner\**\Rest": Rest in ABase und seinen Unterordnern (Breite zuerst, höchstens
+/// cMaxSchemaFolders bis zur Tiefe cMaxSchemaDepth); die Dateien jedes Ordners werden gleich beim Gang gelistet,
+/// ABase zuerst und ohne Rückfrage. Vor jedem weiteren Ordner und alle cGoOnEvery Einträge fragt es AGoOn; nach
+/// False bleiben die bis dahin gefundenen Dateien, ohne weitere Fragen. Mehr als cMaxSchemaFiles: die zuerst
+/// gefundenen; danach nach dem ganzen Pfad geordnet.</summary>
 function DeepList(const ABase, ARest: string; const AGoOn: TSqlSchemaGoOnFunc): TArray<string>;
 var
-  mFolder, mFile: string;
+  mAsk, mGoOn: TSqlSchemaGoOnFunc;
+  mStopped: Boolean;
+  mFolders: TArray<string>;
+  mDepths: TArray<Integer>;
+  mIndex: Integer;
 begin
   Result := nil;
   if (ABase = '') or (ARest = '') or HasWildcard(ABase) or not DirectoryExists(ABase) then
   begin
     Exit;
   end;
-  try
-    for mFolder in DeepFolders(ABase, AGoOn) do
+  // Nach dem ersten False fragt niemand mehr.
+  mAsk := AGoOn;
+  mStopped := False;
+  mGoOn :=
+    function: Boolean
     begin
-      if not AGoOn() then
+      if not mStopped then
+      begin
+        mStopped := not mAsk();
+      end;
+      Result := not mStopped;
+    end;
+  mFolders := [ABase];
+  mDepths := [0];
+  mIndex := 0;
+  try
+    while (mIndex < Length(mFolders)) and (Length(Result) < cMaxSchemaFiles) do
+    begin
+      if (mIndex > 0) and not mGoOn() then
       begin
         Break;
       end;
-      for mFile in DiskListUntil(mFolder + ARest, AGoOn) do
+      Result := Result + DiskListUntil(mFolders[mIndex] + ARest, mGoOn);
+      if not mStopped and (mDepths[mIndex] < cMaxSchemaDepth) then
       begin
-        Result := Result + [mFile];
+        AddSubFolders(mFolders, mDepths, mIndex, mGoOn);
       end;
-      if Length(Result) >= cMaxSchemaFiles then
-      begin
-        Break;
-      end;
+      Inc(mIndex);
     end;
   except
     on Exception do
       Result := nil;
   end;
-  Result := ByName(Result);
+  // Erst in der Reihenfolge des Findens schneiden, dann ordnen: Der Ordner vor "**" fällt nicht weg.
   if Length(Result) > cMaxSchemaFiles then
   begin
     SetLength(Result, cMaxSchemaFiles);
   end;
+  Result := ByName(Result);
 end;
 
 function DiskListUntil(const APattern: string; const AGoOn: TSqlSchemaGoOnFunc): TArray<string>;
 var
   mFolder, mMask, mBase, mRest: string;
   mRecord: TSearchRec;
+  mSeen: Integer;
 begin
   Result := nil;
   if SplitDeep(APattern, mBase, mRest) then
@@ -297,6 +328,7 @@ begin
     end;
     Exit;
   end;
+  mSeen := 0;
   try
     if FindFirst(mFolder + '*', faAnyFile, mRecord) = 0 then
     try
@@ -305,7 +337,8 @@ begin
         begin
           Result := Result + [mFolder + mRecord.Name];
         end;
-      until (Length(Result) >= cMaxSchemaFiles) or (FindNext(mRecord) <> 0);
+        Inc(mSeen);
+      until (Length(Result) >= cMaxSchemaFiles) or StopsAt(mSeen, AGoOn) or (FindNext(mRecord) <> 0);
     finally
       FindClose(mRecord);
     end;
