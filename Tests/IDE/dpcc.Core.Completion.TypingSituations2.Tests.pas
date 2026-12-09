@@ -31,12 +31,15 @@ uses
   dpcc.Core.Completion.TypingSituations.Tests;
 
 const
-  cFindingFuzzyComponentSelected =
-    'Befund: vorgewählt ist eine Komponente des Formulars, die das Getippte nur irgendwo im Namen trägt (edtFilter ' +
-    'bei i, t, d und F; btnCancel bei an, el und ca; btnOk bei n und o); Enter setzt die Komponente ein';
-  cFindingComponentsLeadAfterIf =
-    'Befund: nach "if " stehen die vier Komponenten des Formulars (edtFilter, btnOk, btnCancel, qry) vor den ' +
-    'Einträgen, die einen Wahrheitswert liefern; vorgewählt ist edtFilter';
+  cFindingVariableBeforeIn =
+    'Befund: hinter "for item " ist bei i die lokale Variable i vorgewählt; in steht an vierter Stelle und ist ' +
+    'erst beim ganzen Wort vorgewählt';
+  cFindingEnabledBeforeNot =
+    'Befund: nach "if " ist bei n die Eigenschaft Enabled vorgewählt (liefert einen Wahrheitswert und trägt n im ' +
+    'Namen); not steht an achter Stelle';
+  cFindingValuesBeforeOf =
+    'Befund: hinter dem Selektor ist bei o der Wert okOffer vorgewählt; of steht hinter den drei Werten des ' +
+    'Selektors';
   cFindingHandlerOrder =
     'Befund: rechts von "btnOk.OnClick := " ist FormCreate vorgewählt, die erste deklarierte Methode; btnOkClick ' +
     'steht an zweiter Stelle';
@@ -121,19 +124,10 @@ type
     procedure S6ForIsPreselectedForFo;
     /// <summary>Bei "for i" ist die lokale Variable i vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingFuzzyComponentSelected)]
     procedure S6LoopVariableIsPreselectedForI;
-    /// <summary>Heute: bei "for i" ist edtFilter vorgewählt, die Variable i steht dahinter.</summary>
-    [Test]
-    procedure S6TodayAComponentIsPreselectedForI;
     /// <summary>Hinter dem Startwert ist bei t das Schlüsselwort to vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingFuzzyComponentSelected)]
     procedure S6ToIsPreselectedForT;
-    /// <summary>Heute: hinter dem Startwert ist bei t edtFilter vorgewählt; to steht hinter den drei Komponenten
-    /// und ist erst beim ganzen Wort vorgewählt.</summary>
-    [Test]
-    procedure S6TodayAComponentIsPreselectedForT;
     /// <summary>Nach "List." zeigt die Liste die Member mit Count, keine lokalen Variablen und keine
     /// Schlüsselwörter.</summary>
     [Test]
@@ -143,19 +137,15 @@ type
     procedure S6CountIsPreselectedForCo;
     /// <summary>Am Ende des Schleifenkopfs ist bei d das Schlüsselwort do vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingFuzzyComponentSelected)]
     procedure S6DoIsPreselectedForD;
-    /// <summary>Heute: am Ende des Schleifenkopfs ist bei d edtFilter vorgewählt, do steht dahinter.</summary>
-    [Test]
-    procedure S6TodayAComponentIsPreselectedForD;
     /// <summary>Hinter "for item " ist bei i das Schlüsselwort in vorgewählt: Dort kann nur in folgen.</summary>
     [Test]
-    [Ignore(cFindingFuzzyComponentSelected)]
+    [Ignore(cFindingVariableBeforeIn)]
     procedure S6InIsPreselectedBehindTheElementVariable;
-    /// <summary>Heute: hinter "for item " ist bei i edtFilter vorgewählt; in steht an fünfter Stelle und ist erst
-    /// beim ganzen Wort vorgewählt.</summary>
+    /// <summary>Heute: hinter "for item " ist bei i die Variable i vorgewählt; in steht an vierter Stelle und ist
+    /// erst beim ganzen Wort vorgewählt.</summary>
     [Test]
-    procedure S6TodayAComponentIsPreselectedBehindTheElementVariable;
+    procedure S6TodayTheVariableIIsPreselectedBehindTheElementVariable;
     /// <summary>Bei wh ist das Schlüsselwort while vorgewählt.</summary>
     [Test]
     procedure S6WhileIsPreselectedForWh;
@@ -179,12 +169,7 @@ type
     procedure S7IfIsPreselectedForTheWholeWord;
     /// <summary>Nach "if " stehen die Einträge vorn, die einen Wahrheitswert liefern.</summary>
     [Test]
-    [Ignore(cFindingComponentsLeadAfterIf)]
     procedure S7BooleanEntriesLeadAfterIf;
-    /// <summary>Heute: nach "if " stehen die vier Komponenten vorn, dahinter die Einträge mit Wahrheitswert.
-    /// </summary>
-    [Test]
-    procedure S7TodayFormComponentsLeadAfterIf;
     /// <summary>Bei As ist Assigned vorgewählt; Enter übernimmt es und setzt die Klammern.</summary>
     [Test]
     procedure S7AssignedIsPreselectedForAs;
@@ -193,38 +178,25 @@ type
     procedure S7HintShowsAssigned;
     /// <summary>Hinter der ersten Bedingung ist bei an das Schlüsselwort and vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingFuzzyComponentSelected)]
     procedure S7AndIsPreselectedForAn;
-    /// <summary>Heute: hinter der ersten Bedingung ist bei an btnCancel vorgewählt; and steht dahinter und ist
-    /// erst beim ganzen Wort vorgewählt.</summary>
-    [Test]
-    procedure S7TodayAComponentIsPreselectedForAn;
     /// <summary>Hinter der Bedingung ist bei th das Schlüsselwort then vorgewählt.</summary>
     [Test]
     procedure S7ThenIsPreselectedForTh;
     /// <summary>Unter dem then-Zweig ist bei el das Schlüsselwort else vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingFuzzyComponentSelected)]
     procedure S7ElseIsPreselectedForEl;
-    /// <summary>Heute: unter dem then-Zweig ist bei el btnCancel vorgewählt, else steht dahinter.</summary>
-    [Test]
-    procedure S7TodayAComponentIsPreselectedForEl;
     /// <summary>Nach "if " ist bei n das Schlüsselwort not vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingFuzzyComponentSelected)]
+    [Ignore(cFindingEnabledBeforeNot)]
     procedure S7NotIsPreselectedForN;
-    /// <summary>Heute: nach "if " ist bei n btnOk vorgewählt; not steht an zehnter Stelle hinter Einträgen, die
+    /// <summary>Heute: nach "if " ist bei n Enabled vorgewählt; not steht an achter Stelle hinter Einträgen, die
     /// n nur im Namen tragen.</summary>
     [Test]
-    procedure S7TodayAComponentIsPreselectedForN;
+    procedure S7TodayEnabledIsPreselectedForN;
     /// <summary>Nach "if not " ist bei F das Feld FLoaded vorgewählt, weil dort ein Wahrheitswert erwartet wird.
     /// </summary>
     [Test]
-    [Ignore(cFindingFuzzyComponentSelected)]
     procedure S7BooleanFieldIsPreselectedAfterNot;
-    /// <summary>Heute: nach "if not " ist bei F edtFilter vorgewählt, das Feld FLoaded steht dahinter.</summary>
-    [Test]
-    procedure S7TodayAComponentIsPreselectedForF;
     /// <summary>Unter "if … then" ist bei be das Schlüsselwort begin vorgewählt.</summary>
     [Test]
     procedure S7BeginIsPreselectedForBe;
@@ -251,19 +223,15 @@ type
     procedure S8AlClientIsPreselectedForAlC;
     /// <summary>Bei ca ist das Schlüsselwort case vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingFuzzyComponentSelected)]
     procedure S8CaseIsPreselectedForCa;
-    /// <summary>Heute: bei ca ist btnCancel vorgewählt, case steht dahinter.</summary>
-    [Test]
-    procedure S8TodayAComponentIsPreselectedForCa;
     /// <summary>Hinter dem Selektor ist bei o das Schlüsselwort of vorgewählt: Dort kann nur of folgen.</summary>
     [Test]
-    [Ignore(cFindingFuzzyComponentSelected)]
+    [Ignore(cFindingValuesBeforeOf)]
     procedure S8OfIsPreselectedBehindTheSelector;
-    /// <summary>Heute: hinter dem Selektor ist bei o btnOk vorgewählt; of steht hinter den drei Werten des
-    /// Selektors.</summary>
+    /// <summary>Heute: hinter dem Selektor ist bei o der Wert okOffer vorgewählt; of steht hinter den drei Werten
+    /// des Selektors.</summary>
     [Test]
-    procedure S8TodayAComponentIsPreselectedBehindTheSelector;
+    procedure S8TodayAValueIsPreselectedBehindTheSelector;
     /// <summary>Am Anfang eines Zweigs zeigt die Liste die drei Werte von TOrderKind vorn (ein Angebot, alle
     /// Zweige einzufügen, darf davor stehen).</summary>
     [Test]
@@ -862,27 +830,9 @@ begin
   Selects(cS6ForI, 'i');
 end;
 
-procedure TDpccTypingSituations2Tests.S6TodayAComponentIsPreselectedForI;
-begin
-  Open(cS6ForI);
-  Assert.AreEqual('edtFilter', FView.SelectedName, State);
-  Assert.AreEqual('edtFilter i item if in', FView.Names(5), State);
-  Assert.AreEqual('edtFilter', AcceptedText(cS6ForI), 'eingesetzter Text');
-end;
-
 procedure TDpccTypingSituations2Tests.S6ToIsPreselectedForT;
 begin
   SelectsKeyword(cS6T, 'to');
-end;
-
-procedure TDpccTypingSituations2Tests.S6TodayAComponentIsPreselectedForT;
-begin
-  Open(cS6T);
-  Assert.AreEqual('edtFilter', FView.SelectedName, State);
-  Assert.AreEqual('edtFilter btnOk btnCancel to try then', FView.Names(6), State);
-  Assert.AreEqual('edtFilter', AcceptedText(cS6T), 'eingesetzter Text');
-  Open(cS6T + 'o');
-  Assert.IsTrue(KeywordSelected('to'), 'beim ganzen Wort ist to vorgewählt; ' + State);
 end;
 
 procedure TDpccTypingSituations2Tests.S6DotListShowsCountBehindTheList;
@@ -907,25 +857,17 @@ begin
   SelectsKeyword(cS6D, 'do');
 end;
 
-procedure TDpccTypingSituations2Tests.S6TodayAComponentIsPreselectedForD;
-begin
-  Open(cS6D);
-  Assert.AreEqual('edtFilter', FView.SelectedName, State);
-  Assert.AreEqual('edtFilter do div downto', FView.Names(4), State);
-  Assert.AreEqual('edtFilter', AcceptedText(cS6D), 'eingesetzter Text');
-end;
-
 procedure TDpccTypingSituations2Tests.S6InIsPreselectedBehindTheElementVariable;
 begin
   SelectsKeyword(cS6InI, 'in');
 end;
 
-procedure TDpccTypingSituations2Tests.S6TodayAComponentIsPreselectedBehindTheElementVariable;
+procedure TDpccTypingSituations2Tests.S6TodayTheVariableIIsPreselectedBehindTheElementVariable;
 begin
   Open(cS6InI);
-  Assert.AreEqual('edtFilter', FView.SelectedName, State);
-  Assert.AreEqual('edtFilter i item if in', FView.Names(5), State);
-  Assert.AreEqual('edtFilter', AcceptedText(cS6InI), 'eingesetzter Text');
+  Assert.AreEqual('i', FView.SelectedName, State);
+  Assert.AreEqual('i item if in', FView.Names(4), State);
+  Assert.AreEqual('i', AcceptedText(cS6InI), 'eingesetzter Text');
   Open(cS6InI + 'n');
   Assert.IsTrue(KeywordSelected('in'), 'beim ganzen Wort ist in vorgewählt; ' + State);
 end;
@@ -1018,16 +960,6 @@ begin
     mFirstOther, State]));
 end;
 
-procedure TDpccTypingSituations2Tests.S7TodayFormComponentsLeadAfterIf;
-begin
-  Open(cS7If);
-  Assert.AreEqual('edtFilter', FView.SelectedName, State);
-  Assert.AreEqual('edtFilter btnOk btnCancel qry FLoaded IsReady Enabled Visible FileExists', FView.Names(9),
-    State);
-  Assert.IsFalse(FView.ItemAt(0).Fits, 'edtFilter liefert keinen Wahrheitswert');
-  Assert.IsTrue(FView.ItemAt(4).Fits, 'FLoaded passt zu Boolean');
-end;
-
 procedure TDpccTypingSituations2Tests.S7AssignedIsPreselectedForAs;
 begin
   Selects(cS7As, 'Assigned');
@@ -1045,16 +977,6 @@ begin
   SelectsKeyword(cS7An, 'and');
 end;
 
-procedure TDpccTypingSituations2Tests.S7TodayAComponentIsPreselectedForAn;
-begin
-  Open(cS7An);
-  Assert.AreEqual('btnCancel', FView.SelectedName, State);
-  Assert.AreEqual('btnCancel and Anchors', FView.Names(3), State);
-  Assert.AreEqual('btnCancel', AcceptedText(cS7An), 'eingesetzter Text');
-  Open(cS7An + 'd');
-  Assert.IsTrue(KeywordSelected('and'), 'beim ganzen Wort ist and vorgewählt; ' + State);
-end;
-
 procedure TDpccTypingSituations2Tests.S7ThenIsPreselectedForTh;
 begin
   SelectsKeyword(cS7Th, 'then');
@@ -1065,39 +987,22 @@ begin
   SelectsKeyword(cS7El, 'else');
 end;
 
-procedure TDpccTypingSituations2Tests.S7TodayAComponentIsPreselectedForEl;
-begin
-  Open(cS7El);
-  Assert.AreEqual('btnCancel', FView.SelectedName, State);
-  Assert.AreEqual('btnCancel else Self btnCancelClick Delete TField Writeln', FView.Names(12), State);
-  Assert.AreEqual('btnCancel', AcceptedText(cS7El), 'eingesetzter Text');
-end;
-
 procedure TDpccTypingSituations2Tests.S7NotIsPreselectedForN;
 begin
   SelectsKeyword(cS7IfN, 'not');
 end;
 
-procedure TDpccTypingSituations2Tests.S7TodayAComponentIsPreselectedForN;
+procedure TDpccTypingSituations2Tests.S7TodayEnabledIsPreselectedForN;
 begin
   Open(cS7IfN);
-  Assert.AreEqual('btnOk', FView.SelectedName, State);
-  Assert.AreEqual('btnOk btnCancel Enabled Eoln IsConstValue IsManagedType Assigned SeekEoln nil not',
-    FView.Names(10), State);
-  Assert.AreEqual('btnOk', AcceptedText(cS7IfN), 'eingesetzter Text');
+  Assert.AreEqual('Enabled', FView.SelectedName, State);
+  Assert.AreEqual('Enabled Eoln IsConstValue IsManagedType Assigned SeekEoln nil not', FView.Names(8), State);
+  Assert.AreEqual('Enabled', AcceptedText(cS7IfN), 'eingesetzter Text');
 end;
 
 procedure TDpccTypingSituations2Tests.S7BooleanFieldIsPreselectedAfterNot;
 begin
   Selects(cS7IfNotF, 'FLoaded');
-end;
-
-procedure TDpccTypingSituations2Tests.S7TodayAComponentIsPreselectedForF;
-begin
-  Open(cS7IfNotF);
-  Assert.AreEqual('edtFilter', FView.SelectedName, State);
-  Assert.AreEqual('edtFilter FLoaded False FileExists', FView.Names(4), State);
-  Assert.AreEqual('edtFilter', AcceptedText(cS7IfNotF), 'eingesetzter Text');
 end;
 
 procedure TDpccTypingSituations2Tests.S7BeginIsPreselectedForBe;
@@ -1161,25 +1066,17 @@ begin
   SelectsKeyword(cS8Ca, 'case');
 end;
 
-procedure TDpccTypingSituations2Tests.S8TodayAComponentIsPreselectedForCa;
-begin
-  Open(cS8Ca);
-  Assert.AreEqual('btnCancel', FView.SelectedName, State);
-  Assert.AreEqual('btnCancel case Caption Cardinal btnCancelClick Concat Truncate', FView.Names(12), State);
-  Assert.AreEqual('btnCancel', AcceptedText(cS8Ca), 'eingesetzter Text');
-end;
-
 procedure TDpccTypingSituations2Tests.S8OfIsPreselectedBehindTheSelector;
 begin
   SelectsKeyword(cS8CaseO, 'of');
 end;
 
-procedure TDpccTypingSituations2Tests.S8TodayAComponentIsPreselectedBehindTheSelector;
+procedure TDpccTypingSituations2Tests.S8TodayAValueIsPreselectedBehindTheSelector;
 begin
   Open(cS8CaseO);
-  Assert.AreEqual('btnOk', FView.SelectedName, State);
-  Assert.AreEqual('btnOk okOffer okOrder okInvoice of on or', FView.Names(7), State);
-  Assert.AreEqual('btnOk', AcceptedText(cS8CaseO), 'eingesetzter Text');
+  Assert.AreEqual('okOffer', FView.SelectedName, State);
+  Assert.AreEqual('okOffer okOrder okInvoice of on or', FView.Names(6), State);
+  Assert.AreEqual('okOffer', AcceptedText(cS8CaseO), 'eingesetzter Text');
 end;
 
 procedure TDpccTypingSituations2Tests.S8BranchListShowsTheValuesOfTheSelector;

@@ -44,13 +44,11 @@ type
       APosition: Integer): string; static;
     /// <summary>Gruppe im uses-Abschnitt (#469); '' ohne.</summary>
     class function UsesGroupText(const AGroup: string): string; static;
-    /// <summary>Formular (#455), Felder zuweisen (#491), Interface (#466), Exceptions (#483); '' ohne.</summary>
+    /// <summary>Felder zuweisen (#491), Interface (#466), Exceptions (#483); '' ohne. Komponenten des Formulars
+    /// (#455) bilden seit 9.12.2026 keine Gruppe mehr.</summary>
     class function MarkedGroupText(const AItem: TDpccCompletionItem): string; static;
-    /// <summary>Menge (#448), erwarteter Typ (#417, #444), nach dem Formular, geerbt (#419).</summary>
-    class function TypedGroupText(const AItem: TDpccCompletionItem; AAfterForm: Boolean): string; static;
-    /// <summary>Steht vor APosition eine Komponente des Formulars (#455)?</summary>
-    class function AfterForm(const AItems: TDpccCompletionItems; const AOrder: TArray<Integer>;
-      APosition: Integer): Boolean; static;
+    /// <summary>Menge (#448), erwarteter Typ (#417, #444), geerbt (#419).</summary>
+    class function TypedGroupText(const AItem: TDpccCompletionItem): string; static;
     /// <summary>Ausgeblendete Units, abstrakte Methoden, gleichnamige Bezeichner; '' ohne.</summary>
     class function HiddenText(const AItems: TDpccCompletionItems): string; static;
     /// <summary>Die Tasten, oder das Ziel, sobald Einträge an Bedingungen hängen (#476).</summary>
@@ -217,7 +215,7 @@ begin
     end;
     if Result = '' then
     begin
-      Result := TypedGroupText(mItem, AfterForm(AItems, AOrder, APosition));
+      Result := TypedGroupText(mItem);
     end;
   end;
 end;
@@ -245,12 +243,7 @@ end;
 
 class function TDpccCompletionTexts.MarkedGroupText(const AItem: TDpccCompletionItem): string;
 begin
-  if AItem.Form <> '' then
-  begin
-    // Komponenten aus dem Formular (#455): „Formular frmMain“.
-    Result := TDpccCompletionStrings.Fmt(TDpccCompletionTextId.FormHeader, [AItem.Form]);
-  end
-  else if AItem.Assign then
+  if AItem.Assign then
   begin
     // Alle Felder zuweisen (#491): „Alle Felder zuweisen · TOptions“.
     Result := TDpccCompletionStrings.Fmt(TDpccCompletionTextId.AssignHeader, [AItem.SetOf]);
@@ -275,7 +268,7 @@ begin
   end;
 end;
 
-class function TDpccCompletionTexts.TypedGroupText(const AItem: TDpccCompletionItem; AAfterForm: Boolean): string;
+class function TDpccCompletionTexts.TypedGroupText(const AItem: TDpccCompletionItem): string;
 begin
   if AItem.SetOf <> '' then
   begin
@@ -300,11 +293,6 @@ begin
       Result := TDpccCompletionStrings.Text(TDpccCompletionTextId.OtherGroup);
     end;
   end
-  else if AAfterForm then
-  begin
-    // Direkt nach den Komponenten des Formulars (#455) beginnt die übrige Liste.
-    Result := TDpccCompletionStrings.Text(TDpccCompletionTextId.OtherGroup);
-  end
   else if AItem.DeclaringClass <> '' then
   begin
     Result := TDpccCompletionStrings.Fmt(TDpccCompletionTextId.InheritedFrom, [AItem.DeclaringClass]);
@@ -313,12 +301,6 @@ begin
   begin
     Result := TDpccCompletionStrings.Text(TDpccCompletionTextId.InheritedPlain);
   end;
-end;
-
-class function TDpccCompletionTexts.AfterForm(const AItems: TDpccCompletionItems; const AOrder: TArray<Integer>;
-  APosition: Integer): Boolean;
-begin
-  Result := (APosition > 0) and (AOrder[APosition - 1] >= 0) and (AItems[AOrder[APosition - 1]].Form <> '');
 end;
 
 class function TDpccCompletionTexts.HiddenText(const AItems: TDpccCompletionItems): string;

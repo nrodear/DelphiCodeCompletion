@@ -30,9 +30,9 @@ const
   cFindingNoDestructorToOverride =
     'Befund: Destroy wird nie zum Überschreiben angeboten: "override De" bringt Loaded, Notification und ' +
     'ToString, "destructor " die allgemeine Liste der Typen';
-  cFindingComponentLeads =
-    'Befund: die Komponente btnSave des Formulars steht an erster Stelle, auch wo sie nicht passt: nach ' +
-    '"inherited ", in der Liste nach "raise " und "on E: " (sonst nur Exception-Klassen) und bei "L := T"';
+  cFindingListTypeOrder =
+    'Befund: rechts von "L := " steht bei T der Typ der Variablen, TList, nicht vorn: Tag, Trim, Text, True und ' +
+    'TForm stehen davor';
   cFindingCreateOfferLeads =
     'Befund: bei "read F" steht das angepinnte Angebot "GetName anlegen" vor dem Feld FName';
   cFindingExceptOrder =
@@ -220,11 +220,7 @@ type
     /// <summary>Nach "inherited " steht der Aufruf mit den eigenen Parametern vorn: Create(AOwner), gleiche
     /// Parameter.</summary>
     [Test]
-    [Ignore(cFindingComponentLeads)]
     procedure S11InheritedCallWithTheOwnParametersLeads;
-    /// <summary>Heute: nach "inherited " steht btnSave vor Create(AOwner).</summary>
-    [Test]
-    procedure S11TodayAComponentPrecedesTheInheritedCall;
     /// <summary>Bei "inherited Cr" setzt Übernehmen "Create(AOwner);" ein.</summary>
     [Test]
     procedure S11InheritedCallInsertsTheArguments;
@@ -312,16 +308,10 @@ type
     /// <summary>Nach "raise " nur Exception-Klassen: die eigene und die der Bibliothek, keine anderen Typen,
     /// Variablen, Routinen oder Schlüsselwörter.</summary>
     [Test]
-    [Ignore(cFindingComponentLeads)]
     procedure S13OnlyExceptionClassesAfterRaise;
     /// <summary>Bei "raise E" steht die Klasse des Projekts EOrderError vor denen der Bibliothek.</summary>
     [Test]
-    [Ignore(cFindingComponentLeads)]
     procedure S13OwnExceptionLeadsAfterRaise;
-    /// <summary>Heute: nach "raise " und bei "raise E" steht btnSave vor EOrderError; sonst nur Exception-Klassen.
-    /// </summary>
-    [Test]
-    procedure S13TodayAComponentStandsInTheRaiseList;
     /// <summary>Bei EArg steht EArgumentException vorn.</summary>
     [Test]
     procedure S13ArgumentExceptionLeadsForEArg;
@@ -358,21 +348,14 @@ type
     procedure S13OnIsOfferedInTheExceptBlock;
     /// <summary>Nach "on E: " nur Exception-Klassen.</summary>
     [Test]
-    [Ignore(cFindingComponentLeads)]
     procedure S13OnlyExceptionClassesAfterOnE;
     /// <summary>Nach "on E: " steht EConvertError vorn: StrToInt im try-Block löst sie aus (Gruppe try, passt).
     /// </summary>
     [Test]
-    [Ignore(cFindingComponentLeads)]
     procedure S13ClassFromTheTryBlockLeads;
     /// <summary>Bei "on E: E" bleibt es bei Exception-Klassen, EConvertError vorn.</summary>
     [Test]
-    [Ignore(cFindingComponentLeads)]
     procedure S13HandlerListKeepsOnlyExceptionClassesWhileTyping;
-    /// <summary>Heute: nach "on E: " und bei "on E: E" steht btnSave vor EConvertError (Gruppe try, passt).
-    /// </summary>
-    [Test]
-    procedure S13TodayAComponentStandsInTheHandlerList;
     /// <summary>Nach "E." im Zweig wird Message angeboten.</summary>
     [Test]
     [Ignore(cFindingHandlerVariableUnknown)]
@@ -426,11 +409,11 @@ type
     procedure S14ValueTypeIsOfferedForTheSecondParameter;
     /// <summary>Rechts von "L := " steht bei T der Typ der Variablen, TList, vorn.</summary>
     [Test]
-    [Ignore(cFindingComponentLeads)]
+    [Ignore(cFindingListTypeOrder)]
     procedure S14ListTypeLeadsAfterTheAssignment;
-    /// <summary>Heute: rechts von "L := " steht bei T btnSave vorn, TList an siebter Stelle.</summary>
+    /// <summary>Heute: rechts von "L := " steht bei T das Feld Tag vorn, TList an sechster Stelle.</summary>
     [Test]
-    procedure S14TodayAComponentPrecedesTheListTypeForT;
+    procedure S14TodayAFieldPrecedesTheListTypeForT;
     /// <summary>Nach "TList<Integer>." wird Create angeboten.</summary>
     [Test]
     procedure S14CreateIsOfferedBehindTheGenericType;
@@ -1225,18 +1208,6 @@ begin
   Assert.AreEqual(cKindConstructor, ReplyKind(FReply, 0), 'als Konstruktor');
 end;
 
-procedure TCompletionTypingSituations3Tests.S11TodayAComponentPrecedesTheInheritedCall;
-var
-  mMarked: string;
-  mReply: TJSONObject;
-begin
-  mMarked := TSituation3Server.InCreate(cS11Inherited);
-  mReply := Ask(mMarked);
-  Assert.AreEqual('btnSave Create(AOwner) Create', ReplyNames(mReply, 3), Where(mMarked));
-  Assert.AreEqual('same', TextOf(ItemAt(mReply, 1), 'data.inheritedMatch'), 'gleiche Parameter');
-  Assert.AreEqual(cKindConstructor, ReplyKind(mReply, 1), 'als Konstruktor');
-end;
-
 procedure TCompletionTypingSituations3Tests.S11InheritedCallInsertsTheArguments;
 begin
   Assert.AreEqual(cS11InheritedDone, AcceptedLine(TSituation3Server.InCreate(cS11InheritedCr), 'Create(AOwner)'),
@@ -1419,21 +1390,6 @@ begin
   Leads(TSituation3Server.InBody(cS13RaiseE), 'EOrderError');
 end;
 
-procedure TCompletionTypingSituations3Tests.S13TodayAComponentStandsInTheRaiseList;
-var
-  mMarked: string;
-  mReply: TJSONObject;
-begin
-  mMarked := TSituation3Server.InBody(cS13Raise);
-  mReply := Ask(mMarked);
-  Assert.AreEqual('btnSave EOrderError EOrderError.CreateFmt', ReplyNames(mReply, 3), Where(mMarked));
-  Assert.AreEqual(13, ReplyCount(mReply), Where(mMarked) + 'btnSave und sechs Klassen mit CreateFmt');
-  Assert.AreEqual('', FirstMissing(mReply, cExceptionClasses), Where(mMarked) + 'fehlt');
-  mMarked := TSituation3Server.InBody(cS13RaiseE);
-  mReply := Ask(mMarked);
-  Assert.AreEqual('btnSave EOrderError EOrderError.CreateFmt', ReplyNames(mReply, 3), Where(mMarked));
-end;
-
 procedure TCompletionTypingSituations3Tests.S13ArgumentExceptionLeadsForEArg;
 begin
   Leads(TSituation3Server.InBody(cS13RaiseEArg), 'EArgumentException');
@@ -1541,22 +1497,6 @@ begin
   mMarked := TSituation3Server.InBody(cS13HandlerE);
   OffersNone(mMarked, cNoExceptions);
   Leads(mMarked, 'EConvertError');
-end;
-
-procedure TCompletionTypingSituations3Tests.S13TodayAComponentStandsInTheHandlerList;
-var
-  mMarked: string;
-  mReply: TJSONObject;
-begin
-  mMarked := TSituation3Server.InBody(cS13Handler);
-  mReply := Ask(mMarked);
-  Assert.AreEqual('btnSave EConvertError EOrderError Exception EAbort EArgumentException ' +
-    'EArgumentOutOfRangeException', ReplyNames(mReply, MaxInt), Where(mMarked));
-  Assert.AreEqual('try', TextOf(ItemAt(mReply, 1), 'data.exceptionGroup'), 'Gruppe „Aus dem try-Block“');
-  Assert.IsTrue(Fits(ItemAt(mReply, 1)), 'EConvertError passt');
-  mMarked := TSituation3Server.InBody(cS13HandlerE);
-  mReply := Ask(mMarked);
-  Assert.AreEqual('btnSave EConvertError', ReplyNames(mReply, 2), Where(mMarked));
 end;
 
 procedure TCompletionTypingSituations3Tests.S13MessageIsOfferedBehindTheHandlerVariable;
@@ -1678,15 +1618,15 @@ begin
   Leads(TSituation3Server.InBody(cS14AssignT), 'TList');
 end;
 
-procedure TCompletionTypingSituations3Tests.S14TodayAComponentPrecedesTheListTypeForT;
+procedure TCompletionTypingSituations3Tests.S14TodayAFieldPrecedesTheListTypeForT;
 var
   mMarked: string;
   mReply: TJSONObject;
 begin
   mMarked := TSituation3Server.InBody(cS14AssignT);
   mReply := Ask(mMarked);
-  Assert.AreEqual('btnSave', ReplyLabel(mReply, 0), Where(mMarked) + ReplyHead(mReply, cShown));
-  Assert.AreEqual(6, ReplyIndexOf(mReply, 'TList'), Where(mMarked) + ReplyHead(mReply, cShown));
+  Assert.AreEqual('Tag', ReplyLabel(mReply, 0), Where(mMarked) + ReplyHead(mReply, cShown));
+  Assert.AreEqual(5, ReplyIndexOf(mReply, 'TList'), Where(mMarked) + ReplyHead(mReply, cShown));
 end;
 
 procedure TCompletionTypingSituations3Tests.S14CreateIsOfferedBehindTheGenericType;

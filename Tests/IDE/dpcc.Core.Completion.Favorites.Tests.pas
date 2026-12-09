@@ -480,8 +480,9 @@ var
 begin
   Favorites := TDpccFavorites.Create;
   try
-    // Formularkomponenten (#455) und erwarteter Typ (#417) bilden Gruppen mit Überschrift; der Favorit steht
-    // davor und ohne eigene Überschrift.
+    // Der erwartete Typ (#417) bildet Gruppen mit Überschrift; der Favorit steht davor und ohne eigene
+    // Überschrift. Eine Komponente des Formulars (#455) ist keine Gruppe mehr: ohne erwarteten Typ steht sie wie
+    // ein Feld hinter den Gruppen, ohne Überschrift.
     Items := [Member('btnSave', 'TForm1', 0, 0), Member('Caption', 'TForm1', 0, 1), Member('Color', 'TForm1', 0, 2),
       Member('Close', 'TForm1', 0, 3)];
     Items[0].Form := 'frmMain';
@@ -491,7 +492,7 @@ begin
     Items[3].ExpectedType := 'string';
     Favorites.Toggle(Items[3]);
     Options := TDpccRankOptions.Defaults;
-    Assert.AreEqual('Close,#,btnSave,#,Caption,#,Color', Ordered(Items, Favorites, '', Options));
+    Assert.AreEqual('Close,#,Caption,#,Color,btnSave', Ordered(Items, Favorites, '', Options));
     // Hinweis „n Methoden fehlen“ (#466) steht sonst ganz oben – der Favorit davor.
     Items := [Member('2 Methoden von IExporter fehlen', '', 0, 0), Member('Open', 'TDataSet', 0, 1)];
     Items[0].Hint := True;

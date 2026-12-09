@@ -361,7 +361,7 @@ What appears depends on the position. The server checks the cases in a fixed ord
 | in any other string | nothing |
 | in a `///` comment whose parameters no longer match | “Synchronize parameters” |
 | in a `///` comment after `<` and `</`, in `name="…"` and `cref="…"` | XMLDoc tags, parameter names and references (see below) |
-| in the unit of a form | components of the form as a separate group “Form …” |
+| in the unit of a form | components of the form like ordinary fields of the class, marked “form …”: at the top only when their name starts with what you typed, never ahead of keywords, values of the expected type or exception classes; from two letters on also by their type (“button” finds `btnSave: TButton`), then behind the name matches |
 | `Sender.` in an event handler | members of the common type of the components to which the method is assigned in the form |
 | in `FieldByName('…')`, `FindField('…')`, `ParamByName('…')` | field or parameter names of the dataset |
 | name declared in several units | the variant that the compiler chooses first, with “active”, the others with their unit |

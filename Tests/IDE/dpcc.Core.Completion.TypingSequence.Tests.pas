@@ -15,8 +15,8 @@
 // Schlüsselwort vorgewählt, das mit dem Getippten beginnt; direkt nach ":=" stehen die Werte des erwarteten Typs
 // vorn (Aufzählung, Boolean) und die Zielvariable hinter den übrigen passenden Einträgen.
 // Dazu der gemeldete Text ("ReportedText…"): dieselbe Zuweisung als "  test := " in einer Unit mit Formulardatei.
-// Die Liste zeigt die Gruppe der Komponenten vor allem anderen; an einer Stelle mit Werten des erwarteten Typs
-// schickt der Server deshalb keine Gruppe.
+// Die Komponenten zählen wie gewöhnliche Felder: markiert, aber nie vor den Werten des erwarteten Typs; vorn stehen
+// sie nur, wenn ihr Name mit dem Getippten beginnt.
 // Nicht hier prüfbar, weil es den Editor der IDE braucht: der Tastendruck selbst (Enter, Tab, Strg+Leertaste), das
 // Einsetzen in den Text, der Einzug der IDE nach Enter und das Fenster der Liste. Vom Schließen der Liste sind nur
 // die Regeln prüfbar (TDpccCloseRules.TrailingBlanks und PopupWord, in der Reihenfolge von Recheck des Plugins),
@@ -265,10 +265,11 @@ type
     /// dahinter und hinter allem, was zu Boolean passt. Ebenso mit Buchstaben und bei einer Aufzählung.</summary>
     [Test]
     procedure ReportedTextInAFormUnitFalseAndTrueLead;
-    /// <summary>Heute, Grenze der Regel: Hat die Stelle keine eigenen Werte (Integer) oder beginnt keiner mit dem
-    /// Getippten, steht die Gruppe der Komponenten vor allem anderen, auch vor der passenden Zielvariable.</summary>
+    /// <summary>Regel vom 9.12.2026: Komponenten zählen wie gewöhnliche Felder. Ohne eigene Werte der Stelle
+    /// (Integer) ist die passende Variable vorgewählt, die Komponenten stehen markiert dahinter; beginnt ihr Name
+    /// mit dem Getippten, steht die Komponente vorn, trägt nur die Mitte des Namens das Getippte, nicht.</summary>
     [Test]
-    procedure RuleTodayFormComponentsLeadWhereThePlaceHasNoValues;
+    procedure RuleFormComponentsCountAsFields;
 
     { Das kurz aufgehende Fenster: Leerraum am Zeilenende verschwindet unter der offenen Liste }
 
@@ -1188,19 +1189,40 @@ begin
   Assert.AreEqual('tsPlain', FView.SelectedName, State);
 end;
 
-procedure TDpccTypingSequenceTests.RuleTodayFormComponentsLeadWhereThePlaceHasNoValues;
+procedure TDpccTypingSequenceTests.RuleFormComponentsCountAsFields;
+var
+  mForm: string;
+  mIndex: Integer;
 begin
   FServer.AddFormFile;
   FServer.Rest := cMethodRest;
-  // Integer: beide Komponenten vor der Zielvariable, die als einzige von den dreien zu Integer passt.
+  // Integer: die Zielvariable passt und ist vorgewählt, beide Komponenten stehen markiert dahinter.
   Open(cTypedIntegerAssignment);
   Assert.IsTrue(FView.Shown, State);
-  Assert.IsTrue((PositionOf('edtSearch') >= 0) and (PositionOf('edtSearch') < 2), 'edtSearch vorn; ' + State);
-  Assert.IsTrue((PositionOf('btnRefresh') >= 0) and (PositionOf('btnRefresh') < 2), 'btnRefresh vorn; ' + State);
-  Assert.IsTrue(PositionOf('count') >= 2, 'count hinter der Gruppe; ' + State);
-  // Boolean, aber kein Wert beginnt mit "ed": die Komponente vorn.
-  Open(cReportedAssignment + 'ed');
+  Assert.AreEqual('count', FView.SelectedName, State);
+  Assert.IsTrue(PositionOf('edtSearch') > PositionOf('count'), 'edtSearch hinter count; ' + State);
+  Assert.IsTrue(PositionOf('btnRefresh') > PositionOf('count'), 'btnRefresh hinter count; ' + State);
+  mForm := '';
+  for mIndex := 0 to High(FView.Items) do
+  begin
+    if FView.Items[mIndex].Name = 'edtSearch' then
+    begin
+      mForm := FView.Items[mIndex].Form;
+    end;
+  end;
+  Assert.AreEqual('frmOrders', mForm, 'edtSearch trägt die Marke des Formulars; ' + State);
+  // Der Name beginnt mit dem Getippten: am Anfang einer Anweisung steht die Komponente vorn und ist vorgewählt.
+  Open(cReportedBody + 'ed');
   Assert.AreEqual('edtSearch', FView.Names(1), State);
+  Assert.AreEqual('edtSearch', FView.SelectedName, State);
+  // Rechts von "test := " (Boolean) bleibt sie auch bei "ed" hinter Assigned, das zu Boolean passt.
+  Open(cReportedAssignment + 'ed');
+  Assert.IsTrue((PositionOf('Assigned') >= 0) and (PositionOf('Assigned') < PositionOf('edtSearch')),
+    'Assigned vor edtSearch; ' + State);
+  // Nur die Mitte des Namens trägt das Getippte: Self, das so beginnt, steht davor.
+  Open(cReportedAssignment + 'se');
+  Assert.IsTrue((PositionOf('Self') >= 0) and (PositionOf('Self') < PositionOf('edtSearch')),
+    'Self vor edtSearch bei "se"; ' + State);
 end;
 
 { Das kurz aufgehende Fenster }

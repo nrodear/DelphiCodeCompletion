@@ -32,9 +32,9 @@ uses
 const
   cFindingNoDestructorToOverride =
     'Befund: Destroy wird nie zum Überschreiben angeboten; bei "override De" zeigt die Liste nur Loaded';
-  cFindingComponentSelected =
-    'Befund: die Komponente btnSave des Formulars steht vorn und ist vorgewählt, auch wo sie nicht passt: nach ' +
-    '"inherited ", in der Liste nach "raise " und "on E: " (sonst nur Exception-Klassen) und bei "L := T"';
+  cFindingListTypeNotSelected =
+    'Befund: rechts von "L := " ist bei T die Eigenschaft Tag vorgewählt; der Typ der Variablen, TList, steht an ' +
+    'neunter Stelle';
   cFindingCreateOfferSelected =
     'Befund: nach "read " ist das angepinnte Angebot "GetName anlegen" vorgewählt, nicht das Feld FName';
   cFindingHandlerVariableUnknown =
@@ -175,11 +175,7 @@ type
     procedure S11InheritedIsPreselectedForInh;
     /// <summary>Nach "inherited " ist Create(AOwner) vorgewählt; Enter setzt "Create(AOwner);" ein.</summary>
     [Test]
-    [Ignore(cFindingComponentSelected)]
     procedure S11InheritedCallIsPreselected;
-    /// <summary>Heute: nach "inherited " ist btnSave vorgewählt, Create(AOwner) steht an zweiter Stelle.</summary>
-    [Test]
-    procedure S11TodayAComponentIsPreselectedAfterInherited;
     /// <summary>Bei "inherited Cr" bleibt Create(AOwner) vorgewählt.</summary>
     [Test]
     procedure S11InheritedCallIsPreselectedForCr;
@@ -232,16 +228,10 @@ type
     procedure S13RaiseIsPreselectedForRa;
     /// <summary>Nach "raise " zeigt die Liste nur Exception-Klassen.</summary>
     [Test]
-    [Ignore(cFindingComponentSelected)]
     procedure S13RaiseListShowsOnlyExceptionClasses;
     /// <summary>Bei "raise E" ist die eigene Klasse EOrderError vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingComponentSelected)]
     procedure S13OwnExceptionIsPreselectedForE;
-    /// <summary>Heute: nach "raise " und bei "raise E" ist btnSave vorgewählt, EOrderError steht dahinter.
-    /// </summary>
-    [Test]
-    procedure S13TodayAComponentIsPreselectedAfterRaise;
     /// <summary>Bei EArg ist EArgumentException vorgewählt; Enter setzt "EArgumentException.Create('')" ein.
     /// </summary>
     [Test]
@@ -260,15 +250,10 @@ type
     procedure S13ExceptIsPreselectedForEx;
     /// <summary>Nach "on E: " zeigt die Liste nur Exception-Klassen.</summary>
     [Test]
-    [Ignore(cFindingComponentSelected)]
     procedure S13HandlerListShowsOnlyExceptionClasses;
     /// <summary>Nach "on E: " ist EConvertError vorgewählt, das StrToInt im try-Block auslöst.</summary>
     [Test]
-    [Ignore(cFindingComponentSelected)]
     procedure S13ClassFromTheTryBlockIsPreselected;
-    /// <summary>Heute: nach "on E: " ist btnSave vorgewählt, EConvertError steht dahinter.</summary>
-    [Test]
-    procedure S13TodayAComponentIsPreselectedAfterOnE;
     /// <summary>Im Zweig ist nach "E." bei Me Message vorgewählt.</summary>
     [Test]
     [Ignore(cFindingHandlerVariableUnknown)]
@@ -298,11 +283,11 @@ type
     procedure S14StringIsPreselectedForTheKey;
     /// <summary>Rechts von "L := " ist bei T der Typ der Variablen TList vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingComponentSelected)]
+    [Ignore(cFindingListTypeNotSelected)]
     procedure S14ListTypeIsPreselectedAfterTheAssignment;
-    /// <summary>Heute: rechts von "L := " ist bei T btnSave vorgewählt, TList steht an zehnter Stelle.</summary>
+    /// <summary>Heute: rechts von "L := " ist bei T Tag vorgewählt, TList steht an neunter Stelle.</summary>
     [Test]
-    procedure S14TodayAComponentIsPreselectedAfterTheAssignment;
+    procedure S14TodayTagIsPreselectedAfterTheAssignment;
     /// <summary>Nach "TList<Integer>." ist bei Cr Create vorgewählt.</summary>
     [Test]
     procedure S14CreateIsPreselectedBehindTheGenericType;
@@ -884,14 +869,6 @@ begin
   Assert.AreEqual('same', FCommitted.InheritedMatch, 'gleiche Parameter');
 end;
 
-procedure TDpccTypingSituations3Tests.S11TodayAComponentIsPreselectedAfterInherited;
-begin
-  Open(TSituation3Server.InCreate(cS11Inherited));
-  Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
-  Assert.AreEqual('btnSave', FView.SelectedName, State);
-  Assert.AreEqual(1, FView.PlaceOf('Create(AOwner)'), 'Create(AOwner) an zweiter Stelle; ' + State);
-end;
-
 procedure TDpccTypingSituations3Tests.S11InheritedCallIsPreselectedForCr;
 begin
   AcceptsSelected(TSituation3Server.InCreate(cS11InheritedCr), 'Create(AOwner)');
@@ -1010,18 +987,6 @@ begin
   Assert.AreEqual('EOrderError', FView.SelectedName, State);
 end;
 
-procedure TDpccTypingSituations3Tests.S13TodayAComponentIsPreselectedAfterRaise;
-begin
-  Open(TSituation3Server.InBody(cS13Raise));
-  Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
-  Assert.AreEqual('btnSave', FView.SelectedName, State);
-  Assert.AreEqual('btnSave', FirstOf(cNoExceptions), 'einzige andere; ' + State);
-  Assert.AreEqual(1, FView.PlaceOf('EOrderError'), 'EOrderError an zweiter Stelle; ' + State);
-  Open(TSituation3Server.InBody(cS13RaiseE));
-  Assert.AreEqual('btnSave', FView.SelectedName, 'bei "raise E"; ' + State);
-  Assert.AreEqual(1, FView.PlaceOf('EOrderError'), 'EOrderError an zweiter Stelle; ' + State);
-end;
-
 procedure TDpccTypingSituations3Tests.S13EnterInsertsCreateWithTheMessage;
 begin
   AcceptsSelected(TSituation3Server.InBody(cS13RaiseEArg), 'EArgumentException');
@@ -1064,15 +1029,6 @@ begin
   Open(TSituation3Server.InBody(cS13Handler));
   Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
   Assert.AreEqual('EConvertError', FView.SelectedName, State);
-end;
-
-procedure TDpccTypingSituations3Tests.S13TodayAComponentIsPreselectedAfterOnE;
-begin
-  Open(TSituation3Server.InBody(cS13Handler));
-  Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
-  Assert.AreEqual('btnSave', FView.SelectedName, State);
-  Assert.AreEqual('btnSave', FirstOf(cNoExceptions), 'einzige andere; ' + State);
-  Assert.AreEqual(1, FView.PlaceOf('EConvertError'), 'EConvertError an zweiter Stelle; ' + State);
 end;
 
 procedure TDpccTypingSituations3Tests.S13MessageIsPreselectedForMe;
@@ -1131,12 +1087,12 @@ begin
   Selects(TSituation3Server.InBody(cS14AssignT), 'TList');
 end;
 
-procedure TDpccTypingSituations3Tests.S14TodayAComponentIsPreselectedAfterTheAssignment;
+procedure TDpccTypingSituations3Tests.S14TodayTagIsPreselectedAfterTheAssignment;
 begin
   Open(TSituation3Server.InBody(cS14AssignT));
   Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
-  Assert.AreEqual('btnSave', FView.SelectedName, State);
-  Assert.AreEqual(9, FView.PlaceOf('TList'), 'TList an zehnter Stelle; ' + State);
+  Assert.AreEqual('Tag', FView.SelectedName, State);
+  Assert.AreEqual(8, FView.PlaceOf('TList'), 'TList an neunter Stelle; ' + State);
 end;
 
 procedure TDpccTypingSituations3Tests.S14CreateIsPreselectedBehindTheGenericType;

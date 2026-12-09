@@ -381,7 +381,7 @@ Ce qui apparaît dépend de l'endroit. Le serveur examine les cas dans un ordre 
 | dans une autre chaîne | rien |
 | dans un commentaire `///` dont les paramètres ne correspondent plus | « Synchronize parameters » (synchroniser les paramètres) |
 | dans un commentaire `///` après `<` et `</`, dans `name="…"` et `cref="…"` | balises XMLDoc, noms de paramètres et renvois (voir ci-dessous) |
-| dans l'unité d'une fiche | composants de la fiche, dans un groupe à part « Form … » (fiche …) |
+| dans l'unité d'une fiche | composants de la fiche comme des champs ordinaires de la classe, avec la marque « form … » (fiche …) : en tête seulement si leur nom commence par la saisie, jamais devant les mots-clés, les valeurs du type attendu ou les classes d'exception ; dès deux lettres aussi par leur type (« button » trouve `btnSave: TButton`), alors derrière les correspondances de nom |
 | `Sender.` dans un gestionnaire d'événement | membres du type commun des composants auxquels la méthode est affectée dans la fiche |
 | dans `FieldByName('…')`, `FindField('…')`, `ParamByName('…')` | noms de champs ou de paramètres de l'ensemble de données |
 | nom déclaré dans plusieurs unités | la variante que choisit le compilateur d'abord, avec « active », les autres avec leur unité |

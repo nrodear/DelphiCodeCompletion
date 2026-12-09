@@ -40,8 +40,23 @@ type
     procedure TemplatesBetweenValidEntriesAndImports;
     [Test]
     procedure PostfixAfterMembers;
+    /// <summary>Komponenten aus dem Formular (#455) zählen wie gewöhnliche Felder: vorn nur, wenn ihr Name mit dem
+    /// Getippten beginnt; ein Treffer mitten im Namen steht hinter Schlüsselwörtern und Namen, die so beginnen.
+    /// Keine Gruppe, keine Überschrift.</summary>
     [Test]
-    procedure FormComponentsComeFirst;
+    procedure FormComponentLeadsOnlyWithItsNameStart;
+    /// <summary>Ohne Getipptes führt eine Komponente nicht: lokale Namen und Parameter davor, ebenso die Werte und
+    /// Einträge des erwarteten Typs.</summary>
+    [Test]
+    procedure FormComponentNeverLeadsWithoutTypedText;
+    /// <summary>Am Anfang einer Deklaration bleibt das Schlüsselwort vorgewählt (Preselect), auch vor einer
+    /// Komponente, deren Name mit dem Getippten beginnt.</summary>
+    [Test]
+    procedure FormComponentStaysBehindThePreselectedKeyword;
+    /// <summary>Passt eine Komponente nur über ihren Typ ("button" → btnSave: TButton), bleibt sie in der Liste,
+    /// hinter den Namenstreffern; sie trägt die Marke „Formular frmOrders“ statt „Feld“.</summary>
+    [Test]
+    procedure FormComponentByTypeStaysInTheListWithItsMark;
     [Test]
     procedure SenderItemsGetHeaderAndTag;
     [Test]
@@ -570,29 +585,101 @@ begin
   Assert.AreEqual('#,Capacity,Clear,#,Count', Names(Items, TDpccRanking.Order(Items, 'C', Options)));
   Assert.AreEqual('#,Count', Names(Items, TDpccRanking.Order(Items, 'Cou', Options)));
 end;
-procedure TDpccRankingTests.FormComponentsComeFirst;
+/// <summary>Komponente AName des Formulars frmOrders (#455): Feld der eigenen Klasse mit der Marke Form.</summary>
+function Component(const AName: string; ARank: Integer): TDpccCompletionItem;
+begin
+  Result := Used(AName, ARank, 3, TDpccItemKind.Field);
+  Result.Form := 'frmOrders';
+end;
+
+procedure TDpccRankingTests.FormComponentLeadsOnlyWithItsNameStart;
+var
+  Items: TDpccCompletionItems;
+  Order: string;
+begin
+  // "i": edtFilter trägt i nur mitten im Namen; die lokale Variable und die Namen, die mit i beginnen, davor.
+  Items := [Component('edtFilter', 0), Used('i', 1, 1, TDpccItemKind.Variable),
+    Used('Inc', 2, 5, TDpccItemKind.Procedure_), Used('IntToStr', 3, 5, TDpccItemKind.Function_)];
+  Assert.AreEqual('i,Inc,IntToStr,edtFilter', Names(Items, TDpccRanking.Order(Items, 'i', TDpccRankOptions.Defaults)));
+  // "el": das Schlüsselwort else vor btnCancel, das el nur am Ende trägt.
+  Items := [Component('btnCancel', 0), Used('else', 1, 0, TDpccItemKind.Keyword)];
+  Assert.AreEqual('else,btnCancel', Names(Items, TDpccRanking.Order(Items, 'el', TDpccRankOptions.Defaults)));
+  // "ed": edtFilter beginnt so und steht vorn wie jedes Feld, vor Treffern mitten im Namen; keine Überschrift.
+  Items := [Used('TEdit', 0, 5, TDpccItemKind.Class_), Used('end', 1, 0, TDpccItemKind.Keyword),
+    Component('edtFilter', 2)];
+  Order := Names(Items, TDpccRanking.Order(Items, 'ed', TDpccRankOptions.Defaults));
+  Assert.IsTrue(Order.StartsWith('edtFilter,'), Order);
+  Assert.IsFalse(Order.Contains('#'), 'keine Überschrift: ' + Order);
+end;
+
+procedure TDpccRankingTests.FormComponentNeverLeadsWithoutTypedText;
+var
+  Items: TDpccCompletionItems;
+  Options: TDpccRankOptions;
+  Order: string;
+begin
+  // Ohne Getipptes: lokal vor Parameter vor Feld (#488); die Komponente ist ein Feld wie Count.
+  Options := TDpccRankOptions.Defaults;
+  Items := [Component('edtFilter', 0), Used('Count', 1, 3, TDpccItemKind.Field), Used('Sender', 2, 2,
+    TDpccItemKind.Variable), Used('i', 3, 1, TDpccItemKind.Variable)];
+  Order := Names(Items, TDpccRanking.Order(Items, '', Options));
+  Assert.IsTrue(Order.StartsWith('i,Sender,'), Order);
+  Assert.IsFalse(Order.Contains('#'), 'keine Überschrift: ' + Order);
+  // Erwarteter Typ: der Wert der Aufzählung und das passende Feld vor der Komponente, die nicht passt.
+  Items := [Component('edtFilter', 0), Used('Align', 1, 3, TDpccItemKind.Property_),
+    Used('alClient', 2, 5, TDpccItemKind.EnumMember)];
+  Items[0].ExpectedType := 'TAlign';
+  Items[1].ExpectedType := 'TAlign';
+  Items[1].Fits := True;
+  Items[2].ExpectedType := 'TAlign';
+  Items[2].Fits := True;
+  Items[2].Ordinal := 1;
+  Assert.AreEqual('#,alClient,Align,#,edtFilter', Names(Items, TDpccRanking.Order(Items, '', Options)));
+end;
+
+procedure TDpccRankingTests.FormComponentStaysBehindThePreselectedKeyword;
+var
+  Items: TDpccCompletionItems;
+begin
+  // "b" am Anfang einer Deklaration: begin trägt Preselect und steht vor btnOk, obwohl dessen Name so beginnt.
+  Items := [Component('btnOk', 0), Used('begin', 1, 0, TDpccItemKind.Keyword)];
+  Items[1].Preselect := True;
+  Assert.AreEqual('begin,btnOk', Names(Items, TDpccRanking.Order(Items, 'b', TDpccRankOptions.Defaults)));
+  // Ohne Preselect (in einer Anweisung) zählt der Bereich: das Feld vor dem Schlüsselwort.
+  Items[1].Preselect := False;
+  Assert.AreEqual('btnOk,begin', Names(Items, TDpccRanking.Order(Items, 'b', TDpccRankOptions.Defaults)));
+end;
+
+procedure TDpccRankingTests.FormComponentByTypeStaysInTheListWithItsMark;
 var
   Json: TJSONObject;
   Items: TDpccCompletionItems;
-  Options: TDpccRankOptions;
+  Tag: TDpccTag;
+  Marked, Field: Boolean;
 begin
-  // Komponenten aus dem Formular (#455): eigene Gruppe vor allem anderen, Typtreffer hinter Namenstreffern.
-  Json := TJSONObject.ParseJSONValue('{"label":"btnSave","kind":5,"detail":"TButton","data":{"form":"frmMain",' +
+  Json := TJSONObject.ParseJSONValue('{"label":"btnSave","kind":5,"detail":"TButton","data":{"form":"frmOrders",' +
     '"byType":true,"scope":3}}') as TJSONObject;
   try
     Items := [Member('TButton', '', 0, 0, TDpccItemKind.Class_), TDpccServerCompletionProvider.ItemFromLsp(Json, 1),
-      Member('btnButtonLeiste', '', 0, 2)];
+      Component('btnButtonLeiste', 2)];
   finally
     Json.Free;
   end;
-  Assert.AreEqual('frmMain', Items[1].Form);
+  Assert.AreEqual('frmOrders', Items[1].Form);
   Assert.IsTrue(Items[1].ByType);
-  Items[2].Form := 'frmMain';
-  Options := TDpccRankOptions.Defaults;
-  Assert.AreEqual('#,btnButtonLeiste,btnSave,#,TButton', Names(Items, TDpccRanking.Order(Items, 'button', Options)));
-  // Ohne Formulareinträge keine Überschrift.
-  Items := Copy(Items, 0, 1);
-  Assert.AreEqual('TButton', Names(Items, TDpccRanking.Order(Items, 'button', Options)));
+  // Der Typtreffer bleibt sichtbar, hinter beiden Namenstreffern; keine Gruppe, keine Überschrift.
+  Assert.AreEqual('btnButtonLeiste,TButton,btnSave', Names(Items, TDpccRanking.Order(Items, 'button',
+    TDpccRankOptions.Defaults)));
+  // Die Marke nennt das Formular statt „Feld“.
+  Marked := False;
+  Field := False;
+  for Tag in TDpccItemPresentation.Tags(Items[1]) do
+  begin
+    Marked := Marked or Tag.Text.EndsWith('frmOrders');
+    Field := Field or SameText(Tag.Text, 'Feld') or SameText(Tag.Text, 'field');
+  end;
+  Assert.IsTrue(Marked, 'Marke mit dem Formular');
+  Assert.IsFalse(Field, 'keine Marke Feld');
 end;
 
 procedure TDpccRankingTests.VariantFieldsGetBranchTag;

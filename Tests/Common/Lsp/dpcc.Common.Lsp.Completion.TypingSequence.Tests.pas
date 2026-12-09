@@ -16,8 +16,7 @@
 // Einträgen.
 // Dazu der gemeldete Text ("ReportedText…"): dieselbe Zuweisung mit zwei Leerzeichen Einzug und Leerzeichen um
 // ":=", in der unfertigen und in der fertigen Methode, ohne und mit Formulardatei neben der Unit. Mit Formulardatei
-// stellt der Server die Komponenten als Gruppe (data.form) voran; wo Werte des erwarteten Typs vorn stehen, tut er
-// das nicht.
+// markiert der Server die Komponenten (data.form), stellt sie aber nicht voran: Sie zählen wie gewöhnliche Felder.
 // Der gemeldete Punkt ("ReportedDot…"): "  test." im Rumpf, darüber im var-Abschnitt eine unfertige Deklaration
 // (Syntaxfehler). Die Vorlage var ersetzt nur den Ausdruck vor dem Punkt, nichts trägt preselect, und Member stehen
 // vor den Vorlagen.
@@ -237,19 +236,20 @@ type
     /// unfertigen Methode wie in der fertigen (darunter eine weitere Anweisung und "end;").</summary>
     [Test]
     procedure ReportedTextFalseAndTrueLead;
-    /// <summary>Erst die Formulardatei neben der Unit bringt die Komponenten als Gruppe (data.form) vor die Liste;
-    /// ohne sie sind es gewöhnliche Felder der Klasse.</summary>
+    /// <summary>Erst die Formulardatei neben der Unit markiert die Komponenten (data.form); sie stehen je einmal in
+    /// der Liste, wie gewöhnliche Felder hinter der lokalen Variable.</summary>
     [Test]
-    procedure FormFileBringsTheComponentsAsAGroup;
+    procedure FormFileMarksTheComponentsAsFields;
     /// <summary>Der gemeldete Text in einer Unit mit Formulardatei: False und True vorn; die Komponenten stehen
-    /// nicht als Gruppe davor, sondern als gewöhnliche Felder hinter allem, was zu Boolean passt. Ebenso mit
-    /// Buchstaben und bei einer Aufzählung.</summary>
+    /// nicht davor, sondern als gewöhnliche Felder hinter allem, was zu Boolean passt. Ebenso mit Buchstaben und
+    /// bei einer Aufzählung.</summary>
     [Test]
     procedure ReportedTextInAFormUnitTheValuesLeadBeforeTheComponents;
-    /// <summary>Heute, Grenze der Regel: Hat die Stelle keine eigenen Werte (Integer) oder beginnt keiner mit dem
-    /// Getippten, steht die Gruppe der Komponenten wie bisher vor den passenden Einträgen.</summary>
+    /// <summary>Regel vom 9.12.2026: Komponenten zählen wie gewöhnliche Felder. Ohne eigene Werte der Stelle
+    /// (Integer) stehen sie hinter den passenden Variablen; beginnt ihr Name mit dem Getippten, stehen sie vorn,
+    /// trägt nur die Mitte des Namens das Getippte, stehen Namen davor, die so beginnen.</summary>
     [Test]
-    procedure RuleTodayFormComponentsLeadWhereThePlaceHasNoValues;
+    procedure RuleFormComponentsCountAsFields;
 
     { Der gemeldete Punkt: "  test." unter einer unfertigen Deklaration im var-Abschnitt }
 
@@ -347,7 +347,7 @@ begin
   Result := (AItem <> nil) and (AItem.GetValue<Integer>('data.ordinal', 0) > 0);
 end;
 
-/// <summary>Formular, als dessen Komponente der Eintrag vorangestellt ist (data.form); '' sonst.</summary>
+/// <summary>Formular, zu dem der Eintrag als Komponente gehört (data.form); '' sonst.</summary>
 function FormOf(AItem: TJSONObject): string;
 begin
   Result := '';
@@ -359,7 +359,7 @@ end;
 
 /// <summary>labels der Einträge mit data.form in der Reihenfolge der Antwort, durch Leerzeichen getrennt; '' ohne.
 /// </summary>
-function FormGroup(AAnswer: TJSONObject): string;
+function FormMarked(AAnswer: TJSONObject): string;
 var
   mIndex: Integer;
 begin
@@ -369,6 +369,21 @@ begin
     if FormOf(AnswerItems(AAnswer).Items[mIndex] as TJSONObject) <> '' then
     begin
       Result := Trim(Result + ' ' + AnswerLabel(AAnswer, mIndex));
+    end;
+  end;
+end;
+
+/// <summary>Keiner der ersten ACount Einträge trägt data.form.</summary>
+function NoComponentAmongFirst(AAnswer: TJSONObject; ACount: Integer): Boolean;
+var
+  mIndex: Integer;
+begin
+  Result := True;
+  for mIndex := 0 to ACount - 1 do
+  begin
+    if (mIndex < AnswerCount(AAnswer)) and (FormOf(AnswerItems(AAnswer).Items[mIndex] as TJSONObject) <> '') then
+    begin
+      Result := False;
     end;
   end;
 end;
@@ -453,7 +468,8 @@ begin
     FServer.AddFormFile;
     Ask(cReportedBody);
     Ask(cReportedAssignment);
-    FormGroup(FAnswer);
+    FormMarked(FAnswer);
+    NoComponentAmongFirst(FAnswer, 2);
     BothValuesLead(FAnswer);
     FServer.Rest := '';
     Ask(cTypedIntegerAssignment);
@@ -1201,22 +1217,22 @@ begin
     AnswerHead(mAnswer, cShown));
 end;
 
-procedure TCompletionTypingSequenceTests.FormFileBringsTheComponentsAsAGroup;
+procedure TCompletionTypingSequenceTests.FormFileMarksTheComponentsAsFields;
 var
   mAnswer: TJSONObject;
 begin
   FServer.Rest := cMethodRest;
-  // Ohne Formulardatei (so fragen alle Tests der Abfolge): die Komponenten sind Felder der Klasse, keine Gruppe.
+  // Ohne Formulardatei (so fragen alle Tests der Abfolge): die Komponenten sind Felder der Klasse, ohne Marke.
   mAnswer := Ask(cReportedBody);
   Assert.IsNotNull(AnswerItem(mAnswer, 'edtSearch'), AnswerHead(mAnswer, cShown));
-  Assert.AreEqual('', FormGroup(mAnswer), 'ohne Formulardatei keine Gruppe');
-  // Mit Formulardatei: beide Komponenten in deren Reihenfolge als Gruppe, vor der lokalen Variable.
+  Assert.AreEqual('', FormMarked(mAnswer), 'ohne Formulardatei keine Marke');
+  // Mit Formulardatei: beide Komponenten je einmal und markiert, aber wie Felder hinter der lokalen Variable.
   FServer.AddFormFile;
   mAnswer := Ask(cReportedBody);
-  Assert.AreEqual('edtSearch btnRefresh', FormGroup(mAnswer), AnswerHead(mAnswer, cShown));
+  Assert.AreEqual('edtSearch btnRefresh', FormMarked(mAnswer), AnswerHead(mAnswer, cShown));
   Assert.AreEqual('frmOrders', FormOf(AnswerItem(mAnswer, 'edtSearch')));
-  Assert.IsTrue(AnswerIndexOf(mAnswer, 'btnRefresh') < AnswerIndexOf(mAnswer, 'test'),
-    'die Gruppe vor der lokalen Variable; ' + AnswerHead(mAnswer, cShown));
+  Assert.IsTrue(AnswerIndexOf(mAnswer, 'test') < AnswerIndexOf(mAnswer, 'edtSearch'),
+    'die lokale Variable vor den Komponenten; ' + AnswerHead(mAnswer, cShown));
 end;
 
 procedure TCompletionTypingSequenceTests.ReportedTextInAFormUnitTheValuesLeadBeforeTheComponents;
@@ -1232,8 +1248,8 @@ begin
   begin
     mAnswer := Ask(mPlace);
     Assert.IsTrue(BothValuesLead(mAnswer), Where(mPlace) + ': ' + AnswerHead(mAnswer, cShown));
-    // Die Komponenten bleiben in der Liste: ohne Gruppe, als Felder hinter allem, was zu Boolean passt.
-    Assert.AreEqual('', FormGroup(mAnswer), Where(mPlace) + ': keine Gruppe vor den Werten');
+    // Die Komponenten bleiben in der Liste, je einmal und markiert, als Felder hinter allem, was zu Boolean passt.
+    Assert.AreEqual('edtSearch btnRefresh', FormMarked(mAnswer), Where(mPlace) + ': ' + AnswerHead(mAnswer, cShown));
     Assert.IsNotNull(AnswerItem(mAnswer, 'edtSearch'), Where(mPlace) + ': edtSearch bleibt');
     Assert.IsNotNull(AnswerItem(mAnswer, 'btnRefresh'), Where(mPlace) + ': btnRefresh bleibt');
     Assert.IsTrue(AnswerIndexOf(mAnswer, 'edtSearch') > LastFitting(mAnswer),
@@ -1244,33 +1260,43 @@ begin
   // Mit Buchstaben: der Wert, der so beginnt, vorn.
   mAnswer := Ask(cReportedAssignment + 't');
   Assert.AreEqual('True', AnswerLabel(mAnswer, 0), AnswerHead(mAnswer, cShown));
-  Assert.AreEqual('', FormGroup(mAnswer), 'keine Gruppe bei "t"');
+  Assert.IsTrue(NoComponentAmongFirst(mAnswer, 2), 'keine Komponente vorn bei "t"; ' + AnswerHead(mAnswer, cShown));
   mAnswer := Ask(cReportedAssignment + 'f');
   Assert.AreEqual('False', AnswerLabel(mAnswer, 0), AnswerHead(mAnswer, cShown));
-  Assert.AreEqual('', FormGroup(mAnswer), 'keine Gruppe bei "f"');
+  Assert.IsTrue(NoComponentAmongFirst(mAnswer, 2), 'keine Komponente vorn bei "f"; ' + AnswerHead(mAnswer, cShown));
   // Aufzählung: ebenso die Werte vorn.
   mAnswer := Ask(cTypedEnumAssignment);
   Assert.AreEqual('tsPlain tsBold', Head(mAnswer, 2), AnswerHead(mAnswer, cShown));
-  Assert.AreEqual('', FormGroup(mAnswer), 'keine Gruppe vor den Werten der Aufzählung');
+  Assert.IsTrue(NoComponentAmongFirst(mAnswer, 2), 'keine Komponente vor den Werten der Aufzählung; ' +
+    AnswerHead(mAnswer, cShown));
 end;
 
-procedure TCompletionTypingSequenceTests.RuleTodayFormComponentsLeadWhereThePlaceHasNoValues;
+procedure TCompletionTypingSequenceTests.RuleFormComponentsCountAsFields;
 var
   mAnswer: TJSONObject;
 begin
   FServer.AddFormFile;
   FServer.Rest := cMethodRest;
-  // Integer hat keine eigenen Werte: die Gruppe steht vor der Zielvariable, obwohl keine Komponente passt.
+  // Integer hat keine eigenen Werte: die passenden Variablen vorn, die Komponenten markiert dahinter.
   mAnswer := Ask(cTypedIntegerAssignment);
-  Assert.AreEqual('edtSearch btnRefresh', FormGroup(mAnswer), AnswerHead(mAnswer, cShown));
+  Assert.AreEqual('edtSearch btnRefresh', FormMarked(mAnswer), AnswerHead(mAnswer, cShown));
   Assert.IsFalse(Fits(AnswerItem(mAnswer, 'edtSearch')), 'edtSearch passt nicht zu Integer');
   Assert.IsTrue(Fits(AnswerItem(mAnswer, 'count')), 'count passt');
-  Assert.IsTrue(AnswerIndexOf(mAnswer, 'btnRefresh') < AnswerIndexOf(mAnswer, 'count'),
-    'die Gruppe vor count; ' + AnswerHead(mAnswer, cShown));
-  // Boolean, aber weder False noch True beginnt mit "ed": keine Werte vorab, die Komponente kommt als Gruppe.
-  mAnswer := Ask(cReportedAssignment + 'ed');
+  Assert.IsTrue(AnswerIndexOf(mAnswer, 'count') < AnswerIndexOf(mAnswer, 'edtSearch'),
+    'count vor den Komponenten; ' + AnswerHead(mAnswer, cShown));
+  // Der Name beginnt mit dem Getippten: am Anfang einer Anweisung steht die Komponente vorn, mit ihrer Marke.
+  mAnswer := Ask(cReportedBody + 'ed');
+  Assert.AreEqual('edtSearch', AnswerLabel(mAnswer, 0), AnswerHead(mAnswer, cShown));
   Assert.AreEqual('frmOrders', FormOf(AnswerItem(mAnswer, 'edtSearch')), AnswerHead(mAnswer, cShown));
-  Assert.IsFalse(IsValue(AnswerItem(mAnswer, 'False')), 'False ist bei "ed" kein Wert der Stelle');
+  // Rechts von "test := " (Boolean) bleibt sie auch bei "ed" hinter allem, was zu Boolean passt.
+  mAnswer := Ask(cReportedAssignment + 'ed');
+  Assert.IsTrue(AnswerIndexOf(mAnswer, 'edtSearch') > LastFitting(mAnswer),
+    'edtSearch hinter den passenden Einträgen; ' + AnswerHead(mAnswer, cShown));
+  // Nur die Mitte des Namens trägt das Getippte: Self, das so beginnt, steht davor.
+  mAnswer := Ask(cReportedAssignment + 'se');
+  Assert.IsTrue((AnswerIndexOf(mAnswer, 'Self') >= 0) and
+    (AnswerIndexOf(mAnswer, 'Self') < AnswerIndexOf(mAnswer, 'edtSearch')),
+    'Self vor edtSearch bei "se"; ' + AnswerHead(mAnswer, cShown));
 end;
 
 { Der gemeldete Punkt }

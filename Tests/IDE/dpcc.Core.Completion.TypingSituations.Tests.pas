@@ -36,16 +36,11 @@ const
   cFindingPostfixInTheList =
     'Befund: nach "Ausdruck." am Anweisungsanfang zeigt die Liste hinter den Membern sechs Postfix-Vorlagen ' +
     '(tryf, ifa, notnil, nil, free, var); abschaltbar mit completion.postfixTemplates';
-  cFindingFormComponentsSelected =
-    'Befund: rechts von "edtName.Text := " ist die Komponente edtName vorgewählt; die Einträge, die zu string ' +
-    'passen, stehen hinter den vier Komponenten des Formulars';
   cFindingNoExpectedTypeAfterCall =
     'Befund: hinter dem Ergebnis eines Aufrufs steht AsString nicht vorn: nach dem Punkt ist Clear vorgewählt, ' +
     'bei As ist es AsFloat';
   cFindingDestructorOnType =
     'Befund: nach "TStringList." zeigt die Liste neben Create und ClassName auch den Destruktor Destroy';
-  cFindingEndNotSelected =
-    'Befund: bei "en" ist edtName vorgewählt, end steht an zweiter Stelle';
   cFindingPrefixHitsOfUnusedUnits =
     'Befund: bei "TS" stehen Typen aus nicht eingebundenen Units (TStrings, TSQLQuery, TStringList, ' +
     'TStringStream) vor gültigen Einträgen, die nur unscharf passen (ToString, IntToStr, TFormatSettings)';
@@ -193,12 +188,7 @@ type
     /// <summary>Erwartung: rechts von ":=" stehen die Einträge vorn, die zum Typ string der linken Seite passen.
     /// </summary>
     [Test]
-    [Ignore(cFindingFormComponentsSelected)]
     procedure S2AfterTheAssignmentFittingEntriesLead;
-    /// <summary>Heute: vorn die vier Komponenten des Formulars, edtName vorgewählt; dahinter die sechs passenden
-    /// Einträge.</summary>
-    [Test]
-    procedure S2TodayFormComponentsLeadAfterTheAssignment;
     /// <summary>FieldByName steht bei Fie in der Liste; Übernehmen setzt die Klammern dahinter.</summary>
     [Test]
     procedure S2AcceptingFieldByNameSetsParentheses;
@@ -293,12 +283,7 @@ type
     procedure S4FinallyIsPreselectedForFin;
     /// <summary>Erwartung: end ist bei en und end als Schlüsselwort vorgewählt.</summary>
     [Test]
-    [Ignore(cFindingEndNotSelected)]
     procedure S4EndIsPreselectedForEn;
-    /// <summary>Heute: bei en ist edtName vorgewählt, end steht dahinter; beim ganzen Wort ist end vorgewählt.
-    /// </summary>
-    [Test]
-    procedure S4TodayEdtNameIsPreselectedForEn;
     /// <summary>Mit Code-Vorlagen der IDE (hier Abschriften von try, trye, tryf) stehen die Vorlagen in der Liste,
     /// das Schlüsselwort try vor der gleichnamigen Vorlage; hinter einem Punkt gibt es keine Vorlagen.</summary>
     [Test]
@@ -1145,29 +1130,6 @@ begin
     mFirstOther, State]));
 end;
 
-procedure TDpccTypingSituationsTests.S2TodayFormComponentsLeadAfterTheAssignment;
-const
-  cToday = 'edtName btnLoad qryOrders qryOrdersID Caption ClassName ToString Format IntToStr Trim Count sl';
-  cComponents = 4;
-  cFitting = 6;
-var
-  mPlace: Integer;
-begin
-  OpenBody(cS2Assign);
-  Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
-  Assert.AreEqual(cToday, FView.Names(cShown), State);
-  Assert.AreEqual('edtName', FView.SelectedName, 'vorgewählt');
-  for mPlace := 0 to cComponents - 1 do
-  begin
-    Assert.IsFalse(FView.ItemAt(mPlace).Fits, FView.ItemAt(mPlace).Name + ': ohne Marke "passt"');
-  end;
-  for mPlace := cComponents to cComponents + cFitting - 1 do
-  begin
-    Assert.IsTrue(FView.ItemAt(mPlace).Fits, FView.ItemAt(mPlace).Name + ': passt zu string');
-  end;
-  Assert.IsFalse(FView.ItemAt(cComponents + cFitting).Fits, 'Count passt nicht zu string');
-end;
-
 procedure TDpccTypingSituationsTests.S2AcceptingFieldByNameSetsParentheses;
 var
   mItem: TDpccCompletionItem;
@@ -1456,17 +1418,6 @@ begin
   OpenBody(cS4En);
   Assert.IsTrue(KeywordSelected('end'), Where(cS4En) + State);
   Assert.AreEqual('end', AcceptedText(BodyLineOf(cS4En)), 'eingesetzter Text');
-  OpenBody(cS4End);
-  Assert.IsTrue(KeywordSelected('end'), Where(cS4End) + State);
-end;
-
-procedure TDpccTypingSituationsTests.S4TodayEdtNameIsPreselectedForEn;
-begin
-  OpenBody(cS4En);
-  Assert.IsTrue(FView.Shown, 'Liste offen; ' + State);
-  Assert.AreEqual('edtName end Enabled Sender', FView.Names(4), State);
-  Assert.AreEqual('edtName', FView.SelectedName, 'vorgewählt bei en');
-  Assert.AreEqual('edtName', AcceptedText(BodyLineOf(cS4En)), 'eingesetzter Text');
   OpenBody(cS4End);
   Assert.IsTrue(KeywordSelected('end'), Where(cS4End) + State);
 end;

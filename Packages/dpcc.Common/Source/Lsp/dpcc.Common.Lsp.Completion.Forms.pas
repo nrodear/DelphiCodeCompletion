@@ -46,8 +46,9 @@ type
     /// Formularklasse steht. Quelle ist das Formular über AForms, also der Stand im Designer, solange es offen
     /// ist. Je Komponente ein Feld mit ihrem Typ als Detail und Form = Formularname. Passt der Name nicht zum
     /// Getippten, aber der Typ (eigene Klasse beginnt damit ohne "T", oder ein Vorfahr heißt genau so), kommt
-    /// sie mit ByType. False ohne Formular oder außerhalb seiner Methoden; außerhalb von Routinen wird AForms
-    /// nicht gerufen.</summary>
+    /// sie mit ByType, aber nur, wo Felder gelten (nicht nach raise, in Attributen, an Typ- und
+    /// Deklarationsstellen). False ohne Formular oder außerhalb seiner Methoden; außerhalb von Routinen wird
+    /// AForms nicht gerufen.</summary>
     class function ComponentItems(ARequest: TCompletionRequest; const AForms: TCompletionFormFunc;
       out AItems: TArray<TCompletionItem>): Boolean; static;
     /// <summary>"Sender." in einem Ereignisbehandler mit "Sender: TObject" (#480), dessen Methode im Formular
@@ -342,6 +343,17 @@ begin
     ChainHas(AncestorChain(ARequest, AAncestors, ATypeName), APrefix));
 end;
 
+/// <summary>Gelten an der Stelle AContext Felder der Klasse? Nicht nach raise und "on E: " (#483), in Attributklammern
+/// (#465), an Typ- und Typargument-Stellen, in Deklarationen und an Stellen nur für Schlüsselwörter. Dort kommen auch
+/// keine Komponenten über ihren Typ dazu (#455: Komponenten zählen wie gewöhnliche Felder).</summary>
+function ValuePlace(const AContext: TCompletionContext): Boolean;
+begin
+  Result := (AContext.Filter = TCompletionFilter.Any) and not AContext.Exceptions and not AContext.Attribute and
+    not AContext.Generic and not AContext.DeclarationStart and
+    not (AContext.Place in [TCompletionPlace.Declaration, TCompletionPlace.ClassBody]) and
+    not TCompletionContexts.OnlyKeywords(AContext.Spot);
+end;
+
 /// <summary>Eintrag für AComponent des Formulars AForm.</summary>
 function ComponentItem(ARequest: TCompletionRequest; const AForm: TFormSnapshot;
   const AComponent: TFormSnapshotComponent; const APrefix: string; AByType: Boolean): TCompletionItem;
@@ -557,7 +569,8 @@ begin
     for mComponent in mForm.Components do
     begin
       mByType := MatchScore(mComponent.Name, mContext.Prefix, ARequest.Matching) = TFuzzyMatch.cNoMatch;
-      if not mByType or MatchesByType(ARequest, mAncestors, mComponent.TypeName, mContext.Prefix) then
+      if not mByType or ValuePlace(mContext) and
+        MatchesByType(ARequest, mAncestors, mComponent.TypeName, mContext.Prefix) then
       begin
         // Liste statt AItems := AItems + [...].
         mItems.Add(ComponentItem(ARequest, mForm, mComponent, mContext.Prefix, mByType));

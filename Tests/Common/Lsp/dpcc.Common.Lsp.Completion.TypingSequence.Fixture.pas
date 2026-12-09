@@ -14,7 +14,7 @@
 // TTypingSequenceServer fragt textDocument/completion über den Dispatcher wie der Editor: mit den Vorgaben nach der
 // Installation (Schlüsselwörter an, unscharfer Abgleich) und ohne RTL-Index, dafür mit zwei kleinen Units aus uses.
 // Zwei Dinge gibt es nur auf Wunsch, weil sie die Liste ändern: die Formulardatei neben der Unit
-// (TTypingSequenceServer.AddFormFile; ohne sie kennt die Liste keine Formular-Gruppe) und den Rest einer fertigen
+// (TTypingSequenceServer.AddFormFile; ohne sie trägt keine Komponente die Marke data.form) und den Rest einer fertigen
 // Methode unter der getippten Zeile (TTypingSequenceServer.Rest). Der gemeldete Text (cReportedAssignment) ist die
 // Abfolge mit zwei Leerzeichen Einzug im Rumpf und einem Leerzeichen vor ":=".
 // Der gemeldete Punkt (cReportedDot): unter dem var-Abschnitt steht eine unfertige zweite Deklaration ("myint" ohne

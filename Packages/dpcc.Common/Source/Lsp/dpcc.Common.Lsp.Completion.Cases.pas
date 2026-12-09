@@ -23,12 +23,16 @@ type
   TCompletionOutcome = (Next, Answered);
 
   /// <summary>Antwort im Aufbau (4.2 Schritt 5): Hinweise oben, vorab bestimmte Einträge
-  /// (Aufzählungswerte, Komponenten; bei Staffelung schon gesendet), die allgemeine Liste und der Schluss
+  /// (Aufzählungswerte; bei Staffelung schon gesendet), die allgemeine Liste und der Schluss
   /// (seit dem Rückbau R2 leer). Ein exklusiver Fall antwortet mit Exclusive allein.</summary>
   TCompletionAnswer = class
   public
     Hints: TArray<TCompletionItem>;
     Prefetched: TArray<TCompletionItem>;
+    /// <summary>Komponenten des Formulars an dieser Stelle (#455, TCompletionForms.ComponentItems): Sie stehen nicht
+    /// vorab, sondern als gewöhnliche Felder in der allgemeinen Liste und tragen dort nur die Marke Form. Die nur über
+    /// ihren Typ passenden (ByType) hängt die allgemeine Liste hinten an.</summary>
+    Components: TArray<TCompletionItem>;
     /// <summary>Zielvariable der Zuweisung, wenn Prefetched die Werte ihres Typs bringt
     /// (TCompletionValues.ExpectedValues): Die allgemeine Liste stellt sie hinter die übrigen passenden Einträge.
     /// '' sonst.</summary>
@@ -175,6 +179,72 @@ begin
   end;
 end;
 
+/// <summary>AItems mit der Marke Form an den Feldern der Klasse, die Komponenten des Formulars sind (#455): Name wie
+/// eine der AComponents, Feld der Klasse (Scope 3). Rang und Stelle bleiben die eines gewöhnlichen Felds.</summary>
+function WithFormMarks(const AItems, AComponents: TArray<TCompletionItem>): TArray<TCompletionItem>;
+var
+  mForms: TDictionary<string, string>;
+  mComponent: TCompletionItem;
+  mForm: string;
+  mIndex: Integer;
+begin
+  Result := AItems;
+  if (Length(AComponents) = 0) or (Length(AItems) = 0) then
+  begin
+    Exit;
+  end;
+  mForms := TDictionary<string, string>.Create;
+  try
+    for mComponent in AComponents do
+    begin
+      if not mComponent.ByType then
+      begin
+        mForms.AddOrSetValue(LowerCase(mComponent.Name), mComponent.Form);
+      end;
+    end;
+    Result := Copy(AItems);
+    for mIndex := 0 to High(Result) do
+    begin
+      if (Result[mIndex].Kind = cKindField) and (Result[mIndex].Scope = 3) and (Result[mIndex].Form = '') and
+        mForms.TryGetValue(LowerCase(Result[mIndex].Name), mForm) then
+      begin
+        Result[mIndex].Form := mForm;
+      end;
+    end;
+  finally
+    mForms.Free;
+  end;
+end;
+
+/// <summary>Komponenten aus AComponents, die AItems nicht hat, damit keine aus der Liste verschwindet: die nur über
+/// ihren Typ passenden ("button" findet btnSave: TButton; die allgemeine Liste bringt sie nicht, ihr Name passt ja
+/// nicht) und die nur in der Formulardatei stehenden (dort umbenannt, die Unit noch nicht). Letztere nur, wo AItems
+/// Felder des Formulars zeigt (eines trägt die Marke Form), nicht etwa nach "raise ".</summary>
+function MissingComponents(const AComponents, AItems: TArray<TCompletionItem>): TArray<TCompletionItem>;
+var
+  mComponent, mItem: TCompletionItem;
+  mFields: Boolean;
+begin
+  mFields := False;
+  for mItem in AItems do
+  begin
+    if mItem.Form <> '' then
+    begin
+      mFields := True;
+      Break;
+    end;
+  end;
+  Result := nil;
+  for mComponent in AComponents do
+  begin
+    if mComponent.ByType or mFields then
+    begin
+      Result := Result + [mComponent];
+    end;
+  end;
+  Result := WithoutNames(Result, AItems);
+end;
+
 /// <summary>AItems mit der Zielvariablen ATarget der Zuweisung hinter den übrigen passenden Einträgen (Fits) und
 /// als AssignTarget markiert: "Fertig := |" erwartet einen Wert, selten die Variable selbst. Sie bleibt in der
 /// Liste. Ohne ATarget und ohne passenden Eintrag dieses Namens unverändert.</summary>
@@ -265,7 +335,8 @@ begin
     begin
       AAnswer.Cancellation.ThrowIfCancellationRequested;
       // Die vorab bestimmten Einträge kamen schon (#448); die Zielvariable der Zuweisung hinter die passenden.
-      mItems := WithTargetLast(WithoutNames(AItems, AAnswer.Prefetched), AAnswer.Target);
+      mItems := WithTargetLast(WithFormMarks(WithoutNames(AItems, AAnswer.Prefetched), AAnswer.Components),
+        AAnswer.Target);
       if Length(mItems) > 0 then
       begin
         SendProgress(AAnswer, mItems);
@@ -523,18 +594,17 @@ begin
   end;
 end;
 
-/// <summary>Komponenten aus dem Formular (#455) wie die Aufzählungswerte vorab und vor der übrigen Liste. Nicht,
-/// wo EnumCase schon Werte des erwarteten Typs vorangestellt hat (Aufzählung; False und True nach ":="): Das Plugin
-/// zeigt die Formular-Gruppe vor allem anderen, also auch vor diesen Werten. Die Komponenten bleiben dort als
-/// gewöhnliche Felder in der allgemeinen Liste.</summary>
+/// <summary>Komponenten aus dem Formular (#455) zählen wie gewöhnliche Felder der Klasse (Entscheidung vom
+/// 9.12.2026): kein Vorrang, nichts vorab. Hier nur bestimmen, welche es an der Stelle gibt; die allgemeine Liste
+/// markiert ihre Felder (Form) und hängt die nur über den Typ passenden hinten an.</summary>
 function ComponentCase(ARequest: TCompletionRequest; AAnswer: TCompletionAnswer): TCompletionOutcome;
 var
   mItems: TArray<TCompletionItem>;
 begin
   Result := TCompletionOutcome.Next;
-  if (Length(AAnswer.Prefetched) = 0) and TCompletionForms.ComponentItems(ARequest, AAnswer.Forms, mItems) then
+  if TCompletionForms.ComponentItems(ARequest, AAnswer.Forms, mItems) then
   begin
-    AAnswer.Prefetched := AAnswer.Prefetched + mItems;
+    AAnswer.Components := mItems;
   end;
 end;
 
@@ -564,15 +634,18 @@ begin
 end;
 
 /// <summary>Die allgemeine Liste ohne die vorab bestimmten Namen, die Zielvariable einer Zuweisung hinter den
-/// übrigen passenden Einträgen (TCompletionAnswer.Target); Schlüsselwörter abschaltbar (#31, completion.keywords).
-/// </summary>
+/// übrigen passenden Einträgen (TCompletionAnswer.Target); Komponenten des Formulars als markierte Felder, die nur
+/// über den Typ passenden und die nur in der Formulardatei stehenden am Ende (#455); Schlüsselwörter abschaltbar
+/// (#31, completion.keywords).</summary>
 function ListCase(ARequest: TCompletionRequest; AAnswer: TCompletionAnswer): TCompletionOutcome;
 var
   mCollected: TCompletionItems;
 begin
   Result := TCompletionOutcome.Next;
   mCollected := TCompletionLists.Collect(ARequest, AAnswer.Postfix, AAnswer.Partial);
-  AAnswer.Body := WithTargetLast(WithoutNames(mCollected.Items, AAnswer.Prefetched), AAnswer.Target);
+  AAnswer.Body := WithTargetLast(WithFormMarks(WithoutNames(mCollected.Items, AAnswer.Prefetched),
+    AAnswer.Components), AAnswer.Target);
+  AAnswer.Body := AAnswer.Body + MissingComponents(AAnswer.Components, AAnswer.Body);
   if not ARequest.Settings.Keywords then
   begin
     AAnswer.Body := WithoutKeywords(AAnswer.Body);

@@ -32,13 +32,14 @@
 //     Ende, unter der Überschrift UnknownHeader („Name ist unbekannt“).
 //   - Hinweise „n Methoden von I fehlen“ (#466) passen immer und stehen ganz oben, auch mit Präfix; der
 //     Controller wählt sie nicht vor.
-//   - Komponenten aus dem Formular (#455) stehen als eigene Gruppe mit Überschrift („Formular frmMain“) vor allen
-//     übrigen Bezeichnern. Passt eine nur über ihren Typ ("button" → btnSave: TButton), hat der Server sie schon
-//     gefiltert; sie bleibt sichtbar und steht hinter den Namenstreffern.
+//   - Komponenten aus dem Formular (#455, Item.Form) zählen wie gewöhnliche Felder der Klasse (seit 9.12.2026):
+//     keine eigene Gruppe, kein Vorrang; vorn nur, wenn ihr Name mit dem Getippten beginnt. Passt eine nur über
+//     ihren Typ ("button" → btnSave: TButton), hat der Server sie schon gefiltert; sie bleibt sichtbar und steht
+//     hinter den Namenstreffern (Güte 0).
 //   - Sender mit Typumwandlung (#480): eine Überschrift „Sender ist TButton · btnSave, btnLoad“ über der Liste.
 //   - uses-Abschnitt (#469, Item.UsesGroup): Projekt-Units vor RTL/VCL vor Drittanbietern, je Gruppe eine
 //     Überschrift.
-//   - Favoriten (#458, Item.Favorite): vor allen anderen Gruppen, auch vor Hinweisen und Formularkomponenten,
+//   - Favoriten (#458, Item.Favorite): vor allen anderen Gruppen, auch vor Hinweisen,
 //     unabhängig von Lernen und Rang, aber nur, wenn sie zum getippten Präfix passen. Ohne Überschrift; die
 //     Gruppen danach beginnen wie am Anfang der Liste.
 //   - Typkonvertierung (#490): Ein Umwandlungseintrag (Conversion) steht direkt über seinem Original
@@ -482,7 +483,7 @@ type
     function Compare(A, B: Integer): Integer;
     function NeedsHeader(const AItem, APrevious: TDpccCompletionItem; AIsFirst: Boolean;
       const AState: TArrangeState): Boolean;
-    function FollowingHeader(const AItem, APrevious: TDpccCompletionItem; const AState: TArrangeState): Boolean;
+    function FollowingHeader(const AItem: TDpccCompletionItem; const AState: TArrangeState): Boolean;
     function Arrange(AFound: TList<Integer>): TArray<Integer>;
   public
     constructor Create(const AItems: TDpccCompletionItems; const APattern: string;
@@ -554,7 +555,7 @@ begin
   end;
 end;
 
-/// <summary>Art des Eintrags: Sichtbarkeit (K5), Favoriten, Hinweise, Formular, Angeheftetes, Aktionen, Postfix,
+/// <summary>Art des Eintrags: Sichtbarkeit (K5), Favoriten, Hinweise, Angeheftetes, Aktionen, Postfix,
 /// Verfügbarkeit.</summary>
 function TRanker.CompareKind(A, B: Integer): Integer;
 begin
@@ -569,14 +570,7 @@ begin
   begin
     Result := Ord(FItems[B].Hint) - Ord(FItems[A].Hint);
   end;
-  if Result = 0 then
-  begin
-    Result := Ord(FItems[B].Form <> '') - Ord(FItems[A].Form <> '');
-  end;
-  if (Result = 0) and (FItems[A].Form <> '') then
-  begin
-    Result := Ord(FItems[A].ByType) - Ord(FItems[B].ByType);
-  end;
+  // Komponenten aus dem Formular (#455) zählen wie gewöhnliche Felder: kein Vorrang über Form.
   if Result = 0 then
   begin
     Result := Ord(FItems[B].Pinned and FNoPattern) - Ord(FItems[A].Pinned and FNoPattern);
@@ -773,10 +767,6 @@ begin
   begin
     Result := AIsFirst or (APrevious.Unknown = '');
   end
-  else if AItem.Form <> '' then
-  begin
-    Result := AIsFirst or (APrevious.Form = '');
-  end
   // Sender (#480) und Typargumente (#450): eine Überschrift über der Liste.
   else if AIsFirst and ((AItem.Sender <> '') or (AItem.TypeParam <> '')) then
   begin
@@ -789,18 +779,13 @@ begin
   end
   else
   begin
-    Result := FollowingHeader(AItem, APrevious, AState);
+    Result := FollowingHeader(AItem, AState);
   end;
 end;
 
-function TRanker.FollowingHeader(const AItem, APrevious: TDpccCompletionItem; const AState: TArrangeState): Boolean;
+function TRanker.FollowingHeader(const AItem: TDpccCompletionItem; const AState: TArrangeState): Boolean;
 begin
-  // Nach der Formulargruppe eine Überschrift über dem Rest („Weitere“ bzw. die Gruppe zum erwarteten Typ).
-  if APrevious.Form <> '' then
-  begin
-    Result := True;
-  end
-  else if FAnyFits and (AItem.ExpectedType <> '') and not AItem.IsAction then
+  if FAnyFits and (AItem.ExpectedType <> '') and not AItem.IsAction then
   begin
     Result := GroupOf(AItem, FAnyFits) <> AState.Group;
   end

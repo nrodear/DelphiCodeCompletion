@@ -120,7 +120,7 @@ uses
 type
   /// <summary>Benutzertexte dieser Unit (#1458).</summary>
   TPresentationText = (NeverReached, Before, CircularReference, Active, SameParameters, Overload, PropertyText,
-    Field, From, Hides, Local, Parameter, Only, Branch, AsText, Recent, Frequent);
+    Field, From, Hides, Local, Parameter, Only, Branch, AsText, Recent, Frequent, FormOf);
 {$SCOPEDENUMS OFF}
 
 const
@@ -141,7 +141,8 @@ const
      'Zweig ',
      'als ',
      'zuletzt',
-     'häufig'),
+     'häufig',
+     'Formular '),
     ('never reached: ',
      ' before',
      'circular reference',
@@ -158,7 +159,8 @@ const
      'branch ',
      'as ',
      'recent',
-     'frequent'));
+     'frequent',
+     'form '));
 
 /// <summary>Text AId in der Sprache der Oberfläche.</summary>
 function UiText(AId: TPresentationText): string;
@@ -616,12 +618,18 @@ begin
   end;
 end;
 
-/// <summary>Mitglied von Self (#488): Eigenschaft, Feld oder die Klasse, die die Methode deklariert.</summary>
+/// <summary>Mitglied von Self (#488): Eigenschaft, Feld (Komponente des Formulars: „Formular frmMain“, #455) oder
+/// die Klasse, die die Methode deklariert.</summary>
 procedure AddMemberTag(const AItem: TDpccCompletionItem; var ATags: TDpccTags);
 begin
   if AItem.Kind = TDpccItemKind.Property_ then
   begin
     AddTag(ATags, UiText(TPresentationText.PropertyText), TDpccTagKind.Neutral);
+  end
+  else if (AItem.Kind = TDpccItemKind.Field) and (AItem.Form <> '') then
+  begin
+    // Die Komponente zählt wie ein Feld (kein Vorrang, keine Gruppe); die Marke nennt nur ihre Herkunft.
+    AddTag(ATags, UiText(TPresentationText.FormOf) + AItem.Form, TDpccTagKind.Neutral);
   end
   else if AItem.Kind = TDpccItemKind.Field then
   begin

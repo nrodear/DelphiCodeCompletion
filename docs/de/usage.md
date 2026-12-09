@@ -364,7 +364,7 @@ antwortet.
 | in einer anderen Zeichenkette | nichts |
 | in einem `///`-Kommentar, dessen Parameter nicht mehr passen | „Parameter abgleichen“ |
 | in einem `///`-Kommentar nach `<` und `</`, in `name="…"` und `cref="…"` | XMLDoc-Tags, Parameternamen und Verweise (siehe unten) |
-| in der Unit eines Formulars | Komponenten des Formulars als eigene Gruppe „Formular …“ |
+| in der Unit eines Formulars | Komponenten des Formulars wie gewöhnliche Felder der Klasse, mit der Marke „Formular …“: vorn nur, wenn ihr Name mit dem Getippten beginnt, nie vor Schlüsselwörtern, Werten des erwarteten Typs oder Exception-Klassen; ab zwei Buchstaben auch über ihren Typ („button“ findet `btnSave: TButton`), dann hinter den Namenstreffern |
 | `Sender.` in einem Ereignisbehandler | Mitglieder des gemeinsamen Typs der Komponenten, denen die Methode im Formular zugewiesen ist |
 | in `FieldByName('…')`, `FindField('…')`, `ParamByName('…')` | Feld- bzw. Parameternamen der Datenmenge |
 | Name in mehreren Units deklariert | die Variante, die der Compiler wählt, zuerst mit „aktiv“, die übrigen mit ihrer Unit |

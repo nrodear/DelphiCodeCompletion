@@ -30,9 +30,6 @@ const
   cFindingPostfixAfterDot =
     'Befund: nach "Ausdruck." am Anweisungsanfang stehen hinter den Membern sechs Postfix-Vorlagen (tryf, ifa, ' +
     'notnil, nil, free, var); abschaltbar mit completion.postfixTemplates';
-  cFindingFormComponentsLead =
-    'Befund: rechts von "edtName.Text := " stehen die vier Komponenten des Formulars (edtName, btnLoad, ' +
-    'qryOrders, qryOrdersID) vor den Einträgen, die zu string passen';
   cFindingNoExpectedTypeAfterCall =
     'Befund: hinter dem Ergebnis eines Aufrufs (qryOrders.FieldByName(…).) kennt der Server den erwarteten Typ ' +
     'der Zuweisung nicht: AsString steht nicht vorn, kein Eintrag trägt data.expected oder data.fits';
@@ -46,7 +43,7 @@ const
   cFindingServerOrderFinally =
     'Befund: bei "fin" reiht der Server Finalize vor finally (das Plugin stellt finally nach vorn)';
   cFindingEndOrder =
-    'Befund: bei "en" stehen edtName und Enabled vor end';
+    'Befund: bei "en" steht Enabled vor end';
   cFindingFinallyOutsideTry =
     'Befund: finally wird auch außerhalb eines try-Blocks angeboten (erste Zeile des Rumpfs)';
   cFindingPrefixHitsOfUnusedUnits =
@@ -119,12 +116,7 @@ type
     /// <summary>Erwartung: rechts von ":=" stehen die Einträge, die zum Typ string der linken Seite passen, vor
     /// allen anderen.</summary>
     [Test]
-    [Ignore(cFindingFormComponentsLead)]
     procedure S2AfterTheAssignmentFittingEntriesLead;
-    /// <summary>Heute: vorn die vier Komponenten des Formulars ohne Marke, dann die sechs passenden Einträge, dann
-    /// der Rest.</summary>
-    [Test]
-    procedure S2TodayFormComponentsPrecedeTheFittingEntries;
     /// <summary>Hinter "qryOrders." rechts von ":=" stehen die Member vorn, die zu string passen.</summary>
     [Test]
     procedure S2FittingMembersLeadBehindTheDot;
@@ -283,7 +275,8 @@ type
     [Test]
     [Ignore(cFindingEndOrder)]
     procedure S4EndLeadsForEn;
-    /// <summary>Heute: edtName und Enabled stehen vor end; erst beim ganzen Wort steht end vorn.</summary>
+    /// <summary>Heute: Enabled steht vor end, die Komponente edtName dahinter; erst beim ganzen Wort steht end
+    /// vorn.</summary>
     [Test]
     procedure S4TodayIdentifiersPrecedeEndForEn;
     /// <summary>Erwartung: finally gehört nur in einen try-Block; in der ersten Zeile des Rumpfs wird es nicht
@@ -998,34 +991,6 @@ begin
     WhereBody(cS2Assign), LastFitting(mReply), FirstUnfitting(mReply), ReplyHead(mReply, cShown)]));
 end;
 
-procedure TCompletionTypingSituationsTests.S2TodayFormComponentsPrecedeTheFittingEntries;
-const
-  cToday = 'edtName btnLoad qryOrders qryOrdersID Caption ClassName ToString Format IntToStr Trim Count sl';
-  cComponents = 4;
-  cFitting = 6;
-var
-  mReply: TJSONObject;
-  mIndex: Integer;
-begin
-  mReply := AskBody(cS2Assign);
-  Assert.AreEqual(cToday, ReplyNames(mReply, cShown), WhereBody(cS2Assign));
-  for mIndex := 0 to cComponents - 1 do
-  begin
-    Assert.AreEqual('frmOrders', TextOf(ItemAt(mReply, mIndex), 'data.form'),
-      ReplyLabel(mReply, mIndex) + ': Komponente des Formulars');
-    Assert.AreEqual('', TextOf(ItemAt(mReply, mIndex), 'data.expected'),
-      ReplyLabel(mReply, mIndex) + ': ohne erwarteten Typ');
-    Assert.IsFalse(Fits(ItemAt(mReply, mIndex)), ReplyLabel(mReply, mIndex) + ': ohne Marke "passt"');
-  end;
-  for mIndex := cComponents to cComponents + cFitting - 1 do
-  begin
-    Assert.AreEqual('string', TextOf(ItemAt(mReply, mIndex), 'data.expected'),
-      ReplyLabel(mReply, mIndex) + ': erwarteter Typ');
-    Assert.IsTrue(Fits(ItemAt(mReply, mIndex)), ReplyLabel(mReply, mIndex) + ': passt zu string');
-  end;
-  Assert.AreEqual(cComponents + cFitting - 1, LastFitting(mReply), 'dahinter passt kein Eintrag mehr');
-end;
-
 procedure TCompletionTypingSituationsTests.S2FittingMembersLeadBehindTheDot;
 var
   mReply: TJSONObject;
@@ -1563,7 +1528,7 @@ var
   mReply: TJSONObject;
 begin
   mReply := AskBody(cS4En);
-  Assert.AreEqual('edtName Enabled end Sender', ReplyNames(mReply, 4), WhereBody(cS4En));
+  Assert.AreEqual('Enabled end edtName Sender', ReplyNames(mReply, 4), WhereBody(cS4En));
   Assert.IsFalse(Flag(ReplyItem(mReply, 'end'), 'preselect'), 'der Server wählt end nicht vor');
   mReply := AskBody(cS4End);
   Assert.AreEqual('end Sender Append Extended Extended80', ReplyNames(mReply, MaxInt), WhereBody(cS4End));
