@@ -18,6 +18,9 @@ type
     /// <summary>Dateien zu APattern (relativ zu FRoot) über TSqlSchemaFileAccess.Disk, ohne FRoot, mit Komma.
     /// </summary>
     function ListOf(const APattern: string): string;
+    /// <summary>Wie ListOf über TSqlSchemaFileAccess.Disk.ListUntil; AGoOn antwortet ALimit-mal True, danach
+    /// False. ACalls: Zahl der Fragen.</summary>
+    function ListUntilOf(const APattern: string; ALimit: Integer; out ACalls: Integer): string;
   public
     /// <summary>Einmal echt laden: Was die RTL beim ersten Lesen und Zerlegen einmalig anlegt, zählt sonst
     /// als Leck des ersten Tests.</summary>
@@ -43,6 +46,21 @@ type
     /// <summary>Relatives Muster mit "/" gegen die Wurzel; das Schema enthält die Tabellen aller Ebenen.</summary>
     [Test]
     procedure SchemaLoadsFromAllLevels;
+    /// <summary>Hat das Auflisten die ganze Zeit des Ladelaufs gebraucht, liest Load die gefundenen Dateien
+    /// trotzdem (eigener Anteil fürs Lesen) statt ein leeres Schema abzulegen.</summary>
+    [Test]
+    procedure SlowListingStillReads;
+    /// <summary>"**" fragt vor jedem Ordner, ob es weitergehen soll; nach False bleiben die bis dahin gefundenen
+    /// Dateien, ohne weitere Fragen.</summary>
+    [Test]
+    procedure DeepListingStopsWhenAsked;
+    /// <summary>Ein Auflisten ohne Ende hört nach cMaxSchemaListMs auf; die bis dahin gefundenen Dateien liest
+    /// Load.</summary>
+    [Test]
+    procedure ListingStopsAtHalfAndReads;
+    /// <summary>Free während eines langen Auflistens wartet nicht auf dessen Zeitgrenze.</summary>
+    [Test]
+    procedure FreeStopsListing;
   end;
 
 implementation
@@ -51,6 +69,7 @@ uses
   System.SysUtils,
   System.Classes,
   System.IOUtils,
+  System.Diagnostics,
   dpcc.Common.Editing.SqlSchema,
   dpcc.Common.Editing.SqlSchemaFiles;
 
@@ -120,6 +139,30 @@ begin
   end;
 end;
 
+function TSqlSchemaDeepFolderTests.ListUntilOf(const APattern: string; ALimit: Integer; out ACalls: Integer): string;
+var
+  mFile, mPrefix: string;
+  mCalls: Integer;
+begin
+  Result := '';
+  mCalls := 0;
+  mPrefix := IncludeTrailingPathDelimiter(FRoot);
+  for mFile in TSqlSchemaFileAccess.Disk.ListUntil(TSqlSchemaFiles.Resolve([APattern], FRoot)[0],
+    function: Boolean
+    begin
+      Inc(mCalls);
+      Result := mCalls <= ALimit;
+    end) do
+  begin
+    if Result <> '' then
+    begin
+      Result := Result + ',';
+    end;
+    Result := Result + StringReplace(mFile, mPrefix, '', [rfIgnoreCase]);
+  end;
+  ACalls := mCalls;
+end;
+
 procedure TSqlSchemaDeepFolderTests.DeepFolderFindsAllLevels;
 begin
   Assert.AreEqual('db\a\artikel.sql,db\a\b\c\tief.sql,db\kunde.sql', ListOf('db\**\*.sql'));
@@ -176,6 +219,148 @@ begin
   finally
     mFiles.Free;
   end;
+end;
+
+procedure TSqlSchemaDeepFolderTests.SlowListingStillReads;
+var
+  mAccess: TSqlSchemaFileAccess;
+  mFiles: TSqlSchemaFiles;
+  mSchema: ISqlSchema;
+  mTable: TSqlTable;
+begin
+  // Wie ein Auflisten über sehr viele Ordner: Es dauert länger als der ganze Ladelauf.
+  mAccess.List :=
+    function(const APattern: string): TArray<string>
+    begin
+      Sleep(cMaxSchemaLoadMs + 200);
+      Result := ['C:\Schema\spaet.sql'];
+    end;
+  mAccess.Stamp :=
+    function(const AFileName: string; out AStamp: string; out ASize: Int64): Boolean
+    begin
+      AStamp := '1';
+      ASize := 40;
+      Result := True;
+    end;
+  mAccess.Read :=
+    function(const AFileName: string; out AText: string): Boolean
+    begin
+      AText := 'create table SPAET (ID integer);';
+      Result := True;
+    end;
+  mFiles := TSqlSchemaFiles.Create(mAccess);
+  try
+    mSchema := mFiles.Load(['C:\Schema\*.sql'], '');
+    Assert.IsNotNull(mSchema);
+    Assert.IsTrue(mSchema.TryTable('SPAET', mTable), 'gelistete Datei gelesen');
+    mSchema := nil;
+  finally
+    mFiles.Free;
+  end;
+end;
+
+procedure TSqlSchemaDeepFolderTests.DeepListingStopsWhenAsked;
+var
+  mCalls: Integer;
+begin
+  Assert.AreEqual('db\a\artikel.sql,db\a\b\c\tief.sql,db\kunde.sql', ListUntilOf('db\**\*.sql', MaxInt, mCalls));
+  // Vier Ordner (db, a, b, c): je eine Frage beim Sammeln der Ordner und beim Lesen ihrer Dateien.
+  Assert.AreEqual(8, mCalls, 'Fragen ohne Abbruch');
+  // Nein beim Sammeln der Ordner: keine Dateien (die Frage vor dem ersten Ordner bekommt auch Nein).
+  Assert.AreEqual('', ListUntilOf('db\**\*.sql', 0, mCalls), 'sofort aufhören');
+  Assert.AreEqual(2, mCalls);
+  Assert.AreEqual('', ListUntilOf('db\**\*.sql', 1, mCalls), 'Abbruch beim Sammeln');
+  Assert.AreEqual(3, mCalls);
+  // Ordner gesammelt, Dateien von db gelesen, vor a aufgehört: Was gefunden ist, bleibt.
+  Assert.AreEqual('db\kunde.sql', ListUntilOf('db\**\*.sql', 5, mCalls), 'Abbruch nach dem ersten Ordner');
+  Assert.AreEqual(6, mCalls, 'keine Frage nach False');
+end;
+
+/// <summary>Zugriff im Speicher: ListUntil liefert je Frage mit True eine weitere Datei (bis AGoOn False sagt),
+/// AStarted wird beim Beginn gesetzt; jede Datei enthält die Tabelle LISTE.</summary>
+function EndlessAccess(const AStarted: TProc): TSqlSchemaFileAccess;
+begin
+  Result.List := nil;
+  Result.ListUntil :=
+    function(const APattern: string; const AGoOn: TSqlSchemaGoOnFunc): TArray<string>
+    begin
+      Result := nil;
+      AStarted();
+      while AGoOn() do
+      begin
+        if Length(Result) < 3 then
+        begin
+          Result := Result + [Format('C:\Schema\liste%d.sql', [Length(Result)])];
+        end;
+        Sleep(5);
+      end;
+    end;
+  Result.Stamp :=
+    function(const AFileName: string; out AStamp: string; out ASize: Int64): Boolean
+    begin
+      AStamp := '1';
+      ASize := 40;
+      Result := True;
+    end;
+  Result.Read :=
+    function(const AFileName: string; out AText: string): Boolean
+    begin
+      AText := 'create table LISTE (ID integer);';
+      Result := True;
+    end;
+end;
+
+procedure TSqlSchemaDeepFolderTests.ListingStopsAtHalfAndReads;
+var
+  mFiles: TSqlSchemaFiles;
+  mSchema: ISqlSchema;
+  mTable: TSqlTable;
+  mWatch: TStopwatch;
+begin
+  mFiles := TSqlSchemaFiles.Create(EndlessAccess(
+    procedure
+    begin
+    end));
+  try
+    mWatch := TStopwatch.StartNew;
+    mSchema := mFiles.Load(['C:\Schema\*.sql'], '');
+    Assert.IsTrue(mWatch.ElapsedMilliseconds >= cMaxSchemaListMs, 'Auflisten bis zur Grenze');
+    Assert.IsTrue(mWatch.ElapsedMilliseconds < cMaxSchemaLoadMs, Format('nicht die ganze Zeit: %d ms',
+      [mWatch.ElapsedMilliseconds]));
+    Assert.IsTrue(mSchema.TryTable('LISTE', mTable), 'gefundene Dateien gelesen');
+    mSchema := nil;
+  finally
+    mFiles.Free;
+  end;
+end;
+
+procedure TSqlSchemaDeepFolderTests.FreeStopsListing;
+var
+  mFiles: TSqlSchemaFiles;
+  mStarted: Boolean;
+  mWatch: TStopwatch;
+begin
+  mStarted := False;
+  mFiles := TSqlSchemaFiles.Create(EndlessAccess(
+    procedure
+    begin
+      mStarted := True;
+    end));
+  try
+    // Erster Bedarf: Der Ladelauf beginnt im Hintergrund.
+    Assert.IsNull(mFiles.Current(['C:\Schema\*.sql'], ''));
+    mWatch := TStopwatch.StartNew;
+    while not mStarted and (mWatch.ElapsedMilliseconds < 2000) do
+    begin
+      Sleep(5);
+    end;
+    Assert.IsTrue(mStarted, 'Auflisten begonnen');
+  finally
+    mWatch := TStopwatch.StartNew;
+    mFiles.Free;
+  end;
+  Assert.IsTrue(mWatch.ElapsedMilliseconds < cMaxSchemaListMs div 2, Format('Free nach %d ms',
+    [mWatch.ElapsedMilliseconds]));
 end;
 
 initialization

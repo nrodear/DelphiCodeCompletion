@@ -527,6 +527,7 @@ source. dpcc loads the files in the background when they are first needed and af
 (modification time, size); until then it behaves as without the setting. Limits: 4 MB per file, 200 files, 3 seconds
 per load. A folder `**` (once per pattern) stands for the folder before it and all subfolders (`"db/**/*.sql"`); at
 most 2000 folders down to depth 16, without hidden folders (name starting with “.”), `__history` and `__recovery`.
+Searching for the files, `**` included, takes at most half of the 3 seconds; dpcc reads what it has found by then.
 
 ```json
 {

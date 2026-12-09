@@ -150,6 +150,11 @@ type
   end;
 
   TDataFieldNames = class
+  public const
+    /// <summary>Regex für das, was unmittelbar vor FieldByName und Co. ohne Datenmenge (im Rumpf von "with Q do")
+    /// steht: Zeilenanfang oder ein Zeichen, das weder Wortzeichen noch Punkt ist; Leerraum nur, wenn davor kein
+    /// Punkt steht ("Q2. FieldByName(" gehört zu Q2, wie bei CallAt).</summary>
+    cBareCallStart = '(?:^|[^\w.\s]|(?:^|[^.\s])\s+)';
   public
     /// <summary>Steht der Cursor (ACharacter Zeichen vor ihm, 0-basiert) im ersten Argument von FieldByName,
     /// FindField oder ParamByName an einer Datenmenge? "DM.qryOrders" setzt Owner; längere Ketten und ein
@@ -822,7 +827,7 @@ begin
   begin
     Exit(False);
   end;
-  mMatch := TRegEx.Match(Copy(ALine, 1, mOpen - 1), '(?:^|[^\w.])(' + cBarePrefix + ')' +
+  mMatch := TRegEx.Match(Copy(ALine, 1, mOpen - 1), cBareCallStart + '(' + cBarePrefix + ')' +
     '(FieldByName|FindField|ParamByName|FindParam)\s*\(\s*$', [roIgnoreCase]);
   Result := mMatch.Success and WithDataSet(AText, ALineIndex, mMatch.Groups[2].Index - 1, ACall.Owner,
     ACall.DataSet);
@@ -1435,18 +1440,20 @@ end;
 function MemberCall(const ALine: string; ACharacter: Integer; ABare: Boolean; out AMatch: TMatch;
   out ACall: TDataNameCall): Boolean;
 var
-  mChain: string;
+  mStart, mChain: string;
   mOpen, mLiteralOpen, mLiteralClose: Integer;
 begin
   ACall := Default(TDataNameCall);
   // Kette, Methode, ein einzelnes nicht leeres Literal, ")." und der getippte Anfang bis zum Cursor.
+  mStart := '(?:^|[^\w.])';
   mChain := '((?:\w+\s*\.\s*)*\w+)\s*\.\s*';
   if ABare then
   begin
+    mStart := TDataFieldNames.cBareCallStart;
     mChain := '(' + cBarePrefix + ')';
   end;
   AMatch := TRegEx.Match(Copy(ALine, 1, ACharacter),
-    '(?:^|[^\w.])' + mChain + '(FieldByName|FindField|ParamByName)\s*\(\s*''((?:[^'']|'''')+)''' +
+    mStart + mChain + '(FieldByName|FindField|ParamByName)\s*\(\s*''((?:[^'']|'''')+)''' +
     '\s*\)\s*\.\s*\w*$', [roIgnoreCase]);
   Result := AMatch.Success and (ABare or SplitDataSet(AMatch.Groups[1].Value, ACall.Owner, ACall.DataSet));
   if not Result then

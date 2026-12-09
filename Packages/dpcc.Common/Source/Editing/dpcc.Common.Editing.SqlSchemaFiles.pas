@@ -8,7 +8,9 @@
 // Gelesen wird nur eine Datei, deren Änderungszeit oder Größe sich geändert hat; die übrigen kommen aus dem
 // Zwischenspeicher. Technik wie beim Sichern der Nutzungsdaten im Index (TIndexService): ein Thread ohne
 // FreeOnTerminate, freigegeben beim nächsten Anstoß bzw. in Destroy nach WaitFor; immer nur einer zur Zeit.
-// Grenzen: cMaxSchemaFileBytes je Datei, cMaxSchemaFiles Dateien, cMaxSchemaLoadMs je Lauf.
+// Grenzen: cMaxSchemaFileBytes je Datei, cMaxSchemaFiles Dateien, cMaxSchemaLoadMs je Lauf. Davon darf das Auflisten
+// höchstens cMaxSchemaListMs brauchen (zwischen zwei Ordnern geprüft, ebenso das Herunterfahren); was bis dahin
+// gefunden ist, wird gelesen. Das Lesen bekommt den Rest, mindestens cMaxSchemaLoadMs - cMaxSchemaListMs.
 //
 // Muster: Pfade mit * und ? im Dateinamen (nicht in Ordnernamen), "/" oder "\", relativ zur Wurzel (Projektordner,
 // sonst Wurzel des Arbeitsbereichs, ohne beide der Arbeitsordner des Servers) oder absolut. Ein Ordner "**" (einmal
@@ -33,6 +35,9 @@ const
   cMaxSchemaFiles = 200;
   /// <summary>Gesamtzeit eines Ladelaufs; danach entfallen die übrigen Dateien bis zum nächsten Lauf.</summary>
   cMaxSchemaLoadMs = 3000;
+  /// <summary>Höchstens so viel von cMaxSchemaLoadMs darf das Auflisten der Dateien brauchen; der Rest bleibt dem
+  /// Lesen.</summary>
+  cMaxSchemaListMs = cMaxSchemaLoadMs div 2;
   /// <summary>Frühestens nach dieser Zeit prüft dpcc die Dateien erneut auf Änderungen.</summary>
   cSchemaRecheckMs = 3000;
   /// <summary>So viele Kombinationen aus Mustern und Wurzel (etwa mehrere Projekte) hält der Zwischenspeicher.
@@ -48,6 +53,12 @@ const
 type
   /// <summary>Dateien zu einem absoluten Muster, nach Namen geordnet; leer ohne Treffer.</summary>
   TSqlSchemaListFunc = reference to function(const APattern: string): TArray<string>;
+  /// <summary>Weiter auflisten? False, wenn die Zeit fürs Auflisten um ist oder dpcc herunterfährt.</summary>
+  TSqlSchemaGoOnFunc = reference to function: Boolean;
+  /// <summary>Wie TSqlSchemaListFunc; fragt zwischen zwei Ordnern AGoOn und liefert nach False die bis dahin
+  /// gefundenen Dateien.</summary>
+  TSqlSchemaListUntilFunc = reference to function(const APattern: string;
+    const AGoOn: TSqlSchemaGoOnFunc): TArray<string>;
   /// <summary>Änderungsstand (Zeit und Größe) als Text und Größe in Bytes; False, wenn die Datei fehlt.</summary>
   TSqlSchemaStampFunc = reference to function(const AFileName: string; out AStamp: string;
     out ASize: Int64): Boolean;
@@ -56,7 +67,10 @@ type
 
   /// <summary>Zugriff auf Dateien beim Laden; Tests setzen Dateien im Speicher.</summary>
   TSqlSchemaFileAccess = record
+    /// <summary>Ohne ListUntil; List von der Platte hört nach cMaxSchemaListMs auf.</summary>
     List: TSqlSchemaListFunc;
+    /// <summary>Gesetzt, nimmt Load diese statt List (Zeit und Herunterfahren zwischen Ordnern geprüft).</summary>
+    ListUntil: TSqlSchemaListUntilFunc;
     Stamp: TSqlSchemaStampFunc;
     Read: TSqlSchemaReadFunc;
     /// <summary>Von der Platte: Platzhalter nur im Dateinamen, dazu einmal "**" als Ordner, höchstens
@@ -88,7 +102,7 @@ type
     /// <summary>Großgeschriebener Pfad → Stand und Tabellen der Datei.</summary>
     FFiles: TDictionary<string, TFileEntry>;
     function Stopping: Boolean;
-    function ListFiles(const APatterns: TArray<string>; const AWatch: TStopwatch): TArray<string>;
+    function ListFiles(const APatterns: TArray<string>; const AGoOn: TSqlSchemaGoOnFunc): TArray<string>;
     function StartLoad(const APatterns: TArray<string>; const ARoot: string): TThread;
     procedure Publish(const AKey: string; const ASchema: ISqlSchema);
   public
@@ -125,7 +139,7 @@ begin
   Result := (Pos('*', AText) > 0) or (Pos('?', AText) > 0);
 end;
 
-function DiskList(const APattern: string): TArray<string>; forward;
+function DiskListUntil(const APattern: string; const AGoOn: TSqlSchemaGoOnFunc): TArray<string>; forward;
 
 function ByName(const AFiles: TArray<string>): TArray<string>;
 begin
@@ -191,20 +205,17 @@ begin
 end;
 
 /// <summary>ABase und seine Unterordner (Breite zuerst), höchstens cMaxSchemaFolders bis zur Tiefe
-/// cMaxSchemaDepth und innerhalb von cMaxSchemaLoadMs.</summary>
-function DeepFolders(const ABase: string): TArray<string>;
+/// cMaxSchemaDepth; vor jedem Ordner fragt es AGoOn und hört bei False auf.</summary>
+function DeepFolders(const ABase: string; const AGoOn: TSqlSchemaGoOnFunc): TArray<string>;
 var
   mDepths: TArray<Integer>;
   mIndex: Integer;
   mRecord: TSearchRec;
-  mWatch: TStopwatch;
 begin
   Result := [ABase];
   mDepths := [0];
   mIndex := 0;
-  mWatch := TStopwatch.StartNew;
-  while (mIndex < Length(Result)) and (Length(Result) < cMaxSchemaFolders) and
-    (mWatch.ElapsedMilliseconds <= cMaxSchemaLoadMs) do
+  while (mIndex < Length(Result)) and (Length(Result) < cMaxSchemaFolders) and AGoOn() do
   begin
     if (mDepths[mIndex] < cMaxSchemaDepth) and (FindFirst(Result[mIndex] + '*', faDirectory, mRecord) = 0) then
     begin
@@ -225,8 +236,8 @@ begin
 end;
 
 /// <summary>Dateien zu "Ordner\**\Rest": Rest in Ordner und allen Unterordnern, nach dem ganzen Pfad geordnet.
-/// </summary>
-function DeepList(const ABase, ARest: string): TArray<string>;
+/// Fragt vor jedem Ordner AGoOn; nach False bleiben die bis dahin gefundenen Dateien.</summary>
+function DeepList(const ABase, ARest: string; const AGoOn: TSqlSchemaGoOnFunc): TArray<string>;
 var
   mFolder, mFile: string;
 begin
@@ -236,9 +247,13 @@ begin
     Exit;
   end;
   try
-    for mFolder in DeepFolders(ABase) do
+    for mFolder in DeepFolders(ABase, AGoOn) do
     begin
-      for mFile in DiskList(mFolder + ARest) do
+      if not AGoOn() then
+      begin
+        Break;
+      end;
+      for mFile in DiskListUntil(mFolder + ARest, AGoOn) do
       begin
         Result := Result + [mFile];
       end;
@@ -258,7 +273,7 @@ begin
   end;
 end;
 
-function DiskList(const APattern: string): TArray<string>;
+function DiskListUntil(const APattern: string; const AGoOn: TSqlSchemaGoOnFunc): TArray<string>;
 var
   mFolder, mMask, mBase, mRest: string;
   mRecord: TSearchRec;
@@ -266,7 +281,7 @@ begin
   Result := nil;
   if SplitDeep(APattern, mBase, mRest) then
   begin
-    Exit(DeepList(mBase, mRest));
+    Exit(DeepList(mBase, mRest, AGoOn));
   end;
   mFolder := ExtractFilePath(APattern);
   mMask := ExtractFileName(APattern);
@@ -299,6 +314,19 @@ begin
       Result := nil;
   end;
   Result := ByName(Result);
+end;
+
+/// <summary>DiskListUntil mit eigener Zeitgrenze cMaxSchemaListMs (TSqlSchemaFileAccess.List).</summary>
+function DiskList(const APattern: string): TArray<string>;
+var
+  mWatch: TStopwatch;
+begin
+  mWatch := TStopwatch.StartNew;
+  Result := DiskListUntil(APattern,
+    function: Boolean
+    begin
+      Result := mWatch.ElapsedMilliseconds <= cMaxSchemaListMs;
+    end);
 end;
 
 function DiskStamp(const AFileName: string; out AStamp: string; out ASize: Int64): Boolean;
@@ -340,6 +368,7 @@ end;
 class function TSqlSchemaFileAccess.Disk: TSqlSchemaFileAccess;
 begin
   Result.List := DiskList;
+  Result.ListUntil := DiskListUntil;
   Result.Stamp := DiskStamp;
   Result.Read := DiskRead;
 end;
@@ -457,19 +486,28 @@ begin
   Result := mM > Length(mMask);
 end;
 
-function TSqlSchemaFiles.ListFiles(const APatterns: TArray<string>; const AWatch: TStopwatch): TArray<string>;
+function TSqlSchemaFiles.ListFiles(const APatterns: TArray<string>; const AGoOn: TSqlSchemaGoOnFunc): TArray<string>;
 var
   mPattern, mFile: string;
+  mListed: TArray<string>;
   mIndex: Integer;
 begin
   Result := nil;
   for mPattern in APatterns do
   begin
-    if Stopping or (AWatch.ElapsedMilliseconds > cMaxSchemaLoadMs) or (Length(Result) >= cMaxSchemaFiles) then
+    if not AGoOn() or (Length(Result) >= cMaxSchemaFiles) then
     begin
       Break;
     end;
-    for mFile in FAccess.List(mPattern) do
+    if Assigned(FAccess.ListUntil) then
+    begin
+      mListed := FAccess.ListUntil(mPattern, AGoOn);
+    end
+    else
+    begin
+      mListed := FAccess.List(mPattern);
+    end;
+    for mFile in mListed do
     begin
       // Doppelt gelistet: Es zählt die letzte Stelle.
       mIndex := IndexText(mFile, Result);
@@ -488,17 +526,29 @@ end;
 
 function TSqlSchemaFiles.Load(const APatterns: TArray<string>; const ARoot: string): ISqlSchema;
 var
-  mWatch: TStopwatch;
+  mWatch, mReadWatch: TStopwatch;
   mFiles: TArray<string>;
   mTables: TArray<TSqlTable>;
   mFile, mKey, mStamp, mText: string;
-  mSize: Int64;
+  mSize, mListMs, mReadMs: Int64;
   mEntry: TFileEntry;
 begin
   System.TMonitor.Enter(FLoadLock);
   try
     mWatch := TStopwatch.StartNew;
-    mFiles := ListFiles(Resolve(APatterns, ARoot), mWatch);
+    mFiles := ListFiles(Resolve(APatterns, ARoot),
+      function: Boolean
+      begin
+        Result := not Stopping and (mWatch.ElapsedMilliseconds <= cMaxSchemaListMs);
+      end);
+    // Das Lesen bekommt die übrige Zeit, mindestens aber seinen Anteil, auch wenn das Auflisten länger gebraucht hat.
+    mListMs := mWatch.ElapsedMilliseconds;
+    if mListMs > cMaxSchemaListMs then
+    begin
+      mListMs := cMaxSchemaListMs;
+    end;
+    mReadMs := cMaxSchemaLoadMs - mListMs;
+    mReadWatch := TStopwatch.StartNew;
     if FFiles.Count > cMaxSchemaFiles * cMaxSchemaSets then
     begin
       FFiles.Clear;
@@ -506,7 +556,7 @@ begin
     mTables := nil;
     for mFile in mFiles do
     begin
-      if Stopping or (mWatch.ElapsedMilliseconds > cMaxSchemaLoadMs) then
+      if Stopping or (mReadWatch.ElapsedMilliseconds > mReadMs) then
       begin
         Break;
       end;

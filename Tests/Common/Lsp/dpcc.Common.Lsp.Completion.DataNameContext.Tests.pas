@@ -87,6 +87,10 @@ type
     /// <summary>Überschrift in Markdown, Klartext und Abschnitten nennt die Unit und verweist auf die Zeile.</summary>
     [Test]
     procedure CodeBlockRendersUnitAndLine;
+    /// <summary>Persistentes Feld, auch wenn das SQL im Quelltext dieselbe Spalte nennt: Herkunft bleibt die
+    /// Formulardatei (Datei und Zeile der Datenmenge), nicht „Quelltext“.</summary>
+    [Test]
+    procedure PersistentFieldKeepsFormOrigin;
   end;
 
 implementation
@@ -599,6 +603,29 @@ begin
   finally
     mSections.Free;
   end;
+end;
+
+procedure THoverCodeSqlTests.PersistentFieldKeepsFormOrigin;
+var
+  mName: THoverDataName;
+begin
+  Assert.IsTrue(HoverNameAt(
+    '  qryOrders.SQL.Text := ''select CUSTOMER_NAME from T'';'#13#10 +
+    '  X := qryOrders.FieldByName(''CUSTOMER|_NAME'').AsString;'#13#10, mName));
+  Assert.IsTrue(mName.Found);
+  Assert.AreEqual('qryOrdersCUSTOMER_NAME: TStringField', mName.Declaration);
+  Assert.IsFalse(mName.Form.FromCode, 'nicht aus dem Quelltext');
+  Assert.AreEqual(cHauptDfm, mName.Form.FormFile);
+  Assert.AreEqual(1, mName.Form.Line, 'Zeile der Datenmenge in der Formulardatei');
+  Assert.IsFalse(ContainsStr(mName.Form.ToMarkdown, 'Haupt.pas'), mName.Form.ToMarkdown);
+  // Gegenprobe: Eine Spalte, die nur das SQL im Quelltext nennt, kommt weiter aus dem Quelltext.
+  Assert.IsTrue(HoverNameAt(
+    '  qryOrders.SQL.Text := ''select CUSTOMER_NAME, ORT from T'';'#13#10 +
+    '  X := qryOrders.FieldByName(''O|RT'').AsString;'#13#10, mName));
+  Assert.IsTrue(mName.Found);
+  Assert.IsTrue(mName.Form.FromCode);
+  Assert.AreEqual(HauptFile, mName.Form.FormFile);
+  Assert.AreEqual(6, mName.Form.Line);
 end;
 
 initialization

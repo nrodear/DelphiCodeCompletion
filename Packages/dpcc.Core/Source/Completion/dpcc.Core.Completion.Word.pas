@@ -161,8 +161,10 @@ var
   mCall: TDataNameCall;
 begin
   mOpen := OpenQuoteBefore(ALine, ACharacter);
+  // Davor wie bei TDataFieldNames.WithCallAt kein Punkt, auch nicht mit Leerraum dazwischen.
   Result := (mOpen > 0) and Assigned(AText) and TRegEx.IsMatch(Copy(ALine, 1, mOpen - 1),
-    '(?:^|[^\w.])(?:(?:Fields|Params|Parameters|ParamData)\s*\.\s*)?(FieldByName|FindField|ParamByName|FindParam)' +
+    TDataFieldNames.cBareCallStart +
+    '(?:(?:Fields|Params|Parameters|ParamData)\s*\.\s*)?(FieldByName|FindField|ParamByName|FindParam)' +
     '\s*\(\s*$', [roIgnoreCase]) and TDataFieldNames.WithCallAt(ALine, ACharacter, AText(), ALineIndex, mCall);
 end;
 

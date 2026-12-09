@@ -212,6 +212,8 @@ var
   mCharacter: Integer;
   mRoutines: TArray<TFieldNameRoutine>;
   mText: TFunc<string>;
+  mBuffer: string;
+  mBufferRead: Boolean;
 begin
   Result := False;
   mView := CurrentEditView;
@@ -245,13 +247,19 @@ begin
     end;
   end;
   // FieldByName('…') ohne Datenmenge davor im Rumpf von "with Q do": Den Text der Unit liest dpcc nur, wenn die
-  // Zeile nach einem solchen Aufruf aussieht.
+  // Zeile nach einem solchen Aufruf aussieht, und je Abfrage höchstens einmal (auch für mLine und mTyped).
   if not Result then
   begin
+    mBufferRead := False;
     mText :=
       function: string
       begin
-        Result := TDpccEditorBuffer.Text(mView.Buffer);
+        if not mBufferRead then
+        begin
+          mBuffer := TDpccEditorBuffer.Text(mView.Buffer);
+          mBufferRead := True;
+        end;
+        Result := mBuffer;
       end;
     Result := TDpccWord.InWithDataNameString(mLine, mCharacter, mView.CursorPos.Line - 1, mText) or
       (ATypedQuote and TDpccWord.InWithDataNameString(mTyped, mCharacter + 1, mView.CursorPos.Line - 1, mText));

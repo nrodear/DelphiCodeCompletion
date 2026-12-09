@@ -530,7 +530,8 @@ aus dem Stern, die ausdrücklich genannten Spalten schon. Persistente Felder der
 dpcc lädt die Dateien im Hintergrund beim ersten Bedarf und danach nur geänderte (Änderungszeit, Größe); bis dahin
 verhält es sich wie ohne Einstellung. Grenzen: 4 MB je Datei, 200 Dateien, 3 Sekunden je Ladelauf. Ein Ordner `**`
 (einmal je Muster) steht für den Ordner davor und alle Unterordner (`"db/**/*.sql"`); dabei höchstens 2000 Ordner
-bis zur Tiefe 16, ohne versteckte Ordner (Name mit „.“ am Anfang), `__history` und `__recovery`.
+bis zur Tiefe 16, ohne versteckte Ordner (Name mit „.“ am Anfang), `__history` und `__recovery`. Das Suchen der
+Dateien, auch über `**`, braucht höchstens die Hälfte der 3 Sekunden; was bis dahin gefunden ist, liest dpcc.
 
 ```json
 {

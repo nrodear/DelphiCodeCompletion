@@ -68,6 +68,10 @@ type
     /// <summary>"FieldByName('Preis').As" ohne Datenmenge davor.</summary>
     [Test]
     procedure MemberCallInWith;
+    /// <summary>"Q2. FieldByName(" (Leerraum nach dem Punkt) gehört zu Q2, nicht zum Ziel des with; Leerraum nach
+    /// anderem als einem Punkt ändert nichts.</summary>
+    [Test]
+    procedure SpaceAfterDotIsNoBareCall;
   end;
 
 implementation
@@ -439,6 +443,40 @@ begin
     mLine, mCall));
   Assert.IsTrue(TDataFieldNames.MemberCallAt(mText.Split([#10])[mLine].TrimRight([#13]), mCharacter, mCall));
   Assert.AreEqual('Q2', mCall.DataSet);
+end;
+
+procedure TWithCallTests.SpaceAfterDotIsNoBareCall;
+var
+  mText, mLineText: string;
+  mLine, mCharacter: Integer;
+  mCall: TDataNameCall;
+begin
+  Assert.IsFalse(WithCallOf('  with Q do Q2. FieldByName(''|'');'#13#10, mCall), 'Leerraum nach dem Punkt');
+  Assert.IsFalse(WithCallOf('  with Q do Q2 .  FieldByName(''|'');'#13#10, mCall), 'Leerraum um den Punkt');
+  Assert.IsFalse(WithCallOf('  with Q do Q2. Fields.FieldByName(''|'');'#13#10, mCall), 'vor Fields.');
+  Assert.IsFalse(WithCallOf('  with Q do Q2.'#9'ParamByName(''|'');'#13#10, mCall), 'Tabulator nach dem Punkt');
+  // Leerraum nach "do", "(" oder ":=" bleibt ein Aufruf ohne Datenmenge.
+  Assert.IsTrue(WithCallOf('  with Q do  FieldByName(''|'');'#13#10, mCall), 'nach do');
+  Assert.AreEqual('Q', mCall.DataSet);
+  Assert.IsTrue(WithCallOf('  with Q do X := Trim( FieldByName(''|'').AsString);'#13#10, mCall), 'nach (');
+  Assert.AreEqual('Q', mCall.DataSet);
+  Assert.IsTrue(WithCallOf('  with Q do X :=   Fields.FieldByName(''|'');'#13#10, mCall), 'Fields. nach :=');
+  Assert.AreEqual('Q', mCall.DataSet);
+  // Der Aufruf mit Objekt nimmt ihn.
+  Locate(InBody('  with Q do Q2. FieldByName(''|'');'#13#10), mText, mLine, mCharacter);
+  mLineText := mText.Split([#10])[mLine].TrimRight([#13]);
+  Assert.IsTrue(TDataFieldNames.CallAt(mLineText, mCharacter, mCall));
+  Assert.AreEqual('Q2', mCall.DataSet);
+  // Dasselbe hinter dem Literal (".As").
+  Locate(InBody('  with Q do X := Q2. FieldByName(''Preis'').As|'#13#10), mText, mLine, mCharacter);
+  mLineText := mText.Split([#10])[mLine].TrimRight([#13]);
+  Assert.IsFalse(TDataFieldNames.WithMemberCallAt(mLineText, mCharacter, mText, mLine, mCall));
+  Assert.IsTrue(TDataFieldNames.MemberCallAt(mLineText, mCharacter, mCall));
+  Assert.AreEqual('Q2', mCall.DataSet);
+  Locate(InBody('  with Q do X := ( FieldByName(''Preis'').As|'#13#10), mText, mLine, mCharacter);
+  mLineText := mText.Split([#10])[mLine].TrimRight([#13]);
+  Assert.IsTrue(TDataFieldNames.WithMemberCallAt(mLineText, mCharacter, mText, mLine, mCall), 'nach (');
+  Assert.AreEqual('Q', mCall.DataSet);
 end;
 
 initialization

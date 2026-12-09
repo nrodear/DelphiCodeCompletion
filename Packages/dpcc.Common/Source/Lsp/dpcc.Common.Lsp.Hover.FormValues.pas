@@ -743,12 +743,6 @@ begin
     AName.Form.FormFile := AFormFile;
     AName.Form.Line := mDataSet.Range.StartPos.Line;
     mSql := THoverSql.Create(ACode.Sql, ObjectSql(mDataSet));
-    if ACode.Sql.Found then
-    begin
-      AName.Form.FormFile := ACode.FileName;
-      AName.Form.Line := ACode.Sql.Line;
-      AName.Form.FromCode := True;
-    end;
     if ACall.Kind = TDataNameKind.Param then
     begin
       DescribeParam(mDataSet, mSql, ACall, AName);
@@ -756,6 +750,14 @@ begin
     else
     begin
       DescribeField(mDataSet, mSql, ACall, AName);
+    end;
+    // „Quelltext“ mit Unit und Zeile der Zuweisung nur, wenn die Zeile des Blocks (Spalte bzw. Platzhalter) aus dem
+    // SQL im Quelltext stammt; ein persistentes Feld oder ein Eintrag der Params-Sammlung behält die Formulardatei.
+    if mSql.FromCode and not AName.Form.IsEmpty then
+    begin
+      AName.Form.FormFile := ACode.FileName;
+      AName.Form.Line := ACode.Sql.Line;
+      AName.Form.FromCode := True;
     end;
   finally
     mDocument.Free;

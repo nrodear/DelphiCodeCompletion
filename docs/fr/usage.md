@@ -558,6 +558,8 @@ premier besoin, puis seulement ceux qui ont changé (date de modification, taill
 sans ce paramètre. Limites : 4 Mo par fichier, 200 fichiers, 3 secondes par chargement. Un dossier `**` (une fois
 par motif) représente le dossier qui le précède et tous ses sous-dossiers (`"db/**/*.sql"`) ; au plus 2000 dossiers
 jusqu'à la profondeur 16, sans les dossiers cachés (nom commençant par « . »), `__history` et `__recovery`.
+La recherche des fichiers, `**` compris, prend au plus la moitié des 3 secondes ; dpcc lit ce qu'il a
+trouvé jusque-là.
 
 ```json
 {

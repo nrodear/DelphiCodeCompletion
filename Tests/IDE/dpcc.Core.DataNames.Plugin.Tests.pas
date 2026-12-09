@@ -50,6 +50,10 @@ type
     /// </summary>
     [Test]
     procedure TypedQuoteOnlyInLine;
+    /// <summary>"Q2. FieldByName('" (Leerraum nach dem Punkt) ist kein Aufruf ohne Datenmenge; der Text der Unit
+    /// bleibt ungelesen.</summary>
+    [Test]
+    procedure SpaceAfterDotReadsNoText;
   end;
 
 implementation
@@ -209,6 +213,30 @@ begin
       Result := mText;
     end;
   Assert.IsTrue(TDpccWord.InWithDataNameString('  with Q do X := FieldByName(''', 30, 6, mGet));
+end;
+
+procedure TWithQuoteTests.SpaceAfterDotReadsNoText;
+var
+  mCalls: Integer;
+  mText, mLine: string;
+  mGet: TFunc<string>;
+begin
+  mCalls := 0;
+  mText := InBody('  with Q do Q2. FieldByName(''Na'');'#13#10);
+  mGet :=
+    function: string
+    begin
+      Inc(mCalls);
+      Result := mText;
+    end;
+  mLine := LineOf(mText, 6);
+  Assert.IsFalse(TDpccWord.InWithDataNameString(mLine, Pos('Na''', mLine) + 1, 6, mGet));
+  Assert.AreEqual(0, mCalls, 'kein Text gelesen');
+  // Leerraum nach "do" bleibt ein Aufruf ohne Datenmenge.
+  mText := InBody('  with Q do  FieldByName(''Na'');'#13#10);
+  mLine := LineOf(mText, 6);
+  Assert.IsTrue(TDpccWord.InWithDataNameString(mLine, Pos('Na''', mLine) + 1, 6, mGet));
+  Assert.AreEqual(1, mCalls);
 end;
 
 initialization
