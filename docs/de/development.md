@@ -82,14 +82,15 @@ Ist dpcc in derselben IDE installiert, entlädt die IDE das Plugin beim Bauen. N
 
 Build-Ausgaben gehören nicht ins Repository (`.gitignore`: `Output/`, `*.dcu`, `*.bpl`, `*.exe` …).
 
-### Setup und ZIP
+### ZIP mit dem LSP-Server
 
-`Tools\Build-Setup.ps1` baut aus den fertigen Dateien das Setup (Inno Setup 6) und daneben das ZIP
+`Tools\Build-Setup.ps1` baut aus den fertigen Dateien das ZIP für das GitHub-Release,
 `installer\Output\dpcc.LspServer-<x.y.z>.zip` mit `win32\dpcc.LspServer.exe`, `win64\dpcc.LspServer.exe` und
 `LIESMICH.txt` (Quelle `installer\LspServer-LIESMICH.txt`). Es prüft vorher die BPLs beider Versionen und beide EXEs:
 `Output\Win32\Debug\Bin` mit PE-Machine `014C`, `Output\Win64\Debug\Bin` mit `8664`, jede nicht älter als ihre
-Quellen. Andere Ordner über `-LspServerDirWin32` und `-LspServerDirWin64`. Einzelheiten:
-[installer/README_Installer.md](../../installer/README_Installer.md).
+Quellen. Andere Ordner über `-LspServerDirWin32` und `-LspServerDirWin64`. Das Skript braucht Inno Setup 6
+(`ISCC.exe`), weil es daneben noch das frühere Installationsprogramm erzeugt; dieses wird nicht mehr veröffentlicht.
+Einzelheiten stehen im Kopf des Skripts.
 
 ## Testen
 

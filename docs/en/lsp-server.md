@@ -113,11 +113,11 @@ The IDE options dpcc sets are the same in Plugin and Server; a change between th
 
 ### Turning it on
 
-With the setup component “LSP server”, Server is the default: at the first start without a stored mode dpcc sets it
+If dpcc finds the EXE, Server is the default: at the first start without a stored mode dpcc sets it
 itself (see [Settings](settings.md#storage)). By hand, for example from another mode:
 
-1. Provide the EXE: select the component “LSP server” in the setup (default), put it from the ZIP into one of the
-   [locations](#where-dpcc-looks-for-the-exe) or build it yourself (see [Installation](installation.md#lsp-server)).
+1. Provide the EXE: put it from the ZIP into one of the [locations](#where-dpcc-looks-for-the-exe) or build it
+   yourself (see [Installation](installation.md#lsp-server)).
 2. **Tools › Options › Third Party › dpcc**, select the mode “Server – dpcc.LspServer.exe as a separate process
    (default)” and close with **OK**.
 3. Delphi 13: if the change came from Plugin, it takes effect on OK at once; dpcc stops the built-in language server
@@ -140,8 +140,8 @@ in the IDE).
   the built-in language server of dpcc works; so dpcc stays usable. The sentence says so (“Server selected;
   dpcc.LspServer.exe was not found, so the built-in language server of dpcc answers.”), and so does the log
   (“Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (im Setup die Komponente „LSP-Server“ wählen); es
-  arbeitet der eingebaute Sprachserver von dpcc”). Remedy: run the setup again and select the component “LSP
-  server”.
+  arbeitet der eingebaute Sprachserver von dpcc”). Remedy: put the EXE from the ZIP next to the
+  plugin or build it yourself (see [Installation](installation.md#lsp-server)).
 - **The version does not match the plugin:** a line appears in `dpcc.log` and on the **dpcc** tab (“Sprachserver:
   dpcc.LspServer.exe hat Version …, das Plugin …; er arbeitet trotzdem. Plugin und Server aus demselben Stand
   installieren.”). The server works nevertheless.
@@ -155,7 +155,6 @@ of the table applies.
 
 | Layout | Plugin | EXE |
 |---|---|---|
-| Setup | `{app}\bpl\d12` or `{app}\bpl\d13` (`{app}` = `%LOCALAPPDATA%\Programs\dpcc`) | `{app}\server\win64\dpcc.LspServer.exe`, then `{app}\server\win32\dpcc.LspServer.exe` |
 | own build | `Output\Win32\<configuration>\Bpl` | `Output\Win64\<configuration>\Bin`, as a fallback `Output\Win64\Debug\Bin` and `Output\Win64\Release\Bin`, then the same under `Output\Win32` |
 | last | any | next to the plugin, for example put there from the ZIP |
 

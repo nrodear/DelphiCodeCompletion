@@ -366,12 +366,11 @@ Operating mode at the first start of a version:
   IDE (…). The IDE reads them only at the next start of Delphi 12; until then the previous ones apply.”). The log
   reads “Betriebsart für Delphi <Scope>: kein gespeicherter Wert und kein früherer Hauptschalter, Vorgabe Server” and
   “IDE-Kontext: erster Start ohne gespeicherte Betriebsart, Vorgabe Server”.
-- If dpcc does not find `dpcc.LspServer.exe` (for example because the component “LSP server” was deselected in the
-  setup), Server cannot be selected, and Plugin applies as before: dpcc switches the provider to dpcc, which takes
-  effect after restarting Delphi (in Delphi 12 the provider stays DelphiLSP; dpcc only sets the switches, which also
-  apply after the restart). The log reads “Betriebsart für Delphi <Scope>: kein gespeicherter Wert und kein
-  früherer Hauptschalter, Vorgabe Server nicht wählbar (dpcc.LspServer.exe nicht gefunden), deshalb Plugin” and
-  “IDE-Kontext: erster Start ohne gespeicherte Betriebsart, Vorgabe Plugin”.
+- If dpcc does not find `dpcc.LspServer.exe`, Server cannot be selected, and Plugin applies as before: dpcc switches
+  the provider to dpcc, which takes effect after restarting Delphi (in Delphi 12 the provider stays DelphiLSP; dpcc
+  only sets the switches, which also apply after the restart). The log reads “Betriebsart für Delphi <Scope>: kein
+  gespeicherter Wert und kein früherer Hauptschalter, Vorgabe Server nicht wählbar (dpcc.LspServer.exe nicht
+  gefunden), deshalb Plugin” and “IDE-Kontext: erster Start ohne gespeicherte Betriebsart, Vorgabe Plugin”.
 
 Everything back to default: close the IDE and delete the key `HKCU\Software\dpcc\IdePlugin` and `settings.json`.
 Before that, select the Off mode, confirm with OK and restart Delphi once, so that dpcc hands back the provider
@@ -426,7 +425,7 @@ reads and writes them there, version-neutrally via the base key of the running I
   diagnostics log additionally has a line with all values (“Betriebsart in Delphi 12 (23.0): gewählt Server, wirksam
   Server; Sprachserver von dpcc läuft (dpcc.LspServer.exe); dpcc.LspServer.exe läuft (PID n) (gefunden); DelphiLSP
   läuft (PID n); Fall passt”).
-- If dpcc had to write IDE options already at startup in **Delphi 12** (first start after the setup, legacy values),
+- If dpcc had to write IDE options already at startup in **Delphi 12** (first start after installation, legacy values),
   the IDE has already read them for this session. The Messages window then names them as after OK (“Delphi 12: dpcc
   changed Code Insight options of the IDE (…). The IDE reads them only at the next start of Delphi 12; until then
   the previous ones apply.”).

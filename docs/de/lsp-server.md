@@ -115,11 +115,11 @@ nichts an der IDE. „Aus“ stellt die Werte von vor dpcc wieder her. Einzelhei
 
 ### Einschalten
 
-Mit der Komponente „LSP-Server“ des Setups ist Server die Vorgabe: Beim ersten Start ohne gespeicherte Betriebsart
+Findet dpcc die EXE, ist Server die Vorgabe: Beim ersten Start ohne gespeicherte Betriebsart
 stellt dpcc sie selbst ein (siehe [Einstellungen](settings.md#ablage)). Von Hand, etwa aus einer anderen Betriebsart:
 
-1. Die EXE bereitstellen: im Setup die Komponente „LSP-Server“ wählen (Vorgabe), sie aus dem ZIP an einen der
-   [Orte](#wo-dpcc-die-exe-sucht) legen oder selbst bauen (siehe [Installation](installation.md#lsp-server)).
+1. Die EXE bereitstellen: sie aus dem ZIP an einen der [Orte](#wo-dpcc-die-exe-sucht) legen oder selbst bauen
+   (siehe [Installation](installation.md#lsp-server)).
 2. **Tools › Optionen › Drittanbieter › dpcc**, Betriebsart „Server – dpcc.LspServer.exe als eigener Prozess
    (Vorgabe)“ wählen und mit **OK** schließen.
 3. Delphi 13: Kam der Wechsel aus Plugin, gilt er mit OK sofort; dpcc beendet den eingebauten Sprachserver und
@@ -142,8 +142,8 @@ Werte von vor dpcc wieder her).
   arbeitet der eingebaute Sprachserver von dpcc; dpcc bleibt also benutzbar. Der Satz sagt es („Server gewählt;
   dpcc.LspServer.exe wurde nicht gefunden, deshalb antwortet der eingebaute Sprachserver von dpcc.“), das Protokoll
   ebenso („Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (im Setup die Komponente „LSP-Server“
-  wählen); es arbeitet der eingebaute Sprachserver von dpcc“). Abhilfe: das Setup erneut ausführen und die
-  Komponente „LSP-Server“ wählen.
+  wählen); es arbeitet der eingebaute Sprachserver von dpcc“). Abhilfe: die EXE aus dem ZIP neben das Plugin
+  legen oder selbst bauen (siehe [Installation](installation.md#lsp-server)).
 - **Die Version passt nicht zum Plugin:** Eine Zeile steht in `dpcc.log` und im Reiter **dpcc** („Sprachserver:
   dpcc.LspServer.exe hat Version …, das Plugin …; er arbeitet trotzdem. Plugin und Server aus demselben Stand
   installieren.“). Der Server arbeitet trotzdem.
@@ -157,7 +157,6 @@ Reihenfolge der Tabelle.
 
 | Aufbau | Plugin | EXE |
 |---|---|---|
-| Setup | `{app}\bpl\d12` bzw. `{app}\bpl\d13` (`{app}` = `%LOCALAPPDATA%\Programs\dpcc`) | `{app}\server\win64\dpcc.LspServer.exe`, dann `{app}\server\win32\dpcc.LspServer.exe` |
 | eigener Bau | `Output\Win32\<Konfiguration>\Bpl` | `Output\Win64\<Konfiguration>\Bin`, ersatzweise `Output\Win64\Debug\Bin` und `Output\Win64\Release\Bin`, dann dieselben unter `Output\Win32` |
 | zuletzt | beliebig | neben dem Plugin, etwa aus dem ZIP dorthin gelegt |
 

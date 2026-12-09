@@ -196,8 +196,8 @@ le registre, effectif après le redémarrage ; il n'y règle pas le champ de l'
 Sur la page dpcc figure sous le bouton « Not available: dpcc.LspServer.exe is not installed (select the component “LSP
 server” in the setup). » (non disponible : dpcc.LspServer.exe n'est pas installé ; choisir le composant « LSP server »
 dans l'installateur). Le plugin n'a trouvé l'EXE à aucun de ses [emplacements](lsp-server.md#où-dpcc-cherche-lexe).
-Remède : relancer le programme d'installation et choisir le composant « LSP server », placer l'EXE du ZIP à côté du
-plugin ou la compiler soi-même (voir [Installation](installation.md#serveur-lsp)). Rouvrir ensuite la page. Si Server
+Remède : placer l'EXE du ZIP à côté du plugin ou la compiler
+soi-même (voir [Installation](installation.md#serveur-lsp)). Rouvrir ensuite la page. Si Server
 était déjà choisi, il le reste, et c'est le serveur de langage intégré qui travaille (voir
 [plus haut](#server-est-choisi-mais-dpcclspserverexe-ne-tourne-pas)).
 

@@ -80,7 +80,7 @@ Delphi 13, dpcc is the provider immediately on OK. See [Usage](usage.md#interact
 
 In Delphi 12 DelphiLSP stays the provider. A change of mode takes effect there only after restarting Delphi 12;
 until then the list after “.” comes from the mode the session started with. Only if Delphi 12 already starts in the
-Plugin or Server mode and dpcc first had to write `Auto Invoke` = `False` at that start (first start after the setup,
+Plugin or Server mode and dpcc first had to write `Auto Invoke` = `False` at that start (first start after installation,
 existing setups, carry-over from the former Server mode) does DelphiLSP still open its own list beside it until the
 next restart, because the IDE reads the value only at startup. If the IDE's list is already open, dpcc does not open
 a second one.
@@ -181,8 +181,8 @@ the restart; it does not set the IDE's field there).
 
 On the dpcc page, below the radio button, it says “Not available: dpcc.LspServer.exe is not installed (select the
 component “LSP server” in the setup).” The plugin did not find the EXE in any of its
-[locations](lsp-server.md#where-dpcc-looks-for-the-exe). Fix: run the setup again and select the component “LSP
-server”, put the EXE from the ZIP next to the plugin or build it yourself (see
+[locations](lsp-server.md#where-dpcc-looks-for-the-exe). Fix: put the EXE from the ZIP next to
+the plugin or build it yourself (see
 [Installation](installation.md#lsp-server)). Then open the page again. If Server was already selected, it stays
 selected, and the built-in language server works (see
 [above](#server-selected-but-dpcclspserverexe-is-not-running)).

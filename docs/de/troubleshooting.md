@@ -76,10 +76,10 @@ Delphi 13 wenn das Feld „Code Insight-Manager“ der IDE im selben Dialog nich
 selbst aufgeht, kommt noch vom bisherigen Anbieter (DelphiLSP). Nach dem Neustart ist dpcc der Anbieter. Ging das
 Feld in Delphi 13 mit, ist dpcc mit OK sofort der Anbieter. Siehe [Bedienung](usage.md#zusammenspiel-mit-delphilsp).
 
-In Delphi 12 bleibt DelphiLSP der Anbieter. Ein Wechsel der Betriebsart gilt dort erst nach dem Neustart von
-Delphi 12; bis dahin kommt die Liste nach „.“ aus der Betriebsart vom Start. Nur wenn Delphi 12 schon in der
-Betriebsart Plugin oder Server startet und dpcc `Auto Invoke` = `False` dabei erst schreiben musste (erster Start nach
-dem Setup, Altbestand, Überführung aus der früheren Betriebsart Server), öffnet DelphiLSP bis zum nächsten Neustart
+In Delphi 12 bleibt DelphiLSP der Anbieter. Ein Wechsel der Betriebsart gilt dort erst nach dem Neustart von Delphi
+12; bis dahin kommt die Liste nach „.“ aus der Betriebsart vom Start. Nur wenn Delphi 12 schon in der Betriebsart
+Plugin oder Server startet und dpcc `Auto Invoke` = `False` dabei erst schreiben musste (erster Start nach der
+Installation, Altbestand, Überführung aus der früheren Betriebsart Server), öffnet DelphiLSP bis zum nächsten Neustart
 daneben noch seine eigene Liste, weil die IDE den Wert erst beim Start liest. Ist die Liste der IDE schon offen,
 öffnet dpcc keine zweite.
 
@@ -181,8 +181,8 @@ Registry, wirksam nach dem Neustart; das Feld der IDE setzt es dort nicht).
 
 Auf der Seite dpcc steht unter dem Feld „Nicht wählbar: dpcc.LspServer.exe ist nicht installiert (im Setup die
 Komponente „LSP-Server“ wählen).“ Das Plugin hat die EXE an keinem seiner [Orte](lsp-server.md#wo-dpcc-die-exe-sucht)
-gefunden. Abhilfe: das Setup erneut ausführen und die Komponente „LSP-Server“ wählen, die EXE aus dem ZIP neben das
-Plugin legen oder sie selbst bauen (siehe [Installation](installation.md#lsp-server)). Danach die Seite neu öffnen.
+gefunden. Abhilfe: die EXE aus dem ZIP neben das Plugin legen oder sie
+selbst bauen (siehe [Installation](installation.md#lsp-server)). Danach die Seite neu öffnen.
 War Server schon gewählt, bleibt es gewählt, und es arbeitet der eingebaute Sprachserver (siehe
 [oben](#server-gewählt-aber-dpcclspserverexe-läuft-nicht)).
 

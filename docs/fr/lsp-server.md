@@ -117,13 +117,12 @@ dans l’IDE. « Off » rétablit les valeurs d’avant dpcc. Détails :
 
 ### Activer
 
-Avec le composant « LSP server » de l’installateur, Server est la valeur par défaut : au premier démarrage sans mode
+Si dpcc trouve l’EXE, Server est la valeur par défaut : au premier démarrage sans mode
 enregistré, dpcc le règle lui-même (voir [Réglages](settings.md#stockage)). À la main, par exemple depuis un autre
 mode :
 
-1. Mettre l’EXE à disposition : choisir le composant « LSP server » dans l’installateur (par défaut), la placer depuis
-   le ZIP à l’un des [emplacements](#où-dpcc-cherche-lexe) ou la compiler soi-même (voir
-   [Installation](installation.md#serveur-lsp)).
+1. Mettre l’EXE à disposition : la placer depuis le ZIP à l’un des [emplacements](#où-dpcc-cherche-lexe) ou la
+   compiler soi-même (voir [Installation](installation.md#serveur-lsp)).
 2. **Tools › Options › Third Party › dpcc**, choisir le mode « Server – dpcc.LspServer.exe as a separate process
    (default) » (Server – dpcc.LspServer.exe comme processus séparé, par défaut) et fermer avec **OK**.
 3. Delphi 13 : si le changement vient de Plugin, il prend effet immédiatement avec OK ; dpcc arrête le serveur de
@@ -150,8 +149,8 @@ dans l’IDE les valeurs d’avant dpcc).
   selected; dpcc.LspServer.exe was not found, so the built-in language server of dpcc answers. » (Server choisi ;
   dpcc.LspServer.exe est introuvable, c’est donc le serveur de langage intégré de dpcc qui répond)), le journal aussi
   (« Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (im Setup die Komponente „LSP-Server“ wählen); es
-  arbeitet der eingebaute Sprachserver von dpcc »). Remède : relancer l’installateur et choisir le composant « LSP
-  server ».
+  arbeitet der eingebaute Sprachserver von dpcc »). Remède : placer l’EXE du ZIP à côté du
+  plugin ou la compiler soi-même (voir [Installation](installation.md#serveur-lsp)).
 - **La version ne correspond pas à celle du plugin :** une ligne figure dans `dpcc.log` et dans l’onglet **dpcc**
   (« Sprachserver: dpcc.LspServer.exe hat Version …, das Plugin …; er arbeitet trotzdem. Plugin und Server aus
   demselben Stand installieren. »). Le serveur travaille quand même.
@@ -165,7 +164,6 @@ modification égale, c’est l’ordre du tableau qui s’applique.
 
 | Organisation | Plugin | EXE |
 |---|---|---|
-| installateur | `{app}\bpl\d12` ou `{app}\bpl\d13` (`{app}` = `%LOCALAPPDATA%\Programs\dpcc`) | `{app}\server\win64\dpcc.LspServer.exe`, puis `{app}\server\win32\dpcc.LspServer.exe` |
 | compilation propre | `Output\Win32\<configuration>\Bpl` | `Output\Win64\<configuration>\Bin`, à défaut `Output\Win64\Debug\Bin` et `Output\Win64\Release\Bin`, puis les mêmes sous `Output\Win32` |
 | en dernier | quelconque | à côté du plugin, par exemple déposée là depuis le ZIP |
 

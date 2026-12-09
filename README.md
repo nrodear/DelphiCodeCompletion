@@ -2,7 +2,7 @@ Deutsch | [English](README.en.md) | [Français](README.fr.md)
 
 # dpcc – Delphi Pascal Code Completion
 
-Version 0.1.1 · [Versionshinweise](docs/releases/v0.1.1_de.md) · [Setup herunterladen](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
+Version 0.1.1 · [Versionshinweise](docs/releases/v0.1.1_de.md) · [Release auf GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
 
 dpcc ist ein Plugin (Design-Time-Package) für die Delphi-IDE. Es bringt eine eigene Code-Vervollständigung
 mit, die einen eigenen Index über Projekt, Suchpfade und Bibliothek aufbaut: im IDE-Prozess oder, in der Betriebsart
@@ -59,20 +59,12 @@ Wechsel der Betriebsart gilt erst nach dem Neustart von Delphi 12. Details:
 
 ## Installieren
 
-### Setup aus dem GitHub-Release
+dpcc wird selbst gebaut und von Hand in der IDE eingetragen. Im
+[GitHub-Release v0.1.1](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) liegt
+`dpcc.LspServer-0.1.1.zip` mit `dpcc.LspServer.exe` in 32 und 64 Bit (für die Betriebsart Server, auch als
+eigenständiger LSP-Server für andere Editoren). Siehe [LSP-Server](docs/de/installation.md#lsp-server).
 
-1. `dpccSetup-0.1.1.0.exe` aus dem [GitHub-Release v0.1.1](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
-   herunterladen.
-2. Alle Delphi-Instanzen schließen.
-3. Das Setup ausführen und die Delphi-Versionen wählen. Die Komponente „LSP-Server“ (für die Betriebsart Server)
-   ist vorgewählt.
-
-Das Setup installiert dpcc für den aktuellen Benutzer in Delphi 12 und/oder 13, ohne Administratorrechte, und setzt
-Known Packages und PATH der IDE selbst. Im Release liegt daneben `dpcc.LspServer-0.1.1.zip` mit der EXE in 32 und
-64 Bit (auch als eigenständiger LSP-Server für andere Editoren). Siehe
-[Mit dem Setup installieren](docs/de/installation.md#mit-dem-setup-installieren).
-
-### Eigener Bau
+### Bauen und eintragen
 
 Die Projektgruppe `dpcc_d13.groupproj` in der IDE öffnen und alle Projekte bauen (Win32, Debug). Die Ausgabe landet
 unter `Output\Win32\Debug` (BPLs in `Bpl`, das Testprogramm und der eigenständige LSP-Server `dpcc.LspServer.exe` in `Bin`, siehe [LSP-Server](docs/de/lsp-server.md); die 64-Bit-EXE entsteht in einem eigenen Schritt unter `Output\Win64\Debug\Bin`). Für Delphi 12 ist es
@@ -109,12 +101,6 @@ powershell -NoProfile -File Tools\IdePath.ps1 -Action Remove  # Eintrag wieder e
 
 Der Eintrag wirkt beim nächsten Start der IDE. Alle Schritte, Prüfen und Deinstallieren:
 [Installation](docs/de/installation.md).
-
-#### Setup selbst erzeugen
-
-Aus den gebauten BPLs beider Gruppen erzeugt `Tools\Build-Setup.ps1` mit Inno Setup 6 das Setup
-`installer\Output\dpccSetup-<Version>.exe` und daneben das ZIP mit dem LSP-Server. Siehe
-[Setup selbst erzeugen](docs/de/installation.md#setup-selbst-erzeugen).
 
 Die Optionen stehen unter **Tools › Optionen › Drittanbieter › dpcc**: [Einstellungen](docs/de/settings.md).
 Wenn etwas nicht geht: [Fehlersuche](docs/de/troubleshooting.md).

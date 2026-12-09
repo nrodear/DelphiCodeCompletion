@@ -10,11 +10,9 @@ Deutsch | [English](../en/installation.md) | [Français](../fr/installation.md)
   [Bauen für Delphi 12](#bauen-für-delphi-12).
 - Plattform Win32. Die IDE ist ein 32-Bit-Prozess, das Plugin ist deshalb ein Win32-Package. Die 64-Bit-IDE von
   Delphi 13 (`bin64\bds.exe`) wird nicht unterstützt.
-- Am einfachsten ist das fertige Setup aus dem GitHub-Release, siehe
-  [Mit dem Setup installieren](#mit-dem-setup-installieren). Dann ist kein Bauen nötig, und die folgenden Abschnitte
-  bis dorthin entfallen.
-- Für den eigenen Bau: der Quelltext von dpcc. Die BPLs entstehen aus der Projektgruppe; aus ihnen lässt sich auch
-  ein Setup erzeugen, siehe [Setup selbst erzeugen](#setup-selbst-erzeugen).
+- Der Quelltext von dpcc. dpcc wird selbst gebaut und von Hand eingetragen; die BPLs entstehen aus der
+  Projektgruppe. Das [GitHub-Release](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) enthält nur
+  den LSP-Server als ZIP, siehe [LSP-Server](#lsp-server).
 
 ## Bauen
 
@@ -91,7 +89,7 @@ Der Ordner `Output\Win32\Debug\Bpl` muss deshalb im PATH der IDE stehen.
 
 Frühere Stände hießen `dpcc.IDE.Base370.bpl` bzw. `dpcc.IDE.Base290.bpl`. Ist ein solcher Eintrag noch installiert,
 ihn unter **Komponenten › Packages installieren** entfernen, bevor `dpcc.Plugin370.bpl` hinzukommt: beide zusammen
-ließen die IDE beim Start scheitern. Das Setup räumt den alten Eintrag selbst ab.
+ließen die IDE beim Start scheitern.
 
 ## PATH der IDE setzen
 
@@ -145,62 +143,16 @@ Exit-Code von `Status` und `Check`:
 | 1 | Eintrag fehlt; Abhilfe `-Action Add` |
 | 2 | BPL-Ordner oder BPLs fehlen; erst die Gruppe bauen |
 
-## Mit dem Setup installieren
-
-Statt dpcc zu bauen und Package und PATH von Hand einzutragen, nimmt man das Setup (Inno Setup). Es installiert dpcc
-für den aktuellen Benutzer, ohne Administratorrechte, wahlweise in Delphi 12 und Delphi 13 (jeweils die 32-Bit-IDE).
-
-1. `dpccSetup-<Version>.exe` aus dem neuesten GitHub-Release herunterladen:
-   <https://github.com/nrodear/DelphiCodeCompletion/releases/latest> (für 0.1.1 `dpccSetup-0.1.1.0.exe`). Wer das
-   Setup selbst erzeugen will: siehe [Setup selbst erzeugen](#setup-selbst-erzeugen).
-2. Alle Delphi-Instanzen schließen und `dpccSetup-<Version>.exe` ausführen. Zur Auswahl stehen nur die Delphi-
-   Versionen, die das Setup findet, und die Komponente „LSP-Server dpcc.LspServer.exe (für die Betriebsart „Server“,
-   32 und 64 Bit)“. Sie ist vorgewählt und lässt sich abwählen.
-
-Das Setup kopiert je Version die acht BPLs nach `%LOCALAPPDATA%\Programs\dpcc\bpl\d12` bzw. `…\bpl\d13`, trägt
-`dpcc.Plugin290.bpl` bzw. `dpcc.Plugin370.bpl` unter `Known Packages` der IDE ein und setzt seinen BPL-Ordner
-vorn in den PATH der IDE. Mit der Komponente LSP-Server legt es `dpcc.LspServer.exe` nach
-`%LOCALAPPDATA%\Programs\dpcc\server\win32` und, nur auf 64-Bit-Windows, nach `…\server\win64`. Wer die Komponente
-bei einem erneuten Setup abwählt, wird die EXEs los. Eine Registrierung eines eigenen Baus (etwa aus
-`Output\Win32\Debug\Bpl`) ersetzt es nach einem Hinweis: beide zusammen ließen die IDE beim Start scheitern. Läuft
-Delphi, bricht es ab.
-
-Nach der Installation gilt die Betriebsart Server (ohne die Komponente LSP-Server Plugin), je Delphi-Version
-getrennt; das Setup wählt keine Betriebsart, dpcc stellt sie beim ersten Start.
-Siehe [Beim ersten Start](#beim-ersten-start).
-
-Deinstalliert wird über **Apps** von Windows oder den Startmenü-Eintrag
-**Delphi Pascal Code Completion › dpcc deinstallieren**. Vorher wie unter [Deinstallieren](#deinstallieren), Schritt 1,
-die Betriebsart „Aus“ wählen; ist dpcc noch Code-Insight-Anbieter, fragt der Deinstaller nach. Er entfernt die
-Registrierung, sein PATH-Segment und die Dateien, auch `dpcc.LspServer.exe`; Einstellungen, Daten und Cache bleiben.
-Einzelheiten: [installer/README_Installer.md](../../installer/README_Installer.md).
-
-### Setup selbst erzeugen
-
-Aus den gebauten BPLs lässt sich das Setup selbst erzeugen (Inno Setup 6):
-
-1. Beide Gruppen bauen: `dpcc_d13.groupproj` (Konfiguration Debug) und `dpcc_d12.groupproj` (Konfiguration D12),
-   siehe oben, dazu die 64-Bit-EXE des LSP-Servers (siehe [LSP-Server](#lsp-server)).
-2. Das Setup erzeugen, aus dem Repo-Ordner:
-
-   ```powershell
-   powershell -NoProfile -File Tools\Build-Setup.ps1 -DryRun   # nur prüfen, nichts anlegen
-   powershell -NoProfile -File Tools\Build-Setup.ps1           # installer\Output\dpccSetup-<Version>.exe
-   ```
-
-   Neben dem Setup entsteht `installer\Output\dpcc.LspServer-<Version>.zip` (siehe [LSP-Server](#lsp-server)).
-3. Das Setup wie oben ausführen.
-
 ## LSP-Server
 
 `dpcc.LspServer.exe` braucht nur die Betriebsart Server: Das Plugin startet die EXE dort selbst als eigenen Prozess
-(siehe [LSP-Server](lsp-server.md)). Fehlt sie, arbeitet der eingebaute Sprachserver. Es gibt drei Wege zur EXE:
+(siehe [LSP-Server](lsp-server.md)). Fehlt sie, arbeitet der eingebaute Sprachserver. Es gibt zwei Wege zur EXE:
 
-- **Setup**: Komponente „LSP-Server“ (Vorgabe), siehe oben.
-- **ZIP**: `dpcc.LspServer-<Version>.zip` (im GitHub-Release neben dem Setup) enthält `win32\dpcc.LspServer.exe`, `win64\dpcc.LspServer.exe` und
-  `LIESMICH.txt`. Eine der beiden EXEs neben das Plugin legen (in den Ordner von `dpcc.Plugin290.bpl` bzw.
-  `dpcc.Plugin370.bpl`) oder die Ordner `win64` und `win32` nach `%LOCALAPPDATA%\Programs\dpcc\server` entpacken
-  (beim Setup-Aufbau). Auf 64-Bit-Windows die 64-Bit-EXE nehmen; das Plugin in der 32-Bit-IDE startet sie.
+- **ZIP**: `dpcc.LspServer-<Version>.zip` aus dem
+  [GitHub-Release](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) enthält
+  `win32\dpcc.LspServer.exe`, `win64\dpcc.LspServer.exe` und `LIESMICH.txt`. Eine der beiden EXEs neben das Plugin
+  legen (in den Ordner von `dpcc.Plugin290.bpl` bzw. `dpcc.Plugin370.bpl`). Auf 64-Bit-Windows die 64-Bit-EXE nehmen;
+  das Plugin in der 32-Bit-IDE startet sie.
 - **Eigener Bau**: Die 32-Bit-EXE entsteht im Gruppenbau `dpcc_d13.groupproj` (Projekt
   `Application\dpcc.LspServer.dproj`, Win32, Debug, Ausgabe `Output\Win32\Debug\Bin`). Die 64-Bit-EXE in einem
   eigenen Schritt in Delphi 13: `Application\dpcc.LspServer.dproj` öffnen, Zielplattform **Windows 64-Bit**,
@@ -230,13 +182,13 @@ trotzdem.
   den eingebauten. Danach baut er den Index auf. Der erste Aufbau kann bei großen Installationen einige Minuten
   dauern, weil er auch die Bibliothek einliest. Danach kommt das meiste aus dem Cache. Siehe
   [Index und Cache](index-cache.md).
-- Nach der Installation gilt die Betriebsart Server, ohne `dpcc.LspServer.exe` (Komponente „LSP-Server“ abgewählt)
-  Plugin. Für die IDE ist beides dasselbe: Gibt es für die Delphi-Version noch keinen gespeicherten Wert (auch nicht
-  den früheren Hauptschalter), stellt dpcc in Delphi 13 den Anbieter auf dpcc und die nötigen Schalter der IDE (Help
-  Insight, Kurzhinweise, Verzögerung). Das wirkt nach dem Neustart von Delphi; das Meldungsfenster nennt es. Bis
-  dahin kommt die Liste nach „.“ noch von DelphiLSP. In Delphi 12 bleibt der Anbieter DelphiLSP: Die Fenster von dpcc
-  erscheinen gleich daneben, die Schalter (dort auch „Automatisch aufrufen“ und „Code-Parameter“ aus) gelten nach
-  dem Neustart.
+- Nach der Installation gilt die Betriebsart Server; findet dpcc `dpcc.LspServer.exe` nicht (siehe
+  [LSP-Server](#lsp-server)), gilt Plugin. Für die IDE ist beides dasselbe: Gibt es für die Delphi-Version noch keinen
+  gespeicherten Wert (auch nicht den früheren Hauptschalter), stellt dpcc in Delphi 13 den Anbieter auf dpcc und die
+  nötigen Schalter der IDE (Help Insight, Kurzhinweise, Verzögerung). Das wirkt nach dem Neustart von Delphi; das
+  Meldungsfenster nennt es. Bis dahin kommt die Liste nach „.“ noch von DelphiLSP. In Delphi 12 bleibt der Anbieter
+  DelphiLSP: Die Fenster von dpcc erscheinen gleich daneben, die Schalter (dort auch „Automatisch aufrufen“ und
+  „Code-Parameter“ aus) gelten nach dem Neustart.
 - War die frühere Betriebsart Server gespeichert (Umleitung des Starts von `DelphiLSP.exe`), überführt dpcc die
   Optionen der IDE beim ersten Start einmal auf den Stand der Betriebsart Plugin (siehe
   [LSP-Server](lsp-server.md#was-sich-geändert-hat)).
@@ -248,11 +200,6 @@ trotzdem.
   [Was dpcc an der IDE umstellt](settings.md#was-dpcc-an-der-ide-umstellt).
 
 ## Aktualisieren
-
-Mit dem Setup installiert: alle Delphi-Instanzen schließen und das Setup der neuen Version ausführen; es installiert
-über die vorhandene Installation.
-
-Selbst gebaut:
 
 1. Den neuen Stand holen.
 2. Die Gruppe neu bauen (siehe oben).

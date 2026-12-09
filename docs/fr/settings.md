@@ -405,13 +405,12 @@ Mode de fonctionnement au premier démarrage d'une version :
   les précédentes s'appliquent). Dans le journal : « Betriebsart für Delphi <Scope>: kein gespeicherter Wert und kein
   früherer Hauptschalter, Vorgabe Server » et « IDE-Kontext: erster Start ohne gespeicherte Betriebsart, Vorgabe
   Server ».
-- Si dpcc ne trouve pas `dpcc.LspServer.exe` (par exemple parce que le composant « LSP server » a été désélectionné
-  dans l'installateur), Server ne peut pas être choisi et Plugin s'applique comme avant : dpcc bascule le fournisseur
-  sur dpcc, ce qui prend effet après le redémarrage de Delphi (dans Delphi 12, le fournisseur reste DelphiLSP ; dpcc
-  ne règle que les options, qui s'appliquent elles aussi après le redémarrage). Dans le journal : « Betriebsart für
-  Delphi <Scope>: kein gespeicherter Wert und kein früherer Hauptschalter, Vorgabe Server nicht wählbar
-  (dpcc.LspServer.exe nicht gefunden), deshalb Plugin » et « IDE-Kontext: erster Start ohne gespeicherte Betriebsart,
-  Vorgabe Plugin ».
+- Si dpcc ne trouve pas `dpcc.LspServer.exe`, Server ne peut pas être choisi et Plugin s'applique comme avant : dpcc
+  bascule le fournisseur sur dpcc, ce qui prend effet après le redémarrage de Delphi (dans Delphi 12, le fournisseur
+  reste DelphiLSP ; dpcc ne règle que les options, qui s'appliquent elles aussi après le redémarrage). Dans le
+  journal : « Betriebsart für Delphi <Scope>: kein gespeicherter Wert und kein früherer Hauptschalter, Vorgabe Server
+  nicht wählbar (dpcc.LspServer.exe nicht gefunden), deshalb Plugin » et « IDE-Kontext: erster Start ohne gespeicherte
+  Betriebsart, Vorgabe Plugin ».
 
 Tout remettre aux valeurs par défaut : fermer l'IDE et supprimer la clé `HKCU\Software\dpcc\IdePlugin` ainsi que
 `settings.json`. Auparavant, choisir le mode Off, confirmer avec OK et redémarrer Delphi une fois, afin que dpcc rende
