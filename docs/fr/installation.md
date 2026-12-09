@@ -6,13 +6,16 @@
 
 ## Prérequis
 
-- Delphi 13 / RAD Studio 37.0. Pour Delphi 12 / RAD Studio 23.0, voir
+- Delphi 13 / RAD Studio 37.0 ou Delphi 12 / RAD Studio 23.0. Pour une compilation personnelle sous Delphi 12, voir
   [Compiler pour Delphi 12](#compiler-pour-delphi-12).
 - Plateforme Win32. L'IDE est un processus 32 bits, le plugin est donc un paquet Win32. L'IDE 64 bits de Delphi 13
   (`bin64\bds.exe`) n'est pas prise en charge.
-- Le code source de dpcc. Il n'existe pas de BPL prêtes à l'emploi ; dpcc se compile à partir du groupe de projets.
-  Un programme d'installation peut être créé à partir des BPL compilées, voir
-  [Installer avec le programme d'installation](#installer-avec-le-programme-dinstallation).
+- Le plus simple est le programme d'installation prêt à l'emploi de la release GitHub, voir
+  [Installer avec le programme d'installation](#installer-avec-le-programme-dinstallation). Aucune compilation n'est
+  alors nécessaire, et les sections jusque-là ne s'appliquent pas.
+- Pour une compilation personnelle : le code source de dpcc. Les BPL se compilent à partir du groupe de projets ; on
+  peut aussi en tirer un programme d'installation, voir
+  [Créer soi-même le programme d'installation](#créer-soi-même-le-programme-dinstallation).
 
 ## Compilation
 
@@ -88,7 +91,7 @@ L'IDE charge ces BPL en même temps. Mais Windows ne les cherche pas dans le dos
 cherche via le PATH. Le dossier `Output\Win32\Debug\Bpl` doit donc figurer dans le PATH de l'IDE.
 
 Les versions antérieures s'appelaient `dpcc.IDE.Base370.bpl` ou `dpcc.IDE.Base290.bpl`. Si une telle entrée est
-encore installée, la retirer sous **Component › Install Packages…** avant d'ajouter `dpcc.Plugin370.bpl` : les deux
+encore installée, la retirer sous **Component › Install Packages…** avant d'ajouter `dpcc.Plugin370.bpl` : les deux
 ensemble feraient échouer le démarrage de l'IDE. Le setup retire lui-même l'ancienne entrée.
 
 ## Définir le PATH de l'IDE
@@ -144,22 +147,15 @@ Code de sortie de `Status` et `Check` :
 
 ## Installer avec le programme d'installation
 
-Au lieu d'ajouter le paquet et l'entrée PATH à la main, on peut créer un programme d'installation à partir des BPL
-compilées (Inno Setup 6). Il installe dpcc pour l'utilisateur courant, sans droits d'administrateur, au choix dans
-Delphi 12 et Delphi 13 (chaque fois l'IDE 32 bits).
+Au lieu de compiler dpcc et d'ajouter le paquet et l'entrée PATH à la main, on prend le programme d'installation
+(Inno Setup). Il installe dpcc pour l'utilisateur courant, sans droits d'administrateur, au choix dans Delphi 12 et
+Delphi 13 (chaque fois l'IDE 32 bits).
 
-1. Compiler les deux groupes : `dpcc_d13.groupproj` (configuration Debug) et `dpcc_d12.groupproj` (configuration
-   D12), voir plus haut, ainsi que l'EXE 64 bits du serveur LSP (voir [Serveur LSP](#serveur-lsp)).
-2. Créer le programme d'installation, depuis le dossier du dépôt :
-
-   ```powershell
-   powershell -NoProfile -File Tools\Build-Setup.ps1 -DryRun   # vérifier seulement, ne crée rien
-   powershell -NoProfile -File Tools\Build-Setup.ps1           # installer\Output\dpccSetup-<version>.exe
-   ```
-
-   À côté du programme d'installation est créé `installer\Output\dpcc.LspServer-<version>.zip` (voir
-   [Serveur LSP](#serveur-lsp)).
-3. Fermer toutes les instances de Delphi et lancer `dpccSetup-<version>.exe`. Seules les versions de Delphi trouvées
+1. Télécharger `dpccSetup-<version>.exe` depuis la dernière release GitHub :
+   <https://github.com/nrodear/DelphiCodeCompletion/releases/latest> (pour 0.1.0, `dpccSetup-0.1.0.0.exe`). Pour
+   créer soi-même le programme d'installation, voir
+   [Créer soi-même le programme d'installation](#créer-soi-même-le-programme-dinstallation).
+2. Fermer toutes les instances de Delphi et lancer `dpccSetup-<version>.exe`. Seules les versions de Delphi trouvées
    sont proposées, ainsi que le composant « LSP server dpcc.LspServer.exe (for the mode “Server”, 32 and 64 bit) »
    (serveur LSP pour le mode Server, 32 et 64 bits). Il est présélectionné et peut être désélectionné.
 
@@ -182,6 +178,23 @@ désinstallation demande confirmation. Il retire l'inscription, son segment de P
 `dpcc.LspServer.exe` ; réglages, données et cache restent. Détails (en allemand) :
 [installer/README_Installer.md](../../installer/README_Installer.md).
 
+### Créer soi-même le programme d'installation
+
+Le programme d'installation peut être créé à partir des BPL compilées (Inno Setup 6) :
+
+1. Compiler les deux groupes : `dpcc_d13.groupproj` (configuration Debug) et `dpcc_d12.groupproj` (configuration
+   D12), voir plus haut, ainsi que l'EXE 64 bits du serveur LSP (voir [Serveur LSP](#serveur-lsp)).
+2. Créer le programme d'installation, depuis le dossier du dépôt :
+
+   ```powershell
+   powershell -NoProfile -File Tools\Build-Setup.ps1 -DryRun   # vérifier seulement, ne crée rien
+   powershell -NoProfile -File Tools\Build-Setup.ps1           # installer\Output\dpccSetup-<version>.exe
+   ```
+
+   À côté du programme d'installation est créé `installer\Output\dpcc.LspServer-<version>.zip` (voir
+   [Serveur LSP](#serveur-lsp)).
+3. Lancer le programme d'installation comme ci-dessus.
+
 ## Serveur LSP
 
 `dpcc.LspServer.exe` n'est nécessaire que pour le mode Server : le plugin y lance lui-même l'EXE comme processus
@@ -189,7 +202,7 @@ séparé (voir [Serveur LSP](lsp-server.md)). Si elle manque, c'est le serveur d
 trois façons d'obtenir l'EXE :
 
 - **Programme d'installation** : composant « LSP server » (par défaut), voir plus haut.
-- **ZIP** : `dpcc.LspServer-<version>.zip` contient `win32\dpcc.LspServer.exe`, `win64\dpcc.LspServer.exe` et
+- **ZIP** : `dpcc.LspServer-<version>.zip` (dans la release GitHub, à côté du programme d'installation) contient `win32\dpcc.LspServer.exe`, `win64\dpcc.LspServer.exe` et
   `LIESMICH.txt`. Placer l'une des deux EXE à côté du plugin (dans le dossier de `dpcc.Plugin290.bpl` ou
   `dpcc.Plugin370.bpl`) ou extraire les dossiers `win64` et `win32` dans `%LOCALAPPDATA%\Programs\dpcc\server`
   (organisation du programme d'installation). Sous Windows 64 bits, prendre l'EXE 64 bits ; le plugin la lance dans
@@ -245,6 +258,11 @@ travaille quand même.
   [Ce que dpcc modifie dans l'IDE](settings.md#ce-que-dpcc-modifie-dans-lide).
 
 ## Mise à jour
+
+Installé avec le programme d'installation : fermer toutes les instances de Delphi et lancer le programme
+d'installation de la nouvelle version ; il s'installe par-dessus l'installation existante.
+
+Compilé soi-même :
 
 1. Récupérer la nouvelle version.
 2. Recompiler le groupe (voir plus haut).

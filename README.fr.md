@@ -2,7 +2,7 @@
 
 # dpcc – Delphi Pascal Code Completion
 
-Version 0.1.0
+Version 0.1.0 · [Notes de version](docs/releases/v0.1.0_fr.md) · [Télécharger le programme d'installation](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
 
 dpcc est un plugin (paquet de conception) pour l'IDE Delphi. Il apporte sa propre complétion de code, qui construit
 son propre index du projet, des chemins de recherche et de la bibliothèque : dans le processus de l'IDE ou, dans le
@@ -14,12 +14,29 @@ Documentation détaillée : [docs/fr/index.md](docs/fr/index.md).
 
 - **Complétion avec Ctrl+Espace** : liste sobre des identificateurs correspondants (nature, nom, signature).
   Si un identificateur se trouve dans une unité qui ne figure pas encore dans la section `uses`, la liste affiche
-  « + » et le nom de l'unité (par exemple « + System.SysUtils ») et ajoute l'unité lors de l'acceptation.
+  « + » et le nom de l'unité (par exemple « + System.SysUtils ») et ajoute l'unité lors de l'acceptation. Les
+  entrées qui conviennent au type attendu viennent en tête, le mot-clé qui suit est présélectionné ; un second
+  Ctrl+Espace en montre plus, y compris des chaînes comme `Customer.Address.City`.
+- **Propositions selon l'endroit** : unités dans la section `uses`, méthodes à redéfinir, méthodes manquantes d'une
+  interface, l'en-tête après `procedure TMaClasse.`, gestionnaires d'événements avec « New method … » (nouvelle
+  méthode), valeurs en mode ensemble, champs dans les constantes record, directives de compilation, noms de fichiers
+  après `{$I`/`{$R`, spécificateurs de `Format`, balises XMLDoc, ainsi que les modèles de code de l'IDE et les
+  modèles postfixés.
+- **Compléter l'instruction avec Alt+Entrée** : ferme les parenthèses, ajoute `then`/`do`/`of`, `begin … end` et le
+  « ; » manquant, en une étape d'annulation.
 - **Aide aux paramètres avec Ctrl+Maj+Espace** : signatures de la routine appelée, le paramètre courant est mis en
   évidence.
 - **Survol** : infobulle sur un identificateur avec la déclaration, l'emplacement et le commentaire XMLDoc ; pendant
   le débogage, en plus la valeur de la variable.
-- **Complétion FieldByName** : noms de champs dans `FieldByName('…')` et composants des fiches (DFM) du projet.
+- **Ctrl+clic** : dans Delphi 13 par dpcc (déclaration, implémentation, bibliothèque) ; dans Delphi 12, dpcc donne
+  un coup de pouce quand l'IDE ne saute pas.
+- **Connaissance des fiches dans les chaînes** : noms de champs dans `FieldByName('…')` et composants des fiches
+  (DFM) du projet ; de même dans `FieldValues`, `Locate`, `Lookup`, `DataField := '…'`, `FindComponent` et vos
+  propres routines utilitaires, avec le SQL du code source, les colonnes de fichiers de schéma pour `select *` et la
+  propriété `As…` présélectionnée selon le type de champ ; sans connexion à une base de données.
+
+Tous les détails : [Utilisation](docs/fr/usage.md). Ce que contient la première version et où sont ses limites :
+[Notes de version 0.1.0](docs/releases/v0.1.0_fr.md).
 
 dpcc fonctionne, pour chaque version de Delphi, dans l'un de trois modes (**Tools › Options › Third Party › dpcc**).
 Dans le mode Plugin, la liste après « . » et l'aide aux paramètres à « ( » et « , » viennent aussi de dpcc ; son
@@ -36,18 +53,33 @@ Détails : [Utilisation](docs/fr/usage.md#interaction-avec-delphilsp),
 
 ## Prérequis
 
-- Delphi 13 / RAD Studio 37.0 ; pour Delphi 12 / RAD Studio 23.0, il existe un groupe de projets distinct sans
-  tests (voir [Compiler pour Delphi 12](docs/fr/installation.md#compiler-pour-delphi-12))
-- Plateforme Win32 (l'IDE est un processus 32 bits)
+- Delphi 13 / RAD Studio 37.0 ou Delphi 12 / RAD Studio 23.0, chaque fois l'IDE 32 bits. L'IDE 64 bits de
+  Delphi 13 et Delphi 11 et antérieurs ne sont pas pris en charge.
+- Pour une compilation personnelle, il existe pour Delphi 12 un groupe de projets distinct sans tests
+  (voir [Compiler pour Delphi 12](docs/fr/installation.md#compiler-pour-delphi-12)).
 
-## Compilation
+## Installation
+
+### Programme d'installation de la release GitHub
+
+1. Télécharger `dpccSetup-0.1.0.0.exe` depuis la [release GitHub v0.1.0](https://github.com/nrodear/DelphiCodeCompletion/releases/latest).
+2. Fermer toutes les instances de Delphi.
+3. Lancer le programme d'installation et choisir les versions de Delphi. Le composant « LSP server » (serveur LSP,
+   pour le mode Server) est présélectionné.
+
+Le programme d'installation installe dpcc pour l'utilisateur courant dans Delphi 12 et/ou 13, sans droits
+d'administrateur, et définit lui-même les Known Packages et le PATH de l'IDE. À côté, la release contient
+`dpcc.LspServer-0.1.0.zip` avec l'EXE en 32 et 64 bits (aussi comme serveur LSP autonome pour d'autres éditeurs).
+Voir [Installer avec le programme d'installation](docs/fr/installation.md#installer-avec-le-programme-dinstallation).
+
+### Compilation personnelle
 
 Ouvrir le groupe de projets `dpcc_d13.groupproj` dans l'IDE et compiler tous les projets (Win32, Debug). La sortie
 se trouve sous `Output\Win32\Debug` (les BPL dans `Bpl`, le programme de test et le serveur LSP autonome `dpcc.LspServer.exe` dans `Bin`, voir [Serveur LSP](docs/fr/lsp-server.md) ; l'EXE 64 bits est produite dans une étape à part sous `Output\Win64\Debug\Bin`). Pour Delphi 12, c'est
 `dpcc_d12.groupproj`, avec la configuration D12 (jamais Debug) et la sortie sous `Output\Win32\D12`. Pour en savoir plus :
 [Développement](docs/fr/development.md).
 
-## Installation
+Ensuite, inscrire le plugin :
 
 1. Dans l'IDE, ajouter via **Component › Install Packages…** le fichier
    `Output\Win32\Debug\Bpl\dpcc.Plugin370.bpl`.
@@ -57,7 +89,7 @@ se trouve sous `Output\Win32\Debug` (les BPL dans `Bpl`, le programme de test et
 3. Sous Delphi 12, les fichiers s'appellent `…290.bpl` (plugin `dpcc.Plugin290.bpl`), le dossier est
    `Output\Win32\D12\Bpl`.
 
-### Définir le PATH de l'IDE
+#### Définir le PATH de l'IDE
 
 L'entrée doit aller dans le remplacement de PATH de l'IDE (**Tools › Options › IDE › Environment Variables ›
 User overrides**), pas dans le PATH de Windows. Exemple, si le dépôt se trouve sous `D:\src\DelphiCodeCompletion` :
@@ -77,14 +109,11 @@ powershell -NoProfile -File Tools\IdePath.ps1 -Action Remove  # retirer l'entré
 L'entrée prend effet au prochain démarrage de l'IDE. Toutes les étapes, la vérification et la désinstallation :
 [Installation](docs/fr/installation.md).
 
-### Programme d'installation
+#### Créer soi-même le programme d'installation
 
 À partir des BPL compilées des deux groupes, `Tools\Build-Setup.ps1` crée avec Inno Setup 6 le programme
-d'installation `installer\Output\dpccSetup-<version>.exe`. Il installe dpcc pour l'utilisateur courant dans Delphi 12
-et/ou 13, sans droits d'administrateur, et définit lui-même les Known Packages et le PATH de l'IDE. Le composant « LSP server » ajoute
-`dpcc.LspServer.exe` pour le mode Server ; un ZIP contenant l'EXE est créé à côté (aussi comme serveur LSP autonome
-pour d'autres éditeurs). Voir
-[Installer avec le programme d'installation](docs/fr/installation.md#installer-avec-le-programme-dinstallation).
+d'installation `installer\Output\dpccSetup-<version>.exe`, et à côté le ZIP avec le serveur LSP. Voir
+[Créer soi-même le programme d'installation](docs/fr/installation.md#créer-soi-même-le-programme-dinstallation).
 
 Les options se trouvent sous **Tools › Options › Third Party › dpcc** : [Réglages](docs/fr/settings.md).
 En cas de problème : [Dépannage](docs/fr/troubleshooting.md).

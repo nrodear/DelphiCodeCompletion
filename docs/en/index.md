@@ -6,14 +6,17 @@ dpcc (Delphi Pascal Code Completion) is a plugin for the Delphi IDE. It provides
 parameter hint and a tooltip over identifiers. For this, it builds its own index of the project, search paths and
 library: inside the IDE process or, in the Server mode, in a separate process (`dpcc.LspServer.exe`).
 
-Version 0.1.0, for Delphi 13 (RAD Studio 37.0), Win32. For Delphi 12 (RAD Studio 23.0) there is a separate
-project group without tests, see [Building for Delphi 12](installation.md#building-for-delphi-12).
+Version 0.1.0, for Delphi 13 (RAD Studio 37.0) and Delphi 12 (RAD Studio 23.0), the 32-bit IDE each. The setup is
+in the [GitHub release](https://github.com/nrodear/DelphiCodeCompletion/releases/latest), see
+[Installing with the setup](installation.md#installing-with-the-setup). For your own build under Delphi 12 there is a
+separate project group without tests, see [Building for Delphi 12](installation.md#building-for-delphi-12).
 
 ## For users
 
 | Page | Contents |
 |---|---|
-| [Installation](installation.md) | Requirements, building, installing, the IDE PATH, updating, uninstalling |
+| [Release notes 0.1.0](../releases/v0.1.0.md) | What the first release contains, installation, supported versions, known limits |
+| [Installation](installation.md) | Setup, requirements, building, installing, the IDE PATH, updating, uninstalling |
 | [Usage](usage.md) | Keys, the list, what it offers, hover, parameter hint, placeholders, set mode, favorites |
 | [Settings](settings.md) | Every option on the Tools › Options › Third Party › dpcc page, storage, what dpcc changes in the IDE |
 | [Index and cache](index-cache.md) | What the index contains, where the cache is, rebuilding, cleanup |
