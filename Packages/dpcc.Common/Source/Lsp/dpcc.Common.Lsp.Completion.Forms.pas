@@ -684,9 +684,12 @@ var
 begin
   AItems := Default(TCompletionItems);
   mLines := ARequest.Lines;
+  // Zuerst FieldByName('…') ohne Datenmenge davor im Rumpf von "with Q do" (sonst hielte CallAt "Params." für die
+  // Datenmenge), dann die Stellen mit Datenmenge.
   if (ARequest.Position.Line < 0) or (ARequest.Position.Line > High(mLines)) or
-    not TDataFieldNames.CallAt(mLines[ARequest.Position.Line], ARequest.Position.Character,
-    ARequest.Settings.FieldNameRoutines, mCall) then
+    not (TDataFieldNames.WithCallAt(mLines[ARequest.Position.Line], ARequest.Position.Character, ARequest.Text,
+    ARequest.Position.Line, mCall) or TDataFieldNames.CallAt(mLines[ARequest.Position.Line],
+    ARequest.Position.Character, ARequest.Settings.FieldNameRoutines, mCall)) then
   begin
     Exit(False);
   end;

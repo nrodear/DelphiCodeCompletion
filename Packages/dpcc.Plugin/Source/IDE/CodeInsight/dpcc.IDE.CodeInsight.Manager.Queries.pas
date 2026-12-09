@@ -208,9 +208,10 @@ end;
 class function TDpccCodeInsightQueries.InDataNameString(ATypedQuote, AShortForm: Boolean): Boolean;
 var
   mView: IOTAEditView;
-  mLine: string;
+  mLine, mTyped: string;
   mCharacter: Integer;
   mRoutines: TArray<TFieldNameRoutine>;
+  mText: TFunc<string>;
 begin
   Result := False;
   mView := CurrentEditView;
@@ -230,17 +231,30 @@ begin
   begin
     Result := TDpccWord.OpensOnQuote(mLine, mCharacter, mRoutines);
   end;
+  mTyped := mLine;
   if not Result and ATypedQuote then
   begin
-    Insert('''', mLine, mCharacter + 1);
+    Insert('''', mTyped, mCharacter + 1);
     if AShortForm then
     begin
-      Result := TDpccWord.InDataNameString(mLine, mCharacter + 1, mRoutines);
+      Result := TDpccWord.InDataNameString(mTyped, mCharacter + 1, mRoutines);
     end
     else
     begin
-      Result := TDpccWord.OpensOnQuote(mLine, mCharacter + 1, mRoutines);
+      Result := TDpccWord.OpensOnQuote(mTyped, mCharacter + 1, mRoutines);
     end;
+  end;
+  // FieldByName('…') ohne Datenmenge davor im Rumpf von "with Q do": Den Text der Unit liest dpcc nur, wenn die
+  // Zeile nach einem solchen Aufruf aussieht.
+  if not Result then
+  begin
+    mText :=
+      function: string
+      begin
+        Result := TDpccEditorBuffer.Text(mView.Buffer);
+      end;
+    Result := TDpccWord.InWithDataNameString(mLine, mCharacter, mView.CursorPos.Line - 1, mText) or
+      (ATypedQuote and TDpccWord.InWithDataNameString(mTyped, mCharacter + 1, mView.CursorPos.Line - 1, mText));
   end;
 end;
 

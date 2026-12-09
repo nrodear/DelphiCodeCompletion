@@ -250,8 +250,9 @@ Schlüssel nie:
   Parameternamen an. Ungültige Einträge übergeht dpcc ohne Meldung. Siehe
   [Bedienung](usage.md#fieldbyname-und-formulare).
 - **Schema-Dateien für `select *`: leer** (`completion.schemaFiles`). SQL-Skripte mit `CREATE TABLE …` als Schema
-  für `FieldByName` u. a. bei `select *`. Pfade oder Muster mit `*` und `?` im Dateinamen, relativ zum Projektordner
-  (ohne Projekt zur Wurzel des Arbeitsbereichs) oder absolut; `/` oder `\` (in JSON als `\\`). Auch ein Text mit `;`
+  für `FieldByName` u. a. bei `select *`. Pfade oder Muster mit `*` und `?` im Dateinamen, dazu ein Ordner `**` für
+  beliebig tiefe Unterordner (`db/**/*.sql`), relativ zum Projektordner (ohne Projekt zur Wurzel des
+  Arbeitsbereichs) oder absolut; `/` oder `\` (in JSON als `\\`). Auch ein Text mit `;`
   dazwischen. Bei gleichem Tabellennamen gewinnt die zuletzt gelistete Datei. Wirkt nach dem Speichern von
   `settings.json` ohne Neustart. Siehe [Bedienung](usage.md#fieldbyname-und-formulare).
 

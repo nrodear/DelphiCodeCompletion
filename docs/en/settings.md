@@ -247,8 +247,9 @@ keys:
   then offers field or parameter names. dpcc skips invalid entries without a message. See
   [Usage](usage.md#fieldbyname-and-forms).
 - **Schema files for `select *`: empty** (`completion.schemaFiles`). SQL scripts with `CREATE TABLE …` as schema for
-  `FieldByName` and related places with `select *`. Paths or patterns with `*` and `?` in the file name, relative to
-  the project folder (without a project to the workspace root) or absolute; `/` or `\` (in JSON as `\\`). A text
+  `FieldByName` and related places with `select *`. Paths or patterns with `*` and `?` in the file name, plus a folder
+  `**` for subfolders of any depth (`db/**/*.sql`), relative to the project folder (without a project to the
+  workspace root) or absolute; `/` or `\` (in JSON as `\\`). A text
   separated by `;` also works. For the same table name the file listed last wins. Takes effect after saving
   `settings.json`, without a restart. See [Usage](usage.md#fieldbyname-and-forms).
 

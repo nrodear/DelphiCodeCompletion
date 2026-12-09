@@ -8,6 +8,7 @@
 interface
 
 uses
+  System.SysUtils,
   dpcc.Common.Configuration.FieldNameRoutines;
 
 type
@@ -38,12 +39,17 @@ type
     /// Format, CreateFmt, ShowMessageFmt und Verwandten (K6)? Dort öffnet dpcc die Vervollständigung trotz String
     /// (#435); ob es wirklich der Formatstring ist, entscheidet der Server. "%%" ist ein Prozentzeichen.</summary>
     class function InFormatString(const ALine: string; ACharacter: Integer): Boolean; static;
+    /// <summary>Steht der Cursor im ersten String-Argument von FieldByName, FindField, ParamByName oder FindParam
+    /// ohne Datenmenge davor (auch hinter Fields. bzw. Params.) im Rumpf von "with Q do" mit Q als einzigem Ziel
+    /// (TDataFieldNames.WithCallAt)? ALine ist die Zeile ALineIndex; AText liefert den Text der Unit und wird nur
+    /// gerufen, wenn die Zeile nach einem solchen Aufruf aussieht.</summary>
+    class function InWithDataNameString(const ALine: string; ACharacter, ALineIndex: Integer;
+      const AText: TFunc<string>): Boolean; static;
   end;
 
 implementation
 
 uses
-  System.SysUtils,
   System.RegularExpressions,
   dpcc.Common.Editing.DataFieldNames;
 
@@ -146,6 +152,18 @@ begin
   begin
     Result := False;
   end;
+end;
+
+class function TDpccWord.InWithDataNameString(const ALine: string; ACharacter, ALineIndex: Integer;
+  const AText: TFunc<string>): Boolean;
+var
+  mOpen: Integer;
+  mCall: TDataNameCall;
+begin
+  mOpen := OpenQuoteBefore(ALine, ACharacter);
+  Result := (mOpen > 0) and Assigned(AText) and TRegEx.IsMatch(Copy(ALine, 1, mOpen - 1),
+    '(?:^|[^\w.])(?:(?:Fields|Params|Parameters|ParamData)\s*\.\s*)?(FieldByName|FindField|ParamByName|FindParam)' +
+    '\s*\(\s*$', [roIgnoreCase]) and TDataFieldNames.WithCallAt(ALine, ACharacter, AText(), ALineIndex, mCall);
 end;
 
 class function TDpccWord.InFormatString(const ALine: string; ACharacter: Integer): Boolean;

@@ -506,7 +506,12 @@ Herkunft zeigt der Eintrag wie beim SQL aus der Formulardatei.
   Spalten gibt es dann nur, wenn die Spaltenliste bis `from` vollständig aus Literalen besteht; Platzhalter gelten
   aus den bekannten Stücken. Im Zweifel zeigt dpcc keine Namen statt falscher.
 - dpcc liest nur die eigene Routine, nicht über Aufrufe hinweg, und nur bis 100 000 Zeichen vor der Schreibmarke.
-  `with Q do` wertet es nicht aus. Bei Verzweigungen gilt die Zuweisung, die im Text zuletzt steht.
+  Bei Verzweigungen gilt die Zuweisung, die im Text zuletzt steht.
+- `with Q do`: Im Rumpf eines `with` mit `Q` als einzigem Ziel gilt `FieldByName('…')` ohne Datenmenge davor (auch
+  `Fields.FieldByName`, `Params.ParamByName`, `FindField`, `FindParam`) für `Q`, und `SQL.Text := …`, `SQL.Add`,
+  `SQL.Clear`, `CommandText`, `Open('…')` ohne `Q.` zählen als Zuweisung an `Q`. Es zählt das innerste `with`.
+  Nennt es mehrere Ziele (`with Q, Q2 do`) oder ist sein Ziel kein Name (`with TFDQuery(X) do`), zeigt dpcc nichts;
+  eine Zuweisung in einem solchen `with` oder in einem inneren `with` mit anderem Ziel macht den SQL-Text unbekannt.
 
 Ohne Formulardatei mit der Datenmenge und ohne SQL im Quelltext gibt es keine Namen. Für Datenmengen anderer
 Datenmodule (`DM.qryOrders`) sucht dpcc die globale Variable im Index und liest die Formulardatei ihrer Unit.
@@ -523,7 +528,9 @@ MySQL/MariaDB, PostgreSQL, SQLite und Oracle; Constraints, Indizes und Unverstan
 Kommt eine Tabelle des Sterns im Schema nicht vor (auch eine Unterabfrage), bleibt es beim Bisherigen: keine Spalten
 aus dem Stern, die ausdrücklich genannten Spalten schon. Persistente Felder der Formulardatei bleiben erste Quelle.
 dpcc lädt die Dateien im Hintergrund beim ersten Bedarf und danach nur geänderte (Änderungszeit, Größe); bis dahin
-verhält es sich wie ohne Einstellung. Grenzen: 4 MB je Datei, 200 Dateien, 3 Sekunden je Ladelauf.
+verhält es sich wie ohne Einstellung. Grenzen: 4 MB je Datei, 200 Dateien, 3 Sekunden je Ladelauf. Ein Ordner `**`
+(einmal je Muster) steht für den Ordner davor und alle Unterordner (`"db/**/*.sql"`); dabei höchstens 2000 Ordner
+bis zur Tiefe 16, ohne versteckte Ordner (Name mit „.“ am Anfang), `__history` und `__recovery`.
 
 ```json
 {
@@ -937,7 +944,10 @@ Werte, zeigt er wie bisher alle Properties aus der Formulardatei.
 „Persistentes Feld `qryOrdersPreis: TCurrencyField` von `qryOrders`“, „Spalte der SQL-Anweisung von `qryOrders`“
 (mit der Anweisung), „Platzhalter `:ID` der Anweisung von `qryOrders`“ oder „Eintrag der Params-Sammlung von
 `qryOrders` (ftInteger)“. Kennt die Formulardatei den Namen nicht, erscheint dort kein Hover. An
-`DataField := '…'`, `FindComponent('…')` und verwandten Stellen bleibt der Hover wie bisher.
+`DataField := '…'`, `FindComponent('…')` und verwandten Stellen bleibt der Hover wie bisher. Weist die Routine der
+Datenmenge vor der Stelle SQL zu (siehe [FieldByName und Formulare](#fieldbyname-und-formulare), auch im Rumpf von
+`with Q do`), gilt wie bei den Vorschlägen diese Anweisung; der Block heißt dann „Quelltext“ und verweist auf die
+Zeile der Zuweisung.
 
 ### Werte beim Debuggen
 

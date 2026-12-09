@@ -15,7 +15,16 @@
 //
 // Grenzen: nur die eigene Routine, keine Analyse über Aufrufe hinweg; der Kopf
 // der Routine wird höchstens cMaxRoutineLength Zeichen vor der Schreibmarke
-// gesucht. "with Q do" wird nicht ausgewertet.
+// gesucht.
+//
+// "with Q do": Im Rumpf eines with, dessen einziges Ziel Q ist, zählen auch
+// SQL.Text := …, SQL.Add(…), SQL.Clear, CommandText := …, Open('…') und
+// ExecSQL('…') ohne Q davor. Es zählt das innerste with um die Anweisung; nennt
+// ein with mehrere Ziele und ist Q darunter, oder steht die Anweisung in einem
+// inneren with mit anderem Ziel, ist der Text danach unbekannt (keine Spalten).
+// WithTarget liefert das Ziel des innersten with an der Schreibmarke für
+// FieldByName('…') ohne Datenmenge davor; mehrere Ziele, ein Ziel, das kein
+// Name ist (Aufruf, Typumwandlung), oder kein with: keins.
 
 interface
 
@@ -36,6 +45,9 @@ type
     /// <summary>Text für die :Platzhalter: unbekannte Stücke als Leerzeichen; ein Platzhalter, den ein unbekanntes
     /// Stück fortsetzen könnte, fehlt.</summary>
     ParamSql: string;
+    /// <summary>Zeile (0-basiert im ganzen Text) der Anweisung, mit der der gültige Text beginnt (SQL.Text :=,
+    /// CommandText :=, Open('…'), SQL.Clear, das erste SQL.Add); -1 ohne Fund.</summary>
+    Line: Integer;
   end;
 
   TSqlInCode = class
@@ -54,6 +66,11 @@ type
     /// "Self." davor) im Rumpf der Routine, in dem die Schreibmarke (ALine, ACharacter, 0-basiert) steht, vor ihr.
     /// Found = False ohne Zuweisung, außerhalb eines Rumpfs und ohne Routinenkopf in Reichweite.</summary>
     class function Find(const AText: string; ALine, ACharacter: Integer; const ADataSet: string): TCodeSql; static;
+    /// <summary>Einziges Ziel des innersten "with … do", in dessen Anweisung die Schreibmarke (ALine, ACharacter,
+    /// 0-basiert) im Rumpf einer Routine steht, als Name ("qryOrders", "DM.qryOrders"; ohne "Self."). False ohne
+    /// with, bei mehreren Zielen und bei einem Ziel, das kein Name ist (Aufruf, Typumwandlung, Index).</summary>
+    class function WithTarget(const AText: string; ALine, ACharacter: Integer; out ATarget: string): Boolean;
+      static;
     /// <summary>Endet die SELECT-Liste hinter dem ersten select auf Klammerebene 0 mit from, into oder ";"?
     /// Strings und Kommentare zählen nicht.</summary>
     class function ColumnListClosed(const ASql: string): Boolean; static;
@@ -93,10 +110,47 @@ type
     Tokens: TTokens;
   end;
 
+  {$SCOPEDENUMS ON}
+  /// <summary>Bezug einer Anweisung ohne Datenmenge davor auf ADataSet über die offenen with: keiner, sicher (das
+  /// innerste with hat nur dieses Ziel) oder unklar (ADataSet ist Ziel eines with, aber nicht das einzige des
+  /// innersten).</summary>
+  TWithMatch = (None, Same, Unclear);
+  {$SCOPEDENUMS OFF}
+
+  /// <summary>Offenes "with … do" beim Durchlaufen: seine Ziele ('' für ein Ziel, das kein Name ist) und der Stand
+  /// seiner Anweisung.</summary>
+  TWithScope = record
+    Targets: TArray<string>;
+    /// <summary>Offene Blöcke (begin, case, try, asm, repeat) seit Beginn der Anweisung.</summary>
+    Depth: Integer;
+    /// <summary>if auf Ebene 0 ohne zugehöriges else.</summary>
+    Ifs: Integer;
+    /// <summary>Die Anweisung beginnt mit begin, try, case oder asm und endet mit deren end.</summary>
+    Block: Boolean;
+    /// <summary>Das erste Token der Anweisung ist gelesen.</summary>
+    Started: Boolean;
+  end;
+
+  /// <summary>Offene with-Anweisungen beim Durchlaufen der Token in Reihenfolge (Step je Token, keins auslassen).
+  /// </summary>
+  TWithTracker = record
+    /// <summary>Offene with, das innerste zuletzt.</summary>
+    Scopes: TArray<TWithScope>;
+    /// <summary>Gelesener Kopf eines with; seine Anweisung beginnt hinter dem do an Index PendingDo (-1 ohne).
+    /// </summary>
+    Pending: TWithScope;
+    PendingDo: Integer;
+    procedure Init;
+    procedure Step(const ATokens: TTokens; AIndex: Integer);
+    function MatchOf(const ADataSet: string): TWithMatch;
+  end;
+
 const
   cRoutineWords: array[0..4] of string = ('procedure', 'function', 'constructor', 'destructor', 'operator');
   /// <summary>Höchste Schachtelung von Konstanten, die aus Konstanten bestehen.</summary>
   cMaxConstantDepth = 4;
+  /// <summary>So viele Token liest dpcc höchstens im Kopf eines with (bis zum do).</summary>
+  cMaxWithHeader = 64;
 
 function Piece(AKnown: Boolean; const AText: string): TPiece;
 begin
@@ -676,45 +730,275 @@ begin
   end;
 end;
 
-{ TSqlInCode }
-
-class function TSqlInCode.Find(const AText: string; ALine, ACharacter: Integer; const ADataSet: string): TCodeSql;
-var
-  mOffset, mBase, mStart, mBody, mIndex, mCursor: Integer;
-  mStarts: TArray<Integer>;
-  mTokens: TTokens;
-  mPieces: TPieces;
-  mConstants: TConstants;
-  mFound: Boolean;
+/// <summary>"Self.Q" → "Q".</summary>
+function WithoutSelf(const AName: string): string;
 begin
-  Result := Default(TCodeSql);
-  mOffset := OffsetOf(AText, ALine, ACharacter);
-  if (mOffset <= 0) or (ADataSet = '') then
+  Result := AName;
+  if StartsText('Self.', Result) then
+  begin
+    Delete(Result, 1, 5);
+  end;
+end;
+
+/// <summary>Name aus den Token AFirst..ALast ("DM.qryOrders", ohne "Self."); '' bei allem anderen (Aufruf,
+/// Typumwandlung, Index, Self allein).</summary>
+function ChainText(const ATokens: TTokens; AFirst, ALast: Integer): string;
+var
+  mIndex: Integer;
+begin
+  Result := '';
+  if (ALast < AFirst) or ((ALast - AFirst) mod 2 <> 0) then
   begin
     Exit;
+  end;
+  for mIndex := AFirst to ALast do
+  begin
+    if (mIndex - AFirst) mod 2 = 0 then
+    begin
+      if ATokens[mIndex].Kind <> TPascalTokenKind.Identifier then
+      begin
+        Exit('');
+      end;
+      Result := Result + ATokens[mIndex].Text;
+    end
+    else if ATokens[mIndex].IsSymbol('.') then
+    begin
+      Result := Result + '.';
+    end
+    else
+    begin
+      Exit('');
+    end;
+  end;
+  Result := WithoutSelf(Result);
+  if SameText(Result, 'Self') then
+  begin
+    Result := '';
+  end;
+end;
+
+/// <summary>Liest den Kopf des with an AIndex: Ziele, an "," auf Klammerebene 0 getrennt, bis zum do (ADo). False
+/// ohne do in den nächsten cMaxWithHeader Token (etwa die Schreibmarke im Kopf).</summary>
+function ReadWithHeader(const ATokens: TTokens; AIndex: Integer; out AScope: TWithScope; out ADo: Integer): Boolean;
+var
+  mIndex, mStart, mDepth: Integer;
+begin
+  AScope := Default(TWithScope);
+  ADo := -1;
+  mStart := AIndex + 1;
+  mDepth := 0;
+  mIndex := mStart;
+  while (mIndex <= High(ATokens)) and (mIndex <= AIndex + cMaxWithHeader) do
+  begin
+    if (mDepth = 0) and (ATokens[mIndex].IsKeyword('do') or ATokens[mIndex].IsSymbol(',')) then
+    begin
+      AScope.Targets := AScope.Targets + [ChainText(ATokens, mStart, mIndex - 1)];
+      mStart := mIndex + 1;
+      if ATokens[mIndex].IsKeyword('do') then
+      begin
+        ADo := mIndex;
+        Exit(True);
+      end;
+    end
+    else
+    begin
+      Inc(mDepth, DepthChange(ATokens[mIndex]));
+    end;
+    Inc(mIndex);
+  end;
+  Result := False;
+end;
+
+/// <summary>Beendet AToken die Anweisung von AScope? Sie endet an ";", except und finally auf Ebene 0, an einem
+/// end bzw. until, das einen äußeren Block schließt, an einem else ohne eigenes if und mit dem end des Blocks, mit
+/// dem sie beginnt.</summary>
+function EndsScope(var AScope: TWithScope; const AToken: TPascalToken): Boolean;
+var
+  mFirst: Boolean;
+begin
+  Result := False;
+  mFirst := not AScope.Started;
+  AScope.Started := True;
+  if AToken.IsKeyword('begin') or AToken.IsKeyword('case') or AToken.IsKeyword('try') or AToken.IsKeyword('asm') or
+    AToken.IsKeyword('repeat') then
+  begin
+    if mFirst then
+    begin
+      AScope.Block := not AToken.IsKeyword('repeat');
+    end;
+    Inc(AScope.Depth);
+  end
+  else if AToken.IsKeyword('end') or AToken.IsKeyword('until') then
+  begin
+    if AScope.Depth = 0 then
+    begin
+      Exit(True);
+    end;
+    Dec(AScope.Depth);
+    Result := (AScope.Depth = 0) and AScope.Block;
+  end
+  else if AScope.Depth = 0 then
+  begin
+    if AToken.IsSymbol(';') or AToken.IsKeyword('except') or AToken.IsKeyword('finally') then
+    begin
+      Result := True;
+    end
+    else if AToken.IsKeyword('if') then
+    begin
+      Inc(AScope.Ifs);
+    end
+    else if AToken.IsKeyword('else') then
+    begin
+      if AScope.Ifs = 0 then
+      begin
+        Exit(True);
+      end;
+      Dec(AScope.Ifs);
+    end;
+  end;
+end;
+
+{ TWithTracker }
+
+procedure TWithTracker.Init;
+begin
+  Scopes := nil;
+  Pending := Default(TWithScope);
+  PendingDo := -1;
+end;
+
+procedure TWithTracker.Step(const ATokens: TTokens; AIndex: Integer);
+var
+  mIndex, mCount, mDo: Integer;
+  mScope: TWithScope;
+begin
+  if AIndex = PendingDo then
+  begin
+    // Hinter dem do beginnt die Anweisung des with.
+    Scopes := Scopes + [Pending];
+    Pending := Default(TWithScope);
+    PendingDo := -1;
+    Exit;
+  end;
+  mCount := 0;
+  for mIndex := 0 to High(Scopes) do
+  begin
+    mScope := Scopes[mIndex];
+    if not EndsScope(mScope, ATokens[AIndex]) then
+    begin
+      Scopes[mCount] := mScope;
+      Inc(mCount);
+    end;
+  end;
+  SetLength(Scopes, mCount);
+  if (PendingDo < 0) and ATokens[AIndex].IsKeyword('with') and ReadWithHeader(ATokens, AIndex, mScope, mDo) then
+  begin
+    Pending := mScope;
+    PendingDo := mDo;
+  end;
+end;
+
+function TWithTracker.MatchOf(const ADataSet: string): TWithMatch;
+var
+  mIndex: Integer;
+  mName: string;
+begin
+  Result := TWithMatch.None;
+  if Length(Scopes) = 0 then
+  begin
+    Exit;
+  end;
+  mName := WithoutSelf(ADataSet);
+  if (Length(Scopes[High(Scopes)].Targets) = 1) and SameText(Scopes[High(Scopes)].Targets[0], mName) then
+  begin
+    Exit(TWithMatch.Same);
+  end;
+  for mIndex := 0 to High(Scopes) do
+  begin
+    if MatchText(mName, Scopes[mIndex].Targets) then
+    begin
+      Exit(TWithMatch.Unclear);
+    end;
+  end;
+end;
+
+/// <summary>Token vom Kopf der Routine bis zur Schreibmarke (ALine, ACharacter) und Index des begin ihres Rumpfs;
+/// False außerhalb eines Rumpfs und ohne Routinenkopf in Reichweite. ABase: Anfang (1-basiert) der Token in AText.
+/// </summary>
+function RoutineTokens(const AText: string; ALine, ACharacter: Integer; out ATokens: TTokens;
+  out ABody, ABase: Integer): Boolean;
+var
+  mOffset, mStart, mIndex: Integer;
+  mStarts: TArray<Integer>;
+begin
+  ATokens := nil;
+  ABody := -1;
+  ABase := 0;
+  mOffset := OffsetOf(AText, ALine, ACharacter);
+  if mOffset <= 0 then
+  begin
+    Exit(False);
   end;
   mStarts := HeaderStarts(AText, mOffset);
   if mStarts = nil then
   begin
-    Exit;
+    Exit(False);
   end;
   // Ein Ausschnitt vom entferntesten Kopf bis zur Schreibmarke; der nächste Kopf, dessen Rumpf dort offen ist, gilt.
-  mBase := mStarts[High(mStarts)];
-  mTokens := CodeTokens(Copy(AText, mBase, mOffset - mBase + 1));
-  mBody := -1;
+  ABase := mStarts[High(mStarts)];
+  ATokens := CodeTokens(Copy(AText, ABase, mOffset - ABase + 1));
   for mStart in mStarts do
   begin
-    mIndex := TokenIndex(mTokens, mStart - mBase);
-    if mIndex <= High(mTokens) then
+    mIndex := TokenIndex(ATokens, mStart - ABase);
+    if mIndex <= High(ATokens) then
     begin
-      mBody := BodyStart(mTokens, mIndex);
+      ABody := BodyStart(ATokens, mIndex);
     end;
-    if mBody >= 0 then
+    if ABody >= 0 then
     begin
       Break;
     end;
   end;
-  if mBody < 0 then
+  Result := ABody >= 0;
+end;
+
+/// <summary>Ist die Anweisung ab AIndex ein SQL.Add(…)?</summary>
+function IsAdd(const ATokens: TTokens; AIndex: Integer): Boolean;
+begin
+  Result := (AIndex + 2 <= High(ATokens)) and SameText(ATokens[AIndex].Text, 'SQL') and
+    ATokens[AIndex + 1].IsSymbol('.') and SameText(ATokens[AIndex + 2].Text, 'Add');
+end;
+
+/// <summary>Zeile (0-basiert) in AText, in der das Token ATokens[AIndex] eines Ausschnitts ab ABase steht.</summary>
+function LineOf(const AText: string; ABase: Integer; const ATokens: TTokens; AIndex: Integer): Integer;
+var
+  mIndex: Integer;
+begin
+  Result := ATokens[AIndex].StartPos.Line;
+  for mIndex := 1 to ABase - 1 do
+  begin
+    if AText[mIndex] = #10 then
+    begin
+      Inc(Result);
+    end;
+  end;
+end;
+
+{ TSqlInCode }
+
+class function TSqlInCode.Find(const AText: string; ALine, ACharacter: Integer; const ADataSet: string): TCodeSql;
+var
+  mBase, mBody, mIndex, mCursor, mStepped, mStatement, mLineToken: Integer;
+  mTokens: TTokens;
+  mPieces, mBefore: TPieces;
+  mConstants: TConstants;
+  mFound: Boolean;
+  mTracker: TWithTracker;
+  mMatch: TWithMatch;
+begin
+  Result := Default(TCodeSql);
+  Result.Line := -1;
+  if (ADataSet = '') or not RoutineTokens(AText, ALine, ACharacter, mTokens, mBody, mBase) then
   begin
     Exit;
   end;
@@ -723,14 +1007,48 @@ begin
   mConstants.Tokens := nil;
   mPieces := nil;
   mFound := False;
+  mLineToken := -1;
+  mTracker.Init;
+  mStepped := mBody;
   mIndex := mBody + 1;
   while mIndex <= High(mTokens) do
   begin
+    // Jedes Token geht durch die with-Verfolgung, auch die, die eine Zuweisung überspringt.
+    while mStepped < mIndex do
+    begin
+      Inc(mStepped);
+      mTracker.Step(mTokens, mStepped);
+    end;
     mCursor := mIndex;
-    if MatchDataSet(mTokens, mCursor, ADataSet) and Take(mTokens, mCursor, '.') and
-      Apply(mTokens, mCursor, mConstants, mPieces) then
+    mMatch := TWithMatch.None;
+    if MatchDataSet(mTokens, mCursor, ADataSet) and Take(mTokens, mCursor, '.') then
+    begin
+      mMatch := TWithMatch.Same;
+    end
+    else
+    begin
+      // Ohne Datenmenge davor nur im Rumpf eines with, das sie nennt.
+      mCursor := mIndex;
+      if (mTokens[mIndex].Kind = TPascalTokenKind.Identifier) and
+        ((mIndex = 0) or not mTokens[mIndex - 1].IsSymbol('.')) then
+      begin
+        mMatch := mTracker.MatchOf(ADataSet);
+      end;
+    end;
+    mStatement := mCursor;
+    mBefore := mPieces;
+    if (mMatch <> TWithMatch.None) and Apply(mTokens, mCursor, mConstants, mPieces) then
     begin
       mFound := True;
+      if mMatch = TWithMatch.Unclear then
+      begin
+        // Mehrere Ziele oder ein inneres with mit anderem Ziel: Der Text ist danach unbekannt.
+        mPieces := [Piece(False, '')];
+      end;
+      if (mBefore = nil) or not IsAdd(mTokens, mStatement) then
+      begin
+        mLineToken := mIndex;
+      end;
       mIndex := Max(mCursor, mIndex + 1);
     end
     else
@@ -741,6 +1059,31 @@ begin
   if mFound then
   begin
     Result := Compose(mPieces);
+    Result.Line := LineOf(AText, mBase, mTokens, mLineToken);
+  end;
+end;
+
+class function TSqlInCode.WithTarget(const AText: string; ALine, ACharacter: Integer; out ATarget: string): Boolean;
+var
+  mTokens: TTokens;
+  mBody, mBase, mIndex: Integer;
+  mTracker: TWithTracker;
+begin
+  ATarget := '';
+  if not RoutineTokens(AText, ALine, ACharacter, mTokens, mBody, mBase) then
+  begin
+    Exit(False);
+  end;
+  mTracker.Init;
+  for mIndex := mBody + 1 to High(mTokens) do
+  begin
+    mTracker.Step(mTokens, mIndex);
+  end;
+  Result := (Length(mTracker.Scopes) > 0) and (Length(mTracker.Scopes[High(mTracker.Scopes)].Targets) = 1);
+  if Result then
+  begin
+    ATarget := mTracker.Scopes[High(mTracker.Scopes)].Targets[0];
+    Result := ATarget <> '';
   end;
 end;
 

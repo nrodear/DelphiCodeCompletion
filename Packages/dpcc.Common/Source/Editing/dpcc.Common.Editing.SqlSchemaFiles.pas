@@ -11,8 +11,11 @@
 // Grenzen: cMaxSchemaFileBytes je Datei, cMaxSchemaFiles Dateien, cMaxSchemaLoadMs je Lauf.
 //
 // Muster: Pfade mit * und ? im Dateinamen (nicht in Ordnernamen), "/" oder "\", relativ zur Wurzel (Projektordner,
-// sonst Wurzel des Arbeitsbereichs, ohne beide der Arbeitsordner des Servers) oder absolut. Die Dateien eines Musters
-// zählen nach Namen geordnet; bei gleichem Tabellennamen gewinnt die zuletzt gelistete Datei.
+// sonst Wurzel des Arbeitsbereichs, ohne beide der Arbeitsordner des Servers) oder absolut. Ein Ordner "**" (einmal
+// je Muster) steht für den Ordner davor und alle Unterordner beliebiger Tiefe ("sql/**/*.sql"); dabei höchstens
+// cMaxSchemaFolders Ordner bis zur Tiefe cMaxSchemaDepth, ohne versteckte Ordner (Name mit "." am Anfang), ohne
+// __history und __recovery und ohne Verknüpfungen. Die Dateien eines Musters zählen nach dem ganzen Pfad geordnet;
+// bei gleichem Tabellennamen gewinnt die zuletzt gelistete Datei.
 
 interface
 
@@ -35,6 +38,12 @@ const
   /// <summary>So viele Kombinationen aus Mustern und Wurzel (etwa mehrere Projekte) hält der Zwischenspeicher.
   /// </summary>
   cMaxSchemaSets = 8;
+  /// <summary>Höchstens so viele Ordner durchsucht ein Muster mit "**" (der Ordner davor zählt mit).</summary>
+  cMaxSchemaFolders = 2000;
+  /// <summary>So tief steigt "**" höchstens in Unterordner hinab.</summary>
+  cMaxSchemaDepth = 16;
+  /// <summary>Ordnername für beliebig tiefe Unterordner in completion.schemaFiles.</summary>
+  cDeepFolders = '**';
 
 type
   /// <summary>Dateien zu einem absoluten Muster, nach Namen geordnet; leer ohne Treffer.</summary>
@@ -50,8 +59,8 @@ type
     List: TSqlSchemaListFunc;
     Stamp: TSqlSchemaStampFunc;
     Read: TSqlSchemaReadFunc;
-    /// <summary>Von der Platte: Platzhalter nur im Dateinamen, höchstens cMaxSchemaFiles Treffer je Muster; Text
-    /// mit erkannter Kodierung (BOM, UTF-8, sonst ANSI).</summary>
+    /// <summary>Von der Platte: Platzhalter nur im Dateinamen, dazu einmal "**" als Ordner, höchstens
+    /// cMaxSchemaFiles Treffer je Muster; Text mit erkannter Kodierung (BOM, UTF-8, sonst ANSI).</summary>
     class function Disk: TSqlSchemaFileAccess; static;
   end;
 
@@ -116,12 +125,149 @@ begin
   Result := (Pos('*', AText) > 0) or (Pos('?', AText) > 0);
 end;
 
+function DiskList(const APattern: string): TArray<string>; forward;
+
+function ByName(const AFiles: TArray<string>): TArray<string>;
+begin
+  Result := AFiles;
+  TArray.Sort<string>(Result, TComparer<string>.Construct(
+    function(const ALeft, ARight: string): Integer
+    begin
+      Result := CompareText(ALeft, ARight);
+    end));
+end;
+
+/// <summary>Zerlegt APattern am Ordner "**": Teil davor (mit "\" am Ende) und danach. False ohne "**" als Ordner
+/// (als Dateiname wirkt "**" wie "*"); ABase und ARest bleiben dann leer. Mehr als ein "**": True mit leerem ABase
+/// (keine Treffer).</summary>
+function SplitDeep(const APattern: string; out ABase, ARest: string): Boolean;
+var
+  mParts: TArray<string>;
+  mIndex, mDeep: Integer;
+begin
+  ABase := '';
+  ARest := '';
+  mParts := APattern.Split([PathDelim]);
+  mDeep := -1;
+  for mIndex := 0 to High(mParts) - 1 do
+  begin
+    if mParts[mIndex] = cDeepFolders then
+    begin
+      if mDeep >= 0 then
+      begin
+        // Zweites "**": nicht unterstützt, keine Treffer.
+        Exit(True);
+      end;
+      mDeep := mIndex;
+    end;
+  end;
+  Result := mDeep >= 0;
+  if not Result then
+  begin
+    Exit;
+  end;
+  for mIndex := 0 to mDeep - 1 do
+  begin
+    ABase := ABase + mParts[mIndex] + PathDelim;
+  end;
+  for mIndex := mDeep + 1 to High(mParts) do
+  begin
+    if ARest <> '' then
+    begin
+      ARest := ARest + PathDelim;
+    end;
+    ARest := ARest + mParts[mIndex];
+  end;
+end;
+
+/// <summary>Wird ein Unterordner bei "**" übersprungen? Versteckte (Punkt am Anfang), __history, __recovery und
+/// Verknüpfungen.</summary>
+function SkipsFolder(const ARecord: TSearchRec): Boolean;
+begin
+  {$WARN SYMBOL_PLATFORM OFF}
+  Result := ((ARecord.Attr and faDirectory) = 0) or ((ARecord.Attr and faSymLink) <> 0) or
+    StartsStr('.', ARecord.Name) or SameText(ARecord.Name, '__history') or SameText(ARecord.Name, '__recovery');
+  {$WARN SYMBOL_PLATFORM DEFAULT}
+end;
+
+/// <summary>ABase und seine Unterordner (Breite zuerst), höchstens cMaxSchemaFolders bis zur Tiefe
+/// cMaxSchemaDepth und innerhalb von cMaxSchemaLoadMs.</summary>
+function DeepFolders(const ABase: string): TArray<string>;
+var
+  mDepths: TArray<Integer>;
+  mIndex: Integer;
+  mRecord: TSearchRec;
+  mWatch: TStopwatch;
+begin
+  Result := [ABase];
+  mDepths := [0];
+  mIndex := 0;
+  mWatch := TStopwatch.StartNew;
+  while (mIndex < Length(Result)) and (Length(Result) < cMaxSchemaFolders) and
+    (mWatch.ElapsedMilliseconds <= cMaxSchemaLoadMs) do
+  begin
+    if (mDepths[mIndex] < cMaxSchemaDepth) and (FindFirst(Result[mIndex] + '*', faDirectory, mRecord) = 0) then
+    begin
+      try
+        repeat
+          if not SkipsFolder(mRecord) and (Length(Result) < cMaxSchemaFolders) then
+          begin
+            Result := Result + [Result[mIndex] + mRecord.Name + PathDelim];
+            mDepths := mDepths + [mDepths[mIndex] + 1];
+          end;
+        until FindNext(mRecord) <> 0;
+      finally
+        FindClose(mRecord);
+      end;
+    end;
+    Inc(mIndex);
+  end;
+end;
+
+/// <summary>Dateien zu "Ordner\**\Rest": Rest in Ordner und allen Unterordnern, nach dem ganzen Pfad geordnet.
+/// </summary>
+function DeepList(const ABase, ARest: string): TArray<string>;
+var
+  mFolder, mFile: string;
+begin
+  Result := nil;
+  if (ABase = '') or (ARest = '') or HasWildcard(ABase) or not DirectoryExists(ABase) then
+  begin
+    Exit;
+  end;
+  try
+    for mFolder in DeepFolders(ABase) do
+    begin
+      for mFile in DiskList(mFolder + ARest) do
+      begin
+        Result := Result + [mFile];
+      end;
+      if Length(Result) >= cMaxSchemaFiles then
+      begin
+        Break;
+      end;
+    end;
+  except
+    on Exception do
+      Result := nil;
+  end;
+  Result := ByName(Result);
+  if Length(Result) > cMaxSchemaFiles then
+  begin
+    SetLength(Result, cMaxSchemaFiles);
+  end;
+end;
+
 function DiskList(const APattern: string): TArray<string>;
 var
-  mFolder, mMask: string;
+  mFolder, mMask, mBase, mRest: string;
   mRecord: TSearchRec;
 begin
   Result := nil;
+  if SplitDeep(APattern, mBase, mRest) then
+  begin
+    Exit(DeepList(mBase, mRest));
+  end;
   mFolder := ExtractFilePath(APattern);
   mMask := ExtractFileName(APattern);
   if HasWildcard(mFolder) or (mMask = '') then
@@ -152,11 +298,7 @@ begin
     on Exception do
       Result := nil;
   end;
-  TArray.Sort<string>(Result, TComparer<string>.Construct(
-    function(const ALeft, ARight: string): Integer
-    begin
-      Result := CompareText(ALeft, ARight);
-    end));
+  Result := ByName(Result);
 end;
 
 function DiskStamp(const AFileName: string; out AStamp: string; out ASize: Int64): Boolean;

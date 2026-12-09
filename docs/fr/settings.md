@@ -273,7 +273,8 @@ ces clés :
   entrées non valides sans message. Voir [Utilisation](usage.md#fieldbyname-et-fiches).
 - **Fichiers de schéma pour `select *` : vide** (`completion.schemaFiles`). Scripts SQL avec `CREATE TABLE …` comme
   schéma pour `FieldByName` et les endroits apparentés avec `select *`. Chemins ou motifs avec `*` et `?` dans le nom
-  de fichier, relatifs au dossier du projet (sans projet, à la racine de l'espace de travail) ou absolus ; `/` ou `\`
+  de fichier, plus un dossier `**` pour des sous-dossiers de profondeur quelconque (`db/**/*.sql`),
+  relatifs au dossier du projet (sans projet, à la racine de l'espace de travail) ou absolus ; `/` ou `\`
   (en JSON `\\`). Un texte séparé par `;` est aussi accepté. Pour un même nom de table, le fichier listé en dernier
   l'emporte. Prend effet après l'enregistrement de `settings.json`, sans redémarrage. Voir
   [Utilisation](usage.md#fieldbyname-et-fiches).

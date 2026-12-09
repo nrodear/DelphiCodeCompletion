@@ -24,6 +24,8 @@
 // completion.fieldNameRoutines) erkennt CallAt über
 // dpcc.Common.Editing.DataNameSites; dort steht auch der Weg über die
 // Eigenschaften der Formulardatei zur Datenmenge.
+// "with Q do": FieldByName('…') ohne Datenmenge davor gilt für das einzige Ziel des innersten with
+// (WithCallAt, WithMemberCallAt über TSqlInCode.WithTarget); sonst keine Namen.
 // Feldart (TDataFieldKind): Klasse des persistenten Feldes bzw. DataType des
 // Parameters; Spalten der Anweisung und Platzhalter bleiben ohne. Hinter
 // FieldByName('Preis'). (MemberCallAt) wählt die Liste danach die passende
@@ -192,6 +194,17 @@ type
     /// wenn der Name fehlt oder seine Feldart unbekannt ist.</summary>
     class function FieldKindOf(const ANames: TArray<TDataName>; const AName: string;
       out AKind: TDataFieldKind): Boolean; static;
+    /// <summary>Aufruf ohne Datenmenge davor im Rumpf von "with Q do": FieldByName('…'), FindField, ParamByName
+    /// oder FindParam, auch hinter Fields., Params., Parameters. bzw. ParamData. (ALine und ACharacter wie bei
+    /// CallAt). Die Datenmenge ist das einzige Ziel des innersten with um den Aufruf (TSqlInCode.WithTarget) im
+    /// Text AText, in dem ALine die Zeile ALineIndex ist (bis zum Aufruf gleich). Mehrere Ziele, ein Ziel, das kein
+    /// Name ist, eine Kette mit mehr als zwei Teilen oder kein with: False.</summary>
+    class function WithCallAt(const ALine: string; ACharacter: Integer; const AText: string; ALineIndex: Integer;
+      out ACall: TDataNameCall): Boolean; static;
+    /// <summary>Wie MemberCallAt für "FieldByName('Preis')." ohne Datenmenge davor im Rumpf von "with Q do"; die
+    /// Datenmenge wie bei WithCallAt.</summary>
+    class function WithMemberCallAt(const ALine: string; ACharacter: Integer; const AText: string;
+      ALineIndex: Integer; out ACall: TDataNameCall): Boolean; static;
   end;
 
 implementation
@@ -720,6 +733,40 @@ begin
   end;
 end;
 
+const
+  /// <summary>Was vor FieldByName und Co. ohne Datenmenge stehen darf (im Rumpf von "with Q do").</summary>
+  cBarePrefix = '(?:(?:Fields|Params|Parameters|ParamData)\s*\.\s*)?';
+
+/// <summary>Feldnamen, bei ParamByName und FindParam Parameternamen.</summary>
+function KindOfMethod(const AMethod: string): TDataNameKind;
+begin
+  Result := TDataNameKind.Field;
+  if SameText(AMethod, 'ParamByName') or SameText(AMethod, 'FindParam') then
+  begin
+    Result := TDataNameKind.Param;
+  end;
+end;
+
+/// <summary>Inhalt des Literals AOpen..AClose in ACall und das Stück am Cursor.</summary>
+procedure FinishCall(const ALine: string; ACharacter, AOpen, AClose: Integer; var ACall: TDataNameCall);
+begin
+  ACall.ContentStart := AOpen;
+  ACall.ContentEnd := AClose - 1;
+  ACall.Content := StringReplace(Copy(ALine, AOpen + 1, AClose - AOpen - 1), '''''', '''', [rfReplaceAll]);
+  TDataNameSites.Narrow(ALine, ACharacter, ACall);
+end;
+
+/// <summary>Datenmenge eines Aufrufs ohne Datenmenge davor, der in Zeile ALineIndex von AText an Spalte AColumn
+/// (0-basiert) steht: einziges Ziel des innersten with.</summary>
+function WithDataSet(const AText: string; ALineIndex, AColumn: Integer; out AOwner, ADataSet: string): Boolean;
+var
+  mTarget: string;
+begin
+  AOwner := '';
+  ADataSet := '';
+  Result := TSqlInCode.WithTarget(AText, ALineIndex, AColumn, mTarget) and SplitDataSet(mTarget, AOwner, ADataSet);
+end;
+
 { TDataFieldNames }
 
 class function TDataFieldNames.CallAt(const ALine: string; ACharacter: Integer; out ACall: TDataNameCall): Boolean;
@@ -761,10 +808,32 @@ begin
     ACall := Default(TDataNameCall);
     Exit;
   end;
-  ACall.ContentStart := mOpen;
-  ACall.ContentEnd := mClose - 1;
-  ACall.Content := StringReplace(Copy(ALine, mOpen + 1, mClose - mOpen - 1), '''''', '''', [rfReplaceAll]);
-  TDataNameSites.Narrow(ALine, ACharacter, ACall);
+  FinishCall(ALine, ACharacter, mOpen, mClose, ACall);
+end;
+
+class function TDataFieldNames.WithCallAt(const ALine: string; ACharacter: Integer; const AText: string;
+  ALineIndex: Integer; out ACall: TDataNameCall): Boolean;
+var
+  mOpen, mClose: Integer;
+  mMatch: TMatch;
+begin
+  ACall := Default(TDataNameCall);
+  if not LiteralAt(ALine, ACharacter, mOpen, mClose) then
+  begin
+    Exit(False);
+  end;
+  mMatch := TRegEx.Match(Copy(ALine, 1, mOpen - 1), '(?:^|[^\w.])(' + cBarePrefix + ')' +
+    '(FieldByName|FindField|ParamByName|FindParam)\s*\(\s*$', [roIgnoreCase]);
+  Result := mMatch.Success and WithDataSet(AText, ALineIndex, mMatch.Groups[2].Index - 1, ACall.Owner,
+    ACall.DataSet);
+  if not Result then
+  begin
+    ACall := Default(TDataNameCall);
+    Exit;
+  end;
+  ACall.Method := mMatch.Groups[2].Value;
+  ACall.Kind := KindOfMethod(ACall.Method);
+  FinishCall(ALine, ACharacter, mOpen, mClose, ACall);
 end;
 
 /// <summary>TOP n, FIRST n, SKIP n: Wort vor einer Anzahl.</summary>
@@ -1361,40 +1430,64 @@ begin
   Result := False;
 end;
 
-class function TDataFieldNames.MemberCallAt(const ALine: string; ACharacter: Integer;
+/// <summary>Aufruf vor dem Cursor wie bei MemberCallAt; ABare: ohne Datenmenge davor (nur Fields., Params. …),
+/// die Datenmenge setzt dann der Aufrufer. AMatch: Gruppe 1 Kette, 2 Methode, 3 Name.</summary>
+function MemberCall(const ALine: string; ACharacter: Integer; ABare: Boolean; out AMatch: TMatch;
   out ACall: TDataNameCall): Boolean;
 var
-  mMatch: TMatch;
+  mChain: string;
   mOpen, mLiteralOpen, mLiteralClose: Integer;
 begin
   ACall := Default(TDataNameCall);
   // Kette, Methode, ein einzelnes nicht leeres Literal, ")." und der getippte Anfang bis zum Cursor.
-  mMatch := TRegEx.Match(Copy(ALine, 1, ACharacter),
-    '(?:^|[^\w.])((?:\w+\s*\.\s*)*\w+)\s*\.\s*(FieldByName|FindField|ParamByName)\s*\(\s*''((?:[^'']|'''')+)''' +
+  mChain := '((?:\w+\s*\.\s*)*\w+)\s*\.\s*';
+  if ABare then
+  begin
+    mChain := '(' + cBarePrefix + ')';
+  end;
+  AMatch := TRegEx.Match(Copy(ALine, 1, ACharacter),
+    '(?:^|[^\w.])' + mChain + '(FieldByName|FindField|ParamByName)\s*\(\s*''((?:[^'']|'''')+)''' +
     '\s*\)\s*\.\s*\w*$', [roIgnoreCase]);
-  Result := mMatch.Success and SplitDataSet(mMatch.Groups[1].Value, ACall.Owner, ACall.DataSet);
+  Result := AMatch.Success and (ABare or SplitDataSet(AMatch.Groups[1].Value, ACall.Owner, ACall.DataSet));
   if not Result then
   begin
     Exit;
   end;
   // Das Literal steht im Code, nicht in einem Kommentar und nicht als Teil eines anderen Strings.
-  mOpen := mMatch.Groups[3].Index - 1;
+  mOpen := AMatch.Groups[3].Index - 1;
   Result := LiteralAt(ALine, mOpen, mLiteralOpen, mLiteralClose) and (mLiteralOpen = mOpen) and
-    (mLiteralClose = mOpen + Length(mMatch.Groups[3].Value) + 1);
+    (mLiteralClose = mOpen + Length(AMatch.Groups[3].Value) + 1);
   if not Result then
   begin
     ACall := Default(TDataNameCall);
     Exit;
   end;
-  ACall.Method := mMatch.Groups[2].Value;
-  ACall.Kind := TDataNameKind.Field;
-  if SameText(ACall.Method, 'ParamByName') then
-  begin
-    ACall.Kind := TDataNameKind.Param;
-  end;
+  ACall.Method := AMatch.Groups[2].Value;
+  ACall.Kind := KindOfMethod(ACall.Method);
   ACall.ContentStart := mOpen;
   ACall.ContentEnd := mLiteralClose - 1;
-  ACall.Content := StringReplace(mMatch.Groups[3].Value, '''''', '''', [rfReplaceAll]);
+  ACall.Content := StringReplace(AMatch.Groups[3].Value, '''''', '''', [rfReplaceAll]);
+end;
+
+class function TDataFieldNames.MemberCallAt(const ALine: string; ACharacter: Integer;
+  out ACall: TDataNameCall): Boolean;
+var
+  mMatch: TMatch;
+begin
+  Result := MemberCall(ALine, ACharacter, False, mMatch, ACall);
+end;
+
+class function TDataFieldNames.WithMemberCallAt(const ALine: string; ACharacter: Integer; const AText: string;
+  ALineIndex: Integer; out ACall: TDataNameCall): Boolean;
+var
+  mMatch: TMatch;
+begin
+  Result := MemberCall(ALine, ACharacter, True, mMatch, ACall) and
+    WithDataSet(AText, ALineIndex, mMatch.Groups[2].Index - 1, ACall.Owner, ACall.DataSet);
+  if not Result then
+  begin
+    ACall := Default(TDataNameCall);
+  end;
 end;
 
 class function TDataFieldNames.FieldKindOf(const ANames: TArray<TDataName>; const AName: string;

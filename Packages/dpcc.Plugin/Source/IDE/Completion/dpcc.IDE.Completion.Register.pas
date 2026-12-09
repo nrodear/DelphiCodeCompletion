@@ -97,6 +97,7 @@ uses
   dpcc.Core.Lsp.ServerExe,
   dpcc.Core.Settings.MasterSwitch,
   dpcc.Core.Settings.IdeCheck,
+  dpcc.Core.Settings.FieldNameRoutines,
   dpcc.IDE.Foundation.Settings,
   dpcc.IDE.Foundation.About,
   dpcc.IDE.Foundation.InsightSwitch,
@@ -1053,6 +1054,8 @@ begin
     mTeardown.Step('Favorites', TDpccIdeFavorites.Release);
     mTeardown.Step('About', TDpccIdeAbout.Unregister);
     mTeardown.Step('Settings', TDpccIdeSettings.Release);
+    // Zwischenspeicher von completion.fieldNameRoutines (Auslöser "'" in Feldnamen).
+    mTeardown.Step('FieldNameRoutines', TDpccFieldNameRoutinesFile.Release);
     mTeardown.Step('Threads',
       procedure
       begin

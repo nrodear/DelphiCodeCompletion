@@ -106,8 +106,11 @@ begin
   ACall := Default(TDataNameCall);
   AKind := Default(TDataFieldKind);
   mLines := ARequest.Lines;
+  // Auch ohne Datenmenge davor im Rumpf von "with Q do".
   if (ARequest.Position.Line < 0) or (ARequest.Position.Line > High(mLines)) or
-    not TDataFieldNames.MemberCallAt(mLines[ARequest.Position.Line], ARequest.Position.Character, ACall) or
+    not (TDataFieldNames.WithMemberCallAt(mLines[ARequest.Position.Line], ARequest.Position.Character,
+    ARequest.Text, ARequest.Position.Line, ACall) or
+    TDataFieldNames.MemberCallAt(mLines[ARequest.Position.Line], ARequest.Position.Character, ACall)) or
     not Assigned(ARequest.ReadText) then
   begin
     Exit(False);

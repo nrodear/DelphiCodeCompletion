@@ -15,7 +15,11 @@
 //
 // Über dem Namen in FieldByName('…'), FindField('…') und ParamByName('…') steht seine Herkunft: persistentes
 // Feld, Spalte der SQL-Anweisung, Platzhalter der Anweisung oder Eintrag der Params-Sammlung. Einen unbekannten
-// Namen zeigt der Hover nicht an, ohne Warnung.
+// Namen zeigt der Hover nicht an, ohne Warnung. Die Anweisung kommt wie bei den Vorschlägen zuerst aus dem Quelltext
+// der Routine vor der Stelle (TSqlInCode: SQL.Text :=, SQL.Add, CommandText, Open('…') …, auch im Rumpf von
+// "with Q do"), sonst aus der Formulardatei; der Block heißt dann „Quelltext“ und nennt die Zeile der Zuweisung.
+// Steht dort eine Anweisung, gelten Einträge der Params-Sammlung nur noch für ihre Platzhalter (wie bei den
+// Vorschlägen). FieldByName('…') ohne Datenmenge davor gilt im Rumpf von "with Q do" für Q.
 //
 // Im dpcc-Tooltip erscheint der Block als Zeilen unter einer Überschrift: Abschnitte der Art "unitContents", die
 // der Tooltip seit #1921 als Tabelle zeigt. So braucht das Plugin keine eigene Darstellung.
@@ -50,10 +54,14 @@ type
 
   /// <summary>Block „Formular“ im Hover; ohne Zeilen leer (dann zeigt der Hover nichts davon).</summary>
   THoverFormBlock = record
-    /// <summary>Formulardatei und Zeile (0-basiert) des Objekts darin.</summary>
+    /// <summary>Formulardatei und Zeile (0-basiert) des Objekts darin; bei FromCode die Unit und die Zeile der
+    /// Zuweisung des SQL-Textes.</summary>
     FormFile: string;
     Line: Integer;
     Rows: TArray<THoverFormRow>;
+    /// <summary>Die Anweisung stammt aus dem Quelltext der Routine (Überschrift „Quelltext“ statt „Formular“).
+    /// </summary>
+    FromCode: Boolean;
     function IsEmpty: Boolean;
     function ToMarkdown: string;
     function ToPlainText: string;
@@ -122,6 +130,7 @@ uses
   dpcc.Common.Dfm.FormInfo,
   dpcc.Common.Editing.StringLiterals,
   dpcc.Common.Editing.SqlText,
+  dpcc.Common.Editing.SqlInCode,
   dpcc.Common.Editing.DataFieldNames,
   dpcc.Common.Localization.Texts;
 
@@ -130,7 +139,8 @@ uses
 type
   /// <summary>Texte der Unit in beiden Sprachen (#1458).</summary>
   TFormValuesText = (Heading, PlainHeading, SectionHeading, ClassLabel, FieldsLabel, ParamsLabel, PersistentField,
-    SqlColumn, Placeholder, PlaceholderTyped, ParamEntry, ParamEntryTyped);
+    SqlColumn, Placeholder, PlaceholderTyped, ParamEntry, ParamEntryTyped, CodeHeading, CodePlainHeading,
+    CodeSectionHeading);
 
 const
   cTexts: array[TFormValuesText] of TDpccText = (
@@ -146,7 +156,10 @@ const
     (De: 'Platzhalter `:%s` der Anweisung von `%s`, Eintrag der Params-Sammlung (%s)';
      En: 'Placeholder `:%s` in the statement of `%s`, entry of the Params collection (%s)'),
     (De: 'Eintrag der Params-Sammlung von `%s`'; En: 'Entry of the Params collection of `%s`'),
-    (De: 'Eintrag der Params-Sammlung von `%s` (%s)'; En: 'Entry of the Params collection of `%s` (%s)'));
+    (De: 'Eintrag der Params-Sammlung von `%s` (%s)'; En: 'Entry of the Params collection of `%s` (%s)'),
+    (De: '**Quelltext** (%s, [Zeile %d](%s#L%d))'; En: '**Source code** (%s, [line %d](%s#L%d))'),
+    (De: 'Quelltext (%s, Zeile %d)'; En: 'Source code (%s, line %d)'),
+    (De: 'QUELLTEXT (%s)'; En: 'SOURCE CODE (%s)'));
 
 {$SCOPEDENUMS OFF}
 
@@ -528,7 +541,52 @@ begin
   ALineText := Copy(AText, mStart, mIndex - mStart);
 end;
 
-procedure DescribeField(ADataSet: TDfmObject; const ASql: string; const ACall: TDataNameCall;
+/// <summary>Anweisung der Datenmenge für die Herkunft: aus dem Quelltext der Routine (ACode), sonst aus der
+/// Formulardatei (AFormSql).</summary>
+type
+  THoverSql = record
+    /// <summary>Text für die Spalten bzw. die Platzhalter und zur Anzeige.</summary>
+    ColumnSql: string;
+    ParamSql: string;
+    DisplaySql: string;
+    /// <summary>Aus dem Quelltext: Einträge der Params-Sammlung gelten nur für Platzhalter der Anweisung.</summary>
+    FromCode: Boolean;
+    class function Create(const ACode: TCodeSql; const AFormSql: string): THoverSql; static;
+  end;
+
+class function THoverSql.Create(const ACode: TCodeSql; const AFormSql: string): THoverSql;
+begin
+  Result.FromCode := ACode.Found;
+  if ACode.Found then
+  begin
+    Result.ColumnSql := ACode.ColumnSql;
+    Result.ParamSql := ACode.ParamSql;
+    Result.DisplaySql := ACode.Text;
+  end
+  else
+  begin
+    Result.ColumnSql := AFormSql;
+    Result.ParamSql := AFormSql;
+    Result.DisplaySql := AFormSql;
+  end;
+end;
+
+/// <summary>Kinder von ADataSet; leer ohne Datenmenge in der Formulardatei.</summary>
+function ChildrenOf(ADataSet: TDfmObject): TArray<TDfmObject>;
+var
+  mChild: TDfmObject;
+begin
+  Result := nil;
+  if ADataSet <> nil then
+  begin
+    for mChild in ADataSet.Children do
+    begin
+      Result := Result + [mChild];
+    end;
+  end;
+end;
+
+procedure DescribeField(ADataSet: TDfmObject; const ASql: THoverSql; const ACall: TDataNameCall;
   var AName: THoverDataName);
 var
   mChild: TDfmObject;
@@ -536,7 +594,7 @@ var
   mStar: Boolean;
 begin
   // Persistente Felder vor den Spalten der Anweisung, wie bei den Vorschlägen.
-  for mChild in ADataSet.Children do
+  for mChild in ChildrenOf(ADataSet) do
   begin
     if IsPersistentField(mChild, mFieldName) and SameText(mFieldName, ACall.Content) then
     begin
@@ -549,7 +607,7 @@ begin
       Exit;
     end;
   end;
-  for mColumn in TDataFieldNames.SelectColumns(ASql, mStar) do
+  for mColumn in TDataFieldNames.SelectColumns(ASql.ColumnSql, mStar) do
   begin
     if SameText(mColumn, ACall.Content) then
     begin
@@ -557,20 +615,20 @@ begin
       AName.Kind := cFieldKind;
       AName.Declaration := mColumn;
       AName.Documentation := cTexts[TFormValuesText.SqlColumn].Fmt([ACall.DisplayName]);
-      AddSqlRow(AName.Form.Rows, ASql);
+      AddSqlRow(AName.Form.Rows, ASql.DisplaySql);
       Exit;
     end;
   end;
 end;
 
-procedure DescribeParam(ADataSet: TDfmObject; const ASql: string; const ACall: TDataNameCall;
+procedure DescribeParam(ADataSet: TDfmObject; const ASql: THoverSql; const ACall: TDataNameCall;
   var AName: THoverDataName);
 var
   mChild: TDfmObject;
   mName, mItemName, mDataType, mPlaceholder, mEntry: string;
 begin
   mPlaceholder := '';
-  for mName in TSqlText.Params(ASql) do
+  for mName in TSqlText.Params(ASql.ParamSql) do
   begin
     if SameText(mName, ACall.Content) then
     begin
@@ -580,7 +638,7 @@ begin
   end;
   mEntry := '';
   mDataType := '';
-  for mChild in ADataSet.Children do
+  for mChild in ChildrenOf(ADataSet) do
   begin
     if IsParamItem(mChild, mItemName, mDataType) and SameText(mItemName, ACall.Content) then
     begin
@@ -591,6 +649,12 @@ begin
   if mEntry = '' then
   begin
     mDataType := '';
+  end;
+  // Anweisung aus dem Quelltext: Die Params-Sammlung entsteht zur Laufzeit neu, ihre Einträge gelten nur noch als
+  // Typ der Platzhalter.
+  if ASql.FromCode and (mPlaceholder = '') then
+  begin
+    mEntry := '';
   end;
   if mPlaceholder <> '' then
   begin
@@ -605,7 +669,7 @@ begin
     begin
       AName.Documentation := cTexts[TFormValuesText.Placeholder].Fmt([mPlaceholder, ACall.DisplayName]);
     end;
-    AddSqlRow(AName.Form.Rows, ASql);
+    AddSqlRow(AName.Form.Rows, ASql.DisplaySql);
   end
   else if mEntry <> '' then
   begin
@@ -622,15 +686,42 @@ begin
   end;
 end;
 
+type
+  /// <summary>SQL aus dem Quelltext der Routine an der Stelle des Hovers und die Unit, in der es steht.</summary>
+  THoverCode = record
+    Sql: TCodeSql;
+    FileName: string;
+  end;
+
+/// <summary>Herkunft nur aus dem SQL im Quelltext (Datenmenge in keiner Formulardatei, etwa zur Laufzeit erzeugt).
+/// </summary>
+procedure DescribeFromCode(const ACall: TDataNameCall; const ACode: THoverCode; var AName: THoverDataName);
+var
+  mSql: THoverSql;
+begin
+  AName.Form.FormFile := ACode.FileName;
+  AName.Form.Line := ACode.Sql.Line;
+  AName.Form.FromCode := True;
+  mSql := THoverSql.Create(ACode.Sql, '');
+  if ACall.Kind = TDataNameKind.Param then
+  begin
+    DescribeParam(nil, mSql, ACall, AName);
+  end
+  else
+  begin
+    DescribeField(nil, mSql, ACall, AName);
+  end;
+end;
+
 /// <summary>Sucht die Datenmenge von ACall in der Formulardatei AFormText; mit AOwnerIsRoot nur, wenn ihr
 /// Wurzelobjekt ACall.Owner heißt. True, sobald die Datenmenge gefunden ist (auch bei unbekanntem Namen).
 /// </summary>
 function TryForm(const AFormFile, AFormText: string; const ACall: TDataNameCall; AOwnerIsRoot: Boolean;
-  var AName: THoverDataName): Boolean;
+  const ACode: THoverCode; var AName: THoverDataName): Boolean;
 var
   mDocument: TDfmDocument;
   mDataSet: TDfmObject;
-  mSql: string;
+  mSql: THoverSql;
 begin
   Result := False;
   if (AFormText = '') or (Length(AFormText) > TLspHoverFormValues.cMaxFormLength) then
@@ -651,7 +742,13 @@ begin
     end;
     AName.Form.FormFile := AFormFile;
     AName.Form.Line := mDataSet.Range.StartPos.Line;
-    mSql := ObjectSql(mDataSet);
+    mSql := THoverSql.Create(ACode.Sql, ObjectSql(mDataSet));
+    if ACode.Sql.Found then
+    begin
+      AName.Form.FormFile := ACode.FileName;
+      AName.Form.Line := ACode.Sql.Line;
+      AName.Form.FromCode := True;
+    end;
     if ACall.Kind = TDataNameKind.Param then
     begin
       DescribeParam(mDataSet, mSql, ACall, AName);
@@ -668,13 +765,13 @@ end;
 /// <summary>Formulardateien der Unit AUnitFile der Reihe nach (TFormFiles.FormFiles), bis eine die Datenmenge
 /// enthält.</summary>
 function TryUnit(const AUnitFile, AUnitText: string; const ACall: TDataNameCall; AOwnerIsRoot: Boolean;
-  const AReadText: TDocReadText; var AName: THoverDataName): Boolean;
+  const ACode: THoverCode; const AReadText: TDocReadText; var AName: THoverDataName): Boolean;
 var
   mFormFile, mFormText: string;
 begin
   for mFormFile in TFormFiles.FormFiles(AUnitFile, AUnitText) do
   begin
-    if AReadText(mFormFile, mFormText) and TryForm(mFormFile, mFormText, ACall, AOwnerIsRoot, AName) then
+    if AReadText(mFormFile, mFormText) and TryForm(mFormFile, mFormText, ACall, AOwnerIsRoot, ACode, AName) then
     begin
       Exit(True);
     end;
@@ -683,6 +780,16 @@ begin
 end;
 
 { THoverFormBlock }
+
+/// <summary>Überschrift für Formular bzw. Quelltext.</summary>
+function HeadingText(AFromCode: Boolean; AForm, ACode: TFormValuesText): TFormValuesText;
+begin
+  Result := AForm;
+  if AFromCode then
+  begin
+    Result := ACode;
+  end;
+end;
 
 function THoverFormBlock.IsEmpty: Boolean;
 begin
@@ -699,8 +806,8 @@ begin
   begin
     Exit;
   end;
-  Result := cTexts[TFormValuesText.Heading].Fmt([ExtractFileName(FormFile), Line + 1,
-    TDocumentUris.FromPath(FormFile), Line + 1]);
+  Result := cTexts[HeadingText(FromCode, TFormValuesText.Heading, TFormValuesText.CodeHeading)].Fmt([
+    ExtractFileName(FormFile), Line + 1, TDocumentUris.FromPath(FormFile), Line + 1]);
   for mRow in Rows do
   begin
     case mRow.Kind of
@@ -732,7 +839,8 @@ begin
   begin
     Exit;
   end;
-  Result := cTexts[TFormValuesText.PlainHeading].Fmt([ExtractFileName(FormFile), Line + 1]);
+  Result := cTexts[HeadingText(FromCode, TFormValuesText.PlainHeading, TFormValuesText.CodePlainHeading)].Fmt([
+    ExtractFileName(FormFile), Line + 1]);
   for mRow in Rows do
   begin
     Result := Result + #10 + mRow.Name + ': ' + mRow.Lines[0];
@@ -766,7 +874,8 @@ begin
   begin
     Exit;
   end;
-  mHeading := cTexts[TFormValuesText.SectionHeading].Fmt([ExtractFileName(FormFile)]);
+  mHeading := cTexts[HeadingText(FromCode, TFormValuesText.SectionHeading, TFormValuesText.CodeSectionHeading)].Fmt(
+    [ExtractFileName(FormFile)]);
   for mRow in Rows do
   begin
     mRuns := TJSONArray.Create;
@@ -852,33 +961,45 @@ var
   mLine, mUnitText: string;
   mCall: TDataNameCall;
   mLocation: TSymbolLocation;
+  mCode: THoverCode;
 begin
   AName := Default(THoverDataName);
   // Nur Stellen, an denen die Datenmenge selbst genannt ist (FieldByName, FieldValues, Locate …); DataField,
   // FindComponent und andere Wege über die Formulardatei behalten den bisherigen Hover. In einer Liste mit ";"
-  // gilt das Stück unter der Maus.
-  Result := LineAt(AText, APosition.Line, mLine) and TDataFieldNames.CallAt(mLine, APosition.Character, mCall) and
-    (mCall.Kind <> TDataNameKind.Component) and (mCall.Via = TDataNameVia.DataSet);
+  // gilt das Stück unter der Maus. FieldByName('…') ohne Datenmenge davor gilt im Rumpf von "with Q do" für Q.
+  Result := LineAt(AText, APosition.Line, mLine) and
+    (TDataFieldNames.WithCallAt(mLine, APosition.Character, AText, APosition.Line, mCall) or
+    TDataFieldNames.CallAt(mLine, APosition.Character, mCall)) and (mCall.Kind <> TDataNameKind.Component) and
+    (mCall.Via = TDataNameVia.DataSet);
   mCall.Content := mCall.Item;
-  if not Result or (mCall.Content = '') or not Assigned(AReadText) then
+  if not Result or (mCall.Content = '') then
   begin
     Exit;
   end;
+  // SQL im Quelltext der Routine vor der Stelle geht dem SQL der Formulardatei vor (wie bei den Vorschlägen).
+  mCode.Sql := TSqlInCode.Find(AText, APosition.Line, APosition.Character, mCall.DisplayName);
+  mCode.FileName := AFileName;
   // Wie TDataFieldNames.Lookup: zuerst die eigene Formulardatei (mit Owner nur, wenn ihr Wurzelobjekt so heißt),
-  // dann die Formulardatei der Unit, die die globale Variable Owner deklariert.
-  if TryUnit(AFileName, AText, mCall, mCall.Owner <> '', AReadText, AName) or (mCall.Owner = '') or
-    (AIndex = nil) then
+  // dann die Formulardatei der Unit, die die globale Variable Owner deklariert; ohne beides nur der Quelltext.
+  if Assigned(AReadText) and TryUnit(AFileName, AText, mCall, mCall.Owner <> '', mCode, AReadText, AName) then
   begin
     Exit;
   end;
-  for mLocation in AIndex.FindSymbols(mCall.Owner) do
+  if Assigned(AReadText) and (mCall.Owner <> '') and (AIndex <> nil) then
   begin
-    if (mLocation.Symbol.Kind = TIndexSymbolKind.Variable) and (mLocation.Symbol.Container = '') and
-      not SameText(mLocation.FileName, AFileName) and AReadText(mLocation.FileName, mUnitText) and
-      TryUnit(mLocation.FileName, mUnitText, mCall, False, AReadText, AName) then
+    for mLocation in AIndex.FindSymbols(mCall.Owner) do
     begin
-      Exit;
+      if (mLocation.Symbol.Kind = TIndexSymbolKind.Variable) and (mLocation.Symbol.Container = '') and
+        not SameText(mLocation.FileName, AFileName) and AReadText(mLocation.FileName, mUnitText) and
+        TryUnit(mLocation.FileName, mUnitText, mCall, False, mCode, AReadText, AName) then
+      begin
+        Exit;
+      end;
     end;
+  end;
+  if mCode.Sql.Found then
+  begin
+    DescribeFromCode(mCall, mCode, AName);
   end;
 end;
 

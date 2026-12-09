@@ -501,8 +501,13 @@ names too. The entry shows the origin as it does for SQL from the form file.
 - Any other piece (variable, `Format(…)`, function call) is unknown and shows as “…” in the origin. Columns are then
   offered only if the column list up to `from` consists entirely of literals; placeholders count from the known
   pieces. When in doubt, dpcc shows no names rather than wrong ones.
-- dpcc reads only the routine itself, not across calls, and only up to 100,000 characters before the cursor. It does
-  not evaluate `with Q do`. With branches, the assignment that comes last in the text applies.
+- dpcc reads only the routine itself, not across calls, and only up to 100,000 characters before the cursor. With
+  branches, the assignment that comes last in the text applies.
+- `with Q do`: in the body of a `with` whose only target is `Q`, `FieldByName('…')` without a dataset in front (also
+  `Fields.FieldByName`, `Params.ParamByName`, `FindField`, `FindParam`) applies to `Q`, and `SQL.Text := …`,
+  `SQL.Add`, `SQL.Clear`, `CommandText`, `Open('…')` without `Q.` count as assignments to `Q`. The innermost `with`
+  counts. If it names several targets (`with Q, Q2 do`) or its target is not a name (`with TFDQuery(X) do`), dpcc
+  shows nothing; an assignment in such a `with` or in an inner `with` with another target makes the SQL text unknown.
 
 Without a form file containing the dataset and without SQL in the source code there are no names. For datasets of
 other data modules (`DM.qryOrders`), dpcc looks up the global variable in the index and reads the form file of its
@@ -520,7 +525,8 @@ does not understand are skipped. If a table of the star is not in the schema (in
 no columns from the star, but the explicitly named columns stay. Persistent fields of the form file remain the first
 source. dpcc loads the files in the background when they are first needed and afterwards only changed ones
 (modification time, size); until then it behaves as without the setting. Limits: 4 MB per file, 200 files, 3 seconds
-per load.
+per load. A folder `**` (once per pattern) stands for the folder before it and all subfolders (`"db/**/*.sql"`); at
+most 2000 folders down to depth 16, without hidden folders (name starting with “.”), `__history` and `__recovery`.
 
 ```json
 {
@@ -931,7 +937,9 @@ Over the name at places that name the dataset itself (`FieldByName('Price')`, `F
 “Persistent field `qryOrdersPrice: TCurrencyField` of `qryOrders`”, “Column of the SQL statement of `qryOrders`”
 (with the statement), “Placeholder `:ID` in the statement of `qryOrders`” or “Entry of the Params collection of
 `qryOrders` (ftInteger)”. If the form file does not know the name, no hover appears there. At `DataField := '…'`,
-`FindComponent('…')` and related places the hover stays as before.
+`FindComponent('…')` and related places the hover stays as before. If the routine assigns SQL to the dataset before
+that place (see [FieldByName and forms](#fieldbyname-and-forms), also in the body of `with Q do`), that statement
+applies, as for the proposals; the block is then called “Source code” and links to the line of the assignment.
 
 ### Values while debugging
 

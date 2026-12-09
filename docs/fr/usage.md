@@ -530,8 +530,13 @@ fiche.
   les espaces réservés valent pour les morceaux connus. Dans le doute, dpcc n'affiche aucun nom plutôt que des noms
   faux.
 - dpcc ne lit que la routine elle-même, pas à travers les appels, et seulement jusqu'à 100 000 caractères avant le
-  curseur. Il n'évalue pas `with Q do`. En cas de branches, c'est l'affectation placée en dernier dans le texte qui
-  vaut.
+  curseur. En cas de branches, c'est l'affectation placée en dernier dans le texte qui vaut.
+- `with Q do` : dans le corps d'un `with` dont `Q` est la seule cible, `FieldByName('…')` sans ensemble de données
+  devant (aussi `Fields.FieldByName`, `Params.ParamByName`, `FindField`, `FindParam`) vaut pour `Q`, et
+  `SQL.Text := …`, `SQL.Add`, `SQL.Clear`, `CommandText`, `Open('…')` sans `Q.` comptent comme affectations à `Q`.
+  C'est le `with` le plus intérieur qui compte. S'il nomme plusieurs cibles (`with Q, Q2 do`) ou si sa cible n'est
+  pas un nom (`with TFDQuery(X) do`), dpcc n'affiche rien ; une affectation dans un tel `with` ou dans un `with`
+  intérieur avec une autre cible rend le texte SQL inconnu.
 
 Sans fichier de fiche contenant l'ensemble de données et sans SQL dans le code source, il n'y a pas de noms. Pour les
 ensembles de données d'autres modules de données (`DM.qryOrders`), dpcc cherche la variable globale dans l'index et
@@ -550,7 +555,9 @@ et ce qu'il ne comprend pas sont ignorés. Si une table de l'étoile n'est pas d
 sous-requête), rien ne change : aucune colonne issue de l'étoile, mais les colonnes nommées explicitement restent.
 Les champs persistants du fichier de fiche restent la première source. dpcc charge les fichiers en arrière-plan au
 premier besoin, puis seulement ceux qui ont changé (date de modification, taille) ; jusque-là, il se comporte comme
-sans ce paramètre. Limites : 4 Mo par fichier, 200 fichiers, 3 secondes par chargement.
+sans ce paramètre. Limites : 4 Mo par fichier, 200 fichiers, 3 secondes par chargement. Un dossier `**` (une fois
+par motif) représente le dossier qui le précède et tous ses sous-dossiers (`"db/**/*.sql"`) ; au plus 2000 dossiers
+jusqu'à la profondeur 16, sans les dossiers cachés (nom commençant par « . »), `__history` et `__recovery`.
 
 ```json
 {
@@ -986,8 +993,11 @@ Sur le nom aux endroits qui nomment l'ensemble de données lui-même (`FieldByNa
 champ persistant (`qryOrdersPrix: TCurrencyField` de `qryOrders`), colonne de l'instruction SQL de `qryOrders`
 (avec l'instruction), espace réservé `:ID` de l'instruction de `qryOrders` ou entrée de la collection Params de
 `qryOrders` (ftInteger). Si le fichier de fiche ne connaît pas le nom, aucun survol n'apparaît à cet endroit. Sur
-`DataField := '…'`, `FindComponent('…')` et les endroits apparentés, le survol reste comme avant. Les textes du
-survol eux-mêmes sont en allemand ou en anglais, selon la langue du serveur.
+`DataField := '…'`, `FindComponent('…')` et les endroits apparentés, le survol reste comme avant. Si la routine
+affecte du SQL à l'ensemble de données avant cet endroit (voir [FieldByName et fiches](#fieldbyname-et-fiches), aussi
+dans le corps de `with Q do`), c'est cette instruction qui vaut, comme pour les propositions ; le bloc s'appelle
+alors « Quelltext » / « Source code » et renvoie à la ligne de l'affectation. Les textes du survol eux-mêmes sont en
+allemand ou en anglais, selon la langue du serveur.
 
 ### Valeurs pendant le débogage
 

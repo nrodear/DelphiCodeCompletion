@@ -7,7 +7,8 @@
 // nichts; dpcc schreibt den Wert nie.
 // Current liest die Datei nur neu, wenn sich ihr Zeitstempel geändert hat, und höchstens cMaxBytes; eine
 // fehlende, gesperrte, zu große oder kaputte Datei heißt: keine eigenen Routinen. Aufgerufen wird es im Hauptthread,
-// bei "'" und beim Tippen in einem String.
+// bei "'" und beim Tippen in einem String. Beim Entladen des Plugins gibt der Abbau (dpcc.IDE.Completion.Register)
+// den Zwischenspeicher mit Release frei, zur Sicherheit noch einmal das finalization dieser Unit.
 
 interface
 
@@ -25,7 +26,12 @@ type
     class function FromText(const AJson: string): TArray<TFieldNameRoutine>; static;
     /// <summary>Einträge aus der globalen settings.json, zwischengespeichert nach dem Zeitstempel der Datei.</summary>
     class function Current: TArray<TFieldNameRoutine>; static;
-    /// <summary>Vergisst den Zwischenspeicher; der nächste Aufruf von Current liest neu.</summary>
+    /// <summary>Wie Current mit AAppData als Ordner für %APPDATA% (Tests).</summary>
+    class function CurrentOf(const AAppData: string): TArray<TFieldNameRoutine>; static;
+    /// <summary>Hält der Zwischenspeicher einen gelesenen Stand?</summary>
+    class function Cached: Boolean; static;
+    /// <summary>Vergisst den Zwischenspeicher und gibt seine Einträge frei; der nächste Aufruf von Current liest neu.
+    /// Beim Entladen des Plugins und im finalization der Unit.</summary>
     class procedure Release; static;
   end;
 
@@ -170,13 +176,18 @@ begin
 end;
 
 class function TDpccFieldNameRoutinesFile.Current: TArray<TFieldNameRoutine>;
+begin
+  Result := CurrentOf(GetEnvironmentVariable('APPDATA'));
+end;
+
+class function TDpccFieldNameRoutinesFile.CurrentOf(const AAppData: string): TArray<TFieldNameRoutine>;
 var
   mFileName, mText: string;
   mAge: TDateTime;
 begin
   Result := nil;
   try
-    mFileName := TDpccSettingsFiles.GlobalFile(GetEnvironmentVariable('APPDATA'));
+    mFileName := TDpccSettingsFiles.GlobalFile(AAppData);
     if (mFileName = '') or not FileAge(mFileName, mAge) then
     begin
       GCache := Default(TRoutinesCache);
@@ -205,9 +216,20 @@ begin
   end;
 end;
 
+class function TDpccFieldNameRoutinesFile.Cached: Boolean;
+begin
+  Result := GCache.Valid;
+end;
+
 class procedure TDpccFieldNameRoutinesFile.Release;
 begin
   GCache := Default(TRoutinesCache);
 end;
+
+initialization
+
+finalization
+  // Sicherheitsnetz, falls der Abbau des Plugins nicht lief: nichts vom Zwischenspeicher bleibt zurück.
+  TDpccFieldNameRoutinesFile.Release;
 
 end.
