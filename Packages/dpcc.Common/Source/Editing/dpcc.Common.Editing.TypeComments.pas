@@ -8,8 +8,7 @@
 //   region   {$REGION 'TKunde'} … {$ENDREGION} um alle Rümpfe des Typs
 // Find erkennt jede Form über dem ersten Rumpf eines Typs (auch (* TKunde *)
 // und // TKunde), Header schreibt die gewählte. Renamed ersetzt den Typnamen
-// in einer Kopfzeile, NameSpots findet ihn in allen Kopfzeilen über Rümpfen
-// des Typs (Umbenennen, #1838).
+// in einer Kopfzeile (Umbenennen, #1838).
 
 interface
 
@@ -27,14 +26,7 @@ type
     RegionEnd: Integer;
     Style: TTypeCommentStyle;
     function Found: Boolean;
-    /// <summary>Gehört ALine zum Kommentar (Kopf oder Ende der Region)?</summary>
-    function Covers(ALine: Integer): Boolean;
     class function None: TTypeComment; static;
-  end;
-
-  /// <summary>Stelle des Typnamens in einem Typkommentar (Zeile und Spalte ab 0).</summary>
-  TTypeNameSpot = record
-    Line, Character: Integer;
   end;
 
   TTypeComments = class
@@ -45,7 +37,6 @@ type
   public
     /// <summary>brace, line, summary, region, off; unbekannt oder leer: Brace.</summary>
     class function StyleOf(const AName: string): TTypeCommentStyle; static;
-    class function StyleName(AStyle: TTypeCommentStyle): string; static;
     /// <summary>Kommentar für ATypeName über AFirstLine (Leerzeilen dazwischen erlaubt); bei einer Region muss
     /// hinter ALastLine (Leerzeilen erlaubt) {$ENDREGION} stehen.</summary>
     class function Find(const ALines: TArray<string>; AFirstLine, ALastLine: Integer;
@@ -60,10 +51,6 @@ type
     /// <summary>Ersetzt AOld durch ANew in einer Kopfzeile eines Typkommentars; False, wenn ALine keine ist.
     /// </summary>
     class function Renamed(const ALine, AOld, ANew: string; out ANewLine: string): Boolean; static;
-    /// <summary>Stellen von ATypeName in allen Kopfzeilen von Typkommentaren, unter denen (nach Leer- und
-    /// Kommentarzeilen) ein Rumpf von ATypeName beginnt; Kommentare ohne solchen Rumpf bleiben.</summary>
-    class function NameSpots(const ALines: TArray<string>; const ATypeName: string): TArray<TTypeNameSpot>;
-      static;
   end;
 
 implementation
@@ -83,11 +70,6 @@ const
 function TTypeComment.Found: Boolean;
 begin
   Result := First >= 0;
-end;
-
-function TTypeComment.Covers(ALine: Integer): Boolean;
-begin
-  Result := Found and (((ALine >= First) and (ALine <= Last)) or (ALine = RegionEnd));
 end;
 
 class function TTypeComment.None: TTypeComment;
@@ -228,11 +210,6 @@ begin
   Result := TTypeCommentStyle.Brace;
 end;
 
-class function TTypeComments.StyleName(AStyle: TTypeCommentStyle): string;
-begin
-  Result := cStyleNames[AStyle];
-end;
-
 class function TTypeComments.Find(const ALines: TArray<string>; AFirstLine, ALastLine: Integer;
   const ATypeName: string): TTypeComment;
 var
@@ -367,173 +344,6 @@ var
 begin
   Result := (CommentBody(ALine, mBody) and NamesType(mBody, ATypeName, mSummary)) or
     (RegionName(ALine, mName) and SameText(mName, ATypeName));
-end;
-
-/// <summary>ALine ohne die Schlüsselwörter eines Routinenkopfs vorn (class function …).</summary>
-function WithoutHeadWords(const ALine: string): string;
-const
-  cWords: array[0..5] of string = ('procedure', 'function', 'constructor', 'destructor', 'operator', 'class');
-var
-  mWord: string;
-  mFound: Boolean;
-begin
-  Result := Trim(ALine);
-  mFound := True;
-  while mFound do
-  begin
-    mFound := False;
-    for mWord in cWords do
-    begin
-      if StartsText(mWord + ' ', Result) then
-      begin
-        Result := TrimLeft(Copy(Result, Length(mWord) + 1, MaxInt));
-        mFound := True;
-      end;
-    end;
-  end;
-end;
-
-/// <summary>Teile des qualifizierten Typnamens im Kopf eines Rumpfs (TAussen.TKunde.Foo → TAussen, TKunde; ohne
-/// generische Parameter); leer, wenn ALine kein Rumpf ist.</summary>
-function BodyTypeParts(const ALine: string): TArray<string>;
-var
-  mText, mName: string;
-  mIndex, mDepth: Integer;
-begin
-  Result := nil;
-  mText := WithoutHeadWords(ALine);
-  if mText = Trim(ALine) then
-  begin
-    Exit;
-  end;
-  mName := '';
-  mDepth := 0;
-  for mIndex := 1 to Length(mText) do
-  begin
-    case mText[mIndex] of
-      '<': Inc(mDepth);
-      '>': Dec(mDepth);
-      '(', ';', ':', ' ':
-        if mDepth = 0 then
-        begin
-          Break;
-        end;
-    else
-      if mDepth = 0 then
-      begin
-        mName := mName + mText[mIndex];
-      end;
-    end;
-  end;
-  Result := mName.Split(['.']);
-  SetLength(Result, Max(Length(Result) - 1, 0));
-end;
-
-/// <summary>Teile des Namens in einer Kopfzeile ({ TAussen.TKunde }, // TKunde, { TKunde: Text },
-/// {$REGION 'TKunde'}) und die Spalte (ab 0) des ersten Teils; False, wenn ALine keine Kopfzeile ist.</summary>
-function HeaderParts(const ALine: string; out AParts: TArray<string>; out AColumn: Integer): Boolean;
-var
-  mBody, mName: string;
-  mColon: Integer;
-begin
-  AParts := nil;
-  AColumn := -1;
-  if RegionName(ALine, mName) then
-  begin
-    mBody := mName;
-  end
-  else if CommentBody(ALine, mBody) then
-  begin
-    mColon := Pos(':', mBody);
-    if mColon > 0 then
-    begin
-      mBody := Trim(Copy(mBody, 1, mColon - 1));
-    end;
-  end
-  else
-  begin
-    Exit(False);
-  end;
-  Result := (mBody <> '') and (Pos(' ', mBody) = 0) and IsValidIdent(mBody, True);
-  if Result then
-  begin
-    AParts := mBody.Split(['.']);
-    AColumn := Pos(mBody, ALine) - 1;
-  end;
-end;
-
-/// <summary>Index von ATypeName in AParts; -1 ohne.</summary>
-function PartIndex(const AParts: TArray<string>; const ATypeName: string): Integer;
-begin
-  for Result := 0 to High(AParts) do
-  begin
-    if SameText(AParts[Result], ATypeName) then
-    begin
-      Exit;
-    end;
-  end;
-  Result := -1;
-end;
-
-/// <summary>Teile des Typs im ersten Rumpf nach ALine (Leer-, Kommentar- und Direktivzeilen dazwischen); leer,
-/// wenn vorher anderer Code steht.</summary>
-function FollowingBodyParts(const ALines: TArray<string>; ALine: Integer): TArray<string>;
-var
-  mLine: Integer;
-  mText: string;
-begin
-  for mLine := ALine + 1 to High(ALines) do
-  begin
-    mText := Trim(ALines[mLine]);
-    if (mText <> '') and not StartsStr('//', mText) and not StartsStr('{', mText) and
-      not StartsStr('(*', mText) then
-    begin
-      Exit(BodyTypeParts(mText));
-    end;
-  end;
-  Result := nil;
-end;
-
-/// <summary>Stelle von ATypeName in der Kopfzeile ALine, wenn darunter ein Rumpf dieses Typs beginnt.</summary>
-function SpotIn(const ALines: TArray<string>; ALine: Integer; const ATypeName: string;
-  out ASpot: TTypeNameSpot): Boolean;
-var
-  mParts, mBody: TArray<string>;
-  mColumn, mIndex, mPart: Integer;
-begin
-  Result := HeaderParts(ALines[ALine], mParts, mColumn);
-  if not Result then
-  begin
-    Exit;
-  end;
-  mIndex := PartIndex(mParts, ATypeName);
-  mBody := FollowingBodyParts(ALines, ALine);
-  // Gleiche Teile wie der Rumpf: { TAussen.TKunde } über TAussen.TKunde.Foo.
-  Result := (mIndex >= 0) and (Length(mBody) = Length(mParts)) and SameText(mBody[mIndex], ATypeName);
-  if Result then
-  begin
-    ASpot.Line := ALine;
-    ASpot.Character := mColumn;
-    for mPart := 0 to mIndex - 1 do
-    begin
-      Inc(ASpot.Character, Length(mParts[mPart]) + 1);
-    end;
-  end;
-end;
-
-class function TTypeComments.NameSpots(const ALines: TArray<string>; const ATypeName: string): TArray<TTypeNameSpot>;
-var
-  mLine: Integer;
-  mSpot: TTypeNameSpot;
-begin
-  Result := nil;
-  for mLine := 0 to High(ALines) do
-  begin
-    if SpotIn(ALines, mLine, ATypeName, mSpot) then
-    begin
-      Result := Result + [mSpot];
-    end;
-  end;
 end;
 
 class function TTypeComments.Renamed(const ALine, AOld, ANew: string; out ANewLine: string): Boolean;

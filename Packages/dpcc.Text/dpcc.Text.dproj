@@ -89,7 +89,6 @@
         <DCCReference Include="Source\LogMarks\dpcc.Text.LogMarks.pas"/>
         <DCCReference Include="Source\Anonymize\dpcc.Text.Anonymize.pas"/>
         <DCCReference Include="Source\Uris\dpcc.Text.Uris.pas"/>
-        <DCCReference Include="Source\Diff\dpcc.Text.Diff.pas"/>
         <DCCReference Include="Source\Fuzzy\dpcc.Text.Fuzzy.pas"/>
         <DCCReference Include="Source\Json\dpcc.Text.Json.pas"/>
         <DCCReference Include="Source\Jsonc\dpcc.Text.Jsonc.pas"/>

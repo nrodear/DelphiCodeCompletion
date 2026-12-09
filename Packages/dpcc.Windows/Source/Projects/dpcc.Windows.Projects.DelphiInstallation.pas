@@ -268,7 +268,7 @@ begin
       IncludeTrailingPathDelimiter(FolderPath(CSIDL_PERSONAL)) + mStudioFolder));
     mValues.Add(TPair<string, string>.Create('BDSCatalogRepository',
       IncludeTrailingPathDelimiter(FolderPath(CSIDL_PERSONAL)) + mStudioFolder + '\CatalogRepository'));
-    // L2: alle Umgebungsvariablen des Prozesses zuletzt (vorher nur fünf); wie TDpccPathMacros im Plugin.
+    // L2: alle Umgebungsvariablen des Prozesses zuletzt (vorher nur fünf).
     mValues.AddRange(ProcessEnvironment);
     FVariables := mValues.ToArray;
   finally

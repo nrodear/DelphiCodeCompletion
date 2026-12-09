@@ -61,16 +61,6 @@ type
     Plain: Boolean;
   end;
 
-  /// <summary>Was Rewrite mit den Listen tut.</summary>
-  TUsesRewrite = record
-    Dedupe: Boolean;
-    Sort: Boolean;
-    /// <summary>Mit Sort: erst nach Namespace (System, Vcl, ...), Units ohne Namespace zuletzt.</summary>
-    ByNamespace: Boolean;
-    /// <summary>Diese Units entfallen.</summary>
-    Drop: TArray<string>;
-  end;
-
   /// <summary>Ergebnis von TUsesClauses.RemoveFromImplementation: NotThere = getippt wird nicht im interface-Teil
   /// oder die Unit steht nicht im uses des implementation-Teils; Removed = der Edit streicht sie dort; Kept = sie
   /// steht dort in einer Liste mit Direktiven oder //-Kommentaren und bleibt stehen.</summary>
@@ -80,25 +70,11 @@ type
   public
     /// <summary>Alle uses-Listen (nicht requires/contains) in Reihenfolge.</summary>
     class function Clauses(const ATokens: TArray<TPascalToken>): TArray<TUsesClauseInfo>; static;
-    /// <summary>Liegt AOffset zwischen uses und Semikolon einer der Listen AClauses?</summary>
-    class function InClause(const ATokens: TArray<TPascalToken>; const AClauses: TArray<TUsesClauseInfo>;
-      AOffset: Integer): Boolean; static;
-    /// <summary>Schreibt die schlichten Listen nach AOptions um; False ohne Änderung.</summary>
-    class function Rewrite(const ATokens: TArray<TPascalToken>; const AText: string; const AOptions: TUsesRewrite;
-      const ALineBreak: string; out AEdits: TArray<TTextEdit>): Boolean; static;
     /// <summary>Alle Unit-Namen aus den uses-Listen (interface und implementation).</summary>
     class function UsedUnits(const ATokens: TArray<TPascalToken>): TArray<string>; static;
     /// <summary>Units, die an AOffset gelten: im interface-Teil einer Unit nur die aus dessen uses, sonst alle wie
     /// UsedUnits.</summary>
     class function UsedUnitsAt(const ATokens: TArray<TPascalToken>; AOffset: Integer): TArray<string>; static;
-    /// <summary>Wie UsedUnits für den Quelltext AText.</summary>
-    class function UsedUnitsOf(const AText: string): TArray<string>; static;
-    /// <summary>True, wenn die Unit ein Test-Framework einbindet (DUnitX.TestFramework, TestFramework
-    /// oder TestInsight.*). Hier statt in Rules.Profiles, damit Editing ohne Rules auskommt.</summary>
-    class function IsTestUnit(const ATokens: TArray<TPascalToken>): Boolean; static;
-    /// <summary>Nennt AUsed ein Testframework (DUnitX.TestFramework, TestFramework, TestInsight.*)? Wie
-    /// IsTestUnit, aber aus den uses-Listen des Index statt aus dem Quelltext.</summary>
-    class function UsesTestFramework(const AUsed: TArray<string>): Boolean; static;
     /// <summary>Alle Einträge aus uses, contains und requires mit Position, in Quelltextreihenfolge.</summary>
     class function References(const ATokens: TArray<TPascalToken>): TArray<TUsesReference>; static;
     /// <summary>Name der eigenen Unit bzw. des Programms; '' wenn unbekannt.</summary>
@@ -124,14 +100,6 @@ type
     /// "in '…'" gehört zum Eintrag.</summary>
     class function RemoveFromImplementation(const ATokens: TArray<TPascalToken>; AOffset: Integer;
       const AUnitName: string; const ANamespaces: TArray<string>; out AEdit: TTextEdit): TUsesRemoval; static;
-    /// <summary>Räumt die uses-Listen auf (#182): doppelte Einträge entfernen, auch solche im
-    /// implementation-uses, die schon im interface stehen; mit ASort alphabetisch sortieren.
-    /// Listen mit Direktiven oder //-Kommentaren bleiben unangetastet. False ohne Änderung.</summary>
-    class function Organize(const ATokens: TArray<TPascalToken>; const AText: string; ASort: Boolean;
-      const ALineBreak: string; out AEdits: TArray<TTextEdit>; AByNamespace: Boolean): Boolean; overload; static;
-    /// <summary>Wie oben mit AByNamespace = False.</summary>
-    class function Organize(const ATokens: TArray<TPascalToken>; const AText: string; ASort: Boolean;
-      const ALineBreak: string; out AEdits: TArray<TTextEdit>): Boolean; overload; static;
   end;
 
 implementation
@@ -259,31 +227,6 @@ begin
 end;
 
 { TUsesClauses }
-
-class function TUsesClauses.IsTestUnit(const ATokens: TArray<TPascalToken>): Boolean;
-begin
-  Result := UsesTestFramework(UsedUnits(ATokens));
-end;
-
-class function TUsesClauses.UsesTestFramework(const AUsed: TArray<string>): Boolean;
-var
-  mName: string;
-begin
-  for mName in AUsed do
-  begin
-    if SameText(mName, 'DUnitX.TestFramework') or SameText(mName, 'TestFramework') or
-      mName.StartsWith('TestInsight.', True) then
-    begin
-      Exit(True);
-    end;
-  end;
-  Result := False;
-end;
-
-class function TUsesClauses.UsedUnitsOf(const AText: string): TArray<string>;
-begin
-  Result := UsedUnits(TPascalLexer.Tokenize(AText));
-end;
 
 class function TUsesClauses.UsedUnits(const ATokens: TArray<TPascalToken>): TArray<string>;
 var
@@ -532,83 +475,6 @@ begin
   Result := False;
 end;
 
-type
-  TUsesItem = record
-    Name: string;
-    Text: string;
-    Order: Integer;
-  end;
-
-function TokenEnd(const AToken: TPascalToken): Integer;
-begin
-  Result := AToken.Offset + Length(AToken.Text);
-end;
-
-/// <summary>Sortierschlüssel der Gruppe: Namespace, Units ohne Namespace zuletzt.</summary>
-function GroupOf(const AName: string): string;
-var
-  mDot: Integer;
-begin
-  mDot := Pos('.', AName);
-  if mDot = 0 then
-  begin
-    Result := #$FFFF;
-  end
-  else
-  begin
-    Result := Copy(AName, 1, mDot - 1);
-  end;
-end;
-
-function ItemLess(const A, B: TUsesItem; AByNamespace: Boolean): Boolean;
-var
-  mCompared: Integer;
-begin
-  mCompared := 0;
-  if AByNamespace then
-  begin
-    mCompared := CompareText(GroupOf(A.Name), GroupOf(B.Name));
-  end;
-  if mCompared = 0 then
-  begin
-    mCompared := CompareText(A.Name, B.Name);
-  end;
-  Result := (mCompared < 0) or ((mCompared = 0) and (A.Order < B.Order));
-end;
-
-/// <summary>Stabiles Sortieren durch Einfügen; uses-Listen sind kurz.</summary>
-procedure SortItems(var AItems: TArray<TUsesItem>; AByNamespace: Boolean);
-var
-  I, J: Integer;
-  mItem: TUsesItem;
-begin
-  for I := 1 to High(AItems) do
-  begin
-    mItem := AItems[I];
-    J := I - 1;
-    while (J >= 0) and ItemLess(mItem, AItems[J], AByNamespace) do
-    begin
-      AItems[J + 1] := AItems[J];
-      Dec(J);
-    end;
-    AItems[J + 1] := mItem;
-  end;
-end;
-
-function ContainsName(const ANames: TArray<string>; const AName: string): Boolean;
-var
-  mName: string;
-begin
-  for mName in ANames do
-  begin
-    if SameText(mName, AName) then
-    begin
-      Exit(True);
-    end;
-  end;
-  Result := False;
-end;
-
 /// <summary>True, wenn die Liste zwischen AFirst und ALast keine Direktive und keinen //-Kommentar enthält.</summary>
 function IsPlainList(const ATokens: TArray<TPascalToken>; AFirst, ALast: Integer): Boolean;
 var
@@ -658,235 +524,6 @@ begin
     end;
     Inc(mIndex);
   end;
-end;
-
-class function TUsesClauses.Organize(const ATokens: TArray<TPascalToken>; const AText: string; ASort: Boolean;
-  const ALineBreak: string; out AEdits: TArray<TTextEdit>): Boolean;
-begin
-  Result := Organize(ATokens, AText, ASort, ALineBreak, AEdits, False);
-end;
-
-class function TUsesClauses.Organize(const ATokens: TArray<TPascalToken>; const AText: string; ASort: Boolean;
-  const ALineBreak: string; out AEdits: TArray<TTextEdit>; AByNamespace: Boolean): Boolean;
-var
-  mOptions: TUsesRewrite;
-begin
-  mOptions := Default(TUsesRewrite);
-  mOptions.Dedupe := True;
-  mOptions.Sort := ASort;
-  mOptions.ByNamespace := AByNamespace;
-  Result := Rewrite(ATokens, AText, mOptions, ALineBreak, AEdits);
-end;
-
-class function TUsesClauses.InClause(const ATokens: TArray<TPascalToken>;
-  const AClauses: TArray<TUsesClauseInfo>; AOffset: Integer): Boolean;
-var
-  mClause: TUsesClauseInfo;
-begin
-  Result := False;
-  for mClause in AClauses do
-  begin
-    if (AOffset > ATokens[mClause.UsesIndex].Offset) and (AOffset < ATokens[mClause.Semicolon].Offset) then
-    begin
-      Exit(True);
-    end;
-  end;
-end;
-
-/// <summary>Eintrag ab ACursor bis zum nächsten Komma (bzw. ASemicolon) mit seinem Quelltext; ACursor steht
-/// danach auf dem Komma bzw. auf ASemicolon.</summary>
-function ReadItem(const ATokens: TArray<TPascalToken>; const AText: string; var ACursor: Integer;
-  ASemicolon: Integer): TUsesItem;
-var
-  mFirst, mLast: Integer;
-  mAfterIn: Boolean;
-begin
-  Result := Default(TUsesItem);
-  mFirst := ACursor;
-  mLast := ACursor;
-  mAfterIn := False;
-  while (ACursor < ASemicolon) and not ATokens[ACursor].IsSymbol(',') do
-  begin
-    if ATokens[ACursor].IsKeyword('in') then
-    begin
-      mAfterIn := True;
-    end
-    else if not mAfterIn and ((ATokens[ACursor].Kind = TPascalTokenKind.Identifier) or
-      ATokens[ACursor].IsSymbol('.')) then
-    begin
-      Result.Name := Result.Name + ATokens[ACursor].Text;
-    end;
-    mLast := ACursor;
-    Inc(ACursor);
-  end;
-  Result.Text := Copy(AText, ATokens[mFirst].Offset + 1, TokenEnd(ATokens[mLast]) - ATokens[mFirst].Offset);
-end;
-
-/// <summary>Einträge der Liste zwischen uses (AIndex) und ASemicolon, Trennzeichen sind die Kommas.</summary>
-function ReadItems(const ATokens: TArray<TPascalToken>; const AText: string; AIndex, ASemicolon: Integer):
-  TArray<TUsesItem>;
-var
-  mCursor: Integer;
-  mItem: TUsesItem;
-begin
-  Result := nil;
-  mCursor := NextIndex(ATokens, AIndex);
-  while mCursor < ASemicolon do
-  begin
-    mItem := ReadItem(ATokens, AText, mCursor, ASemicolon);
-    mItem.Order := Length(Result);
-    Result := Result + [mItem];
-    if mCursor < ASemicolon then
-    begin
-      mCursor := NextIndex(ATokens, mCursor);
-    end;
-  end;
-end;
-
-/// <summary>Haben AKept andere Einträge oder eine andere Reihenfolge als AItems?</summary>
-function OrderChanged(const AItems, AKept: TArray<TUsesItem>): Boolean;
-var
-  mIndex: Integer;
-begin
-  Result := Length(AKept) <> Length(AItems);
-  for mIndex := 0 to High(AKept) do
-  begin
-    if AKept[mIndex].Order <> mIndex then
-    begin
-      Result := True;
-    end;
-  end;
-end;
-
-/// <summary>Quelltext der Einträge AKept, getrennt durch ASeparator.</summary>
-function JoinItems(const AKept: TArray<TUsesItem>; const ASeparator: string): string;
-var
-  mIndex: Integer;
-begin
-  Result := '';
-  for mIndex := 0 to High(AKept) do
-  begin
-    if mIndex > 0 then
-    begin
-      Result := Result + ASeparator;
-    end;
-    Result := Result + AKept[mIndex].Text;
-  end;
-end;
-
-type
-  /// <summary>Zustand von TUsesClauses.Rewrite über alle Listen der Datei.</summary>
-  TUsesRewriter = record
-    Tokens: TArray<TPascalToken>;
-    Text: string;
-    Options: TUsesRewrite;
-    LineBreak: string;
-    /// <summary>Namen der bisherigen Listen (für Dedupe).</summary>
-    Seen: TArray<string>;
-    Edits: TArray<TTextEdit>;
-    /// <summary>Behaltene Einträge, ohne Drop und (mit Dedupe) ohne schon gesehene.</summary>
-    function Keep(const AItems: TArray<TUsesItem>): TArray<TUsesItem>;
-    /// <summary>Edit für die Liste mit den Einträgen AKept; ohne Einträge entfällt die ganze Liste.</summary>
-    function ListEdit(AIndex, ASemicolon: Integer; const AKept: TArray<TUsesItem>): TTextEdit;
-    /// <summary>Schreibt die schlichte Liste zwischen uses (AIndex) und ASemicolon um.</summary>
-    procedure RewriteList(AIndex, ASemicolon: Integer);
-  end;
-
-function TUsesRewriter.Keep(const AItems: TArray<TUsesItem>): TArray<TUsesItem>;
-var
-  mItem: TUsesItem;
-begin
-  Result := nil;
-  for mItem in AItems do
-  begin
-    if not ContainsName(Options.Drop, mItem.Name) and not (Options.Dedupe and ContainsName(Seen, mItem.Name)) then
-    begin
-      Result := Result + [mItem];
-      Seen := Seen + [mItem.Name];
-    end;
-  end;
-  if Options.Sort then
-  begin
-    SortItems(Result, Options.ByNamespace);
-  end;
-end;
-
-function TUsesRewriter.ListEdit(AIndex, ASemicolon: Integer; const AKept: TArray<TUsesItem>): TTextEdit;
-var
-  mFirst, mLast: Integer;
-  mSeparator: string;
-begin
-  if AKept = nil then
-  begin
-    Exit(TTextEdit.Create(TTextRange.Create(Tokens[AIndex].StartPos, Tokens[ASemicolon].EndPos), ''));
-  end;
-  mFirst := NextIndex(Tokens, AIndex);
-  // Bis zum Semikolon, damit ein Kommentar am letzten Eintrag nicht doppelt erscheint.
-  mLast := ASemicolon - 1;
-  mSeparator := ', ';
-  if Tokens[mLast].StartPos.Line > Tokens[AIndex].StartPos.Line then
-  begin
-    mSeparator := ',' + LineBreak + StringOfChar(' ', Tokens[mFirst].StartPos.Character);
-  end;
-  Result := TTextEdit.Create(TTextRange.Create(Tokens[mFirst].StartPos, Tokens[mLast].EndPos),
-    JoinItems(AKept, mSeparator));
-end;
-
-procedure TUsesRewriter.RewriteList(AIndex, ASemicolon: Integer);
-var
-  mItems, mKept: TArray<TUsesItem>;
-begin
-  mItems := ReadItems(Tokens, Text, AIndex, ASemicolon);
-  if mItems = nil then
-  begin
-    Exit;
-  end;
-  mKept := Keep(mItems);
-  if OrderChanged(mItems, mKept) then
-  begin
-    Edits := Edits + [ListEdit(AIndex, ASemicolon, mKept)];
-  end;
-end;
-
-class function TUsesClauses.Rewrite(const ATokens: TArray<TPascalToken>; const AText: string;
-  const AOptions: TUsesRewrite; const ALineBreak: string; out AEdits: TArray<TTextEdit>): Boolean;
-var
-  mIndex, mSemicolon: Integer;
-  mNames: TArray<string>;
-  mRewriter: TUsesRewriter;
-begin
-  mRewriter := Default(TUsesRewriter);
-  mRewriter.Tokens := ATokens;
-  mRewriter.Text := AText;
-  mRewriter.Options := AOptions;
-  mRewriter.LineBreak := ALineBreak;
-  mIndex := 0;
-  while mIndex <= High(ATokens) do
-  begin
-    if not ATokens[mIndex].IsKeyword('uses') then
-    begin
-      Inc(mIndex);
-      Continue;
-    end;
-    mNames := nil;
-    mSemicolon := ReadNames(ATokens, mIndex, mNames);
-    if mSemicolon < 0 then
-    begin
-      Break;
-    end;
-    if IsPlainList(ATokens, mIndex + 1, mSemicolon - 1) then
-    begin
-      mRewriter.RewriteList(mIndex, mSemicolon);
-    end
-    else
-    begin
-      // Unangetastet, aber die Namen zählen für spätere Listen.
-      mRewriter.Seen := mRewriter.Seen + mNames;
-    end;
-    mIndex := mSemicolon + 1;
-  end;
-  AEdits := mRewriter.Edits;
-  Result := AEdits <> nil;
 end;
 
 class function TUsesClauses.AddUnit(const ATokens: TArray<TPascalToken>; AOffset: Integer;

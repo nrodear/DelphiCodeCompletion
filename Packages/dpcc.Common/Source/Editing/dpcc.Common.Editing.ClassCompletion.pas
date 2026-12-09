@@ -1,13 +1,7 @@
 ﻿unit dpcc.Common.Editing.ClassCompletion;
 
-// Klassenvervollständigung (#42), wie Strg+Umschalt+C in der IDE: Zu Methoden,
-// die im Typ deklariert, aber nicht implementiert sind, erzeugt eine
-// Code-Aktion leere Rümpfe im implementation-Abschnitt.
-//
-// Steht der Cursor auf einer solchen Methode, gilt die Aktion nur ihr; sonst
-// allen fehlenden Methoden des Typs unter dem Cursor. Abstrakte Methoden,
-// Methoden von Interfaces und generische Typen werden übergangen. Die Rümpfe
-// kommen hinter die letzte vorhandene Methode des Typs, sonst vor
+// Klassenvervollständigung (#42), wie Strg+Umschalt+C in der IDE: BodyEdit
+// setzt einen Rumpf hinter die letzte vorhandene Methode des Typs, sonst vor
 // initialization, finalization bzw. das abschließende "end.".
 //
 // Unmatched liefert für die Prüfregeln aus #124 beide Richtungen: deklarierte
@@ -22,14 +16,10 @@
 // Pairs (#996) ordnet Deklarationen und Rümpfe ohne Gegenstück einander zu,
 // deren Köpfe abweichen: gleicher Typ und Name, bei Überladungen die
 // nächstliegende Deklaration (Parameteranzahl, dann Typen, Namen und
-// Modifizierer); ist sie nicht eindeutig, bleibt das Paar aus. PairFixes (#100)
-// gleicht Rumpf und Deklaration in beide Richtungen an, auch die
-// Aufrufkonvention. Standardwerte bleiben nur in der Deklaration.
+// Modifizierer); ist sie nicht eindeutig, bleibt das Paar aus.
 //
-// Neue Rümpfe (#1834) kommen in der Reihenfolge Lebenszyklus, Zugriffsmethoden,
-// überschriebene, übrige (TClassBodies.RankOf), vorbefüllt (O1) und beim
-// ersten Rumpf eines Typs mit dem Kommentar über dem Abschnitt (K1–K4);
-// Einstellungen über TClassBodyOptions.
+// BodyEdit setzt beim ersten Rumpf eines Typs den Kommentar über den Abschnitt
+// (K1–K4); Einstellungen über TClassBodyOptions.
 
 interface
 
@@ -111,28 +101,12 @@ type
     /// (legt ihn bei Bedarf an); False, wenn der Typ nicht passend aufgebaut ist.</summary>
     class function AddDeclaration(ATree: TSyntaxTree; const AText: string; const AMethod: TUnmatchedMethod;
       out AEdit: TTextEdit): Boolean; static;
-    /// <summary>Aktion für fehlende Rümpfe an APosition; False, wenn nichts fehlt.</summary>
-    class function MissingBodies(ATree: TSyntaxTree; const AText: string; const APosition: TTextPosition;
-      out AAction: TCodeAction): Boolean; overload; static;
-    /// <summary>Wie oben mit den Einstellungen der Klassenvervollständigung (#1834).</summary>
-    class function MissingBodies(ATree: TSyntaxTree; const AText: string; const APosition: TTextPosition;
-      const AOptions: TClassBodyOptions; out AAction: TCodeAction): Boolean; overload; static;
-    /// <summary>Wie oben mit classCompletion.* aus ASettings (ungesetzt: Vorgaben) und dem Formatstil AStyle.
-    /// </summary>
-    class function MissingBodies(ATree: TSyntaxTree; const AText: string; const APosition: TTextPosition;
-      const ASettings: TClassCompletionSettings; const AStyle: TFormatStyle; out AAction: TCodeAction): Boolean;
-      overload; static;
     /// <summary>Zerlegt den Kopf der Methode ASymbol; False, wenn er sich nicht lesen lässt.</summary>
     class function Shape(ATree: TSyntaxTree; const AText: string; const ASymbol: TIndexSymbol;
       out AShape: TSignatureShape): Boolean; static;
     /// <summary>Paare aus Unmatched: Deklaration und Rumpf desselben Typs und Namens, bei Überladungen nur
     /// wechselseitig eindeutig nächstliegende (#996).</summary>
     class function Pairs(ATree: TSyntaxTree; const AText: string): TArray<TSignaturePair>; static;
-    /// <summary>"Implementierung an die Deklaration angleichen" und "Deklaration an die Implementierung
-    /// angleichen" (#100) für APair. Liefert Code-Aktionen statt TRuleFix, damit Editing ohne Rules
-    /// auskommt; die Regel signature-mismatch macht daraus Korrekturen.</summary>
-    class function PairFixes(ATree: TSyntaxTree; const AText: string; const APair: TSignaturePair;
-      out AFixes: TArray<TCodeAction>): Boolean; static;
     /// <summary>Fügt den Rumpf ABody (ohne Zeilenumbruch am Ende) für einen Typ dieser Datei ein: hinter die
     /// letzte vorhandene Methode des Typs, sonst vor initialization, finalization bzw. "end." (#443).</summary>
     class function BodyEdit(ATree: TSyntaxTree; const AText, ATypeName, ABody: string; out AEdit: TTextEdit): Boolean;
@@ -154,27 +128,7 @@ uses
   dpcc.Common.Pascal.Lexer,
   dpcc.Common.Pascal.RoutineSignatures,
   dpcc.Text.Lines,
-  dpcc.Common.Editing.TypeComments,
-  dpcc.Common.Localization.Texts;
-
-{$SCOPEDENUMS ON}
-
-type
-  /// <summary>Texte der Unit in beiden Sprachen (#1458).</summary>
-  TClassCompletionText = (AlignTheImplementationOfWith, AlignTheDeclarationOfWith, CreateMethodBodyFor,
-    CreateMissingMethodBodyFor, CreateMissingMethodBodiesFor);
-
-const
-  cTexts: array[TClassCompletionText] of TDpccText = (
-    (De: 'Implementierung von %s an die Deklaration angleichen';
-     En: 'Align the implementation of %s with the declaration'),
-    (De: 'Deklaration von %s an die Implementierung angleichen';
-     En: 'Align the declaration of %s with the implementation'),
-    (De: 'Methodenrumpf für %s.%s erzeugen'; En: 'Create method body for %s.%s'),
-    (De: 'Fehlenden Methodenrumpf für %s erzeugen'; En: 'Create missing method body for %s'),
-    (De: '%d fehlende Methodenrümpfe für %s erzeugen'; En: 'Create %d missing method bodies for %s'));
-
-{$SCOPEDENUMS OFF}
+  dpcc.Common.Editing.TypeComments;
 
 const
   // Bedingte Übersetzung im Kopf einer Methode (#1324).
@@ -267,20 +221,6 @@ begin
     mIndex := PosEx(AWord, mLower, mIndex + 1);
   end;
   Result := False;
-end;
-
-/// <summary>Kopf der Implementierung: Typname vor den Methodennamen.</summary>
-function QualifiedHeader(const ASignature, AMethodName, ATypeName: string): string;
-var
-  mIndex: Integer;
-begin
-  // Der Name folgt auf procedure/function/constructor/destructor/operator.
-  mIndex := Pos(LowerCase(' ' + AMethodName), LowerCase(ASignature));
-  if mIndex = 0 then
-  begin
-    Exit('');
-  end;
-  Result := Copy(ASignature, 1, mIndex) + ATypeName + '.' + Copy(ASignature, mIndex + 1, MaxInt) + ';';
 end;
 
 /// <summary>Ist AIndex das "end" vor dem abschließenden "." der Unit (Kommentare dazwischen erlaubt)?</summary>
@@ -624,105 +564,6 @@ begin
   Result := 0;
 end;
 
-/// <summary>Namen einer Parametergruppe in Kleinbuchstaben ohne const/var/out, z. B. "a,b".</summary>
-function GroupNames(const AGroup: string): string;
-const
-  cModifiers: array[0..3] of string = ('constref', 'const', 'var', 'out');
-var
-  mColon, mIndex: Integer;
-  mNames: string;
-begin
-  mColon := Pos(':', AGroup);
-  if mColon = 0 then
-  begin
-    mNames := AGroup;
-  end
-  else
-  begin
-    mNames := Copy(AGroup, 1, mColon - 1);
-  end;
-  mNames := LowerCase(Trim(mNames));
-  // Attribute wie [ref] stehen vor den Namen, auch hinter dem Modifizierer: const [ref] A (#1324).
-  mNames := WithoutAttributes(mNames);
-  for mIndex := 0 to High(cModifiers) do
-  begin
-    if Pos(cModifiers[mIndex] + ' ', mNames) = 1 then
-    begin
-      mNames := Trim(Copy(mNames, Length(cModifiers[mIndex]) + 1, MaxInt));
-      Break;
-    end;
-  end;
-  Result := StringReplace(StringReplace(mNames, ' ', '', [rfReplaceAll]), #9, '', [rfReplaceAll]);
-end;
-
-function JoinGroups(const AGroups: TArray<string>; const AAfter: string): string;
-var
-  mIndex: Integer;
-begin
-  Result := '(';
-  for mIndex := 0 to High(AGroups) do
-  begin
-    if mIndex > 0 then
-    begin
-      Result := Result + '; ';
-    end;
-    Result := Result + AGroups[mIndex];
-  end;
-  Result := Result + ')' + AAfter;
-end;
-
-/// <summary>Kopf der Deklaration für den Rumpf: Standardwerte entfallen.</summary>
-function WithoutDefaults(const ATail: string): string;
-var
-  mGroups: TArray<string>;
-  mAfter: string;
-  mIndex, mEquals: Integer;
-begin
-  if not SplitParameters(ATail, mGroups, mAfter) then
-  begin
-    Exit(TrimLeft(ATail));
-  end;
-  for mIndex := 0 to High(mGroups) do
-  begin
-    mEquals := DefaultPos(mGroups[mIndex]);
-    if mEquals > 0 then
-    begin
-      mGroups[mIndex] := TrimRight(Copy(mGroups[mIndex], 1, mEquals - 1));
-    end;
-  end;
-  Result := JoinGroups(mGroups, mAfter);
-end;
-
-/// <summary>Kopf des Rumpfs für die Deklaration; Standardwerte der alten Deklaration bleiben
-/// bei gleichnamigen Parametern erhalten.</summary>
-function WithDefaultsOf(const ABodyTail, ADeclTail: string): string;
-var
-  mGroups, mOld: TArray<string>;
-  mAfter, mOldAfter: string;
-  mIndex, mInner, mEquals: Integer;
-begin
-  if not SplitParameters(ABodyTail, mGroups, mAfter) then
-  begin
-    Exit(TrimLeft(ABodyTail));
-  end;
-  if SplitParameters(ADeclTail, mOld, mOldAfter) then
-  begin
-    for mIndex := 0 to High(mGroups) do
-    begin
-      for mInner := 0 to High(mOld) do
-      begin
-        mEquals := DefaultPos(mOld[mInner]);
-        if (mEquals > 0) and (DefaultPos(mGroups[mIndex]) = 0) and
-          (GroupNames(mGroups[mIndex]) = GroupNames(Copy(mOld[mInner], 1, mEquals - 1))) then
-        begin
-          mGroups[mIndex] := mGroups[mIndex] + ' ' + Trim(Copy(mOld[mInner], mEquals, MaxInt));
-        end;
-      end;
-    end;
-  end;
-  Result := JoinGroups(mGroups, mAfter);
-end;
-
 const
   cConventions: array[0..5] of string = ('register', 'pascal', 'cdecl', 'stdcall', 'safecall', 'winapi');
   cDirectives: array[0..20] of string = ('overload', 'inline', 'static', 'virtual', 'dynamic', 'override',
@@ -1051,55 +892,6 @@ begin
     mPair.BodyShape := mShapes[mIndex];
     Result := Result + [mPair];
   end;
-end;
-
-class function TClassCompletion.PairFixes(ATree: TSyntaxTree; const AText: string; const APair: TSignaturePair;
-  out AFixes: TArray<TCodeAction>): Boolean;
-var
-  mDeclRange, mBodyRange: TTextRange;
-  mDeclTail, mBodyTail, mDeclTailText, mConvention: string;
-  mFix: TCodeAction;
-  mName: string;
-begin
-  AFixes := nil;
-  Result := SignatureTail(ATree, AText, APair.Declaration.Symbol, mDeclRange, mDeclTail) and
-    SignatureTail(ATree, AText, APair.Body.Symbol, mBodyRange, mBodyTail);
-  if not Result then
-  begin
-    Exit;
-  end;
-  mName := APair.Body.Symbol.Name;
-  mFix := Default(TCodeAction);
-  mFix.Kind := cQuickFixKind;
-  mFix.Title := cTexts[TClassCompletionText.AlignTheImplementationOfWith].Fmt([mName]);
-  mFix.Edits := [TTextEdit.Create(mBodyRange, WithoutDefaults(mDeclTail))];
-  // Eine abweichende Konvention im Rumpf übernimmt die der Deklaration (ohne Angabe register).
-  if (APair.BodyShape.Convention <> '') and (APair.BodyShape.Convention <> APair.DeclarationShape.Convention) then
-  begin
-    mConvention := APair.DeclarationShape.Convention;
-    if mConvention = '' then
-    begin
-      mConvention := 'register';
-    end;
-    mFix.Edits := mFix.Edits + [TTextEdit.Create(APair.BodyShape.ConventionRange, mConvention)];
-  end;
-  AFixes := AFixes + [mFix];
-  mFix.Title := cTexts[TClassCompletionText.AlignTheDeclarationOfWith].Fmt([mName]);
-  mDeclTailText := WithDefaultsOf(mBodyTail, mDeclTail);
-  mFix.Edits := nil;
-  if (APair.BodyShape.Convention <> '') and (APair.BodyShape.Convention <> APair.DeclarationShape.Convention) then
-  begin
-    if APair.DeclarationShape.Convention <> '' then
-    begin
-      mFix.Edits := [TTextEdit.Create(APair.DeclarationShape.ConventionRange, APair.BodyShape.Convention)];
-    end
-    else
-    begin
-      mDeclTailText := mDeclTailText + '; ' + APair.BodyShape.Convention;
-    end;
-  end;
-  mFix.Edits := [TTextEdit.Create(mDeclRange, mDeclTailText)] + mFix.Edits;
-  AFixes := AFixes + [mFix];
 end;
 
 
@@ -1593,287 +1385,5 @@ begin
       AOptions) + mLB + mLB);
   end;
 end;
-
-/// <summary>Innerster Typ in Zeile ALine; False ohne.</summary>
-function InnermostType(const AUnit: TUnitIndex; ALine: Integer; out AType: TIndexSymbol): Boolean;
-var
-  mSymbol: TIndexSymbol;
-begin
-  Result := False;
-  AType := Default(TIndexSymbol);
-  for mSymbol in AUnit.Symbols do
-  begin
-    if (mSymbol.Kind in cTypeKinds) and ContainsLine(mSymbol.Range, ALine) and
-      (not Result or (mSymbol.Range.StartPos.Line >= AType.Range.StartPos.Line)) then
-    begin
-      AType := mSymbol;
-      Result := True;
-    end;
-  end;
-end;
-
-type
-  /// <summary>Methoden eines Typs ohne Rumpf für MissingBodies.</summary>
-  TBodyPlan = record
-    TypeName: string;
-    Declarations: TArray<TIndexSymbol>;
-    /// <summary>Schlüssel der vorhandenen Rümpfe (Name und Parameter, klein).</summary>
-    Implemented: TArray<string>;
-    /// <summary>Letzte Zeile der vorhandenen Rümpfe; -1 ohne.</summary>
-    LastLine: Integer;
-    Missing: TArray<TIndexSymbol>;
-    /// <summary>Der Cursor steht auf der fehlenden Methode; nur sie wird erzeugt.</summary>
-    OnMethod: Boolean;
-  end;
-
-/// <summary>Deklarationen in AType und Schlüssel der vorhandenen Rümpfe.</summary>
-procedure CollectTypeMethods(const ALines: TArray<string>; const AUnit: TUnitIndex; const AType: TIndexSymbol;
-  var APlan: TBodyPlan);
-var
-  mSymbol: TIndexSymbol;
-  mRest: string;
-begin
-  APlan.LastLine := -1;
-  for mSymbol in AUnit.Symbols do
-  begin
-    if not (mSymbol.Kind in cMethodKinds) or not SameText(mSymbol.Container, APlan.TypeName) then
-    begin
-      Continue;
-    end;
-    if ContainsLine(AType.Range, mSymbol.Range.StartPos.Line) then
-    begin
-      APlan.Declarations := APlan.Declarations + [mSymbol];
-    end
-    else
-    begin
-      APlan.Implemented := APlan.Implemented + [LowerCase(mSymbol.Name) + TRoutineSignatures.ParameterKey(
-        TRoutineSignatures.Head(RangeText(ALines, mSymbol.Range), mRest))];
-      APlan.LastLine := Max(APlan.LastLine, mSymbol.Range.EndPos.Line);
-    end;
-  end;
-end;
-
-/// <summary>Nimmt den Rumpf zu ASymbol aus AImplemented; False, wenn keiner da ist. Ohne Parameterliste in der
-/// Implementierung passt sie zur ersten Deklaration gleichen Namens.</summary>
-function TakeImplemented(var AImplemented: TArray<string>; const ASymbol: TIndexSymbol;
-  const AHeader: string): Boolean;
-var
-  mIndex: Integer;
-begin
-  mIndex := IndexStr(LowerCase(ASymbol.Name) + TRoutineSignatures.ParameterKey(AHeader), AImplemented);
-  if mIndex < 0 then
-  begin
-    mIndex := IndexStr(LowerCase(ASymbol.Name), AImplemented);
-  end;
-  Result := mIndex >= 0;
-  if Result then
-  begin
-    Delete(AImplemented, mIndex, 1);
-  end;
-end;
-
-/// <summary>Deklarationen ohne Rumpf (abstrakte ausgenommen); steht der Cursor (ALine) auf einer, nur sie.</summary>
-procedure FindMissing(const ALines: TArray<string>; ALine: Integer; var APlan: TBodyPlan);
-var
-  mSymbol: TIndexSymbol;
-  mHeader, mRest: string;
-begin
-  APlan.Missing := nil;
-  APlan.OnMethod := False;
-  for mSymbol in APlan.Declarations do
-  begin
-    mHeader := TRoutineSignatures.Head(RangeText(ALines, mSymbol.Range), mRest);
-    if HasWord(mRest, 'abstract') or TakeImplemented(APlan.Implemented, mSymbol, mHeader) then
-    begin
-      Continue;
-    end;
-    if ContainsLine(mSymbol.Range, ALine) then
-    begin
-      APlan.Missing := [mSymbol];
-      APlan.OnMethod := True;
-      Break;
-    end;
-    APlan.Missing := APlan.Missing + [mSymbol];
-  end;
-end;
-
-/// <summary>Rümpfe der fehlenden Methoden (vorbefüllt nach AOptions), je mit Zeilenumbruch davor und dahinter.
-/// </summary>
-function BodiesText(const ALines: TArray<string>; const APlan: TBodyPlan; const AShape: TTypeShape;
-  const AOptions: TClassBodyOptions; const ALineBreak: string): string;
-var
-  mSymbol: TIndexSymbol;
-  mHeader, mRest: string;
-begin
-  Result := '';
-  for mSymbol in APlan.Missing do
-  begin
-    mHeader := QualifiedHeader(TRoutineSignatures.Head(RangeText(ALines, mSymbol.Range), mRest), mSymbol.Name,
-      APlan.TypeName);
-    if mHeader <> '' then
-    begin
-      Result := Result + ALineBreak + TClassBodies.Body(AShape, mHeader,
-        TClassBodies.DeclarationText(ALines, mSymbol.Range), mSymbol.Name, AOptions, ALineBreak) + ALineBreak;
-    end;
-  end;
-end;
-
-/// <summary>Rang der Deklaration ASymbol: Gruppe, Stelle darin, Deklarationsreihenfolge.</summary>
-function RankKey(const ALines: TArray<string>; const AShape: TTypeShape; const ASymbol: TIndexSymbol;
-  AOrder: Integer): Int64;
-var
-  mRank: TMethodRank;
-begin
-  mRank := TClassBodies.RankOf(AShape, TClassBodies.DeclarationText(ALines, ASymbol.Range), ASymbol.Name);
-  Result := (Int64(mRank.Group) * 100000 + mRank.Sub) * 100000 + AOrder;
-end;
-
-/// <summary>Fehlende Methoden nach Lebenszyklus, Zugriffsmethoden, überschriebenen, übrigen (R2, #1836).</summary>
-procedure SortMissing(const ALines: TArray<string>; const AShape: TTypeShape; var APlan: TBodyPlan);
-var
-  mKeys: TArray<Int64>;
-  mIndex, mTarget: Integer;
-  mKey: Int64;
-  mSymbol: TIndexSymbol;
-begin
-  SetLength(mKeys, Length(APlan.Missing));
-  for mIndex := 0 to High(APlan.Missing) do
-  begin
-    mKeys[mIndex] := RankKey(ALines, AShape, APlan.Missing[mIndex], mIndex);
-  end;
-  // Einfügen: die Schlüssel sind eindeutig, die Reihenfolge ist damit stabil.
-  for mIndex := 1 to High(mKeys) do
-  begin
-    mKey := mKeys[mIndex];
-    mSymbol := APlan.Missing[mIndex];
-    mTarget := mIndex - 1;
-    while (mTarget >= 0) and (mKeys[mTarget] > mKey) do
-    begin
-      mKeys[mTarget + 1] := mKeys[mTarget];
-      APlan.Missing[mTarget + 1] := APlan.Missing[mTarget];
-      Dec(mTarget);
-    end;
-    mKeys[mTarget + 1] := mKey;
-    APlan.Missing[mTarget + 1] := mSymbol;
-  end;
-end;
-
-/// <summary>Einfügung der Rümpfe ABodies hinter den letzten vorhandenen Rumpf (ALastLine), sonst vor das Ende der
-/// implementation; False ohne implementation.</summary>
-function BodiesEdit(ATree: TSyntaxTree; const ALines: TArray<string>; ALastLine: Integer;
-  const ABodies, ALineBreak: string; out AEdit: TTextEdit): Boolean;
-var
-  mInsertLine: Integer;
-begin
-  AEdit := Default(TTextEdit);
-  if ALastLine >= 0 then
-  begin
-    AEdit := TTextEdit.Create(TTextRange.Create(ALastLine, Length(ALines[ALastLine]), ALastLine,
-      Length(ALines[ALastLine])), ALineBreak + Copy(ABodies, 1, Length(ABodies) - Length(ALineBreak)));
-    Exit(True);
-  end;
-  mInsertLine := ImplementationEndLine(ATree);
-  Result := mInsertLine >= 0;
-  if Result then
-  begin
-    AEdit := TTextEdit.Create(TTextRange.Create(mInsertLine, 0, mInsertLine, 0),
-      Copy(ABodies, Length(ALineBreak) + 1, MaxInt) + ALineBreak);
-  end;
-end;
-
-function BodiesTitle(const APlan: TBodyPlan): string;
-begin
-  if APlan.OnMethod then
-  begin
-    Result := cTexts[TClassCompletionText.CreateMethodBodyFor].Fmt([APlan.TypeName, APlan.Missing[0].Name]);
-  end
-  else if Length(APlan.Missing) = 1 then
-  begin
-    Result := cTexts[TClassCompletionText.CreateMissingMethodBodyFor].Fmt([APlan.TypeName]);
-  end
-  else
-  begin
-    Result := cTexts[TClassCompletionText.CreateMissingMethodBodiesFor].Fmt([Length(APlan.Missing), APlan.TypeName]);
-  end;
-end;
-
-class function TClassCompletion.MissingBodies(ATree: TSyntaxTree; const AText: string;
-  const APosition: TTextPosition; out AAction: TCodeAction): Boolean;
-begin
-  Result := MissingBodies(ATree, AText, APosition, TClassBodyOptions.Default, AAction);
-end;
-
-class function TClassCompletion.MissingBodies(ATree: TSyntaxTree; const AText: string;
-  const APosition: TTextPosition; const ASettings: TClassCompletionSettings; const AStyle: TFormatStyle;
-  out AAction: TCodeAction): Boolean;
-begin
-  Result := MissingBodies(ATree, AText, APosition, TClassBodyOptions.FromSettings(ASettings, AStyle), AAction);
-end;
-
-/// <summary>ABodies (je Rumpf mit Zeilenumbruch davor und dahinter) als erste Rümpfe des Typs AShape: mit dessen
-/// Kommentar, wenn ab AFromLine (implementation) noch keiner steht.</summary>
-function FirstBodiesText(const ALines: TArray<string>; AFromLine: Integer; const AShape: TTypeShape;
-  const ABodies, ALineBreak: string; const AOptions: TClassBodyOptions): string;
-var
-  mInner: string;
-begin
-  Result := ABodies;
-  if (ABodies = '') or (AOptions.TypeComment = TTypeCommentStyle.Off) then
-  begin
-    Exit;
-  end;
-  mInner := Copy(ABodies, Length(ALineBreak) + 1, Length(ABodies) - 2 * Length(ALineBreak));
-  Result := ALineBreak + WithTypeComment(ALines, AFromLine, AShape, mInner, ALineBreak, AOptions) + ALineBreak;
-end;
-
-class function TClassCompletion.MissingBodies(ATree: TSyntaxTree; const AText: string;
-  const APosition: TTextPosition; const AOptions: TClassBodyOptions; out AAction: TCodeAction): Boolean;
-var
-  mLines: TArray<string>;
-  mUnit: TUnitIndex;
-  mType: TIndexSymbol;
-  mPlan: TBodyPlan;
-  mShape: TTypeShape;
-  mRest, mLB, mBodies: string;
-  mEdit: TTextEdit;
-begin
-  AAction := Default(TCodeAction);
-  mLines := TTextLines.SplitLines(AText);
-  mUnit := TIndexExtractor.Extract(ATree, '');
-  // Innerster Typ unter dem Cursor; generische Typen brauchen die Typparameter im Kopf, die kennt der Index nicht.
-  Result := InnermostType(mUnit, APosition.Line, mType);
-  if Result then
-  begin
-    mRest := Copy(mLines[mType.SelectionRange.EndPos.Line], mType.SelectionRange.EndPos.Character + 1, MaxInt);
-    Result := not TrimLeft(mRest).StartsWith('<');
-  end;
-  if not Result then
-  begin
-    Exit;
-  end;
-  mPlan := Default(TBodyPlan);
-  mPlan.TypeName := TypeNameOf(mType);
-  CollectTypeMethods(mLines, mUnit, mType, mPlan);
-  FindMissing(mLines, APosition.Line, mPlan);
-  mShape := TTypeShape.Read(mUnit, mLines, mPlan.TypeName);
-  SortMissing(mLines, mShape, mPlan);
-  mLB := TTextLines.LineBreakOf(AText);
-  mBodies := BodiesText(mLines, mPlan, mShape, AOptions, mLB);
-  if mPlan.LastLine < 0 then
-  begin
-    mBodies := FirstBodiesText(mLines, ImplementationLine(ATree), mShape, mBodies, mLB, AOptions);
-  end;
-  Result := (mBodies <> '') and BodiesEdit(ATree, mLines, mPlan.LastLine, mBodies, mLB, mEdit);
-  if Result then
-  begin
-    AAction.Edits := [mEdit];
-    AAction.Title := BodiesTitle(mPlan);
-    AAction.Kind := cRewriteKind;
-    AAction.Tag := cClassBodiesTag;
-  end;
-end;
-
-initialization
-  TDpccTextTables.Add('dpcc.Common.Editing.ClassCompletion', cTexts);
 
 end.

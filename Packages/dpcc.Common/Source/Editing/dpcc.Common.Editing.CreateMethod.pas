@@ -86,36 +86,18 @@ type
   end;
 
   TCreateMethod = class
-  public const
-    /// <summary>Rückgabetyp, wenn er sich nicht ableiten lässt; als Kommentar meldet ihn der Compiler.</summary>
-    cTypePlaceholder = '{Typ}';
   public
     /// <summary>Aufruf am Cursor: auf seinem Namen oder direkt hinter "Name(". False sonst, auch bei
     /// Deklarationen und Qualifizierern mit Klammern oder Indizes.</summary>
     class function Site(const ATokens: TArray<TPascalToken>; const APosition: TTextPosition;
       out ASite: TCreateCallSite): Boolean; static;
-    /// <summary>Typ eines Arguments, das nur ein Literal ist; '' sonst.</summary>
-    class function LiteralType(const ATokens: TArray<TPascalToken>; const AArgument: TCallArgument): string; static;
-    /// <summary>Name aus dem Argument; '' wenn es keinen hergibt (dann aus dem Typ).</summary>
-    class function ArgumentName(const ATokens: TArray<TPascalToken>; const AArgument: TCallArgument): string; static;
     /// <summary>Name aus dem Typ (#452): ohne T- bzw. I-Präfix und Typargumente; Value, wenn nichts bleibt.</summary>
     class function NameFromType(const ATypeName: string): string; static;
-    /// <summary>const für Strings, Records und Interfaces.</summary>
-    class function WantsConst(const ATypeName: string; AIsRecord, AIsInterface: Boolean): Boolean; static;
-    /// <summary>ANames eindeutig gemacht (Value, Value2 …), ohne Groß-/Kleinschreibung.</summary>
-    class function UniqueNames(const ANames: TArray<string>): TArray<string>; static;
     /// <summary>"(Customer: TCustomer; Rate: Double)"; '' ohne Parameter.</summary>
     class function ParameterList(const AParameters: TArray<TCreateParameter>): string; static;
     /// <summary>Kopf ohne ";": "function CalcDiscount(…): Currency", mit AQualified "function TFoo.CalcDiscount…".
     /// </summary>
     class function Header(const APlan: TCreateMethodPlan; AQualified: Boolean): string; static;
-    /// <summary>Deklaration und Rumpf für eine Methode von APlan.TypeName in AText; False, wenn die Klasse dort
-    /// nicht passend steht.</summary>
-    class function MethodEdits(const AText: string; ATree: TSyntaxTree; const APlan: TCreateMethodPlan;
-      out AEdits: TArray<TTextEdit>): Boolean; static;
-    /// <summary>Freie Routine vor ARoutine (samt Kommentaren darüber).</summary>
-    class function RoutineEdit(const AText: string; ARoutine: TSyntaxNode; const APlan: TCreateMethodPlan): TTextEdit;
-      static;
   end;
 
 implementation
@@ -165,16 +147,6 @@ begin
       end;
       Result := Result + ATokens[mIndex].Text;
     end;
-  end;
-end;
-
-function StripPrefix(const AName, APrefix: string): string;
-begin
-  Result := AName;
-  if (Length(AName) > Length(APrefix)) and StartsText(APrefix, AName) and
-    CharInSet(AName[Length(APrefix) + 1], ['A'..'Z']) then
-  begin
-    Result := Copy(AName, Length(APrefix) + 1, MaxInt);
   end;
 end;
 
@@ -485,192 +457,6 @@ begin
   ASite := mScan.Site;
 end;
 
-class function TCreateMethod.LiteralType(const ATokens: TArray<TPascalToken>; const AArgument: TCallArgument): string;
-var
-  mToken: TPascalToken;
-  mFirst: Integer;
-begin
-  Result := '';
-  mFirst := AArgument.First;
-  // Vorzeichen gehört zur Zahl.
-  if (mFirst < AArgument.Last) and (ATokens[mFirst].IsSymbol('-') or ATokens[mFirst].IsSymbol('+')) then
-  begin
-    mFirst := TRoutineBody.NextToken(ATokens, mFirst);
-  end;
-  if mFirst <> AArgument.Last then
-  begin
-    Exit;
-  end;
-  mToken := ATokens[mFirst];
-  case mToken.Kind of
-    TPascalTokenKind.Number:
-      if (mToken.Text[1] <> '$') and (mToken.Text[1] <> '%') and
-        ((Pos('.', mToken.Text) > 0) or (Pos('e', LowerCase(mToken.Text)) > 0)) then
-      begin
-        Result := 'Double';
-      end
-      else
-      begin
-        Result := 'Integer';
-      end;
-    TPascalTokenKind.StringLiteral:
-      Result := 'string';
-    TPascalTokenKind.CharLiteral:
-      Result := 'Char';
-    TPascalTokenKind.Identifier:
-      if SameText(mToken.Text, 'True') or SameText(mToken.Text, 'False') then
-      begin
-        Result := 'Boolean';
-      end;
-  else
-    // Übrige Werte bewusst ohne Wirkung.
-  end;
-end;
-
-/// <summary>Name aus einem Literal: Anteil zwischen 0 und 1 ist ein Satz (0.1 → Rate), sonst aus dem Typ.
-/// </summary>
-function LiteralName(const ATokens: TArray<TPascalToken>; const AArgument: TCallArgument;
-  const ALiteral: string): string;
-var
-  mValue: Double;
-  mSettings: TFormatSettings;
-begin
-  Result := TCreateMethod.NameFromType(ALiteral);
-  mSettings := TFormatSettings.Invariant;
-  if (ALiteral = 'Double') and TryStrToFloat(ATokens[AArgument.Last].Text, mValue, mSettings) and (mValue > 0) and
-    (mValue < 1) and not ATokens[AArgument.First].IsSymbol('-') then
-  begin
-    Result := 'Rate';
-  end;
-end;
-
-/// <summary>"(" zur ")" in ALast; AFirst - 1, wenn sie fehlt.</summary>
-function OpeningParen(const ATokens: TArray<TPascalToken>; AFirst, ALast: Integer): Integer;
-var
-  mDepth: Integer;
-  mFound: Boolean;
-begin
-  Result := ALast;
-  mDepth := 0;
-  mFound := False;
-  while not mFound and (Result >= AFirst) do
-  begin
-    if ATokens[Result].IsSymbol(')') then
-    begin
-      Inc(mDepth);
-    end
-    else if ATokens[Result].IsSymbol('(') then
-    begin
-      Dec(mDepth);
-      mFound := mDepth = 0;
-    end;
-    if not mFound then
-    begin
-      Dec(Result);
-    end;
-  end;
-end;
-
-/// <summary>TKunde: T und ein Großbuchstabe.</summary>
-function LooksLikeTypeName(const AName: string): Boolean;
-begin
-  Result := (Length(AName) > 1) and (AName[1] = 'T') and CharInSet(AName[2], ['A'..'Z']);
-end;
-
-/// <summary>Aufruf oder Typumwandlung: Name vor der äußeren Klammer am Ende; '' ohne.</summary>
-function CallName(const ATokens: TArray<TPascalToken>; AFirst, ALast: Integer): string;
-var
-  mLast: Integer;
-begin
-  Result := '';
-  mLast := TRoutineBody.PreviousToken(ATokens, OpeningParen(ATokens, AFirst, ALast));
-  if (mLast < AFirst) or (ATokens[mLast].Kind <> TPascalTokenKind.Identifier) then
-  begin
-    Exit;
-  end;
-  // Typumwandlung TKunde(X): Name aus dem Typ.
-  if (mLast = AFirst) and LooksLikeTypeName(ATokens[mLast].Text) then
-  begin
-    Result := TCreateMethod.NameFromType(ATokens[mLast].Text);
-  end
-  else
-  begin
-    Result := StripPrefix(ATokens[mLast].Text, 'Get');
-  end;
-end;
-
-function IsChainToken(const AToken: TPascalToken): Boolean;
-begin
-  Result := (AToken.Kind = TPascalTokenKind.Identifier) or AToken.IsSymbol('.') or AToken.IsSymbol('^');
-end;
-
-/// <summary>Bezeichner, der einen Namen hergibt: nicht Self, nil oder Result.</summary>
-function IsNamingIdentifier(const AToken: TPascalToken): Boolean;
-begin
-  Result := (AToken.Kind = TPascalTokenKind.Identifier) and not MatchText(AToken.Text, ['Self', 'nil', 'Result']);
-end;
-
-/// <summary>Kette A.B.C: letzter Bezeichner; bei einem einzelnen Namen ohne F-, A- bzw. L-Präfix. '' ohne.
-/// </summary>
-function ChainName(const ATokens: TArray<TPascalToken>; AFirst, ALast: Integer): string;
-var
-  mIndex, mLast: Integer;
-begin
-  Result := '';
-  for mIndex := AFirst to ALast do
-  begin
-    if not IsChainToken(ATokens[mIndex]) then
-    begin
-      Exit;
-    end;
-  end;
-  mLast := ALast;
-  if ATokens[mLast].IsSymbol('^') then
-  begin
-    mLast := TRoutineBody.PreviousToken(ATokens, mLast);
-  end;
-  if (mLast < AFirst) or not IsNamingIdentifier(ATokens[mLast]) then
-  begin
-    Exit;
-  end;
-  Result := StripPrefix(ATokens[mLast].Text, 'Get');
-  if AFirst = mLast then
-  begin
-    Result := StripPrefix(StripPrefix(StripPrefix(Result, 'F'), 'A'), 'L');
-  end;
-end;
-
-class function TCreateMethod.ArgumentName(const ATokens: TArray<TPascalToken>;
-  const AArgument: TCallArgument): string;
-var
-  mFirst: Integer;
-  mLiteral: string;
-begin
-  Result := '';
-  mLiteral := LiteralType(ATokens, AArgument);
-  if mLiteral <> '' then
-  begin
-    Exit(LiteralName(ATokens, AArgument, mLiteral));
-  end;
-  mFirst := AArgument.First;
-  if ATokens[mFirst].IsSymbol('@') then
-  begin
-    mFirst := TRoutineBody.NextToken(ATokens, mFirst);
-  end;
-  if mFirst > AArgument.Last then
-  begin
-    Exit;
-  end;
-  if ATokens[AArgument.Last].IsSymbol(')') then
-  begin
-    Result := CallName(ATokens, mFirst, AArgument.Last);
-  end
-  else
-  begin
-    Result := ChainName(ATokens, mFirst, AArgument.Last);
-  end;
-end;
-
 class function TCreateMethod.NameFromType(const ATypeName: string): string;
 begin
   Result := ATypeName;
@@ -701,40 +487,6 @@ begin
     'Variant', 'Pointer', '']) or StartsStr('{', Result) then
   begin
     Result := 'Value';
-  end;
-end;
-
-class function TCreateMethod.WantsConst(const ATypeName: string; AIsRecord, AIsInterface: Boolean): Boolean;
-begin
-  Result := AIsRecord or AIsInterface or MatchText(ATypeName, ['string', 'UnicodeString', 'AnsiString',
-    'WideString', 'RawByteString', 'UTF8String', 'ShortString']);
-end;
-
-class function TCreateMethod.UniqueNames(const ANames: TArray<string>): TArray<string>;
-var
-  mIndex, mOther, mNumber: Integer;
-  mTaken: Boolean;
-begin
-  SetLength(Result, Length(ANames));
-  for mIndex := 0 to High(ANames) do
-  begin
-    Result[mIndex] := ANames[mIndex];
-    mNumber := 1;
-    repeat
-      mTaken := False;
-      for mOther := 0 to mIndex - 1 do
-      begin
-        if SameText(Result[mOther], Result[mIndex]) then
-        begin
-          mTaken := True;
-        end;
-      end;
-      if mTaken then
-      begin
-        Inc(mNumber);
-        Result[mIndex] := ANames[mIndex] + IntToStr(mNumber);
-      end;
-    until not mTaken;
   end;
 end;
 
@@ -785,66 +537,6 @@ begin
   begin
     Result := Result + ': ' + APlan.ResultType;
   end;
-end;
-
-function BodyText(const APlan: TCreateMethodPlan; const ALineBreak: string): string;
-var
-  mInner: string;
-begin
-  mInner := '';
-  if APlan.CaretInBody then
-  begin
-    mInner := TRoutineBody.IndentUnit(APlan.Style) + '$0';
-  end;
-  Result := TCreateMethod.Header(APlan, True) + ';' + ALineBreak + 'begin' + ALineBreak + mInner + ALineBreak + 'end;';
-end;
-
-class function TCreateMethod.MethodEdits(const AText: string; ATree: TSyntaxTree; const APlan: TCreateMethodPlan;
-  out AEdits: TArray<TTextEdit>): Boolean;
-var
-  mBody: TSyntaxNode;
-  mEdit: TTextEdit;
-  mSection: string;
-begin
-  AEdits := nil;
-  Result := False;
-  mBody := TRoutineBody.TypeBody(ATree.Root, APlan.TypeName.Substring(APlan.TypeName.LastIndexOf('.') + 1));
-  if mBody = nil then
-  begin
-    Exit;
-  end;
-  mSection := APlan.Section;
-  if mSection = '' then
-  begin
-    mSection := 'private';
-  end;
-  if not TRoutineBody.MemberDeclaration(AText, ATree, mBody,
-    TMemberEntry.Create(mSection, TCreateMethod.Header(APlan, False) + ';'), APlan.Style, mEdit) then
-  begin
-    Exit;
-  end;
-  AEdits := [mEdit];
-  if not TClassCompletion.BodyEdit(ATree, AText, APlan.TypeName, BodyText(APlan, TTextLines.LineBreakOf(AText)),
-    mEdit) then
-  begin
-    Exit;
-  end;
-  AEdits := AEdits + [mEdit];
-  Result := True;
-end;
-
-class function TCreateMethod.RoutineEdit(const AText: string; ARoutine: TSyntaxNode;
-  const APlan: TCreateMethodPlan): TTextEdit;
-var
-  mLine: Integer;
-  mLineBreak: string;
-  mPosition: TTextPosition;
-begin
-  mLineBreak := TTextLines.LineBreakOf(AText);
-  mLine := TRoutineBody.RoutineInsertLine(AText, ARoutine);
-  mPosition := TTextPosition.Create(mLine, 0);
-  Result := TTextEdit.Create(TTextRange.Create(mPosition, mPosition), BodyText(APlan, mLineBreak) + mLineBreak +
-    mLineBreak);
 end;
 
 end.

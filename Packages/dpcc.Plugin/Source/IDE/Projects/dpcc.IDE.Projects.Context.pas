@@ -15,13 +15,6 @@
 // (IOTAProjectOptions.Values). Welcher Weg galt, steht in Source und mit
 // Diagnose=1 im Protokoll.
 //
-// Macros (#759): Werte für $(…) in Such- und Bibliothekspfaden wie die IDE
-// sie kennt: Umgebungsvariablen aus den IDE-Optionen (Registry "Environment
-// Variables" des laufenden Profils), BDS-Ordner der laufenden IDE (BDS,
-// BDSLIB, BDSBIN, BDSINCLUDE), BDSCOMMONDIR, BDSUSERDIR und
-// BDSCatalogRepository der Version, Projekt, Plattform und Konfiguration;
-// zuletzt die Umgebung des Prozesses.
-//
 // Präfixe (#452) und eigene Formatroutinen (#451) aus der Projektdatei .dpcc
 // gibt es seit Rückbau R6 nicht mehr (TeamFile entfällt).
 //
@@ -37,8 +30,7 @@ interface
 
 uses
   ToolsAPI,
-  dpcc.Core.Projects.Contract,
-  dpcc.Core.Projects.PathCheck;
+  dpcc.Core.Projects.Contract;
 
 type
   TDpccIdeProjectContext = class
@@ -59,9 +51,6 @@ type
     class function Generation: Cardinal; static;
     /// <summary>Ereignis: Die nächste Prüfung (GroupIfDue) liest voll. Threadsicher.</summary>
     class procedure Invalidate; static;
-    /// <summary>Werte für $(…) in den Pfaden von AContext (siehe Kopf); nur im Hauptthread aufrufen, das Ergebnis
-    /// darf in einen Hintergrundthread.</summary>
-    class function Macros(const AContext: TDpccProjectContext): TDpccPathMacros; static;
     /// <summary>Wert der Option AName in Konfiguration AConfiguration ('' = aktive) für APlatform ('' = ohne
     /// Plattformkonfiguration), mit geerbten Werten wie Read; '' = nicht gesetzt oder nicht lesbar. Ohne
     /// Konfigurationsschnittstelle gelten die Projektoptionen, aber nur für die aktive Konfiguration (#533).
@@ -87,7 +76,6 @@ implementation
 uses
   System.SysUtils,
   System.Classes,
-  System.IOUtils,
   System.Variants,
   System.Win.Registry,
   Winapi.Windows,
@@ -366,40 +354,6 @@ begin
   end;
 end;
 
-/// <summary>Umgebungsvariablen der IDE-Optionen unter ABaseKey in AMacros; nichts ohne Schlüssel.</summary>
-procedure AddIdeEnvironment(var AMacros: TDpccPathMacros; const ABaseKey: string);
-var
-  mRegistry: TRegistry;
-  mNames: TStringList;
-  mName: string;
-begin
-  if ABaseKey = '' then
-  begin
-    Exit;
-  end;
-  mRegistry := TRegistry.Create(KEY_READ);
-  mNames := TStringList.Create;
-  try
-    mRegistry.RootKey := HKEY_CURRENT_USER;
-    if mRegistry.OpenKeyReadOnly(ABaseKey + '\Environment Variables') then
-    begin
-      mRegistry.GetValueNames(mNames);
-      for mName in mNames do
-      begin
-        try
-          AMacros.Add(mName, mRegistry.ReadString(mName));
-        except
-          on Exception do
-            ; // Kein Text (etwa REG_DWORD): übergehen.
-        end;
-      end;
-    end;
-  finally
-    mNames.Free;
-    mRegistry.Free;
-  end;
-end;
-
 class function TDpccIdeProjectContext.Read(const AProject: IOTAProject): TDpccProjectContext;
 var
   mBaseKey: string;
@@ -420,40 +374,6 @@ begin
   // L2: Browsing Path und Schlüssel des Profils; eine Änderung am Browsing Path ändert so den Kontext.
   Result.BrowsingPaths := BrowsingPaths(mBaseKey, Result.Platform);
   Result.RegistryKey := mBaseKey;
-end;
-
-class function TDpccIdeProjectContext.Macros(const AContext: TDpccProjectContext): TDpccPathMacros;
-var
-  mStudio: string;
-  mServices: IOTAServices;
-begin
-  Result := TDpccPathMacros.Create(
-    function(const AName: string): string
-    begin
-      Result := GetEnvironmentVariable(AName);
-    end);
-  // Umgebungsvariablen aus den IDE-Optionen (Tools › Optionen › Umgebungsvariablen) gehen allem vor.
-  AddIdeEnvironment(Result, BaseRegistryKey);
-  // Ordner der laufenden IDE.
-  if Supports(BorlandIDEServices, IOTAServices, mServices) then
-  begin
-    Result.AddBds(mServices.GetRootDirectory);
-  end;
-  // Ordner der Version unter „Öffentliche Dokumente“ und „Dokumente“, wie sie die IDE setzt.
-  if AContext.BdsVersion <> '' then
-  begin
-    mStudio := 'Embarcadero\Studio\' + AContext.BdsVersion;
-    try
-      Result.AddDefault('BDSCOMMONDIR', IncludeTrailingPathDelimiter(TPath.GetSharedDocumentsPath) + mStudio);
-      Result.AddDefault('BDSUSERDIR', IncludeTrailingPathDelimiter(TPath.GetDocumentsPath) + mStudio);
-      Result.AddDefault('BDSCatalogRepository', IncludeTrailingPathDelimiter(TPath.GetDocumentsPath) + mStudio +
-        '\CatalogRepository');
-    except
-      on Exception do
-        ; // Ordner nicht ermittelbar: dann gilt die Umgebung des Prozesses.
-    end;
-  end;
-  Result.AddProject(AContext.Project, AContext.Platform, AContext.Configuration);
 end;
 
 class function TDpccIdeProjectContext.ConfigurationValue(const AProject: IOTAProject; const AConfiguration,

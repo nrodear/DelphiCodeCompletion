@@ -49,7 +49,6 @@ contains
   dpcc.Text.LogMarks in 'Source\LogMarks\dpcc.Text.LogMarks.pas',
   dpcc.Text.Anonymize in 'Source\Anonymize\dpcc.Text.Anonymize.pas',
   dpcc.Text.Uris in 'Source\Uris\dpcc.Text.Uris.pas',
-  dpcc.Text.Diff in 'Source\Diff\dpcc.Text.Diff.pas',
   dpcc.Text.Fuzzy in 'Source\Fuzzy\dpcc.Text.Fuzzy.pas',
   dpcc.Text.Json in 'Source\Json\dpcc.Text.Json.pas',
   dpcc.Text.Jsonc in 'Source\Jsonc\dpcc.Text.Jsonc.pas',

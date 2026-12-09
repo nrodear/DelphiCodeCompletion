@@ -18,15 +18,11 @@ type
     class function Params(const ASql: string): TArray<string>; static;
     /// <summary>ASql in Zeilen vor from, where, and, join, order by usw.; bis AMaxLength eine Zeile.</summary>
     class function Layout(const ASql: string; AMaxLength: Integer): TArray<string>; static;
-    /// <summary>SQL, das AText AName zuweist (AName.SQL.Text := … und AName.SQL.Add(…)); '' ohne.</summary>
-    class function FromSource(const AText, AName: string): string; static;
     /// <summary>SQL.Strings bzw. CommandText der Komponente AName in der Formulardatei; '' ohne.</summary>
     class function FromForm(const AFormText, AName: string): string; static;
     /// <summary>Text eines SQL-Werts der Formulardatei: ('Zeile' 'Zeile') bzw. 'Text', lange Zeilen mit "+"
     /// fortgesetzt; False, wenn der Wert etwas anderes als Literale enthält.</summary>
     class function FormValue(const AValue: string; out AText: string): Boolean; static;
-    /// <summary>Namen aus AName.ParamByName('X'), auch über .Params bzw. .Parameters, ohne Doppelte.</summary>
-    class function AssignedParams(const AText, AName: string): TArray<string>; static;
     /// <summary>Namen aus AItems, die in AOf fehlen (ohne Groß-/Kleinschreibung).</summary>
     class function Missing(const AItems, AOf: TArray<string>): TArray<string>; static;
   end;
@@ -42,100 +38,9 @@ uses
   dpcc.Common.Dfm.Parser,
   dpcc.Text.Chars;
 
-type
-  TTokens = TArray<TPascalToken>;
-
 function Contains(const AItems: TArray<string>; const AName: string): Boolean;
 begin
   Result := IndexText(AName, AItems) >= 0;
-end;
-
-/// <summary>Tokens ohne Kommentare.</summary>
-function CodeTokens(const AText: string): TTokens;
-var
-  mToken: TPascalToken;
-begin
-  Result := nil;
-  for mToken in TPascalLexer.Tokenize(AText) do
-  begin
-    if mToken.Kind <> TPascalTokenKind.Comment then
-    begin
-      Result := Result + [mToken];
-    end;
-  end;
-end;
-
-/// <summary>Stehen ab AIndex die Tokens von AName (mit Punkten)? AIndex zeigt danach hinter den Namen.</summary>
-function MatchName(const ATokens: TTokens; var AIndex: Integer; const AName: string): Boolean;
-var
-  mRest, mPart: string;
-  mIndex, mDot: Integer;
-begin
-  mIndex := AIndex;
-  mRest := AName + '.';
-  mDot := Pos('.', mRest);
-  while mDot > 0 do
-  begin
-    mPart := Copy(mRest, 1, mDot - 1);
-    Delete(mRest, 1, mDot);
-    if (mIndex > High(ATokens)) or not SameText(ATokens[mIndex].Text, mPart) then
-    begin
-      Exit(False);
-    end;
-    Inc(mIndex);
-    if mRest <> '' then
-    begin
-      if (mIndex > High(ATokens)) or (ATokens[mIndex].Text <> '.') then
-      begin
-        Exit(False);
-      end;
-      Inc(mIndex);
-    end;
-    mDot := Pos('.', mRest);
-  end;
-  // Kein Teil eines längeren Namens wie DM.Q oder Q2.
-  if (AIndex > 0) and (ATokens[AIndex - 1].Text = '.') then
-  begin
-    Exit(False);
-  end;
-  AIndex := mIndex;
-  Result := True;
-end;
-
-/// <summary>Ist ATokens[AIndex] das Wort AText? Dann weiter.</summary>
-function Take(const ATokens: TTokens; var AIndex: Integer; const AText: string): Boolean;
-begin
-  Result := (AIndex <= High(ATokens)) and SameText(ATokens[AIndex].Text, AText);
-  if Result then
-  begin
-    Inc(AIndex);
-  end;
-end;
-
-/// <summary>Text der Tokens ab AIndex bis vor ein Token AStop auf Klammerebene 0.</summary>
-function ExpressionUntil(const ATokens: TTokens; var AIndex: Integer; const AStop: string): string;
-var
-  mDepth: Integer;
-begin
-  Result := '';
-  mDepth := 0;
-  while AIndex <= High(ATokens) do
-  begin
-    if (mDepth = 0) and (ATokens[AIndex].Text = AStop) then
-    begin
-      Exit;
-    end;
-    if ATokens[AIndex].Text = '(' then
-    begin
-      Inc(mDepth);
-    end
-    else if ATokens[AIndex].Text = ')' then
-    begin
-      Dec(mDepth);
-    end;
-    Result := Result + ' ' + ATokens[AIndex].Text;
-    Inc(AIndex);
-  end;
 end;
 
 /// <summary>Steht an AIndex ein Anführungszeichen, geht AIndex auf das schließende (bzw. hinter das Ende).
@@ -318,59 +223,6 @@ begin
   end;
 end;
 
-/// <summary>Wertet die Anweisung hinter "Name.SQL." ab ACursor aus: Text := …, Add(…) oder Clear.</summary>
-procedure ApplySqlCall(const ATokens: TTokens; var ACursor: Integer; var AResult: string);
-var
-  mPlain: string;
-begin
-  if Take(ATokens, ACursor, 'Text') and Take(ATokens, ACursor, ':=') then
-  begin
-    if TStringLiterals.PlainText(ExpressionUntil(ATokens, ACursor, ';'), mPlain) then
-    begin
-      AResult := mPlain;
-    end;
-  end
-  else if Take(ATokens, ACursor, 'Add') and Take(ATokens, ACursor, '(') then
-  begin
-    if TStringLiterals.PlainText(ExpressionUntil(ATokens, ACursor, ')'), mPlain) then
-    begin
-      if AResult <> '' then
-      begin
-        AResult := AResult + #13#10;
-      end;
-      AResult := AResult + mPlain;
-    end;
-  end
-  else if Take(ATokens, ACursor, 'Clear') then
-  begin
-    AResult := '';
-  end;
-end;
-
-class function TSqlText.FromSource(const AText, AName: string): string;
-var
-  mTokens: TTokens;
-  mIndex, mCursor: Integer;
-begin
-  Result := '';
-  mTokens := CodeTokens(AText);
-  mIndex := 0;
-  while mIndex <= High(mTokens) do
-  begin
-    mCursor := mIndex;
-    if MatchName(mTokens, mCursor, AName) and Take(mTokens, mCursor, '.') and Take(mTokens, mCursor, 'SQL') and
-      Take(mTokens, mCursor, '.') then
-    begin
-      ApplySqlCall(mTokens, mCursor, Result);
-      mIndex := mCursor;
-    end
-    else
-    begin
-      Inc(mIndex);
-    end;
-  end;
-end;
-
 function FindObject(AObject: TDfmObject; const AName: string): TDfmObject;
 var
   mChild: TDfmObject;
@@ -459,41 +311,6 @@ begin
     end;
   finally
     mDocument.Free;
-  end;
-end;
-
-/// <summary>Text des String-Literals an AIndex; False, wenn dort keines steht.</summary>
-function LiteralAt(const ATokens: TTokens; AIndex: Integer; out AText: string): Boolean;
-begin
-  AText := '';
-  Result := (AIndex <= High(ATokens)) and (ATokens[AIndex].Kind = TPascalTokenKind.StringLiteral) and
-    TStringLiterals.PlainText(ATokens[AIndex].Text, AText);
-end;
-
-class function TSqlText.AssignedParams(const AText, AName: string): TArray<string>;
-var
-  mTokens: TTokens;
-  mIndex, mCursor: Integer;
-  mName: string;
-begin
-  Result := nil;
-  mTokens := CodeTokens(AText);
-  for mIndex := 0 to High(mTokens) do
-  begin
-    mCursor := mIndex;
-    if not (MatchName(mTokens, mCursor, AName) and Take(mTokens, mCursor, '.')) then
-    begin
-      Continue;
-    end;
-    if (Take(mTokens, mCursor, 'Params') or Take(mTokens, mCursor, 'Parameters')) and not Take(mTokens, mCursor, '.') then
-    begin
-      Continue;
-    end;
-    if Take(mTokens, mCursor, 'ParamByName') and Take(mTokens, mCursor, '(') and LiteralAt(mTokens, mCursor, mName) and
-      not Contains(Result, mName) then
-    begin
-      Result := Result + [mName];
-    end;
   end;
 end;
 

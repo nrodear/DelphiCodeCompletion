@@ -114,7 +114,6 @@
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.EditorBuffer.pas"/>
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.EditorSnapshot.pas"/>
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.EditorRefresh.pas"/>
-        <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.Files.pas"/>
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.Navigation.pas"/>
         <DCCReference Include="Source\IDE\Projects\dpcc.IDE.Projects.Context.pas"/>
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.KeyHook.pas"/>
@@ -138,7 +137,6 @@
         <DCCReference Include="Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.Queries.pas"/>
         <DCCReference Include="Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.pas"/>
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.Settings.pas"/>
-        <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.Host.pas"/>
         <DCCReference Include="Source\IDE\Settings\dpcc.IDE.Settings.Options.pas"/>
         <DCCReference Include="Source\IDE\Settings\dpcc.IDE.Settings.ProviderSync.pas"/>
         <DCCReference Include="Source\IDE\Settings\dpcc.IDE.Settings.PageOptions.pas"/>

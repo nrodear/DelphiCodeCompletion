@@ -1,8 +1,7 @@
 ﻿unit dpcc.Common.Editing.Contract;
 
-// Gemeinsame Typen des Features Editing (#1450): Umgebung der uses-Aktionen
-// (#284) und alles, was die Schnellbefehle mit "/" (#293) untereinander
-// austauschen. Die Befehls-Units (*Commands) binden nur diese Unit ein, das
+// Gemeinsame Typen des Features Editing (#1450): alles, was die Schnellbefehle
+// mit "/" (#293) untereinander austauschen. Die Befehls-Units (*Commands) binden nur diese Unit ein, das
 // Register in dpcc.Common.Editing.SlashCommands bindet die Befehls-Units ein;
 // so entsteht kein Unit-Zyklus.
 
@@ -21,69 +20,6 @@ const
   cRewriteKind = 'refactor.rewrite';
 
 type
-
-  /// <summary>Was der Index über eine Unit weiß.</summary>
-  TUsesUnitInfo = record
-    Known: Boolean;
-    HasInitialization: Boolean;
-    /// <summary>Namen der interface-Symbole, auch Mitglieder.</summary>
-    Names: TArray<string>;
-    /// <summary>Namen der interface-Symbole auf Unit-Ebene samt Enum-Werten (#1925): nur sie braucht ein
-    /// Bezeichner, der nicht hinter einem Punkt steht, aus dem uses.</summary>
-    TopNames: TArray<string>;
-    /// <summary>Namen der Mitglieder von Class- und Record-Helpern im interface (#1925): Hinter einem Punkt
-    /// braucht nur ein Helper seine Unit im uses.</summary>
-    HelperNames: TArray<string>;
-    /// <summary>Die Formulardatei der geprüften Unit verweist auf ein Modul dieser Unit (Connection =
-    /// Form1.Connection): Der Eintrag gilt als im implementation-Teil verwendet, die IDE braucht ihn
-    /// (dfm-reference-unit-missing).</summary>
-    UsedByForm: Boolean;
-  end;
-
-  TUsesUnitInfoFunc = reference to function(const AUnitName: string): TUsesUnitInfo;
-
-  /// <summary>Nutzung der uses-Einträge aus der Namensauflösung (#1925, TUsesUsage). Bezeichner, deren
-  /// Deklaration feststeht, zählen nur für die Unit dieser Deklaration; die übrigen vergleicht TUsesActions mit den
-  /// Namen der Units wie zuvor, aber genauer: vor einem Punkt mit TopNames, dahinter mit HelperNames. Ohne Active
-  /// gilt der großzügige Namensvergleich mit allen Namen.</summary>
-  TUsesResolution = record
-  public const
-    cInterfacePart = 1;
-    cImplementationPart = 2;
-  public
-    Active: Boolean;
-    /// <summary>Offsets der Bezeichner mit bekannter Deklaration, aufsteigend.</summary>
-    Settled: TArray<Integer>;
-    /// <summary>uses-Einträge, wie sie dastehen, und je Eintrag die Teile (cInterfacePart, cImplementationPart),
-    /// in denen ihn ein aufgelöster Bezeichner oder ein Rumpf einer gerufenen inline-Routine braucht.</summary>
-    Units: TArray<string>;
-    Masks: TArray<Integer>;
-    function IsSettled(AOffset: Integer): Boolean;
-    function MaskOf(const AName: string): Integer;
-  end;
-
-  /// <summary>Nutzung der uses-Einträge von AText (Token in AInactive zählen nicht); nicht Active, wenn sich der
-  /// Text nicht auflösen lässt (Syntaxfehler, kein Index).</summary>
-  TUsesResolveFunc = reference to function(const AText: string; const AInactive: TArray<TTextRange>): TUsesResolution;
-
-  /// <summary>Units, deren interface ein Symbol AName auf Unit-Ebene deklariert.</summary>
-  TUnitsDeclaringFunc = reference to function(const AName: string): TArray<string>;
-
-  /// <summary>Alles, was die uses-Aktionen für ein Dokument brauchen.</summary>
-  TUsesContext = record
-    Info: TUsesUnitInfoFunc;
-    Declaring: TUnitsDeclaringFunc;
-    /// <summary>Einstellung "usesKeep".</summary>
-    Keep: TArray<string>;
-    /// <summary>Unit-Namespaces des Projekts (System für SysUtils).</summary>
-    Namespaces: TArray<string>;
-    /// <summary>Inaktive Zweige, deren uses bei der Prüfung nicht zählen (#621); nil = keine.</summary>
-    Inactive: TArray<TTextRange>;
-    /// <summary>Namensauflösung für die Datei (#1925); nil = nur Namensvergleich.</summary>
-    Resolve: TUsesResolveFunc;
-    /// <summary>Resolve für AText, sonst eine Nutzung ohne Active.</summary>
-    function Resolution(const AText: string; const AInactive: TArray<TTextRange>): TUsesResolution;
-  end;
 
   /// <summary>Zugriff auf Einstellungen für die Erzeugung aus TSlashContext (#301). Seit Rückbau R2/R3 ohne die
   /// übrigen Dienste der Schnellbefehle (Dateien, Projekt, Prüfregeln); kein Server setzt ihn mehr, TSlashContext.Host
@@ -145,14 +81,12 @@ type
     Uri: string;
     /// <summary>Projekt und Editor; nil ohne (z. B. bei der Prüfung stehen gebliebener Zeilen).</summary>
     Host: ISlashHost;
-    /// <summary>Aktionen, die erst nach erfolgreichem Befehl laufen (Defer); bei Hinweisen verworfen. nil, wenn
+    /// <summary>Aktionen, die erst nach erfolgreichem Befehl laufen; bei Hinweisen verworfen. nil, wenn
     /// nichts ausgeführt werden soll.</summary>
     Actions: TList<TProc>;
     /// <summary>Umschließen nur bis vor diese Zeile (Markierung im Erzeugen-Menü, #719); 0 = bis zum Ende des
     /// umgebenden Blocks.</summary>
     WrapUntil: Integer;
-    /// <summary>Merkt AAction für nach dem Befehl vor; ohne Actions ohne Wirkung.</summary>
-    procedure Defer(const AAction: TProc);
   end;
 
   // Code-Aktion samt Teilen (aus dpcc.Common.Editing.CodeActions, Rückbau R2/K3): Die Vervollständigung
@@ -201,78 +135,12 @@ type
 
 implementation
 
-uses
-  System.StrUtils;
-
 { TCodeActionChoice }
 
 class function TCodeActionChoice.Create(const ATitle: string; const ARange: TTextRange): TCodeActionChoice;
 begin
   Result.Title := ATitle;
   Result.Range := ARange;
-end;
-
-{ TUsesResolution }
-
-function TUsesResolution.IsSettled(AOffset: Integer): Boolean;
-var
-  mLow, mHigh, mMiddle: Integer;
-begin
-  mLow := 0;
-  mHigh := High(Settled);
-  while mLow <= mHigh do
-  begin
-    mMiddle := (mLow + mHigh) div 2;
-    if Settled[mMiddle] = AOffset then
-    begin
-      Exit(True);
-    end;
-    if Settled[mMiddle] < AOffset then
-    begin
-      mLow := mMiddle + 1;
-    end
-    else
-    begin
-      mHigh := mMiddle - 1;
-    end;
-  end;
-  Result := False;
-end;
-
-function TUsesResolution.MaskOf(const AName: string): Integer;
-var
-  mIndex: Integer;
-begin
-  mIndex := IndexText(AName, Units);
-  if mIndex < 0 then
-  begin
-    Exit(0);
-  end;
-  Result := Masks[mIndex];
-end;
-
-{ TUsesContext }
-
-function TUsesContext.Resolution(const AText: string; const AInactive: TArray<TTextRange>): TUsesResolution;
-begin
-  if Assigned(Resolve) then
-  begin
-    Result := Resolve(AText, AInactive);
-  end
-  else
-  begin
-    Result := Default(TUsesResolution);
-  end;
-end;
-
-{ TSlashContext }
-
-procedure TSlashContext.Defer(const AAction: TProc);
-begin
-  if Actions <> nil then
-  begin
-    Actions.Add(AAction);
-  end;
 end;
 
 end.

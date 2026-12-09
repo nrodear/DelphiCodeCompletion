@@ -2,10 +2,6 @@
 
 // Klartext und String-Literal umwandeln (#312), z. B. für SQL, HTML, JSON
 // oder Meldungstexte:
-//   - ToLiteral: Klartext wird zum Pascal-Literal, Hochkommas verdoppelt,
-//     Steuerzeichen als #9 usw. Die Zeilen werden verkettet (Trenner nach
-//     stringLiteral.lineBreak) oder als mehrzeiliger String ''' geschrieben
-//     (ab Delphi 12, #109).
 //   - PlainText: ein (auch verkettetes) Literal wird zum reinen Text ohne
 //     Hochkommas, "+", sLineBreak und #13#10.
 //   - LiteralAt: Bereich des verketteten Literals unter dem Cursor.
@@ -30,11 +26,6 @@ type
     class function UseMultiline(AStyle: TStringLiteralStyle; const AVersion: string): Boolean; static;
     /// <summary>Eine Zeile als Literal: 'Kunde''s'#9'Wert'.</summary>
     class function Quote(const ALine: string): string; static;
-    /// <summary>APlainText als Literal. Jede Ausgabezeile beginnt mit AIndent, die erste nur mit
-    /// AIndentFirst. ALineEnd trennt die Ausgabezeilen.</summary>
-    /// ASettings.LineBreak trennt die Textzeilen, ASettings.MaxLineLength bricht lange Zeilen um (0 = nicht).
-    class function ToLiteral(const APlainText, AIndent: string; AIndentFirst, AMultiline: Boolean;
-      const ASettings: TStringLiteralSettings; const ALineEnd: string): string; static;
     /// <summary>Text eines Literal-Ausdrucks; False, wenn er etwas anderes als Literale,
     /// Zeichenkonstanten, sLineBreak und + enthält.</summary>
     class function PlainText(const AExpression: string; out AText: string): Boolean; static;
@@ -119,163 +110,6 @@ begin
   begin
     Result := '''''';
   end;
-end;
-
-/// <summary>Mehrzeiliger String geht nur ohne ''' und ohne Steuerzeichen außer Tab.</summary>
-function FitsMultiline(const ALines: TArray<string>): Boolean;
-var
-  mLine: string;
-  C: Char;
-begin
-  for mLine in ALines do
-  begin
-    if Pos('''''''', mLine) > 0 then
-    begin
-      Exit(False);
-    end;
-    for C in mLine do
-    begin
-      if (Ord(C) < 32) and (C <> #9) then
-      begin
-        Exit(False);
-      end;
-    end;
-  end;
-  Result := True;
-end;
-
-/// <summary>ALine in Stücke, deren Literal höchstens AWidth Zeichen hat (mindestens 10 Zeichen
-/// Text je Stück); getrennt wird möglichst hinter einem Leerzeichen.</summary>
-function Chunks(const ALine: string; AWidth: Integer): TArray<string>;
-var
-  mRest: string;
-  mSize: Integer;
-begin
-  Result := nil;
-  mRest := ALine;
-  while (Length(mRest) > 10) and (Length(TStringLiterals.Quote(mRest)) > AWidth) do
-  begin
-    mSize := Length(mRest) - 1;
-    while (mSize > 10) and (Length(TStringLiterals.Quote(Copy(mRest, 1, mSize))) > AWidth) do
-    begin
-      Dec(mSize);
-    end;
-    if LastDelimiter(' ', Copy(mRest, 1, mSize)) > mSize div 2 then
-    begin
-      mSize := LastDelimiter(' ', Copy(mRest, 1, mSize));
-    end;
-    Result := Result + [Copy(mRest, 1, mSize)];
-    mRest := Copy(mRest, mSize + 1, MaxInt);
-  end;
-  Result := Result + [mRest];
-end;
-
-/// <summary>Ausgabezeilen eines mehrzeiligen Strings; der Compiler entfernt die Einrückung der schließenden '''
-/// aus allen Zeilen.</summary>
-function MultilineOutput(const ALines: TArray<string>; const AIndent: string): TArray<string>;
-var
-  mLine: string;
-begin
-  Result := [''''''''];
-  for mLine in ALines do
-  begin
-    if mLine = '' then
-    begin
-      Result := Result + [''];
-    end
-    else
-    begin
-      Result := Result + [AIndent + '  ' + mLine];
-    end;
-  end;
-  Result := Result + [AIndent + '  ' + ''''''''];
-end;
-
-/// <summary>Trenner hinter einer Textzeile, die nicht die letzte ist; bei Space hängt ein Leerzeichen an ALine.
-/// </summary>
-function LineSeparator(ABreak: TStringLiteralBreak; var ALine: string): string;
-begin
-  Result := '';
-  case ABreak of
-    TStringLiteralBreak.SLineBreak:
-      Result := ' + sLineBreak';
-    TStringLiteralBreak.CrLf:
-      Result := '#13#10';
-    TStringLiteralBreak.Lf:
-      Result := '#10';
-    TStringLiteralBreak.Space:
-      ALine := ALine + ' ';
-  else
-    // Übrige Werte bewusst ohne Wirkung.
-  end;
-end;
-
-/// <summary>Ausgabezeilen einer Textzeile als verkettete Literale; ALast: letzte Textzeile.</summary>
-function ConcatLine(const ALine, AIndent: string; const ASettings: TStringLiteralSettings; ALast: Boolean):
-  TArray<string>;
-var
-  mLine, mSeparator, mPiece: string;
-  mParts: TArray<string>;
-  mPart: Integer;
-begin
-  mLine := ALine;
-  mSeparator := '';
-  if not ALast then
-  begin
-    mSeparator := LineSeparator(ASettings.LineBreak, mLine);
-  end;
-  mParts := [mLine];
-  if ASettings.MaxLineLength > 0 then
-  begin
-    mParts := Chunks(mLine, ASettings.MaxLineLength - Length(AIndent) - Length(mSeparator) - 2);
-  end;
-  Result := nil;
-  for mPart := 0 to High(mParts) do
-  begin
-    mPiece := AIndent + TStringLiterals.Quote(mParts[mPart]);
-    if mPart = High(mParts) then
-    begin
-      mPiece := mPiece + mSeparator;
-    end;
-    if (mPart < High(mParts)) or not ALast then
-    begin
-      mPiece := mPiece + ' +';
-    end;
-    Result := Result + [mPiece];
-  end;
-end;
-
-class function TStringLiterals.ToLiteral(const APlainText, AIndent: string; AIndentFirst, AMultiline: Boolean;
-  const ASettings: TStringLiteralSettings; const ALineEnd: string): string;
-var
-  mLines, mOutput: TArray<string>;
-  mIndex: Integer;
-  mMultiline: Boolean;
-begin
-  mLines := TTextLines.SplitLines(APlainText);
-  mOutput := nil;
-  mMultiline := AMultiline and FitsMultiline(mLines);
-  if mMultiline then
-  begin
-    mOutput := MultilineOutput(mLines, AIndent);
-  end
-  else
-  begin
-    for mIndex := 0 to High(mLines) do
-    begin
-      mOutput := mOutput + ConcatLine(mLines[mIndex], AIndent, ASettings, mIndex = High(mLines));
-    end;
-  end;
-  // Die erste Zeile steht hinter dem Text davor, z. B. hinter "SQL.Text := ".
-  if AIndentFirst and mMultiline then
-  begin
-    mOutput[0] := AIndent + mOutput[0];
-  end
-  else if not AIndentFirst and not mMultiline then
-  begin
-    mOutput[0] := Copy(mOutput[0], Length(AIndent) + 1, MaxInt);
-  end;
-  Result := string.Join(ALineEnd, mOutput);
 end;
 
 /// <summary>Inhalt eines mehrzeiligen Strings: Einrückung der schließenden ''' entfernt.</summary>

@@ -197,7 +197,6 @@
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.CallArguments.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.Status.pas"/>
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.KeywordReference.pas"/>
-        <DCCReference Include="Source\Editing\dpcc.Common.Editing.AssignmentSwap.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.StringLiterals.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.PostfixTemplates.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.CaseCompletion.pas"/>
@@ -211,7 +210,6 @@
         <DCCReference Include="Source\Lsp\dpcc.Common.Lsp.ConditionalSymbols.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.CodeActions.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.UsesClause.pas"/>
-        <DCCReference Include="Source\Editing\dpcc.Common.Editing.UsesActions.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.Contract.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.CommandSource.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.DocComments.pas"/>
@@ -221,7 +219,6 @@
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.SqlInCode.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.SqlSchema.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.SqlSchemaFiles.pas"/>
-        <DCCReference Include="Source\Editing\dpcc.Common.Editing.GuardFree.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.ClassMembers.pas"/>
         <DCCReference Include="Source\Rules\dpcc.Common.Rules.LibrarySources.pas"/>
         <DCCReference Include="Source\Editing\dpcc.Common.Editing.ClassCompletion.pas"/>

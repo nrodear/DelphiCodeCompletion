@@ -15,7 +15,7 @@
 // bekommt die neue.
 //
 // Vorgabe-Kodierung (#121): Dieselbe Einstellung "encoding" aus dpcc.json wie
-// beim Server (TDpccEncodingDefault liest sie). Eine ANSI-Codepage als Vorgabe
+// beim Server. Eine ANSI-Codepage als Vorgabe
 // gilt für ungültiges UTF-8 und für reines ASCII; ohne Vorgabe oder mit
 // "utf-8" liest ANSI die Codepage des Systems, wie die IDE.
 // Binäre Formulare (TPF0) werden weder dekodiert noch überschrieben.

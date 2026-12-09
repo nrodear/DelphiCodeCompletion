@@ -180,7 +180,7 @@ type
   end;
 
 const
-  /// <summary>Reiter des Meldungsfensters für die Hinweise (wie dpcc.IDE.Foundation.Host).</summary>
+  /// <summary>Reiter des Meldungsfensters für die Hinweise.</summary>
   cMessageGroup = 'dpcc';
 
 var
