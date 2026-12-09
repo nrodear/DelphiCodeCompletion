@@ -166,7 +166,7 @@ travaille quand même.
 
 ## Vérifier que dpcc est chargé
 
-- L'écran de démarrage et la boîte À propos de l'IDE mentionnent « dpcc 0.1.1 » (texte seul, sans image).
+- L'écran de démarrage et la boîte À propos de l'IDE mentionnent « dpcc 0.1.0 » (texte seul, sans image).
 - Sous **Tools › Options › Third Party** figure le nœud **dpcc**.
 - Le journal `%LOCALAPPDATA%\dpcc\Logs\dpcc.log` contient la ligne « dpcc angemeldet (Code Completion) » (dpcc
   enregistré).

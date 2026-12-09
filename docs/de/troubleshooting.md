@@ -35,7 +35,7 @@ Weitere Ursachen:
 
 ## Ist dpcc geladen?
 
-- Startbildschirm und Info-Dialog nennen „dpcc 0.1.1“.
+- Startbildschirm und Info-Dialog nennen „dpcc 0.1.0“.
 - **Tools › Optionen › Drittanbieter** zeigt den Knoten **dpcc**.
 - Im Protokoll steht „dpcc angemeldet (Code Completion)“.
 

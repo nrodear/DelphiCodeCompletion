@@ -6,7 +6,7 @@ dpcc (Delphi Pascal Code Completion) is a plugin for the Delphi IDE. It provides
 parameter hint and a tooltip over identifiers. For this, it builds its own index of the project, search paths and
 library: inside the IDE process or, in the Server mode, in a separate process (`dpcc.LspServer.exe`).
 
-Version 0.1.1, for Delphi 13 (RAD Studio 37.0) and Delphi 12 (RAD Studio 23.0), the 32-bit IDE each. You build dpcc
+Version 0.1.0, for Delphi 13 (RAD Studio 37.0) and Delphi 12 (RAD Studio 23.0), the 32-bit IDE each. You build dpcc
 yourself and register it by hand, see [Installation](installation.md). The
 [GitHub release](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) has the LSP server as a ZIP. For
 your own build under Delphi 12 there is a separate project group without tests, see
@@ -16,7 +16,6 @@ your own build under Delphi 12 there is a separate project group without tests, 
 
 | Page | Contents |
 |---|---|
-| [Release notes 0.1.1](../releases/v0.1.1.md) | What 0.1.1 fixes: schema files with `**`, dataset names inside `with`, `FindParam` |
 | [Release notes 0.1.0](../releases/v0.1.0.md) | What the first release contains, installation, supported versions, known limits |
 | [Installation](installation.md) | Requirements, building, installing, the IDE PATH, updating, uninstalling |
 | [Usage](usage.md) | Keys, the list, what it offers, hover, parameter hint, placeholders, set mode, favorites |

@@ -2,7 +2,7 @@
 
 # dpcc – Delphi Pascal Code Completion
 
-Version 0.1.1 · [Notes de version](docs/releases/v0.1.1_fr.md) · [Release sur GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
+Version 0.1.0 · [Notes de version](docs/releases/v0.1.0_fr.md) · [Release sur GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
 
 dpcc est un plugin (paquet de conception) pour l'IDE Delphi. Il apporte sa propre complétion de code, qui construit
 son propre index du projet, des chemins de recherche et de la bibliothèque : dans le processus de l'IDE ou, dans le
@@ -36,8 +36,7 @@ Documentation détaillée : [docs/fr/index.md](docs/fr/index.md).
   propriété `As…` présélectionnée selon le type de champ ; sans connexion à une base de données.
 
 Tous les détails : [Utilisation](docs/fr/usage.md). Ce que contient la première version et où sont ses limites :
-[Notes de version 0.1.0](docs/releases/v0.1.0_fr.md). Ce que corrige 0.1.1 :
-[Notes de version 0.1.1](docs/releases/v0.1.1_fr.md).
+[Notes de version 0.1.0](docs/releases/v0.1.0_fr.md).
 
 dpcc fonctionne, pour chaque version de Delphi, dans l'un de trois modes (**Tools › Options › Third Party › dpcc**).
 Dans le mode Plugin, la liste après « . » et l'aide aux paramètres à « ( » et « , » viennent aussi de dpcc ; son
@@ -62,8 +61,8 @@ Détails : [Utilisation](docs/fr/usage.md#interaction-avec-delphilsp),
 ## Installation
 
 On compile dpcc soi-même et on l'inscrit à la main dans l'IDE. La
-[release GitHub v0.1.1](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) contient
-`dpcc.LspServer-0.1.1.zip` avec `dpcc.LspServer.exe` en 32 et 64 bits (pour le mode Server, aussi comme serveur LSP
+[release GitHub v0.1.0](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) contient
+`dpcc.LspServer-0.1.0.zip` avec `dpcc.LspServer.exe` en 32 et 64 bits (pour le mode Server, aussi comme serveur LSP
 autonome pour d'autres éditeurs). Voir [Serveur LSP](docs/fr/installation.md#serveur-lsp).
 
 ### Compiler et inscrire
