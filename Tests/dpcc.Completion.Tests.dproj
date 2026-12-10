@@ -126,6 +126,8 @@
         <DCCReference Include="IDE\dpcc.Core.Completion.Fallback.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Completion\dpcc.Core.Completion.Levels.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Levels.Tests.pas"/>
+        <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Completion\dpcc.Core.Completion.KindFilter.pas"/>
+        <DCCReference Include="IDE\dpcc.Core.Completion.KindFilter.Tests.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Chains.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Completion\dpcc.Core.Completion.AutoOpen.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.AutoOpen.Tests.pas"/>
@@ -198,6 +200,7 @@
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Lsp\dpcc.Core.Lsp.ServerExe.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Lsp\dpcc.Core.Lsp.Adapters.ServerProcess.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Lsp.Adapters.ServerProcess.Tests.pas"/>
+        <DCCReference Include="IDE\dpcc.Core.Lsp.ServerExe.WithoutSetup.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Editor\dpcc.Core.Editor.HelpInsightRule.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Editor.HelpInsightRule.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Lsp\dpcc.Core.Lsp.SessionLifecycle.pas"/>
@@ -228,6 +231,7 @@
         <DCCReference Include="IDE\dpcc.Core.Completion.Sets.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Completion\dpcc.Core.Completion.Width.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Width.Tests.pas"/>
+        <DCCReference Include="IDE\dpcc.Core.Settings.ListWidth.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Completion\dpcc.Core.Completion.Docs.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Docs.Tests.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Declare.Tests.pas"/>
@@ -357,8 +361,14 @@
         <DCCReference Include="..\Packages\dpcc.Cache\Source\Common\Editing\dpcc.Common.Editing.SqlInCode.pas"/>
         <DCCReference Include="Common\Editing\dpcc.Common.Editing.SqlInCode.Tests.pas"/>
         <DCCReference Include="Common\Editing\dpcc.Common.Editing.SqlInCode.WithBlock.Tests.pas"/>
+        <DCCReference Include="Common\Editing\dpcc.Common.Editing.SqlInCode.ChainComments.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.CallArguments.Tests.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.CallArguments.Tests.pas"/>
+        <DCCReference Include="..\Packages\dpcc.Cache\Source\Common\Editing\dpcc.Common.Editing.DeclareLocal.pas"/>
+        <DCCReference Include="Common\Editing\dpcc.Common.Editing.DeclareLocal.Tests.pas"/>
+        <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.DeclareLocal.Tests.pas"/>
+        <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Editor\dpcc.Core.Editor.DeclareLocal.pas"/>
+        <DCCReference Include="IDE\dpcc.Core.Editor.DeclareLocal.Tests.pas"/>
         <DCCReference Include="Memory\dpcc.Memory.Bench.Tests.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>

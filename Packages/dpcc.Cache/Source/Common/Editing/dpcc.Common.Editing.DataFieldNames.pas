@@ -203,8 +203,9 @@ type
     /// oder FindParam, auch hinter Fields., Params., Parameters. bzw. ParamData. (ALine und ACharacter wie bei
     /// CallAt). Die Datenmenge ist das einzige Ziel des innersten with um den Aufruf (TSqlInCode.WithTarget) im
     /// Text AText, in dem ALine die Zeile ALineIndex ist (bis zum Aufruf gleich). Mehrere Ziele, ein Ziel, das kein
-    /// Name ist, eine Kette mit mehr als zwei Teilen oder kein with: False; ebenso am Zeilenanfang, wenn die
-    /// Codezeile davor mit einem Punkt endet (Kette über zwei Zeilen).</summary>
+    /// Name ist, eine Kette mit mehr als zwei Teilen oder kein with: False; ebenso, wenn vor dem Aufruf über
+    /// Leerraum, Zeilenwechsel und Kommentare hinweg ein Punkt steht (Kette, auch über Zeilen: "qryB. // Feld" und
+    /// darunter "FieldByName('").</summary>
     class function WithCallAt(const ALine: string; ACharacter: Integer; const AText: string; ALineIndex: Integer;
       out ACall: TDataNameCall): Boolean; static;
     /// <summary>Wie MemberCallAt für "FieldByName('Preis')." ohne Datenmenge davor im Rumpf von "with Q do"; die
@@ -216,6 +217,7 @@ type
 implementation
 
 uses
+  System.Math,
   System.StrUtils,
   System.RegularExpressions,
   dpcc.Common.Editing.StringLiterals,
@@ -773,12 +775,115 @@ begin
   Result := TSqlInCode.WithTarget(AText, ALineIndex, AColumn, mTarget) and SplitDataSet(mTarget, AOwner, ADataSet);
 end;
 
-/// <summary>Endet die letzte Codezeile vor Zeile ALineIndex (0-basiert) von AText mit einem Punkt? Leerzeilen und
-/// Zeilen, die mit "//" beginnen, zählen nicht.</summary>
-function LineBeforeEndsWithDot(const AText: string; ALineIndex: Integer): Boolean;
+/// <summary>Beginnt an APos von AText ein mehrzeiliger String (drei Anführungszeichen, danach nur Leerraum bis zum
+/// Zeilenende)?</summary>
+function OpensMultilineString(const AText: string; APos: Integer): Boolean;
 var
-  mPos, mLine, mStart, mEnd: Integer;
-  mCode: string;
+  mPos: Integer;
+begin
+  Result := Copy(AText, APos, 3) = '''''''';
+  if not Result then
+  begin
+    Exit;
+  end;
+  mPos := APos + 3;
+  while (mPos <= Length(AText)) and ((AText[mPos] = ' ') or (AText[mPos] = #9)) do
+  begin
+    Inc(mPos);
+  end;
+  Result := (mPos > Length(AText)) or (AText[mPos] = #13) or (AText[mPos] = #10);
+end;
+
+/// <summary>Letztes Zeichen Code vor der Stelle AEnd (1-basiert, ausschließlich) von AText, ohne Leerraum und ohne
+/// Kommentare ("//", "{ }", "(* *)", auch über Zeilen); ein String zählt als Code (Ergebnis "'"). #0, wenn davor
+/// nichts als Leerraum und Kommentare steht. Ein einfacher String endet spätestens am Zeilenende.</summary>
+function LastCodeChar(const AText: string; AEnd: Integer): Char;
+var
+  mPos, mClose: Integer;
+begin
+  Result := #0;
+  mPos := 1;
+  while mPos < AEnd do
+  begin
+    if (AText[mPos] = '/') and (mPos + 1 < AEnd) and (AText[mPos + 1] = '/') then
+    begin
+      // Zeilenkommentar: bis zum Zeilenende.
+      while (mPos < AEnd) and (AText[mPos] <> #13) and (AText[mPos] <> #10) do
+      begin
+        Inc(mPos);
+      end;
+    end
+    else if AText[mPos] = '{' then
+    begin
+      // Reicht ein Kommentar bis AEnd, zählt, was vor ihm stand.
+      mClose := PosEx('}', AText, mPos + 1);
+      if (mClose = 0) or (mClose >= AEnd) then
+      begin
+        Exit;
+      end;
+      mPos := mClose + 1;
+    end
+    else if (AText[mPos] = '(') and (mPos + 1 < AEnd) and (AText[mPos + 1] = '*') then
+    begin
+      mClose := PosEx('*)', AText, mPos + 2);
+      if (mClose = 0) or (mClose + 1 >= AEnd) then
+      begin
+        Exit;
+      end;
+      mPos := mClose + 2;
+    end
+    else if OpensMultilineString(AText, mPos) then
+    begin
+      // Mehrzeiliger String (Delphi 12): bis zu den nächsten drei Anführungszeichen.
+      Result := '''';
+      mClose := PosEx('''''''', AText, mPos + 3);
+      if (mClose = 0) or (mClose + 2 >= AEnd) then
+      begin
+        Exit;
+      end;
+      mPos := mClose + 3;
+    end
+    else if AText[mPos] = '''' then
+    begin
+      // String; ein verdoppeltes Anführungszeichen gehört dazu.
+      Result := '''';
+      Inc(mPos);
+      while (mPos < AEnd) and (AText[mPos] <> #13) and (AText[mPos] <> #10) do
+      begin
+        if AText[mPos] <> '''' then
+        begin
+          Inc(mPos);
+        end
+        else if (mPos + 1 < AEnd) and (AText[mPos + 1] = '''') then
+        begin
+          Inc(mPos, 2);
+        end
+        else
+        begin
+          Inc(mPos);
+          Break;
+        end;
+      end;
+    end
+    else if AText[mPos] <= ' ' then
+    begin
+      Inc(mPos);
+    end
+    else
+    begin
+      Result := AText[mPos];
+      Inc(mPos);
+    end;
+  end;
+end;
+
+/// <summary>Setzt der Aufruf ab Spalte ACallStart (ab 1) der Zeile ALine eine Kette fort ("X := qryB." und darunter
+/// "FieldByName('…')")? Dann steht vor ihm in AText (ALine ist dort die Zeile ALineIndex) ein Punkt, über Leerraum,
+/// Zeilenwechsel und Kommentare hinweg ("qryB. // Feld", "qryB.{ Feld }FieldByName", "(* … *)"); ein Punkt in einem
+/// Kommentar oder String zählt nicht. Dann ist er kein Aufruf ohne Datenmenge.</summary>
+function ContinuesChain(const ALine: string; ACallStart: Integer; const AText: string; ALineIndex: Integer): Boolean;
+var
+  mPos, mLine, mEnd: Integer;
 begin
   Result := False;
   mPos := 1;
@@ -795,30 +900,9 @@ begin
   begin
     Exit;
   end;
-  // mEnd: das #10 am Ende der Zeile davor; rückwärts bis zur ersten Codezeile.
-  mEnd := mPos - 1;
-  while mEnd >= 1 do
-  begin
-    mStart := mEnd - 1;
-    while (mStart >= 1) and (AText[mStart] <> #10) do
-    begin
-      Dec(mStart);
-    end;
-    mCode := Trim(Copy(AText, mStart + 1, mEnd - mStart - 1));
-    if (mCode <> '') and not StartsStr('//', mCode) then
-    begin
-      Exit(mCode[Length(mCode)] = '.');
-    end;
-    mEnd := mStart;
-  end;
-end;
-
-/// <summary>Setzt der Aufruf ab Spalte ACallStart (ab 1) der Zeile ALine eine Kette aus der Zeile davor fort ("X :=
-/// qryB." und darunter "FieldByName('…')")? Nur Leerraum vor ihm und ein Punkt am Ende der vorigen Codezeile von
-/// AText (ALine ist dort die Zeile ALineIndex). Dann ist er kein Aufruf ohne Datenmenge.</summary>
-function ContinuesChain(const ALine: string; ACallStart: Integer; const AText: string; ALineIndex: Integer): Boolean;
-begin
-  Result := (Trim(Copy(ALine, 1, ACallStart - 1)) = '') and LineBeforeEndsWithDot(AText, ALineIndex);
+  // mPos: Anfang der Zeile ALineIndex in AText; der Aufruf steht dort ab ACallStart, höchstens hinter ALine.
+  mEnd := mPos + Min(ACallStart, Length(ALine) + 1) - 1;
+  Result := LastCodeChar(AText, Min(mEnd, Length(AText) + 1)) = '.';
 end;
 
 { TDataFieldNames }

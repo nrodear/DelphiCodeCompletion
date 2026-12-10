@@ -110,7 +110,7 @@ All sentences are listed under [Settings](settings.md#operating-mode).
 
 | Sentence or sign | Cause | Fix |
 |---|---|---|
-| “Server selected; dpcc.LspServer.exe was not found, so the built-in language server of dpcc answers.” In `dpcc.log`: “Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (im Setup die Komponente „LSP-Server“ wählen); es arbeitet der eingebaute Sprachserver von dpcc”. | The EXE is missing. dpcc stays usable: the built-in language server works, the windows are the same. | Put the EXE from the ZIP next to the plugin or build it yourself (see [Installation](installation.md#lsp-server)); all [locations](lsp-server.md#where-dpcc-looks-for-the-exe). Then restart Delphi. |
+| “Server selected; dpcc.LspServer.exe was not found, so the built-in language server of dpcc answers.” In `dpcc.log`: “Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (die EXE aus dem ZIP neben das Plugin legen oder selbst bauen); es arbeitet der eingebaute Sprachserver von dpcc”. | The EXE is missing. dpcc stays usable: the built-in language server works, the windows are the same. | Put the EXE from the ZIP next to the plugin or build it yourself (see [Installation](installation.md#lsp-server)); all [locations](lsp-server.md#where-dpcc-looks-for-the-exe). Then restart Delphi. |
 | “Server selected; for now … answers, dpcc.LspServer.exe starts as soon as a source file is shown in the editor.” | The language server has not been requested yet. | Show a unit in the editor. |
 | “… selected; for now … answers, the choice takes effect after restarting Delphi 12.” | Delphi 12: the mode was only selected in this session. Every change takes effect there after the restart. | Restart Delphi 12. |
 | “Server selected; for now the built-in language server of dpcc answers, until dpcc stops this language server.” | Delphi 13, right after the change from Plugin to Server: dpcc is just swapping the language server. | Nothing; the sentence changes by itself. |
@@ -179,8 +179,8 @@ the restart; it does not set the IDE's field there).
 
 ## “Server” is greyed out
 
-On the dpcc page, below the radio button, it says “Not available: dpcc.LspServer.exe is not installed (select the
-component “LSP server” in the setup).” The plugin did not find the EXE in any of its
+On the dpcc page, below the radio button, it says “Not available: dpcc.LspServer.exe was not found (put the
+EXE from the ZIP next to the plugin or build it yourself).” The plugin did not find the EXE in any of its
 [locations](lsp-server.md#where-dpcc-looks-for-the-exe). Fix: put the EXE from the ZIP next to
 the plugin or build it yourself (see
 [Installation](installation.md#lsp-server)). Then open the page again. If Server was already selected, it stays

@@ -85,6 +85,11 @@ type
   public const
     cDefaultTimeoutMs = 2000;
   public
+    /// <summary>Schalter für den Eintrag „var Name: Typ anlegen“ (data.action declareLocal,
+    /// dpcc.Core.Editor.DeclareLocal): liefert er False, fällt der Eintrag aus der Antwort; ohne Zuweisung bleibt er.
+    /// </summary>
+    class var DeclareLocalAllowed: TFunc<Boolean>;
+  public
     /// <summary>Name der Quelle für die Sicherung (#493) und ihre Meldungen, in der Sprache der Oberfläche.
     /// </summary>
     class function ProviderTitle: string; static;
@@ -353,7 +358,8 @@ procedure ReadActions(AItem, AData: TJSONObject; var AResult: TDpccCompletionIte
 begin
   // Neue Methode (#444), Deklarationen unbekannter Namen (#471) und „Parameter abgleichen“ (#88) erzeugen
   // Code und stehen am Ende; ihre Zusatzänderungen gelten auch ohne automatische uses-Einträge.
-  AResult.IsAction := MatchText(AData.GetValue<string>('action', ''), ['create', 'declare', 'docParams']);
+  AResult.IsAction := MatchText(AData.GetValue<string>('action', ''),
+    ['create', 'declare', 'docParams', 'declareLocal']);
   // Postfix-Vorlagen (#188): Der Server filtert über "Ausdruck.Kürzel"; getippt ist hier nur das Wort hinter
   // dem Punkt, also gilt der Teil nach dem letzten Punkt.
   AResult.Postfix := AData.GetValue<string>('action', '') = 'postfix';
@@ -682,8 +688,11 @@ class function TDpccServerCompletionProvider.ItemsFromLsp(AResponse: TJSONValue;
 var
   mItems: TJSONValue;
   mIndex, mCount: Integer;
+  mAction: string;
+  mDeclareLocal: Boolean;
 begin
   Result := nil;
+  mDeclareLocal := not Assigned(DeclareLocalAllowed) or DeclareLocalAllowed();
   if AResponse is TJSONObject then
   begin
     mItems := TJSONObject(AResponse).GetValue('items');
@@ -701,7 +710,9 @@ begin
   mCount := 0;
   for mIndex := 0 to TJSONArray(mItems).Count - 1 do
   begin
-    if TJSONArray(mItems).Items[mIndex] is TJSONObject then
+    if (TJSONArray(mItems).Items[mIndex] is TJSONObject) and (mDeclareLocal or
+      not TJSONArray(mItems).Items[mIndex].TryGetValue<string>('data.action', mAction) or
+      not SameText(mAction, 'declareLocal')) then
     begin
       Result[mCount] := ItemFromLsp(TJSONObject(TJSONArray(mItems).Items[mIndex]), AFirstRank + mIndex);
       Inc(mCount);

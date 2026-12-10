@@ -231,15 +231,16 @@ end;
 
 procedure TDpccSettingsPageTests.PageHasSixteenOptionsAndThreeButtonsInSections;
 const
-  cNames: array[0..27] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
+  // Seit AF hinter den Kettenvorschlägen „Liste nach Art filtern“ (KindFilter).
+  cNames: array[0..28] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
     'VisibleRows', 'ListWidth', 'CompletionDocs', 'CompletionKeywords', 'IdeTemplates', 'Learning', 'ResetHistory',
-    'StatementCommand', 'ListLevels', 'ChainProposals', 'AutoParentheses', 'ArgumentPlaceholders', 'CommitCharacters',
-    'AutoUses', 'CompletionExclude', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues', 'PopupLook',
-    'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'CtrlClickAssist', 'Diagnose');
-  cSections: array[0..27] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
+    'StatementCommand', 'ListLevels', 'ChainProposals', 'KindFilter', 'AutoParentheses', 'ArgumentPlaceholders',
+    'CommitCharacters', 'AutoUses', 'CompletionExclude', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues',
+    'PopupLook', 'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'CtrlClickAssist', 'Diagnose');
+  cSections: array[0..28] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
     psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion,
-    psCompletion, psCommit, psCommit, psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints, psIndex,
-    psIndex, psIde, psIde, psIde);
+    psCompletion, psCompletion, psCommit, psCommit, psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints,
+    psIndex, psIndex, psIde, psIde, psIde);
   cTitles: array[TDpccPageSection] of string = ('', 'VERVOLLSTÄNDIGUNG', 'BEIM ÜBERNEHMEN',
     'PARAMETER-HINT UND TOOLTIP', 'INDEX', 'IDE');
 var
@@ -299,7 +300,7 @@ begin
       end;
       Assert.AreEqual(Ord(mEntry.Item.Section), Ord(mFound), cNames[mIndex] + ': unter der Überschrift');
     end;
-    Assert.AreEqual(24, mOptions, 'Optionen');
+    Assert.AreEqual(25, mOptions, 'Optionen');
     Assert.AreEqual(3, mButtons, 'Knöpfe');
     // Art der Elemente.
     Assert.IsTrue(mPage.ControlOf('CtrlClickAssist') = mPage.CtrlClickAssist, 'Strg+Klick: nachhelfen');
@@ -308,6 +309,7 @@ begin
     Assert.IsTrue(mPage.ControlOf('StatementCommand') = mPage.CompleteStatement, 'Anweisung vervollständigen');
     Assert.IsTrue(mPage.ControlOf('ListLevels') = mPage.ListLevels, 'gestufte Liste');
     Assert.IsTrue(mPage.ControlOf('ChainProposals') = mPage.ChainProposals, 'Kettenvorschläge');
+    Assert.IsTrue(mPage.ControlOf('KindFilter') = mPage.KindFilter, 'Art-Filter');
     Assert.IsTrue(mPage.ControlOf('OpenAfterDot') = mPage.OpenAfterDot, 'Nach dem Punkt');
     Assert.IsTrue(mPage.ControlOf('CompletionKeywords') = mPage.Keywords, 'Reservierte Wörter');
     Assert.IsTrue(mPage.ControlOf('IdeTemplates') = mPage.IdeTemplates, 'Code-Vorlagen der IDE');
@@ -575,6 +577,7 @@ begin
   mLoaded.CompleteStatement := False;
   mLoaded.ListLevels := False;
   mLoaded.ChainProposals := False;
+  mLoaded.KindFilter := False;
   mLoaded.AutoParentheses := False;
   // Vorgabe aus: abweichend an.
   mLoaded.ArgumentPlaceholders := True;
@@ -605,6 +608,7 @@ begin
     Assert.IsFalse(mPage.CompleteStatement.Checked, 'Anweisung vervollständigen');
     Assert.IsFalse(mPage.ListLevels.Checked, 'gestufte Liste');
     Assert.IsFalse(mPage.ChainProposals.Checked, 'Kettenvorschläge');
+    Assert.IsFalse(mPage.KindFilter.Checked, 'Art-Filter');
     Assert.IsTrue(mPage.ArgumentPlaceholders.Checked, 'Argumente vorbelegen');
     // Gespeichert in die Vorgabe mit abweichenden Werten, die die Seite nicht zeigt (seit OPT2 nur noch die nur
     // gelesenen): Die bleiben.
@@ -626,6 +630,7 @@ begin
     Assert.IsFalse(mTarget.CompleteStatement, 'CompleteStatement');
     Assert.IsFalse(mTarget.ListLevels, 'ListLevels');
     Assert.IsFalse(mTarget.ChainProposals, 'ChainProposals');
+    Assert.IsFalse(mTarget.KindFilter, 'KindFilter');
     Assert.IsFalse(mTarget.AutoParentheses, 'AutoParentheses');
     Assert.IsTrue(mTarget.ArgumentPlaceholders, 'ArgumentPlaceholders');
     Assert.IsFalse(mTarget.CommitCharacters, 'CommitCharacters');
@@ -1175,9 +1180,10 @@ begin
     // für „Anweisung vervollständigen“ 1040; seit K2 mit „Argumente beim Übernehmen vorbelegen“ 1065; der gemessene
     // Satz aus Schritt 3a braucht zwei Zeilen, dafür ist der Satz zu Server um zwei Zeilen gekürzt, die Grenze
     // bleibt; seit T6 mit Beschriftung und Feld der Ausschlussliste 1095, seit K5 mit „Weiteres Strg+Leertaste zeigt
-    // mehr“ 1120, seit K7 mit „Ketten zum erwarteten Typ vorschlagen“ 1145, gemessen 1138 bei 96 dpi).
+    // mehr“ 1120, seit K7 mit „Ketten zum erwarteten Typ vorschlagen“ 1145, seit AF mit „Liste nach Art filtern“
+    // 1170, gemessen 1161 bei 96 dpi).
     // Der Bereich der IDE rollt, wenn er kleiner ist.
-    Assert.IsTrue(mPage.Height <= mPage.ScaleValue(1145), 'Höhe ' + IntToStr(mPage.Height));
+    Assert.IsTrue(mPage.Height <= mPage.ScaleValue(1170), 'Höhe ' + IntToStr(mPage.Height));
     // CI-OPT: die beiden Häkchen eingerückt wie die übrigen Optionen.
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.OpenAfterDot.Left, 'Einrückung Nach dem Punkt');
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.Keywords.Left, 'Einrückung Reservierte Wörter');

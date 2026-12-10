@@ -136,11 +136,11 @@ in the IDE).
 
 ### If the EXE is missing or does not match
 
-- **The EXE is missing:** “Server” is grayed out on the page with the note “Not available: dpcc.LspServer.exe is not
-  installed (select the component “LSP server” in the setup).” If Server is already selected, it stays selected, and
+- **The EXE is missing:** “Server” is grayed out on the page with the note “Not available: dpcc.LspServer.exe was not
+  found (put the EXE from the ZIP next to the plugin or build it yourself).” If Server is already selected, it stays selected, and
   the built-in language server of dpcc works; so dpcc stays usable. The sentence says so (“Server selected;
   dpcc.LspServer.exe was not found, so the built-in language server of dpcc answers.”), and so does the log
-  (“Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (im Setup die Komponente „LSP-Server“ wählen); es
+  (“Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (die EXE aus dem ZIP neben das Plugin legen oder selbst bauen); es
   arbeitet der eingebaute Sprachserver von dpcc”). Remedy: put the EXE from the ZIP next to the
   plugin or build it yourself (see [Installation](installation.md#lsp-server)).
 - **The version does not match the plugin:** a line appears in `dpcc.log` and on the **dpcc** tab (“Sprachserver:
@@ -170,7 +170,7 @@ Each step is a line in `dpcc.log` (`%LOCALAPPDATA%\dpcc\Logs`; log lines are alw
 |---|---|
 | `Sprachserver von dpcc: startet bei Bedarf (Betriebsart Server, dpcc.LspServer.exe als eigener Prozess); die Umleitung von DelphiLSP gibt es nicht mehr` | When the plugin registers: which language server dpcc starts in this session. Variants: `… (Betriebsart Plugin, eingebaut); …`, `… (Betriebsart Server, eingebaut, weil dpcc.LspServer.exe nicht gefunden wurde); …`; in the Off mode `Sprachserver von dpcc: startet nicht (Betriebsart Aus); die Umleitung von DelphiLSP gibt es nicht mehr`. |
 | `Sprachserver: dpcc.LspServer.exe gestartet (PID n), Ablage %LOCALAPPDATA%\dpcc.LspServer; Warnungen und Fehler des Servers stehen in seinem eigenen Protokoll unter %LOCALAPPDATA%\dpcc.LspServer\Logs\LspServer` | The server runs as a separate process with the process ID n. In the Plugin mode: `Sprachserver: eingebaut gestartet`. |
-| `Sprachserver: eingebaut gestartet, weil dpcc.LspServer.exe nicht gefunden wurde` | Server is selected, the EXE is missing; the built-in language server works. In addition `Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (im Setup die Komponente „LSP-Server“ wählen); es arbeitet der eingebaute Sprachserver von dpcc`. |
+| `Sprachserver: eingebaut gestartet, weil dpcc.LspServer.exe nicht gefunden wurde` | Server is selected, the EXE is missing; the built-in language server works. In addition `Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (die EXE aus dem ZIP neben das Plugin legen oder selbst bauen); es arbeitet der eingebaute Sprachserver von dpcc`. |
 | `Sprachserver: dpcc.LspServer.exe hat Version x, das Plugin y; er arbeitet trotzdem. Plugin und Server aus demselben Stand installieren.` | The version of the EXE does not match the plugin; the same line appears on the **dpcc** tab. Variant: `Sprachserver: dpcc.LspServer.exe nennt keine Version; das Plugin hat y; …`. |
 | `Sprachserver: dpcc.LspServer.exe wird beendet (Betriebsart Aus)` | When switching to Off, dpcc stops the running server. |
 | `Frühstart: Start des Sprachservers angestoßen (Datei .pas im Editor angezeigt, Betriebsart Server)` | Plugin and Server modes: as soon as the editor shows a source file that dpcc handles (`.pas`, `.dpr`, `.dpk`, `.inc`), dpcc kicks off the start of its language server, in the background and without the IDE waiting. Not when the plugin loads while no file is shown, and not in the Off mode. |

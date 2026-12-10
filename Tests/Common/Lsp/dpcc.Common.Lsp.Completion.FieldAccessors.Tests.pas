@@ -8,6 +8,7 @@
 interface
 
 uses
+  System.Generics.Collections,
   System.JSON,
   DUnitX.TestFramework,
   dpcc.Common.Lsp.Completion.TypingSituations.Fixture;

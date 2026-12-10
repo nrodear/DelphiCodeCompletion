@@ -60,6 +60,9 @@ implementation
 uses
   System.Classes,
   System.IOUtils,
+  {$IFDEF MSWINDOWS}
+  Winapi.Windows, // RenameFile ist inline und ruft MoveFile (sonst H2443)
+  {$ENDIF}
   dpcc.Common.Index.Adapters.CacheDirectory,
   dpcc.Common.Documents.FileEncoding,
   dpcc.Common.Localization.Texts;
@@ -144,7 +147,7 @@ begin
   if Result then
   begin
     ASize := mSearch.Size;
-    FindClose(mSearch);
+    System.SysUtils.FindClose(mSearch);
   end;
 end;
 
@@ -246,7 +249,7 @@ begin
       end
       else
       begin
-        RenameFile(mTemp, AFileName); // lsp-ignore: inline-not-expanded -- Common ohne Winapi
+        RenameFile(mTemp, AFileName);
       end;
     end;
   except
@@ -268,7 +271,7 @@ begin
   // geschrieben, also an ihre Stelle setzen.
   if mWritten and not Result and not FileExists(AFileName) then
   begin
-    Result := RenameFile(mTemp, AFileName); // lsp-ignore: inline-not-expanded -- Common ohne Winapi
+    Result := RenameFile(mTemp, AFileName);
   end;
   if not Result and (AError = '') then
   begin

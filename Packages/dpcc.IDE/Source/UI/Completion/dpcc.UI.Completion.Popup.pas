@@ -41,6 +41,8 @@
 // Aufbau: Die Klasse erbt ihre Teile über die Kette TDpccCompletionPopupState (Zustand, Höhen) →
 // TDpccCompletionPopupLayout (Lage) → TDpccCompletionPopupPainter (Zeichnen, Tooltip); hier stehen Maus,
 // Anzeige der Liste und Barrierefreiheit. Texte in dpcc.UI.Completion.PopupTexts.
+// Art-Filter (AF, IDpccCompletionKindView): Der Controller meldet vor jeder Liste die gezeigte Gruppe; ist ein Filter
+// aktiv, nennt die Fußzeile links „Methoden (12) · Strg+→ weiter“, sonst bleibt sie wie bisher.
 
 interface
 
@@ -51,13 +53,14 @@ uses
   Vcl.Controls,
   dpcc.Core.Completion.Contract,
   dpcc.Core.Completion.Controller,
+  dpcc.Core.Completion.KindFilter,
   dpcc.UI.Popup.Accessibility,
   dpcc.UI.Completion.PopupState,
   dpcc.UI.Completion.PopupPainter;
 
 type
   TDpccCompletionPopup = class(TDpccCompletionPopupPainter, IDpccCompletionView, IDpccCompletionSyntaxView,
-    IDpccAccessibleItems)
+    IDpccCompletionKindView, IDpccAccessibleItems)
   private
     /// <summary>Breite ziehen (#416): Bildschirmkoordinaten, weil das Fenster beim Ziehen mitwächst.</summary>
     procedure DragTo;
@@ -99,6 +102,8 @@ type
     procedure ShowEmpty(const APrefix: string; ATotal: Integer);
     { IDpccCompletionSyntaxView }
     procedure ShowSyntax(const ANotice: TDpccSyntaxNotice);
+    { IDpccCompletionKindView }
+    procedure ShowKindGroup(AGroup: TDpccKindGroup);
     property OnSelect: TDpccPositionEvent read FEvents.OnSelect write FEvents.OnSelect;
     property OnAccept: TDpccPositionEvent read FEvents.OnAccept write FEvents.OnAccept;
     /// <summary>Klick auf die Zeilenangabe der Warnleiste (#457).</summary>
@@ -239,6 +244,12 @@ begin
   end;
   Announce(TDpccItemPresentation.Announcement(FItems[FOrder[FSelected]], mKind,
     TDpccCompletionStrings.Text(TDpccCompletionTextId.AccessPosition), FSelected + 1, Length(FOrder)));
+end;
+
+procedure TDpccCompletionPopup.ShowKindGroup(AGroup: TDpccKindGroup);
+begin
+  // Art-Filter (AF): gilt für die folgende ShowList; die Fußzeile nennt die Gruppe.
+  FOptions.KindGroup := AGroup;
 end;
 
 procedure TDpccCompletionPopup.ShowNotice(const AText: string);

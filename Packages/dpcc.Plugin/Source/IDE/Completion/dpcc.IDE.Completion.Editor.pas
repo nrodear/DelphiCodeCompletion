@@ -34,6 +34,10 @@
 //   - Favoriten (#458, Einstellung Favorites): Strg+D im offenen Popup heftet den gewählten Eintrag an oder löst
 //     ihn (TDpccIdeFavorites, sofort gespeichert); Ergebnis bzw. „Schon 5 Favoriten …“ als Hinweis in der
 //     Fußzeile. Strg+D gehört bei offener Liste immer dem Popup, nie dem Editor.
+//   - Art-Filter (AF, Einstellung KindFilter, Regeln in TDpccKindFilter): Strg+→ schaltet die offene Liste reihum auf
+//     Methoden, Eigenschaften, Felder/Variablen/Konstanten, Typen und Alle, Strg+← und Strg+Umschalt+→ rückwärts.
+//     Nur bei sichtbarer Liste; dann gehören die Tasten dem Popup (im Editor sprängen sie aus dem Wort und schlössen
+//     die Liste ohnehin). Geschlossene Liste oder Einstellung aus: Die Tasten gehen an den Editor.
 //   - Zweites Strg+Leertaste (L3): KeyInvoke fragt TDpccCompletionFallback. Blieb die Liste nach dem vorigen
 //     Strg+Leertaste an derselben Stelle ohne Eingabe dazwischen leer, schließt dpcc und die Taste geht an die IDE
 //     (DelphiLSP öffnet ihre Liste); die Fußzeile des leeren Zustands weist darauf hin. L4: nur, wenn die Liste der
@@ -148,7 +152,7 @@ type
     destructor Destroy; override;
     /// <summary>Taste aus dem Tastatur-Hook; True, wenn verbraucht.</summary>
     function HandleKey(AKey: TDpccNavigationKey): Boolean;
-    /// <summary>Befehl im offenen Popup: Strg+D Favorit (#458).</summary>
+    /// <summary>Befehl im offenen Popup: Strg+D Favorit (#458), Strg+→ / Strg+← Art-Filter (AF).</summary>
     function WantsCommand(AKey: Word; AShift: TShiftState): Boolean;
     procedure HandleCommand(AKey: Word; AShift: TShiftState);
     /// <summary>Editortext wurde geändert.</summary>
@@ -244,6 +248,14 @@ begin
   else
     Result := False;
   end;
+end;
+
+/// <summary>Taste des Art-Filters (AF): Strg+→ vorwärts, Strg+← und Strg+Umschalt+→ rückwärts.</summary>
+function KindFilterKey(AKey: Word; AShift: TShiftState; out AForward: Boolean): Boolean;
+begin
+  AForward := (AKey = VK_RIGHT) and (AShift = [ssCtrl]);
+  Result := AForward or ((AKey = VK_LEFT) and (AShift = [ssCtrl])) or
+    ((AKey = VK_RIGHT) and (AShift = [ssCtrl, ssShift]));
 end;
 
 { TCompletionKeys }
@@ -400,16 +412,29 @@ begin
 end;
 
 function TDpccEditorCompletion.WantsCommand(AKey: Word; AShift: TShiftState): Boolean;
+var
+  mForward: Boolean;
 begin
   // Strg+D Favorit (#458; bei offener Liste nie an den Editor).
   Result := FController.Visible and (AKey = Ord('D')) and (AShift = [ssCtrl]) and (FController.Favorites <> nil);
+  // Art-Filter (AF): nur bei sichtbarer Liste und eingeschalteter Einstellung.
+  Result := Result or (KindFilterKey(AKey, AShift, mForward) and FController.Visible and
+    TDpccIdeSettings.Current.KindFilter);
 end;
 
 procedure TDpccEditorCompletion.HandleCommand(AKey: Word; AShift: TShiftState);
+var
+  mForward: Boolean;
 begin
   if (AKey = Ord('D')) and (AShift = [ssCtrl]) then
   begin
     ToggleFavorite;
+  end
+  else if KindFilterKey(AKey, AShift, mForward) then
+  begin
+    // Die Liste kann seit dem Tastendruck zugegangen sein; dann geschieht nichts.
+    FController.CycleKindGroup(mForward);
+    ActiveChanged;
   end;
 end;
 

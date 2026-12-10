@@ -6,13 +6,17 @@
 // das Popup beim Filtern von "A" zu "Add"). Eine von Hand gezogene Breite hat
 // Vorrang vor der Automatik; 0 heißt automatisch. Liste und Detailpanel haben
 // eigene Grenzen. Alle Werte in logischen Pixeln, Skalieren macht das Fenster.
+// Die Grenzen der Liste (240 bis 720) gelten auch für die gespeicherte Breite (TDpccPluginSettings): Zeilen und
+// Fußzeile kürzen mit „…“, die Automatik misst die Fußzeile selbst; eine eigene, höhere Untergrenze braucht das
+// Popup nicht.
 
 interface
 
 type
   TDpccPopupWidth = class
   public const
-    cMinListWidth = 280;
+    /// <summary>Grenzen der Liste, gezogen wie gespeichert (TDpccPluginSettings.cMinListWidth).</summary>
+    cMinListWidth = 240;
     cMaxListWidth = 720;
     cMinPanelWidth = 220;
     cMaxPanelWidth = 600;

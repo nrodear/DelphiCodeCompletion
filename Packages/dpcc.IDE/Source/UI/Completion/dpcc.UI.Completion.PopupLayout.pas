@@ -332,6 +332,7 @@ begin
   Result.Notice := FNotice;
   Result.Levels := FOptions.Levels;
   Result.Level := FOptions.Level;
+  Result.KindGroup := FOptions.KindGroup;
 end;
 
 end.

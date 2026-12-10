@@ -35,6 +35,7 @@
 // (TDpccPluginSettings.ListLevels, gestufte Liste) mit Hint.
 // Seit K7 darunter eingerückt „Ketten zum erwarteten Typ vorschlagen“ (TDpccPluginSettings.ChainProposals,
 // completion.chainProposals) mit Hint; gesperrt, solange die gestufte Liste aus ist.
+// Seit AF dahinter „Liste nach Art filtern (Strg+→ / Strg+←)“ (TDpccPluginSettings.KindFilter, nur Plugin) mit Hint.
 // Seit Stufe 2 von dpcc.LspServer.exe steht oben statt des Hauptschalters die Betriebsart als Dreifachwahl (Aus,
 // Plugin, Server; TDpccPluginSettings.Mode), je mit einem gedämpften Satz darunter. „Server“ ist nur wählbar, wenn die
 // IDE-Schicht den Ort von dpcc.LspServer.exe gesetzt hat (ServerExe); sonst steht darunter ein Hinweis.
@@ -142,6 +143,8 @@ type
     FListLevels: TCheckBox;
     /// <summary>„Ketten zum erwarteten Typ vorschlagen“ (K7, unter der gestuften Liste eingerückt).</summary>
     FChainProposals: TCheckBox;
+    /// <summary>„Liste nach Art filtern“ (AF, nur Plugin).</summary>
+    FKindFilter: TCheckBox;
     /// <summary>Zahlen als Auswahl (0 bis 10 bzw. 5 bis 20): ohne Fenster nutzbar, ohne Tippfehler.</summary>
     FAutoMinChars: TDpccChoiceBox;
     FListMode: TDpccChoiceBox;
@@ -285,6 +288,8 @@ type
     /// <summary>„Ketten zum erwarteten Typ vorschlagen“ (K7, TDpccPluginSettings.ChainProposals,
     /// completion.chainProposals).</summary>
     property ChainProposals: TCheckBox read FChainProposals;
+    /// <summary>„Liste nach Art filtern“ (AF, TDpccPluginSettings.KindFilter, nur Plugin).</summary>
+    property KindFilter: TCheckBox read FKindFilter;
     /// <summary>„Argumente beim Übernehmen vorbelegen“ (K2, TDpccPluginSettings.ArgumentPlaceholders, nur Plugin).
     /// </summary>
     property ArgumentPlaceholders: TCheckBox read FArgumentPlaceholders;
@@ -595,6 +600,14 @@ begin
     FChainProposals.ShowHint := True;
     FChainProposals.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsChainProposalsHint);
     AddEntry(AItem, FChainProposals, nil);
+  end
+  else if AItem.Name = TDpccPluginSettings.cKindFilterName then
+  begin
+    // AF: hinter den Kettenvorschlägen, wieder auf der Ebene der übrigen Schalter.
+    FKindFilter := AddCheckRow(TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsKindFilter), cIndent);
+    FKindFilter.ShowHint := True;
+    FKindFilter.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsKindFilterHint);
+    AddEntry(AItem, FKindFilter, nil);
   end
   else if AItem.Name = 'AutoMinChars' then
   begin
@@ -1262,6 +1275,7 @@ begin
   FCompleteStatement.Checked := ASettings.CompleteStatement;
   FListLevels.Checked := ASettings.ListLevels;
   FChainProposals.Checked := ASettings.ChainProposals;
+  FKindFilter.Checked := ASettings.KindFilter;
   FAutoParentheses.Checked := ASettings.AutoParentheses;
   FArgumentPlaceholders.Checked := ASettings.ArgumentPlaceholders;
   FCommitCharacters.Checked := ASettings.CommitCharacters;
@@ -1313,6 +1327,7 @@ begin
   ASettings.CompleteStatement := FCompleteStatement.Checked;
   ASettings.ListLevels := FListLevels.Checked;
   ASettings.ChainProposals := FChainProposals.Checked;
+  ASettings.KindFilter := FKindFilter.Checked;
   ASettings.AutoParentheses := FAutoParentheses.Checked;
   ASettings.ArgumentPlaceholders := FArgumentPlaceholders.Checked;
   ASettings.CommitCharacters := FCommitCharacters.Checked;

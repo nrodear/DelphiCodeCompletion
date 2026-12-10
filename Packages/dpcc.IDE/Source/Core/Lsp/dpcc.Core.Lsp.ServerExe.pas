@@ -4,10 +4,10 @@
 // Funktionen ohne VCL, ohne Registry und ohne Dateizugriff (die Änderungszeit einer Datei kommt als Funktion herein),
 // damit alles ohne IDE testbar ist. Den Prozess startet dpcc.Core.Lsp.Adapters.ServerProcess.
 // Ort der EXE, relativ zum geladenen Plugin (Candidates), die 64-Bit-Orte zuerst, wenn Windows 64 Bit ist:
-//   - Setup: Plugin unter {app}\bpl\d12|d13, EXE unter {app}\server\win64 bzw. {app}\server\win32;
 //   - Entwicklungsbaum: Plugin unter Output\Win32\<Konfiguration>\Bpl, EXE unter Output\Win64\<Konfiguration>\Bin,
 //     ersatzweise Output\Win64\Debug\Bin bzw. Release\Bin, dann dieselben Orte unter Win32;
 //   - zuletzt neben dem Plugin (aus dem ZIP dorthin entpackt).
+// Ein Setup gibt es nicht mehr: Dessen Ordner {app}\server\win64 bzw. win32 sucht dpcc nicht ab.
 // Auswahl (Newest, Locate): die NEUESTE vorhandene Datei, nicht der erste Ort. Das Plugin spricht über Pipes mit der
 // EXE, ihre Bitbreite muss nicht zur IDE passen; mit fester Reihenfolge gewann im Entwicklungsbaum eine ältere
 // 64-Bit-EXE gegen eine neuere 32-Bit-EXE. Bei gleicher Änderungszeit bleibt es beim früheren Ort (64 Bit zuerst).
@@ -224,8 +224,8 @@ end;
 
 class function TDpccLspServerExe.MissingLine: string;
 begin
-  Result := 'Betriebsart Server: ' + cServerExe + ' wurde nicht gefunden (im Setup die Komponente „LSP-Server“ ' +
-    'wählen); es arbeitet der eingebaute Sprachserver von dpcc';
+  Result := 'Betriebsart Server: ' + cServerExe + ' wurde nicht gefunden (die EXE aus dem ZIP neben das Plugin ' +
+    'legen oder selbst bauen); es arbeitet der eingebaute Sprachserver von dpcc';
 end;
 
 class function TDpccLspServerExe.VersionLine(const ACheck: TDpccServerVersionCheck): string;
@@ -244,7 +244,7 @@ end;
 class function TDpccLspServerExe.Candidates(const APluginFile: string; AIs64BitWindows: Boolean): TArray<string>;
 var
   mPluginDir, mParent, mGrand, mConfig, mOutput: string;
-  mDevLayout, mSetupLayout: Boolean;
+  mDevLayout: Boolean;
   mBitness, mConfigs: TArray<string>;
   mBits, mItem: string;
 begin
@@ -261,8 +261,6 @@ begin
   mOutput := ExtractFileDir(mGrand);
   mDevLayout := SameText(ExtractFileName(mPluginDir), 'Bpl') and SameText(ExtractFileName(mGrand), 'Win32') and
     (mConfig <> '') and (mOutput <> '');
-  // Setup: {app}\bpl\d13\<Plugin>.bpl; {app} ist mGrand.
-  mSetupLayout := SameText(ExtractFileName(mParent), 'bpl') and (mGrand <> '');
   if AIs64BitWindows then
   begin
     mBitness := ['64', '32'];
@@ -274,10 +272,6 @@ begin
   mConfigs := [mConfig, 'Debug', 'Release'];
   for mBits in mBitness do
   begin
-    if mSetupLayout then
-    begin
-      AddPath(Result, mGrand + '\server\win' + mBits + '\' + cServerExe);
-    end;
     if mDevLayout then
     begin
       for mItem in mConfigs do

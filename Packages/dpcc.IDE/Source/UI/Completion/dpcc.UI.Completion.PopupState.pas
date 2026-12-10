@@ -21,6 +21,7 @@ uses
   Vcl.ExtCtrls,
   dpcc.Core.Completion.Contract,
   dpcc.Core.Completion.Width,
+  dpcc.Core.Completion.KindFilter,
   dpcc.UI.Popup.Window,
   dpcc.UI.Popup.Tip;
 
@@ -80,6 +81,8 @@ type
     Target: string;
     Levels: Boolean;
     Level: TDpccListLevel;
+    /// <summary>Gezeigte Gruppe des Art-Filters (AF); All ohne Filter.</summary>
+    KindGroup: TDpccKindGroup;
   end;
 
   TDpccCompletionPopupState = class(TDpccPopupWindow)

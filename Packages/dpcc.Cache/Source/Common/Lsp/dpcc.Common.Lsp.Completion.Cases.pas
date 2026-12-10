@@ -105,6 +105,7 @@ uses
   dpcc.Common.Lsp.Completion.Lists,
   dpcc.Common.Lsp.Completion.Strings,
   dpcc.Common.Lsp.Completion.FieldAccessors,
+  dpcc.Common.Lsp.Completion.DeclareLocal,
   dpcc.Common.Diagnostics.RequestScope;
 
 /// <summary>Answered, wenn AFound; sonst Next.</summary>
@@ -489,6 +490,19 @@ begin
   AAnswer.Hints := AAnswer.Hints + [mItem];
 end;
 
+/// <summary>Lokale Variable aus Zuweisung deklarieren: Mit Strg+Leer am Ende von "Name := Ausdruck;" oder direkt
+/// hinter dem unbekannten Namen ganz oben „var Name: Typ anlegen“ (TCompletionDeclareLocal).</summary>
+function DeclareLocalCase(ARequest: TCompletionRequest; AAnswer: TCompletionAnswer): TCompletionOutcome;
+var
+  mItem: TCompletionItem;
+begin
+  Result := TCompletionOutcome.Next;
+  if TCompletionDeclareLocal.Item(ARequest, mItem) then
+  begin
+    AAnswer.Hints := AAnswer.Hints + [mItem];
+  end;
+end;
+
 /// <summary>Kopf einer Methodenimplementierung ("procedure TFoo.|" im implementation-Teil): nur die Methoden des
 /// Typs aus dieser Datei, die zum Schlüsselwort passen, die noch nicht implementierten zuerst. Der exklusive Weg
 /// meldet Kontext und Anzahl selbst.</summary>
@@ -681,6 +695,7 @@ begin
   AddCase(Result, StringCase);
   AddCase(Result, StatementEndCase);
   AddCase(Result, AnonymousCase);
+  AddCase(Result, DeclareLocalCase);
   AddCase(Result, OpenParenCase);
   AddCase(Result, MethodHeadCase);
   AddCase(Result, RecordConstCase);

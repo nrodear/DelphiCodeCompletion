@@ -39,6 +39,11 @@
 // die erste Deklaration. Ebenso, wenn oben nur ein Hinweis „n Methoden von I fehlen“ (#466) steht und sonst nichts:
 // Der Hinweis wird nie vorgewählt, die Auswahl beginnt beim ersten Eintrag danach.
 //
+// Art-Filter (AF, TDpccKindFilter): Refresh filtert die gefundene Reihenfolge auf die gewählte Gruppe, solange sie
+// Treffer hat; CycleKindGroup schaltet reihum weiter (Vorwahl auf den ersten Eintrag der Gruppe). Start und Close
+// setzen die Gruppe auf „Alle“ zurück; ein Stufenwechsel (K5) und das Weitertippen lassen sie stehen. Eine Ansicht mit
+// IDpccCompletionKindView erfährt vor jeder Liste die gezeigte Gruppe.
+//
 // Listenmodus (#497, TDpccListMode): Mit All bzw. Rest bleiben beim Tippen auch die Einträge ohne Treffer
 // sichtbar, je nach ListScope nur in Mitgliederlisten nach "." oder überall. Steht kein Treffer oben, ist nichts
 // gewählt (wie bei #471): Enter gehört dem Editor, eine Pfeiltaste wählt den ersten Eintrag.
@@ -89,7 +94,8 @@ uses
   dpcc.Core.Completion.Contract,
   dpcc.Core.Completion.Ranking,
   dpcc.Core.Completion.Usage,
-  dpcc.Core.Completion.Favorites;
+  dpcc.Core.Completion.Favorites,
+  dpcc.Core.Completion.KindFilter;
 
 {$SCOPEDENUMS ON}
 
@@ -237,6 +243,12 @@ type
     /// in FHeld und ersetzen sie erst mit der Endantwort (kein Flackern).</summary>
     FHold: Boolean;
     FHeld: TDpccCompletionItems;
+    /// <summary>Art-Filter (AF): gewählte Gruppe und gezeigte (All, solange die gewählte für das Getippte keinen
+    /// Treffer hat); dazu die gefundene Liste vor dem Art-Filter, aus der CycleKindGroup die nächste Gruppe wählt.
+    /// </summary>
+    FKindGroup: TDpccKindGroup;
+    FShownGroup: TDpccKindGroup;
+    FUnfiltered: TDpccKindList;
     function GetVisible: Boolean;
     procedure SelectByName(const AName: string);
   public
@@ -276,6 +288,8 @@ type
     property Level: TDpccListLevel read FLevel;
     /// <summary>Ein Stufenwechsel wartet auf die Antwort (K5); die bisherige Liste steht noch.</summary>
     property Holding: Boolean read FHold;
+    /// <summary>Gezeigte Gruppe des Art-Filters (AF); All ohne Filter und ohne Liste.</summary>
+    property KindGroup: TDpccKindGroup read FShownGroup;
   end;
 
   /// <summary>Ablauf der Vervollständigung; Einstellungen und Stand in den Vorfahren.</summary>
@@ -329,6 +343,8 @@ type
     procedure SyntaxArrived(AGeneration: Integer; const ANotice: TDpccSyntaxNotice);
     /// <summary>FSyntax an eine Ansicht mit IDpccCompletionSyntaxView.</summary>
     procedure ShowSyntax;
+    /// <summary>Gezeigte Gruppe des Art-Filters (AF) an eine Ansicht mit IDpccCompletionKindView.</summary>
+    procedure ShowKindGroup;
     procedure Query(const AContext: TDpccContext);
     procedure Completed(AGeneration: Integer);
     /// <summary>Stufenwechsel (K5) abschließen: FHeld ersetzt die Liste, wenn etwas kam.</summary>
@@ -377,6 +393,10 @@ type
     function ToggleFavorite(APosition: Integer; out AItem: TDpccCompletionItem): TDpccFavoriteToggle;
     /// <summary>Wie ToggleFavorite für den gewählten Eintrag (Strg+D); NotAllowed, wenn nichts gewählt ist.</summary>
     function ToggleSelectedFavorite(out AItem: TDpccCompletionItem): TDpccFavoriteToggle;
+    /// <summary>Art-Filter (AF): offene Liste auf die nächste Gruppe mit Treffern schalten (AForward) bzw. auf die
+    /// vorige, „Alle“ inbegriffen; die Vorwahl springt auf den ersten Eintrag der Gruppe. False ohne sichtbare Liste,
+    /// im Mengenmodus (#448) und wenn keine andere Gruppe Treffer hat (dann bleibt alles, wie es ist).</summary>
+    function CycleKindGroup(AForward: Boolean): Boolean;
   end;
 
 implementation
@@ -910,6 +930,9 @@ begin
   FLevel := AContext.Level;
   FHold := False;
   FHeld := nil;
+  // Art-Filter (AF): Eine neue Liste beginnt mit „Alle“.
+  FKindGroup := TDpccKindGroup.All;
+  FShownGroup := TDpccKindGroup.All;
   FMembers := AContext.Kind = TDpccContextKind.MemberAccess;
   FRestStart := -1;
   FToggled := False;
@@ -1005,6 +1028,37 @@ begin
   end;
 end;
 
+procedure TDpccCompletionController.ShowKindGroup;
+var
+  mView: IDpccCompletionKindView;
+begin
+  if Supports(FView, IDpccCompletionKindView, mView) then
+  begin
+    mView.ShowKindGroup(FShownGroup);
+  end;
+end;
+
+function TDpccCompletionController.CycleKindGroup(AForward: Boolean): Boolean;
+var
+  mNext: TDpccKindGroup;
+begin
+  Result := False;
+  if not Visible or SetMode then
+  begin
+    Exit;
+  end;
+  mNext := TDpccKindFilter.Next(FUnfiltered, FShownGroup, AForward);
+  if mNext = FShownGroup then
+  begin
+    Exit;
+  end;
+  FKindGroup := mNext;
+  // Die Vorwahl springt auf den ersten Eintrag der Gruppe; eine eigene Wahl gilt nicht weiter.
+  FUserChose := False;
+  Refresh(False);
+  Result := True;
+end;
+
 procedure TDpccCompletionController.Close;
 begin
   if not FActive then
@@ -1021,6 +1075,10 @@ begin
   FLevel := TDpccListLevel.Usual;
   FHold := False;
   FHeld := nil;
+  // Art-Filter (AF): Schließen fällt auf „Alle“ zurück.
+  FKindGroup := TDpccKindGroup.All;
+  FShownGroup := TDpccKindGroup.All;
+  FUnfiltered := TDpccKindList.Make(nil, nil, -1);
   Inc(FGeneration);
   FProvider.Cancel;
   FItems := nil;
@@ -1223,6 +1281,7 @@ end;
 procedure TDpccCompletionController.Refresh(AKeepSelection: Boolean);
 var
   mKept, mWhole: Integer;
+  mFiltered: TDpccKindList;
   mTimings: TDpccQueryTimings;
   mStamp: Int64;
 begin
@@ -1236,6 +1295,11 @@ begin
   end;
   mKept := KeptIndex(FOrder, FSelected, AKeepSelection, FPassive);
   FOrder := TDpccRanking.Order(FItems, FPrefix, RankOptions(FMembers, FItems), FRestStart);
+  // Art-Filter (AF): auf die gewählte Gruppe, solange sie für das Getippte Treffer hat.
+  FUnfiltered := TDpccKindList.Make(FItems, FOrder, FRestStart);
+  mFiltered := TDpccKindFilter.Apply(FUnfiltered, FKindGroup, FShownGroup);
+  FOrder := mFiltered.Order;
+  FRestStart := mFiltered.RestStart;
   if mTimings <> nil then
   begin
     mTimings.FilterSorted(TDpccQueryTimings.MsSince(mStamp), Length(FItems), TDpccRanking.ItemCount(FOrder));
@@ -1260,6 +1324,7 @@ begin
   begin
     mTimings.ListShown;
   end;
+  ShowKindGroup;
   ShowResult;
 end;
 

@@ -1,5 +1,6 @@
 ﻿package dpcc.Cache;
 
+{$R *.res}
 {$IFDEF IMPLICITBUILDING This IFDEF should not be used by users}
 {$ALIGN 8}
 {$ASSERTIONS ON}
@@ -165,6 +166,7 @@ contains
   dpcc.Common.Editing.TypeComments in 'Source\Common\Editing\dpcc.Common.Editing.TypeComments.pas',
   dpcc.Common.Editing.ClassBodies in 'Source\Common\Editing\dpcc.Common.Editing.ClassBodies.pas',
   dpcc.Common.Editing.CallArguments in 'Source\Common\Editing\dpcc.Common.Editing.CallArguments.pas',
+  dpcc.Common.Editing.DeclareLocal in 'Source\Common\Editing\dpcc.Common.Editing.DeclareLocal.pas',
   dpcc.Common.Lsp.KeywordReference in 'Source\Common\Lsp\dpcc.Common.Lsp.KeywordReference.pas',
   dpcc.Common.Editing.StringLiterals in 'Source\Common\Editing\dpcc.Common.Editing.StringLiterals.pas',
   dpcc.Common.Editing.PostfixTemplates in 'Source\Common\Editing\dpcc.Common.Editing.PostfixTemplates.pas',
@@ -286,6 +288,8 @@ contains
   dpcc.Common.Pascal.XmlDoc in 'Source\Common\Pascal\dpcc.Common.Pascal.XmlDoc.pas',
   dpcc.Common.Lsp.ExpressionCompletion in 'Source\Common\Lsp\dpcc.Common.Lsp.ExpressionCompletion.pas',
   dpcc.Common.Lsp.CallArguments in 'Source\Common\Lsp\dpcc.Common.Lsp.CallArguments.pas',
+  dpcc.Common.Lsp.Completion.DeclareLocal in 'Source\Common\Lsp\dpcc.Common.Lsp.Completion.DeclareLocal.pas',
+  dpcc.Common.Lsp.DeclareLocal in 'Source\Common\Lsp\dpcc.Common.Lsp.DeclareLocal.pas',
   dpcc.Windows.Diagnostics.DebugOutput in 'Source\Windows\Diagnostics\dpcc.Windows.Diagnostics.DebugOutput.pas',
   dpcc.Windows.Diagnostics.Adapters.DebugOutputSink in 'Source\Windows\Diagnostics\dpcc.Windows.Diagnostics.Adapters.DebugOutputSink.pas',
   dpcc.Windows.Diagnostics.StackGuard in 'Source\Windows\Diagnostics\dpcc.Windows.Diagnostics.StackGuard.pas',

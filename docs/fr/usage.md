@@ -219,6 +219,8 @@ demanderait un temps de calcul sensible.
 | Retour arrière | assouplir le filtre ; si le mot est plus court qu'au moment de la requête, dpcc interroge à nouveau |
 | « ( », « ; », « . » | accepter si l'entrée sélectionnée correspond de façon univoque ; le caractère reste en place (caractères de validation, désactivables) |
 | Ctrl+D | épingler l'entrée sélectionnée comme favori ou la détacher |
+| Ctrl+→ | filtrer la liste par sorte : méthodes, propriétés, champs/variables/constantes, types, de nouveau tout |
+| Ctrl+← ou Ctrl+Maj+→ | filtre par sorte à rebours |
 | Espace | uniquement en mode ensemble : cocher ou décocher la valeur |
 
 La liste se ferme aussi lorsque le curseur quitte le mot ou la ligne, que l'éditeur perd le focus, que l'IDE devient
@@ -536,7 +538,9 @@ fiche.
   `SQL.Text := …`, `SQL.Add`, `SQL.Clear`, `CommandText`, `Open('…')` sans `Q.` comptent comme affectations à `Q`.
   C'est le `with` le plus intérieur qui compte. S'il nomme plusieurs cibles (`with Q, Q2 do`) ou si sa cible n'est
   pas un nom (`with TFDQuery(X) do`), dpcc n'affiche rien ; une affectation dans un tel `with` ou dans un `with`
-  intérieur avec une autre cible rend le texte SQL inconnu.
+  intérieur avec une autre cible rend le texte SQL inconnu. Si un point précède l'appel, même à la fin de la ligne
+  précédente et par-delà des commentaires (`X := qryB. // champ` puis `FieldByName('` en dessous, de même `{ … }` et
+  `(* … *)`), l'appel appartient à cette chaîne et non à la cible du `with` ; dpcc n'affiche alors aucun nom de `Q`.
 
 Sans fichier de fiche contenant l'ensemble de données et sans SQL dans le code source, il n'y a pas de noms. Pour les
 ensembles de données d'autres modules de données (`DM.qryOrders`), dpcc cherche la variable globale dans l'index et
@@ -813,6 +817,30 @@ Le pied de la liste affiche « Space selects · Enter inserts · Esc discards 
 La même liste sert pour « Implement interface » (implémenter l'interface) : méthodes manquantes, toutes cochées ;
 Entrée insère celles qui sont cochées.
 
+## Filtrer par sorte
+
+Ctrl+→ dans la liste ouverte n'affiche plus qu'une sorte d'entrées ; chaque nouveau Ctrl+→ passe à la suivante :
+Tout → Méthodes → Propriétés → Champs, variables, constantes → Types → Tout. Ctrl+← ou Ctrl+Maj+→ revient en
+arrière.
+
+- Les méthodes sont les fonctions, procédures, constructeurs et destructeurs ; les propriétés comprennent les
+  événements ; les champs, variables et constantes comprennent les paramètres et les valeurs d'une énumération ; les
+  types sont les types, classes, interfaces, records, énumérations et attributs.
+- Les mots réservés, les modèles, les modèles postfixés et les entrées qui créent du code (« Nouvelle méthode … »,
+  déclarations d'un nom inconnu) n'apparaissent que sous « Tout ».
+- Un groupe sans correspondance est sauté. Si aucun groupe n'a de correspondance, la liste reste telle quelle.
+- Le pied de liste nomme le filtre actif, par exemple « Methods (12) · Ctrl+→ next » (texte de l'interface en
+  anglais). Sans filtre, il reste comme avant.
+- La sélection passe à la première entrée du groupe.
+- La frappe filtre comme d'habitude à l'intérieur du groupe. Si aucune entrée du groupe ne correspond à la saisie, la
+  liste affiche toutes les correspondances ; dès qu'une correspond de nouveau (par exemple après Retour arrière), le
+  filtre s'applique de nouveau.
+- Un nouveau Ctrl+Espace (afficher plus) garde le filtre.
+- La fermeture de la liste revient à « Tout ». Liste fermée, les touches appartiennent à l'éditeur.
+- En mode ensemble et pour « Implémenter l'interface », les touches sont sans effet.
+- Désactivable avec « Filter the list by kind » (« filtrer la liste par sorte ») sur la page des options (voir
+  [Paramètres](settings.md)) ; Ctrl+→ et Ctrl+← appartiennent alors à l'éditeur même liste ouverte.
+
 ## Favoris
 
 Ctrl+D dans la liste ouverte épingle l'entrée sélectionnée ou la détache. C'est toujours activé (voir
@@ -856,6 +884,7 @@ travail continue. Toutes les modifications forment une seule étape d'annulation
 | `begin`, `case X of` sans `end` | ligne indentée, `end;` |
 | `try` sans fin | ligne indentée, `finally`, `end;` |
 | `repeat` sans fin | ligne indentée, `until ;` |
+| `Valeur := 5` (nom pas encore déclaré) | `Valeur := 5;` et en plus `Valeur: Integer;` dans la section var de la routine |
 
 - Pas de `;` avant `else` (le bloc se termine alors par `end`), ni après `begin`, `then`, `do`, `of`, `try`,
   `repeat`, ni dans un en-tête de classe ou après `private`/`public`. Si un corps indenté suit déjà un en-tête, la
@@ -868,6 +897,32 @@ travail continue. Toutes les modifications forment une seule étape d'annulation
   `if`, `asm`.
 - Vaut dans les modes Plugin et Server. Se désactive sur la page des options (option « “Complete statement”
   command », voir [Réglages](settings.md#completion)).
+
+### Déclarer une variable locale à partir d'une affectation
+
+Si le curseur est sur une ligne `Nom := Expression;` d'une routine et que `Nom` n'y est pas encore connu, Alt+Entrée
+ajoute aussi `Nom: Type;` dans la section var de la routine, dans la même étape d'annulation. Le type est celui de la
+partie droite : `5` → `Integer`, `1.5` → `Double`, `'Texte'` → `string`, `'a'` → `Char`, `True` → `Boolean`,
+`TClient.Create` → `TClient`, un appel de fonction → son type de résultat, `DS.FieldByName('X').AsString` → `string`.
+
+Avec Ctrl+Espace à la fin d'une telle ligne, ou juste après le nom inconnu avant `:=`, l'entrée
+« Create var Valeur: Integer » (en allemand « var Valeur: Integer anlegen ») est en tête de liste ; elle insère
+seulement la déclaration et laisse la ligne telle quelle. Identique dans les modes Plugin et Server.
+
+- La déclaration va à la fin de la section var de la routine, indentée comme sa première ligne. Sans section var, une
+  section est créée avant `begin` (`var` à l'indentation de `begin`, la déclaration un niveau plus loin). Jamais en
+  variable inline.
+- Types génériques seulement tels qu'ils figurent dans le source (`TList<TClient>.Create` → `TList<TClient>`) ou si
+  toutes les parties sont connues à cet endroit ; pas de tableaux ni d'autres descriptions de type.
+- Si le type se trouve dans une unité qui n'est pas encore dans `uses`, la déclaration ne vient qu'avec l'entrée uses,
+  comme pour « + Unit » : avec « Add unit to uses automatically » activé et l'unité non exclue.
+- Rien ne se passe si le type n'est pas connu avec certitude (aussi pour `nil` et `[]`), si le nom désigne déjà
+  quelque chose (variable, paramètre, champ, propriété, routine, type, unité ; aussi dans les classes à ancêtre
+  inconnu), pour `Result` et `Self`, hors d'une routine (programme principal, initialization), dans `with` et dans
+  les méthodes anonymes, si la partie droite continue sur la ligne suivante ou si du code suit l'instruction, et
+  tant que l'index se charge.
+- Désactivable seulement dans le registre : DWORD `DeclareLocal` sous `HKCU\Software\dpcc\IdePlugin`, 0 = désactivé
+  (voir [Réglages](settings.md#stockage)). Prend effet à la prochaine touche ou liste.
 
 ## Aide aux paramètres
 

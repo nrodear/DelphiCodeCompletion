@@ -52,13 +52,16 @@
 // gespeichert nach dem Befehl „Anweisung vervollständigen“.
 // Seit K7 vierundzwanzig Optionen: „Ketten zum erwarteten Typ vorschlagen“ (ChainProposals, Vorgabe an), gespeichert
 // nach ListLevels. Liegt als completion.chainProposals in settings.json; der Server liest denselben Wert.
+// Seit AF fünfundzwanzig Optionen: „Liste nach Art filtern“ (DWORD KindFilter, Vorgabe an, nur Plugin), gespeichert
+// nach ChainProposals.
 
 interface
 
 uses
   dpcc.Core.Settings.Plugin.Store,
   dpcc.Core.Settings.OperatingMode,
-  dpcc.Core.Style.Look;
+  dpcc.Core.Style.Look,
+  dpcc.Core.Completion.Width;
 
 const
   /// <summary>Wie TDpccListModes.cModeNames (#497); Settings darf Completion nicht einbinden, der Test prüft
@@ -79,8 +82,10 @@ type
   public const
     cMinVisibleRows = 5;
     cMaxVisibleRows = 20;
-    cMinListWidth = 240;
-    cMaxListWidth = 720;
+    /// <summary>Grenzen der gezogenen Breite der Liste: dieselben wie im Popup (TDpccPopupWidth). Normalize hebt
+    /// einen kleineren gespeicherten Wert auf cMinListWidth; 0 heißt automatisch.</summary>
+    cMinListWidth = TDpccPopupWidth.cMinListWidth;
+    cMaxListWidth = TDpccPopupWidth.cMaxListWidth;
     /// <summary>Zeichen des Bezeichners, ab denen Tippen die Liste öffnet (L5, completion.autoMinChars); 0 = nie.
     /// Wie TDpccAutoOpen.cDefaultMinChars bzw. cMaxMinChars (der Test prüft Gleichheit).</summary>
     cDefaultAutoMinChars = 0;
@@ -95,6 +100,10 @@ type
     /// <summary>Registry-Name des Schalters für den Befehl „Anweisung vervollständigen“ (K1, DWORD). Ein alter Wert
     /// CompleteStatement wird nicht gelesen.</summary>
     cCompleteStatementName = 'StatementCommand';
+    /// <summary>Registry-Name des Schalters „Lokale Variable aus Zuweisung deklarieren“ (DWORD, Vorgabe an, 0 = aus).
+    /// Nur gelesen (bei jedem Tastendruck bzw. jeder Liste), nie geschrieben; nicht in Exchange und ohne Zeile auf der
+    /// Optionsseite.</summary>
+    cDeclareLocalName = 'DeclareLocal';
     /// <summary>Registry-Name von „Argumente beim Übernehmen vorbelegen“ (K2, DWORD, nur Plugin).</summary>
     cArgumentPlaceholdersName = 'ArgumentPlaceholders';
     /// <summary>Registry-Name von „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ (DWORD; wirkt nur, wo dpcc
@@ -107,6 +116,8 @@ type
     /// <summary>Name von „Ketten zum erwarteten Typ vorschlagen“ (K7); liegt als completion.chainProposals in
     /// settings.json.</summary>
     cChainProposalsName = 'ChainProposals';
+    /// <summary>Registry-Name von „Liste nach Art filtern“ (AF, DWORD, nur Plugin).</summary>
+    cKindFilterName = 'KindFilter';
     /// <summary>Anfang der Merker „aus der IDE übernommen“ (DWORD 1): "IdeAdopted OpenAfterDot",
     /// "IdeAdopted CompletionKeywords" (je Schalter, für alle Delphi-Versionen) und "IdeAdopted &lt;Version&gt;
     /// IdeFeatures" (je Version: Funktionen der IDE in den Satz von dpcc übernommen).</summary>
@@ -156,6 +167,10 @@ type
     /// erwartet wird, auch Ketten wie Customer.Address.City, deren Ergebnis passt. Der Server sucht sie (Plugin und
     /// Server gleich); wirkt nur mit ListLevels. Vorgabe an.</summary>
     ChainProposals: Boolean;
+    /// <summary>Art-Filter in der offenen Liste (AF, DWORD KindFilter, nur Plugin): Strg+→ bzw. Strg+← schaltet die
+    /// offene Liste reihum auf Methoden, Eigenschaften, Felder/Variablen/Konstanten, Typen und Alle. Aus: Die Tasten
+    /// gehören dem Editor. Vorgabe an.</summary>
+    KindFilter: Boolean;
     /// <summary>Nach Load: Für OpenAfterDot bzw. completion.keywords stand schon ein Wert im Speicher (dann gilt er,
     /// und die Übernahme aus der IDE liest nichts). Nicht gespeichert.</summary>
     OpenAfterDotStored: Boolean;
@@ -271,6 +286,7 @@ begin
   Result.CompleteStatement := True;
   Result.ListLevels := True;
   Result.ChainProposals := True;
+  Result.KindFilter := True;
   Result.OpenAfterDotStored := False;
   Result.KeywordsStored := False;
   Result.OpenAfterDotAdopted := False;
@@ -403,6 +419,7 @@ begin
   AIo.Flag(cCompleteStatementName, CompleteStatement); // nur Registry, kein Schlüssel in settings.json
   AIo.Flag(cListLevelsName, ListLevels); // nur Plugin, kein Schlüssel in settings.json
   AIo.Flag(cChainProposalsName, ChainProposals); // completion.chainProposals (K7, settings.json, der Server liest ihn)
+  AIo.Flag(cKindFilterName, KindFilter); // nur Plugin, kein Schlüssel in settings.json
   AIo.Flag('AutoParentheses', AutoParentheses); // completion.autoParentheses
   AIo.Flag(cArgumentPlaceholdersName, ArgumentPlaceholders); // nur Plugin, kein Schlüssel in settings.json
   AIo.Flag('CommitCharacters', CommitCharacters); // completion.commitCharacters

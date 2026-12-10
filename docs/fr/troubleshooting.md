@@ -117,7 +117,7 @@ Toutes les phrases figurent sous [Réglages](settings.md#mode-de-fonctionnement)
 
 | Phrase ou signe | Cause | Remède |
 |---|---|---|
-| « Server selected; dpcc.LspServer.exe was not found, so the built-in language server of dpcc answers. » (Server choisi ; dpcc.LspServer.exe est introuvable, c'est donc le serveur de langage intégré de dpcc qui répond.) Dans `dpcc.log` : « Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (im Setup die Komponente „LSP-Server“ wählen); es arbeitet der eingebaute Sprachserver von dpcc ». | L'EXE manque. dpcc reste utilisable : le serveur de langage intégré travaille, les fenêtres sont les mêmes. | Placer l'EXE du ZIP à côté du plugin ou la compiler soi-même (voir [Installation](installation.md#serveur-lsp)) ; tous les [emplacements](lsp-server.md#où-dpcc-cherche-lexe). Redémarrer ensuite Delphi. |
+| « Server selected; dpcc.LspServer.exe was not found, so the built-in language server of dpcc answers. » (Server choisi ; dpcc.LspServer.exe est introuvable, c'est donc le serveur de langage intégré de dpcc qui répond.) Dans `dpcc.log` : « Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (die EXE aus dem ZIP neben das Plugin legen oder selbst bauen); es arbeitet der eingebaute Sprachserver von dpcc ». | L'EXE manque. dpcc reste utilisable : le serveur de langage intégré travaille, les fenêtres sont les mêmes. | Placer l'EXE du ZIP à côté du plugin ou la compiler soi-même (voir [Installation](installation.md#serveur-lsp)) ; tous les [emplacements](lsp-server.md#où-dpcc-cherche-lexe). Redémarrer ensuite Delphi. |
 | « Server selected; for now … answers, dpcc.LspServer.exe starts as soon as a source file is shown in the editor. » (Server choisi ; pour l'instant c'est … qui répond, dpcc.LspServer.exe démarre dès qu'un fichier source est affiché dans l'éditeur.) | Le serveur de langage n'a pas encore été demandé. | Afficher une unité dans l'éditeur. |
 | « … selected; for now … answers, the choice takes effect after restarting Delphi 12. » (… choisi ; pour l'instant c'est … qui répond, le choix s'applique après le redémarrage de Delphi 12.) | Delphi 12 : le mode n'a été choisi que pendant cette session. Tout changement y prend effet après le redémarrage. | Redémarrer Delphi 12. |
 | « Server selected; for now the built-in language server of dpcc answers, until dpcc stops this language server. » (Server choisi ; pour l'instant c'est le serveur de langage intégré de dpcc qui répond, jusqu'à ce que dpcc arrête ce serveur de langage.) | Delphi 13, juste après le passage de Plugin à Server : dpcc est en train d'échanger le serveur de langage. | Rien ; la phrase change d'elle-même. |
@@ -193,9 +193,9 @@ le registre, effectif après le redémarrage ; il n'y règle pas le champ de l'
 
 ## « Server » est grisé
 
-Sur la page dpcc figure sous le bouton « Not available: dpcc.LspServer.exe is not installed (select the component “LSP
-server” in the setup). » (non disponible : dpcc.LspServer.exe n'est pas installé ; choisir le composant « LSP server »
-dans l'installateur). Le plugin n'a trouvé l'EXE à aucun de ses [emplacements](lsp-server.md#où-dpcc-cherche-lexe).
+Sur la page dpcc figure sous le bouton « Not available: dpcc.LspServer.exe was not found (put the EXE from
+the ZIP next to the plugin or build it yourself). » (non disponible : dpcc.LspServer.exe est introuvable ; placer l'EXE du ZIP à côté du plugin ou
+la compiler soi-même). Le plugin n'a trouvé l'EXE à aucun de ses [emplacements](lsp-server.md#où-dpcc-cherche-lexe).
 Remède : placer l'EXE du ZIP à côté du plugin ou la compiler
 soi-même (voir [Installation](installation.md#serveur-lsp)). Rouvrir ensuite la page. Si Server
 était déjà choisi, il le reste, et c'est le serveur de langage intégré qui travaille (voir

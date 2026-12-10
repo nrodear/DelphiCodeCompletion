@@ -32,8 +32,9 @@ type
     /// 32-Bit-EXE); bei gleicher Zeit der frühere Ort; ohne Datei ''.</summary>
     [Test]
     procedure NewestCandidateWins;
-    /// <summary>Die Orte der EXE je Lage des Plugins, ausgeschrieben und in der Reihenfolge der Suche (Setup,
-    /// Entwicklungsbaum, neben dem Plugin; 32-Bit-Windows nur 32 Bit; ohne Plugin keine).</summary>
+    /// <summary>Die Orte der EXE je Lage des Plugins, ausgeschrieben und in der Reihenfolge der Suche
+    /// (Entwicklungsbaum, neben dem Plugin; im Aufbau des früheren Setups nur neben dem Plugin; 32-Bit-Windows nur
+    /// 32 Bit; ohne Plugin keine).</summary>
     [Test]
     procedure CandidatesAsRedirect;
     /// <summary>Mit echten Dateien: Locate liest die Änderungszeit und nimmt die neuere EXE.</summary>
@@ -482,17 +483,12 @@ const
      'D:\Baum\Output\Win32\Debug\Bin\' + cExe + '|' +
      'D:\Baum\Output\Win32\Release\Bin\' + cExe + '|' +
      'D:\Baum\Output\Win32\D12\Bpl\' + cExe),
-    // Setup, Delphi 13: server\win64 bzw. server\win32 unter dem Programmordner, zuletzt neben dem Plugin.
-    ('C:\Programme\dpcc\server\win32\' + cExe + '|' +
-     'C:\Programme\dpcc\bpl\d13\' + cExe,
-     'C:\Programme\dpcc\server\win64\' + cExe + '|' +
-     'C:\Programme\dpcc\server\win32\' + cExe + '|' +
+    // Aufbau des früheren Setups, Delphi 13: server\win64 bzw. server\win32 sucht dpcc nicht mehr ab, nur neben
+    // dem Plugin.
+    ('C:\Programme\dpcc\bpl\d13\' + cExe,
      'C:\Programme\dpcc\bpl\d13\' + cExe),
-    // Setup, Delphi 12.
-    ('C:\Programme\dpcc\server\win32\' + cExe + '|' +
-     'C:\Programme\dpcc\bpl\d12\' + cExe,
-     'C:\Programme\dpcc\server\win64\' + cExe + '|' +
-     'C:\Programme\dpcc\server\win32\' + cExe + '|' +
+    // Aufbau des früheren Setups, Delphi 12.
+    ('C:\Programme\dpcc\bpl\d12\' + cExe,
      'C:\Programme\dpcc\bpl\d12\' + cExe),
     // Irgendein Ordner (aus dem ZIP entpackt): nur neben dem Plugin.
     ('E:\Irgendwo\' + cExe,

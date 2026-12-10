@@ -108,7 +108,7 @@ Alle Sätze stehen unter [Einstellungen](settings.md#betriebsart).
 
 | Satz bzw. Zeichen | Ursache | Abhilfe |
 |---|---|---|
-| „Server gewählt; dpcc.LspServer.exe wurde nicht gefunden, deshalb antwortet der eingebaute Sprachserver von dpcc.“ In `dpcc.log`: „Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (im Setup die Komponente „LSP-Server“ wählen); es arbeitet der eingebaute Sprachserver von dpcc“. | Die EXE fehlt. dpcc bleibt benutzbar: Es arbeitet der eingebaute Sprachserver, die Fenster sind dieselben. | Die EXE aus dem ZIP neben das Plugin legen oder selbst bauen (siehe [Installation](installation.md#lsp-server)); alle [Orte](lsp-server.md#wo-dpcc-die-exe-sucht). Danach Delphi neu starten. |
+| „Server gewählt; dpcc.LspServer.exe wurde nicht gefunden, deshalb antwortet der eingebaute Sprachserver von dpcc.“ In `dpcc.log`: „Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (die EXE aus dem ZIP neben das Plugin legen oder selbst bauen); es arbeitet der eingebaute Sprachserver von dpcc“. | Die EXE fehlt. dpcc bleibt benutzbar: Es arbeitet der eingebaute Sprachserver, die Fenster sind dieselben. | Die EXE aus dem ZIP neben das Plugin legen oder selbst bauen (siehe [Installation](installation.md#lsp-server)); alle [Orte](lsp-server.md#wo-dpcc-die-exe-sucht). Danach Delphi neu starten. |
 | „Server gewählt; es antwortet noch …, dpcc.LspServer.exe startet, sobald eine Quelltextdatei im Editor angezeigt wird.“ | Der Sprachserver ist noch nicht angefordert. | Eine Unit im Editor anzeigen. |
 | „… gewählt; es antwortet noch …, die Wahl gilt nach dem Neustart von Delphi 12.“ | Delphi 12: Die Betriebsart wurde erst in dieser Sitzung gewählt. Jeder Wechsel gilt dort nach dem Neustart. | Delphi 12 neu starten. |
 | „Server gewählt; es antwortet noch der eingebaute Sprachserver von dpcc, bis dpcc diesen Sprachserver beendet.“ | Delphi 13, gleich nach dem Wechsel von Plugin auf Server: dpcc tauscht gerade den Sprachserver. | Nichts; der Satz ändert sich von selbst. |
@@ -179,8 +179,8 @@ Registry, wirksam nach dem Neustart; das Feld der IDE setzt es dort nicht).
 
 ## „Server“ ist grau
 
-Auf der Seite dpcc steht unter dem Feld „Nicht wählbar: dpcc.LspServer.exe ist nicht installiert (im Setup die
-Komponente „LSP-Server“ wählen).“ Das Plugin hat die EXE an keinem seiner [Orte](lsp-server.md#wo-dpcc-die-exe-sucht)
+Auf der Seite dpcc steht unter dem Feld „Nicht wählbar: dpcc.LspServer.exe wurde nicht gefunden (die EXE aus
+dem ZIP neben das Plugin legen oder selbst bauen).“ Das Plugin hat die EXE an keinem seiner [Orte](lsp-server.md#wo-dpcc-die-exe-sucht)
 gefunden. Abhilfe: die EXE aus dem ZIP neben das Plugin legen oder sie
 selbst bauen (siehe [Installation](installation.md#lsp-server)). Danach die Seite neu öffnen.
 War Server schon gewählt, bleibt es gewählt, und es arbeitet der eingebaute Sprachserver (siehe

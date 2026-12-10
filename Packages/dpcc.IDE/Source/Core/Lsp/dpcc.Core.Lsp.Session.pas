@@ -65,6 +65,8 @@ type
   public const
     /// <summary>Argumente vorbelegen (K2): Platzhaltertext für die Klammer eines Aufrufs.</summary>
     cCallArgumentsMethod = 'dpcc/callArguments';
+    /// <summary>Lokale Variable aus Zuweisung deklarieren (zu „Anweisung vervollständigen“).</summary>
+    cDeclareLocalMethod = 'dpcc/declareLocal';
   public
     /// <summary>dpcc/expressionCompletion (#538): Vorschläge für AExpression im Gültigkeitsbereich der Zeile
     /// ALine (0-basiert) von AFileName, Schreibmarke ACharacter im Ausdruck. Ohne Abgleich; gehört dem Aufrufer.
@@ -77,6 +79,10 @@ type
     /// Ohne Abgleich: Sync vorher. Threadsicher wie Completion; gehört dem Aufrufer.</summary>
     function CallArguments(const AFileName: string; ALine, ACharacter: Integer; AData: TJSONValue;
       ATimeoutMs: Cardinal): TJSONValue;
+    /// <summary>dpcc/declareLocal: Deklaration "Name: Typ;" für die Zuweisung in Zeile ALine (0-basiert) von
+    /// AFileName, Antwort {"name", "type", "edits"} bzw. null. Ohne Abgleich: Sync vorher. Threadsicher wie
+    /// Completion; gehört dem Aufrufer.</summary>
+    function DeclareLocal(const AFileName: string; ALine, ACharacter: Integer; ATimeoutMs: Cardinal): TJSONValue;
     /// <summary>dpcc/accessChains (#865): Zugriffsketten der Anweisungen in ALine (0-basiert) von AFileName für
     /// einen Prozess mit APointerSize. Ohne Abgleich: Sync vorher im Hauptthread. Found = False ohne Antwort.
     /// </summary>
@@ -147,6 +153,12 @@ begin
   mParams := PositionParams(AFileName, ALine, ACharacter);
   mParams.AddPair('data', AData);
   Result := FClient.Request(cCallArgumentsMethod, mParams, ATimeoutMs);
+end;
+
+function TLspSession.DeclareLocal(const AFileName: string; ALine, ACharacter: Integer;
+  ATimeoutMs: Cardinal): TJSONValue;
+begin
+  Result := FClient.Request(cDeclareLocalMethod, PositionParams(AFileName, ALine, ACharacter), ATimeoutMs);
 end;
 
 function TLspSession.Impact(const AFileName: string; ALine, ACharacter, ADepth: Integer): TDpccImpact;

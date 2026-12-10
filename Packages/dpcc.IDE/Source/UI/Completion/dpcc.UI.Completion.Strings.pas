@@ -23,7 +23,9 @@ type
     // Gestufte Liste (K5): Fußzeile der üblichen Liste bzw. der Stufe mit allen Einträgen.
     LevelMoreKeys, LevelAllKeys,
     // Kettenvorschläge zum erwarteten Typ (K7): Marke am Eintrag und Überschrift der Gruppe.
-    TagChain, ChainGroup);
+    TagChain, ChainGroup,
+    // Art-Filter in der offenen Liste (AF): Namen der Gruppen und Zeile der Fußzeile.
+    KindGroupMethods, KindGroupProperties, KindGroupVariables, KindGroupTypes, KindFilterFooter);
 
   TDpccCompletionStrings = class
   public
@@ -99,7 +101,12 @@ const
      'Strg+Leertaste: mehr zeigen',
      'Alle Einträge · Strg+Leertaste: weniger',
      'Kette',
-     'Ketten zu %s'),
+     'Ketten zu %s',
+     'Methoden',
+     'Eigenschaften',
+     'Felder, Variablen, Konstanten',
+     'Typen',
+     '%s (%d) · Strg+→ weiter'),
     ('Enter to accept · Esc to close',
      '%d of %d',
      'No matches for “%s”',
@@ -159,7 +166,12 @@ const
      'Ctrl+Space: show more',
      'All entries · Ctrl+Space: fewer',
      'chain',
-     'Chains to %s'));
+     'Chains to %s',
+     'Methods',
+     'Properties',
+     'Fields, variables, constants',
+     'Types',
+     '%s (%d) · Ctrl+→ next'));
 
 { TDpccCompletionStrings }
 

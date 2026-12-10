@@ -13,7 +13,8 @@
 // samt Hint; seit dem Nachhelfen im Abschnitt IDE „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ samt Hint;
 // seit T6 im Abschnitt Beim Übernehmen die Ausschlussliste samt Hint;
 // seit K5 im Abschnitt Vervollständigung „Weiteres Strg+Leertaste zeigt mehr“ samt Hint;
-// seit K7 darunter „Ketten zum erwarteten Typ vorschlagen“ samt Hint.
+// seit K7 darunter „Ketten zum erwarteten Typ vorschlagen“ samt Hint;
+// seit AF dahinter „Liste nach Art filtern (Strg+→ / Strg+←)“ samt Hint.
 // Texte der Reiter, des Baums, der Suche, des Filters, der
 // Geändert-Markierung, der experimentellen Funktionen, der Favoritenliste und der fest verdrahteten Optionen sind
 // entfallen.
@@ -66,7 +67,9 @@ type
     // Vervollständigung (K5): gestufte Liste (nur Plugin), mit Hint.
     SettingsListLevels, SettingsListLevelsHint,
     // K7: Kettenvorschläge zum erwarteten Typ.
-    SettingsChainProposals, SettingsChainProposalsHint);
+    SettingsChainProposals, SettingsChainProposalsHint,
+    // AF: Art-Filter in der offenen Liste (nur Plugin), mit Hint.
+    SettingsKindFilter, SettingsKindFilterHint);
 
   TDpccSettingsStrings = class
   public
@@ -138,7 +141,8 @@ const
      'selbst startet. Der Index liegt damit außerhalb der IDE, und ein Absturz des Servers reißt die IDE nicht ' +
      'mit. Für die IDE gilt dasselbe wie bei Plugin. Zwischen Plugin und Server wechselt Delphi 13 mit OK sofort; ' +
      'in Delphi 12 gilt jeder Wechsel nach dem Neustart.',
-     'Nicht wählbar: dpcc.LspServer.exe ist nicht installiert (im Setup die Komponente „LSP-Server“ wählen).',
+     'Nicht wählbar: dpcc.LspServer.exe wurde nicht gefunden (die EXE aus dem ZIP neben das Plugin legen oder ' +
+     'selbst bauen).',
      'Programm: %s',
      'Nach dem Punkt automatisch öffnen',
      'Aus: Nach „.“ öffnet die Liste nicht von selbst; Strg+Leertaste öffnet sie weiter. Wirkt nach OK ohne ' +
@@ -181,7 +185,13 @@ const
      'Ketten zum erwarteten Typ vorschlagen',
      'Auf der Stufe „mehr“ auch Ketten wie Customer.Address.City, deren Ergebnis zum erwarteten Typ passt (nach ' +
      '„:=“, als Argument): höchstens zwei Punkte, eigene Gruppe hinter den passenden Einträgen, Marke „Kette“. ' +
-     'Liegt als completion.chainProposals in settings.json; der Server liest denselben Wert.'),
+     'Liegt als completion.chainProposals in settings.json; der Server liest denselben Wert.',
+     'Liste nach Art filtern (Strg+→ / Strg+←)',
+     'In der offenen Liste schaltet Strg+→ reihum auf Methoden, Eigenschaften, Felder/Variablen/Konstanten, Typen ' +
+     'und wieder auf alle Einträge; Strg+← oder Strg+Umschalt+→ geht rückwärts. Gruppen ohne Treffer werden ' +
+     'übersprungen; Schlüsselwörter, Vorlagen und Anlege-Einträge stehen nur unter „Alle“. Die Fußzeile nennt den ' +
+     'aktiven Filter; beim Schließen gilt wieder „Alle“. Aus: Die Tasten gehören dem Editor. Wirkt nach OK ohne ' +
+     'Neustart.'),
     ('Mode',
      'Completion',
      'When accepting',
@@ -237,7 +247,8 @@ const
      'dpcc starts itself. The index is kept outside the IDE, and a crash of the server does not take the IDE down. ' +
      'For the IDE the same applies as for Plugin. Delphi 13 switches between Plugin and Server on OK at once; in ' +
      'Delphi 12 every change of mode takes effect after a restart.',
-     'Not available: dpcc.LspServer.exe is not installed (select the component “LSP server” in the setup).',
+     'Not available: dpcc.LspServer.exe was not found (put the EXE from the ZIP next to the plugin or build it ' +
+     'yourself).',
      'Program: %s',
      'Open automatically after the dot',
      'Off: the list does not open by itself after “.”; Ctrl+Space still opens it. Takes effect after OK without a ' +
@@ -281,7 +292,12 @@ const
      'Suggest chains for the expected type',
      'At the "more" level, also chains like Customer.Address.City whose result fits the expected type (after ":=", ' +
      'as an argument): at most two dots, a group of their own after the fitting entries, tagged "chain". Stored ' +
-     'as completion.chainProposals in settings.json; the server reads the same value.'));
+     'as completion.chainProposals in settings.json; the server reads the same value.',
+     'Filter the list by kind (Ctrl+→ / Ctrl+←)',
+     'In the open list, Ctrl+→ cycles through methods, properties, fields/variables/constants, types and back to all ' +
+     'entries; Ctrl+← or Ctrl+Shift+→ goes backwards. Groups without matches are skipped; keywords, templates and ' +
+     'entries that create code appear under "All" only. The footer names the active filter; closing the list ' +
+     'returns to "All". Off: the keys belong to the editor. Takes effect after OK without a restart.'));
 
 { TDpccSettingsStrings }
 

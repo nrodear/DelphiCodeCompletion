@@ -566,11 +566,20 @@ end;
 
 procedure TDpccCompletionKeys.StatementKey(const Context: IOTAKeyContext; KeyCode: TShortcut;
   var BindingResult: TKeyBindingResult);
+var
+  mSession: TLspSession;
 begin
   BindingResult := krUnhandled;
   try
+    // Laufende Sitzung für die Deklaration einer lokalen Variable; startet keinen Server.
+    mSession := nil;
+    if ManagerInstance <> nil then
+    begin
+      mSession := ManagerInstance.RunningSession;
+    end;
     // Außerhalb von Plugin und Server, ohne Schalter oder in anderen Dateien bleibt die Taste bei der IDE.
-    if (Context <> nil) and (Context.EditBuffer <> nil) and TDpccStatementCommand.Run(Context.EditBuffer.TopView) then
+    if (Context <> nil) and (Context.EditBuffer <> nil) and TDpccStatementCommand.Run(Context.EditBuffer.TopView,
+      mSession) then
     begin
       BindingResult := krHandled;
     end;
@@ -998,6 +1007,8 @@ begin
   Start('SaveNotifier', StartSaveNotifier);
   // Fenster von Help Insight der IDE zur Laufzeit verbergen (HI1); der Rückruf liest den Hauptschalter selbst.
   Start('HelpInsightHide', TDpccHelpInsightHide.Start);
+  // Schalter DeclareLocal auch für den Eintrag „var Name: Typ anlegen“ der Liste.
+  Start('DeclareLocal', TDpccStatementCommand.Start);
   // Ausgang für den Hauptschalter (#407): Stand beim Anmelden, nach der wirksamen Betriebsart.
   MasterSwitch.Reset(TDpccIdeSettings.EffectiveEnabled);
   TDpccIdeSettings.OnChanged := SettingsChanged;
@@ -1036,6 +1047,7 @@ begin
     mTeardown.Step('MainThread', TDpccMainThread.Stop);
     // Ereignis-Hook für Help Insight (HI1) lösen: Danach ruft Windows keinen Code dieser BPL mehr.
     mTeardown.Step('HelpInsightHide', TDpccHelpInsightHide.Stop);
+    mTeardown.Step('DeclareLocal', TDpccStatementCommand.Stop);
     TDpccGuard.OnWarning := nil;
     TDpccGuard.OnTripped := nil;
     TDpccGuard.OnFailure := nil;

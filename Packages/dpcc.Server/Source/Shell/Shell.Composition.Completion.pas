@@ -19,7 +19,8 @@ uses
   dpcc.Common.Lsp.Completion,
   dpcc.Common.Lsp.Completion.Hooks,
   dpcc.Common.Lsp.ExpressionCompletion,
-  dpcc.Common.Lsp.CallArguments;
+  dpcc.Common.Lsp.CallArguments,
+  dpcc.Common.Lsp.DeclareLocal;
 
 type
   TShellCompletionRefactoringFunc = reference to function(const AUri: string): TRefactoringSettings;
@@ -60,6 +61,7 @@ type
     FCompletion: TLspCompletion;
     FExpressionCompletion: TLspExpressionCompletion;
     FCallArguments: TLspCallArguments;
+    FDeclareLocal: TLspDeclareLocal;
     function MatchingFor(const AUri: string): TCompletionMatching;
     function PostfixOptionsFor(const AUri: string): TPostfixOptions;
     procedure WireCallbacks;
@@ -89,6 +91,7 @@ begin
   FExpressionCompletion := TLspExpressionCompletion.Create(FServices.Documents, FCompletion);
   // Argumente vorbelegen (K2): Platzhaltertext für die Klammer eines gewählten Eintrags.
   FCallArguments := TLspCallArguments.Create(FServices.Documents, FServices.Index, FServices.EnsureUnit, FCompletion);
+  FDeclareLocal := TLspDeclareLocal.Create(FServices.Documents, FServices.Index, FServices.EnsureUnit, FCompletion);
 end;
 
 procedure TShellCompletion.WireCallbacks;
@@ -109,6 +112,7 @@ end;
 
 destructor TShellCompletion.Destroy;
 begin
+  FreeAndNil(FDeclareLocal);
   FreeAndNil(FCallArguments);
   FreeAndNil(FExpressionCompletion);
   FreeAndNil(FCompletion);
@@ -120,6 +124,7 @@ begin
   FCompletion.Attach(ADispatcher);
   FExpressionCompletion.Attach(ADispatcher);
   FCallArguments.Attach(ADispatcher);
+  FDeclareLocal.Attach(ADispatcher);
 end;
 
 function TShellCompletion.MatchingFor(const AUri: string): TCompletionMatching;

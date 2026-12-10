@@ -143,13 +143,13 @@ dans l’IDE les valeurs d’avant dpcc).
 
 ### Si l’EXE manque ou ne correspond pas
 
-- **L’EXE manque :** « Server » est grisé sur la page avec la remarque « Not available: dpcc.LspServer.exe is not
-  installed (select the component “LSP server” in the setup). » (non disponible : dpcc.LspServer.exe n’est pas
-  installé ; choisir le composant « LSP server » dans l’installateur). Si Server est déjà choisi, il le reste, et
+- **L’EXE manque :** « Server » est grisé sur la page avec la remarque « Not available: dpcc.LspServer.exe was not
+  found (put the EXE from the ZIP next to the plugin or build it yourself). » (non disponible : dpcc.LspServer.exe est
+  introuvable ; placer l’EXE du ZIP à côté du plugin ou la compiler soi-même). Si Server est déjà choisi, il le reste, et
   c’est le serveur de langage intégré de dpcc qui travaille ; dpcc reste donc utilisable. La phrase le dit (« Server
   selected; dpcc.LspServer.exe was not found, so the built-in language server of dpcc answers. » (Server choisi ;
   dpcc.LspServer.exe est introuvable, c’est donc le serveur de langage intégré de dpcc qui répond)), le journal aussi
-  (« Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (im Setup die Komponente „LSP-Server“ wählen); es
+  (« Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (die EXE aus dem ZIP neben das Plugin legen oder selbst bauen); es
   arbeitet der eingebaute Sprachserver von dpcc »). Remède : placer l’EXE du ZIP à côté du
   plugin ou la compiler soi-même (voir [Installation](installation.md#serveur-lsp)).
 - **La version ne correspond pas à celle du plugin :** une ligne figure dans `dpcc.log` et dans l’onglet **dpcc**
@@ -180,7 +180,7 @@ allemand :
 |---|---|
 | `Sprachserver von dpcc: startet bei Bedarf (Betriebsart Server, dpcc.LspServer.exe als eigener Prozess); die Umleitung von DelphiLSP gibt es nicht mehr` | À l’enregistrement du plugin : quel serveur de langage dpcc lance dans cette session. Variantes : `… (Betriebsart Plugin, eingebaut); …`, `… (Betriebsart Server, eingebaut, weil dpcc.LspServer.exe nicht gefunden wurde); …` ; dans le mode Off `Sprachserver von dpcc: startet nicht (Betriebsart Aus); die Umleitung von DelphiLSP gibt es nicht mehr`. |
 | `Sprachserver: dpcc.LspServer.exe gestartet (PID n), Ablage %LOCALAPPDATA%\dpcc.LspServer; Warnungen und Fehler des Servers stehen in seinem eigenen Protokoll unter %LOCALAPPDATA%\dpcc.LspServer\Logs\LspServer` | Le serveur tourne comme processus séparé avec le numéro de processus n. Dans le mode Plugin : `Sprachserver: eingebaut gestartet`. |
-| `Sprachserver: eingebaut gestartet, weil dpcc.LspServer.exe nicht gefunden wurde` | Server est choisi, l’EXE manque ; c’est le serveur de langage intégré qui travaille. En plus `Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (im Setup die Komponente „LSP-Server“ wählen); es arbeitet der eingebaute Sprachserver von dpcc`. |
+| `Sprachserver: eingebaut gestartet, weil dpcc.LspServer.exe nicht gefunden wurde` | Server est choisi, l’EXE manque ; c’est le serveur de langage intégré qui travaille. En plus `Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (die EXE aus dem ZIP neben das Plugin legen oder selbst bauen); es arbeitet der eingebaute Sprachserver von dpcc`. |
 | `Sprachserver: dpcc.LspServer.exe hat Version x, das Plugin y; er arbeitet trotzdem. Plugin und Server aus demselben Stand installieren.` | La version de l’EXE ne correspond pas à celle du plugin ; la même ligne figure dans l’onglet **dpcc**. Variante : `Sprachserver: dpcc.LspServer.exe nennt keine Version; das Plugin hat y; …`. |
 | `Sprachserver: dpcc.LspServer.exe wird beendet (Betriebsart Aus)` | Lors du passage à Off, dpcc arrête le serveur en cours. |
 | `Frühstart: Start des Sprachservers angestoßen (Datei .pas im Editor angezeigt, Betriebsart Server)` | Modes Plugin et Server : dès que l’éditeur affiche un fichier source pris en charge par dpcc (`.pas`, `.dpr`, `.dpk`, `.inc`), dpcc lance le démarrage de son serveur de langage, en arrière-plan et sans que l’IDE attende. Pas au chargement du plugin tant qu’aucun fichier n’est affiché, ni dans le mode Off. |

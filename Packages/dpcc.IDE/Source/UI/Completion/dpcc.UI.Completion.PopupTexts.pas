@@ -8,7 +8,8 @@ interface
 
 uses
   dpcc.Core.Completion.Contract,
-  dpcc.Core.Completion.Presentation;
+  dpcc.Core.Completion.Presentation,
+  dpcc.Core.Completion.KindFilter;
 
 type
   /// <summary>Was die Fußzeile über die gezeigte Liste wissen muss.</summary>
@@ -29,6 +30,8 @@ type
     Levels: Boolean;
     /// <summary>Stufe der gezeigten Liste (K5).</summary>
     Level: TDpccListLevel;
+    /// <summary>Gezeigte Gruppe des Art-Filters (AF); All ohne Filter.</summary>
+    KindGroup: TDpccKindGroup;
   end;
 
   /// <summary>Linker und rechter Text der Fußzeile.</summary>
@@ -82,6 +85,11 @@ type
     /// <summary>Tastenzeile der Fußzeile ohne Ziel (K5): mit ALevels die Stufe ALevel („Strg+Leertaste: mehr
     /// zeigen“ bzw. „Alle Einträge · Strg+Leertaste: weniger“), sonst die üblichen Tasten.</summary>
     class function LevelKeysText(ALevels: Boolean; ALevel: TDpccListLevel): string; static;
+    /// <summary>Name einer Gruppe des Art-Filters (AF); '' für All.</summary>
+    class function KindGroupText(AGroup: TDpccKindGroup): string; static;
+    /// <summary>Zeile des aktiven Art-Filters (AF): Gruppe, Zahl der gezeigten Einträge, Taste weiter („Methoden (12)
+    /// · Strg+→ weiter“); '' ohne Filter.</summary>
+    class function KindFilterText(const AList: TDpccCompletionList): string; static;
   end;
 
 implementation
@@ -375,6 +383,32 @@ begin
   end;
 end;
 
+class function TDpccCompletionTexts.KindGroupText(AGroup: TDpccKindGroup): string;
+begin
+  case AGroup of
+    TDpccKindGroup.Methods:
+      Result := TDpccCompletionStrings.Text(TDpccCompletionTextId.KindGroupMethods);
+    TDpccKindGroup.Properties:
+      Result := TDpccCompletionStrings.Text(TDpccCompletionTextId.KindGroupProperties);
+    TDpccKindGroup.Variables:
+      Result := TDpccCompletionStrings.Text(TDpccCompletionTextId.KindGroupVariables);
+    TDpccKindGroup.Types:
+      Result := TDpccCompletionStrings.Text(TDpccCompletionTextId.KindGroupTypes);
+  else
+    Result := '';
+  end;
+end;
+
+class function TDpccCompletionTexts.KindFilterText(const AList: TDpccCompletionList): string;
+begin
+  Result := '';
+  if AList.KindGroup <> TDpccKindGroup.All then
+  begin
+    Result := TDpccCompletionStrings.Fmt(TDpccCompletionTextId.KindFilterFooter, [KindGroupText(AList.KindGroup),
+      TDpccRanking.ItemCount(AList.Order)]);
+  end;
+end;
+
 class function TDpccCompletionTexts.FooterLeftText(const AList: TDpccCompletionList): string;
 begin
   // Hinweis zu den Favoriten (#458) hat Vorrang.
@@ -448,6 +482,11 @@ begin
   if TDpccCompletionSets.Active(AList.Items) then
   begin
     Result.Left := TDpccCompletionStrings.Text(TDpccCompletionTextId.SetFooterKeys);
+  end
+  else if (AList.Notice = '') and (AList.KindGroup <> TDpccKindGroup.All) then
+  begin
+    // Art-Filter (AF): Gruppe, Zahl ihrer Einträge und die Taste weiter; ein Hinweis (#458) hat Vorrang.
+    Result.Left := KindFilterText(AList);
   end
   else if TDpccItemPresentation.Guarding(AList.Items) then
   begin

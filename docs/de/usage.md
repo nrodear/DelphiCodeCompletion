@@ -204,6 +204,8 @@ Anfang oft über tausend Einträge und bräuchte spürbar Rechenzeit.
 | Rücktaste | Filter lockern; ist das Wort kürzer als bei der Anfrage, fragt dpcc neu |
 | „(“, „;“, „.“ | übernehmen, wenn der gewählte Eintrag eindeutig trifft; das Zeichen bleibt stehen (Commit-Zeichen, abschaltbar) |
 | Strg+D | gewählten Eintrag als Favorit anheften oder lösen |
+| Strg+→ | Liste nach Art filtern: Methoden, Eigenschaften, Felder/Variablen/Konstanten, Typen, wieder alle |
+| Strg+← oder Strg+Umschalt+→ | Art-Filter rückwärts |
 | Leertaste | nur im Mengenmodus: Wert anhaken oder abhaken |
 
 Die Liste schließt auch, wenn der Cursor das Wort oder die Zeile verlässt, der Editor den Fokus verliert, die IDE
@@ -512,6 +514,9 @@ Herkunft zeigt der Eintrag wie beim SQL aus der Formulardatei.
   `SQL.Clear`, `CommandText`, `Open('…')` ohne `Q.` zählen als Zuweisung an `Q`. Es zählt das innerste `with`.
   Nennt es mehrere Ziele (`with Q, Q2 do`) oder ist sein Ziel kein Name (`with TFDQuery(X) do`), zeigt dpcc nichts;
   eine Zuweisung in einem solchen `with` oder in einem inneren `with` mit anderem Ziel macht den SQL-Text unbekannt.
+  Steht vor dem Aufruf ein Punkt, auch am Ende der Zeile davor und über Kommentare hinweg (`X := qryB. // Feld` und
+  darunter `FieldByName('`, ebenso `{ … }` und `(* … *)`), gehört der Aufruf zu dieser Kette und nicht zum Ziel des
+  `with`; dpcc zeigt dann keine Namen von `Q`.
 
 Ohne Formulardatei mit der Datenmenge und ohne SQL im Quelltext gibt es keine Namen. Für Datenmengen anderer
 Datenmodule (`DM.qryOrders`) sucht dpcc die globale Variable im Index und liest die Formulardatei ihrer Unit.
@@ -776,6 +781,28 @@ Die Fußzeile zeigt „Leertaste wählen · Enter einfügen · Esc verwerfen“ 
 
 Dieselbe Liste dient für „Interface implementieren“: fehlende Methoden, alle angehakt; Enter fügt die angehakten ein.
 
+## Nach Art filtern
+
+Strg+→ in der offenen Liste zeigt nur noch eine Art von Einträgen; jedes weitere Strg+→ geht reihum weiter:
+Alle → Methoden → Eigenschaften → Felder, Variablen, Konstanten → Typen → Alle. Strg+← oder Strg+Umschalt+→ geht
+rückwärts.
+
+- Methoden sind function, procedure, constructor und destructor; Eigenschaften auch Ereignisse; zu Feldern,
+  Variablen und Konstanten zählen auch Parameter und Werte einer Aufzählung; Typen sind type, Klassen, Interfaces,
+  Records, Aufzählungen und Attribute.
+- Schlüsselwörter, Vorlagen, Postfix-Vorlagen und Einträge, die Code anlegen („Neue Methode …“, Deklarationen eines
+  unbekannten Namens), stehen nur unter „Alle“.
+- Eine Gruppe ohne Treffer wird übersprungen. Hat keine Gruppe Treffer, bleibt die Liste, wie sie ist.
+- Die Fußzeile nennt den aktiven Filter, etwa „Methoden (12) · Strg+→ weiter“. Ohne Filter bleibt sie wie bisher.
+- Die Auswahl springt auf den ersten Eintrag der Gruppe.
+- Weitertippen filtert wie gewohnt innerhalb der Gruppe. Passt kein Eintrag der Gruppe zum Getippten, zeigt die Liste
+  alle Treffer; passt wieder einer (etwa nach der Rücktaste), gilt der Filter wieder.
+- Ein weiteres Strg+Leertaste (mehr zeigen) behält den Filter.
+- Beim Schließen der Liste gilt wieder „Alle“. Ist die Liste zu, gehören die Tasten dem Editor.
+- Im Mengenmodus und bei „Interface implementieren“ wirken die Tasten nicht.
+- Abschaltbar mit „Liste nach Art filtern“ auf der Optionsseite (siehe [Einstellungen](settings.md)); dann gehören
+  Strg+→ und Strg+← auch bei offener Liste dem Editor.
+
 ## Favoriten
 
 Strg+D in der offenen Liste heftet den gewählten Eintrag an oder löst ihn. Das ist fest eingeschaltet (siehe
@@ -818,6 +845,7 @@ Schreibmarke dorthin, wo es weitergeht. Alle Änderungen sind ein Rückgängig-S
 | `begin`, `case X of` ohne `end` | eingerückte Zeile, `end;` |
 | `try` ohne Abschluss | eingerückte Zeile, `finally`, `end;` |
 | `repeat` ohne Abschluss | eingerückte Zeile, `until ;` |
+| `Wert := 5` (Name noch unbekannt) | `Wert := 5;` und dazu `Wert: Integer;` im var-Abschnitt der Routine |
 
 - Vor `else` kommt kein `;` (der Block endet dann mit `end`), ebenso nicht nach `begin`, `then`, `do`, `of`, `try`,
   `repeat` und nicht im Klassenkopf oder nach `private`/`public`. Steht unter einem Kopf schon ein eingerückter Rumpf,
@@ -829,6 +857,32 @@ Schreibmarke dorthin, wo es weitergeht. Alle Änderungen sind ein Rückgängig-S
   Methoden, Ausdrücke mit `if`, `asm`.
 - Gilt in den Betriebsarten Plugin und Server. Abschaltbar mit „Befehl ‚Anweisung vervollständigen‘ (Alt+Eingabe)“
   (siehe [Einstellungen](settings.md#vervollständigung)).
+
+### Lokale Variable aus Zuweisung deklarieren
+
+Steht die Schreibmarke in einer Zeile `Name := Ausdruck;` einer Routine und ist `Name` dort noch unbekannt, legt
+Alt+Eingabe zusätzlich `Name: Typ;` im var-Abschnitt der Routine an, im selben Rückgängig-Schritt. Der Typ ist der
+der rechten Seite: `5` → `Integer`, `1.5` → `Double`, `'Text'` → `string`, `'a'` → `Char`, `True` → `Boolean`,
+`TKunde.Create` → `TKunde`, ein Funktionsaufruf → sein Ergebnistyp, `DS.FieldByName('X').AsString` → `string`.
+
+Mit Strg+Leertaste am Ende einer solchen Zeile oder direkt hinter dem unbekannten Namen vor `:=` steht ganz oben der
+Eintrag „var Wert: Integer anlegen“; er fügt nur die Deklaration ein, die Zeile bleibt, wie sie ist. Gleich in den
+Betriebsarten Plugin und Server.
+
+- Die Deklaration kommt ans Ende des var-Abschnitts der Routine, eingerückt wie dessen erste Zeile. Ohne
+  var-Abschnitt entsteht einer vor `begin` (`var` in der Einrückung von `begin`, die Deklaration eine Stufe tiefer).
+  Nie als Inline-Variable.
+- Generische Typen nur so, wie sie im Quelltext stehen (`TList<TKunde>.Create` → `TList<TKunde>`) oder wenn alle
+  Teile an der Stelle bekannt sind; Arrays und andere Typbeschreibungen nicht.
+- Liegt der Typ in einer Unit, die noch nicht in `uses` steht, gibt es die Deklaration nur zusammen mit dem
+  uses-Eintrag wie bei „+ Unit“: mit „Unit automatisch in uses eintragen“ und nicht ausgeschlossener Unit.
+- Nichts geschieht, wenn der Typ nicht sicher bekannt ist (auch bei `nil` und `[]`), der Name schon etwas bezeichnet
+  (Variable, Parameter, Feld, Property, Routine, Typ, Unit; auch bei Klassen mit unbekanntem Vorfahren), bei
+  `Result` und `Self`, außerhalb einer Routine (Hauptprogramm, initialization), in `with` und in anonymen Methoden,
+  wenn die rechte Seite in der nächsten Zeile weitergeht oder hinter der Anweisung noch Code steht, und solange der
+  Index lädt.
+- Abschaltbar nur über die Registry: DWORD `DeclareLocal` unter `HKCU\Software\dpcc\IdePlugin`, 0 = aus (siehe
+  [Einstellungen](settings.md#ablage)). Wirkt ab dem nächsten Tastendruck bzw. der nächsten Liste.
 
 ## Parameterhilfe
 

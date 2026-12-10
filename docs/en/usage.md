@@ -204,6 +204,8 @@ would often have more than a thousand entries for a short start and take noticea
 | Backspace | loosen the filter; if the word is shorter than at the time of the request, dpcc asks again |
 | “(”, “;”, “.” | accept if the selected entry is an unambiguous match; the character stays (commit characters, can be switched off) |
 | Ctrl+D | pin or unpin the selected entry as a favorite |
+| Ctrl+→ | filter the list by kind: methods, properties, fields/variables/constants, types, all again |
+| Ctrl+← or Ctrl+Shift+→ | kind filter backwards |
 | Space | only in set mode: check or uncheck a value |
 
 The list also closes when the cursor leaves the word or the line, the editor loses focus, the IDE becomes inactive,
@@ -507,7 +509,10 @@ names too. The entry shows the origin as it does for SQL from the form file.
   `Fields.FieldByName`, `Params.ParamByName`, `FindField`, `FindParam`) applies to `Q`, and `SQL.Text := …`,
   `SQL.Add`, `SQL.Clear`, `CommandText`, `Open('…')` without `Q.` count as assignments to `Q`. The innermost `with`
   counts. If it names several targets (`with Q, Q2 do`) or its target is not a name (`with TFDQuery(X) do`), dpcc
-  shows nothing; an assignment in such a `with` or in an inner `with` with another target makes the SQL text unknown.
+  shows nothing; an assignment in such a `with` or in an inner `with` with another target makes the SQL text unknown. If
+  a dot precedes the call, also at the end of the previous line and across comments (`X := qryB. // field` and below it
+  `FieldByName('`, likewise `{ … }` and `(* … *)`), the call belongs to that chain and not to the target of the `with`;
+  dpcc then shows no names of `Q`.
 
 Without a form file containing the dataset and without SQL in the source code there are no names. For datasets of
 other data modules (`DM.qryOrders`), dpcc looks up the global variable in the index and reads the form file of its
@@ -771,6 +776,27 @@ The footer shows “Space selects · Enter inserts · Esc discards” and the nu
 
 The same list is used for “Implement interface”: missing methods, all checked; Enter inserts the checked ones.
 
+## Filter by kind
+
+Ctrl+→ in the open list shows only one kind of entries; each further Ctrl+→ moves on in a cycle:
+All → Methods → Properties → Fields, variables, constants → Types → All. Ctrl+← or Ctrl+Shift+→ goes backwards.
+
+- Methods are functions, procedures, constructors and destructors; properties include events; fields, variables and
+  constants include parameters and enumeration values; types are types, classes, interfaces, records, enumerations
+  and attributes.
+- Keywords, templates, postfix templates and entries that create code (“New method …”, declarations of an unknown
+  name) appear under “All” only.
+- A group without matches is skipped. If no group has matches, the list stays as it is.
+- The footer names the active filter, for example “Methods (12) · Ctrl+→ next”. Without a filter it stays as before.
+- The selection jumps to the first entry of the group.
+- Typing filters within the group as usual. If no entry of the group matches what you typed, the list shows all
+  matches; once one matches again (for example after Backspace), the filter applies again.
+- Pressing Ctrl+Space again (show more) keeps the filter.
+- Closing the list returns to “All”. While the list is closed, the keys belong to the editor.
+- In set mode and in “Implement interface” the keys have no effect.
+- Can be turned off with “Filter the list by kind” on the options page (see [Settings](settings.md)); then Ctrl+→ and
+  Ctrl+← belong to the editor even while the list is open.
+
 ## Favorites
 
 Ctrl+D in the open list pins or unpins the selected entry. This is always on (see
@@ -813,6 +839,7 @@ on. All changes are one undo step.
 | `begin`, `case X of` without `end` | indented line, `end;` |
 | `try` without an end | indented line, `finally`, `end;` |
 | `repeat` without an end | indented line, `until ;` |
+| `Value := 5` (name not declared yet) | `Value := 5;` plus `Value: Integer;` in the routine's var section |
 
 - No `;` before `else` (the block then ends with `end`), and none after `begin`, `then`, `do`, `of`, `try`, `repeat`,
   in a class header or after `private`/`public`. If an indented body already follows a header, the command adds only
@@ -823,6 +850,31 @@ on. All changes are one undo step.
   in the next line (operator, `then` …), statement already complete, anonymous methods, expressions with `if`, `asm`.
 - Applies in the Plugin and Server modes. Can be switched off on the options page (option “Complete statement”
   command, see [Settings](settings.md#completion)).
+
+### Declare a local variable from an assignment
+
+If the cursor is in a line `Name := Expression;` inside a routine and `Name` is not known there yet, Alt+Enter also
+adds `Name: Type;` to the routine's var section, in the same undo step. The type is the type of the right-hand side:
+`5` → `Integer`, `1.5` → `Double`, `'Text'` → `string`, `'a'` → `Char`, `True` → `Boolean`, `TCustomer.Create` →
+`TCustomer`, a function call → its result type, `DS.FieldByName('X').AsString` → `string`.
+
+With Ctrl+Space at the end of such a line, or right after the unknown name before `:=`, the entry
+“Create var Value: Integer” is at the top of the list; it only inserts the declaration and leaves the line as it is.
+Same in the Plugin and Server modes.
+
+- The declaration goes to the end of the routine's var section, indented like its first line. Without a var section,
+  one is created before `begin` (`var` at the indentation of `begin`, the declaration one level deeper). Never as an
+  inline variable.
+- Generic types only as written in the source (`TList<TCustomer>.Create` → `TList<TCustomer>`) or when all parts are
+  known at that place; no arrays or other type descriptions.
+- If the type lives in a unit that is not in `uses` yet, the declaration comes only together with the uses entry, as
+  with “+ Unit”: with “Add unit to uses automatically” on and the unit not excluded.
+- Nothing happens if the type is not known for sure (also for `nil` and `[]`), if the name already denotes something
+  (variable, parameter, field, property, routine, type, unit; also in classes with an unknown ancestor), for `Result`
+  and `Self`, outside a routine (main program, initialization), inside `with` and anonymous methods, if the right-hand
+  side continues on the next line or more code follows the statement, and while the index is loading.
+- Can be switched off only in the registry: DWORD `DeclareLocal` under `HKCU\Software\dpcc\IdePlugin`, 0 = off (see
+  [Settings](settings.md#storage)). Takes effect at the next key press or list.
 
 ## Parameter hint
 

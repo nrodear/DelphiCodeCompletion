@@ -1,5 +1,6 @@
 ﻿package dpcc.IDE;
 
+{$R *.res}
 {$IFDEF IMPLICITBUILDING This IFDEF should not be used by users}
 {$ALIGN 8}
 {$ASSERTIONS ON}
@@ -71,6 +72,7 @@ contains
   dpcc.Core.Completion.Controller in 'Source\Core\Completion\dpcc.Core.Completion.Controller.pas',
   dpcc.Core.Completion.Fallback in 'Source\Core\Completion\dpcc.Core.Completion.Fallback.pas',
   dpcc.Core.Completion.Levels in 'Source\Core\Completion\dpcc.Core.Completion.Levels.pas',
+  dpcc.Core.Completion.KindFilter in 'Source\Core\Completion\dpcc.Core.Completion.KindFilter.pas',
   dpcc.Core.Completion.AutoOpen in 'Source\Core\Completion\dpcc.Core.Completion.AutoOpen.pas',
   dpcc.Core.Signature.Contract in 'Source\Core\Signature\dpcc.Core.Signature.Contract.pas',
   dpcc.Core.Hover.Contract in 'Source\Core\Hover\dpcc.Core.Hover.Contract.pas',
@@ -138,6 +140,7 @@ contains
   dpcc.Core.Editor.TabStops in 'Source\Core\Editor\dpcc.Core.Editor.TabStops.pas',
   dpcc.Core.Editor.Prewarm in 'Source\Core\Editor\dpcc.Core.Editor.Prewarm.pas',
   dpcc.Core.Editor.CompleteStatement in 'Source\Core\Editor\dpcc.Core.Editor.CompleteStatement.pas',
+  dpcc.Core.Editor.DeclareLocal in 'Source\Core\Editor\dpcc.Core.Editor.DeclareLocal.pas',
   dpcc.Core.Status.Lines in 'Source\Core\Status\dpcc.Core.Status.Lines.pas',
   dpcc.Core.Diagnostics.Teardown in 'Source\Core\Diagnostics\dpcc.Core.Diagnostics.Teardown.pas',
   dpcc.Core.Diagnostics.ExitWatch in 'Source\Core\Diagnostics\dpcc.Core.Diagnostics.ExitWatch.pas',

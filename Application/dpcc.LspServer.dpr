@@ -2,6 +2,8 @@
 
 {$APPTYPE CONSOLE}
 
+{$R *.res}
+
 // dpcc als eigenständiger Language Server über stdin/stdout (Stufe 1): derselbe Completion-Server wie im Plugin
 // (Shell.Composition.CompletionServer), dazu der Dialekt der RAD-Studio-IDE, documentSymbol und das Lesen der
 // Projektdaten aus workspace/didChangeConfiguration. Die IDE kann ihn an Stelle von DelphiLSP.exe starten. Alle Units
