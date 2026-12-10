@@ -4,8 +4,8 @@
   (Tools > Optionen > IDE > Umgebungsvariablen > Benutzerdefinierte Ueberschreibungen).
 
 .DESCRIPTION
-  dpcc.Plugin<Suffix>.bpl braucht zur Laufzeit dpcc.Text, dpcc.WinBase, dpcc.Common, dpcc.Windows,
-  dpcc.Server, dpcc.Core und dpcc.UI<Suffix>.bpl. Windows sucht abhaengige BPLs nicht im Ordner der Plugin-BPL, sondern
+  dpcc.Plugin<Suffix>.bpl braucht zur Laufzeit dpcc.Cache, dpcc.Server und dpcc.IDE<Suffix>.bpl. Windows sucht
+  abhaengige BPLs nicht im Ordner der Plugin-BPL, sondern
   ueber PATH. Dieses Skript traegt den BPL-Ausgabeordner in die PATH-Ueberschreibung der IDE ein
   (HKCU\Software\Embarcadero\BDS\<Version>\Environment Variables, Wert PATH) und zeigt den Zustand an.
   <Suffix> ist die Package-Version (LIBSUFFIX AUTO): 370 fuer Delphi 13 (BDS 37.0), 290 fuer Delphi 12 (BDS 23.0).
@@ -55,8 +55,7 @@ $BplDir = [IO.Path]::GetFullPath($BplDir).TrimEnd('\')
 $EnvKey = "HKCU:\Software\Embarcadero\BDS\$BdsVersion\Environment Variables"
 $KnownKey = "HKCU:\Software\Embarcadero\BDS\$BdsVersion\Known Packages"
 $DpccKey = 'HKCU:\Software\dpcc\IdePlugin'
-$Required = @('dpcc.Text', 'dpcc.WinBase', 'dpcc.Common', 'dpcc.Windows', 'dpcc.Server', 'dpcc.Core', 'dpcc.UI',
-  'dpcc.Plugin') | ForEach-Object { "$_$Suffix.bpl" }
+$Required = @('dpcc.Cache', 'dpcc.Server', 'dpcc.IDE', 'dpcc.Plugin') | ForEach-Object { "$_$Suffix.bpl" }
 
 function Get-PathOverride {
   if (-not (Test-Path $EnvKey)) { return $null }

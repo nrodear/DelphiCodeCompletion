@@ -1,6 +1,6 @@
 ﻿; =============================================================================
 ; dpccSetup.iss  -  Inno Setup 6.x, dpcc-Paketsatz fuer Delphi 12 und Delphi 13
-; Installiert die acht Packages von dpcc je Benutzer und traegt sie in die IDE ein;
+; Installiert die vier Packages von dpcc je Benutzer und traegt sie in die IDE ein;
 ; dazu (abwaehlbar, vorgewaehlt) den LSP-Server dpcc.LspServer.exe in 32 und 64 Bit.
 ; Beschreibung, Bau und Testmatrix: installer\README_Installer.md
 ;
@@ -9,7 +9,7 @@
 ;     (elevated wuerde HKCU in den Admin-Hive schreiben).
 ;   * "Known Packages" (NICHT "Known IDE Packages"/"Experts"); Wertdaten NIE
 ;     leer (leere Wertdaten = Package laedt nicht). Dort steht nur
-;     dpcc.Plugin<suffix>.bpl ({$DESIGNONLY}); die sieben Laufzeitpakete
+;     dpcc.Plugin<suffix>.bpl ({$DESIGNONLY}); die drei Laufzeitpakete
 ;     ({$RUNONLY}) gehoeren nie dorthin, die IDE findet sie ueber den PATH.
 ;   * Deinstallation: Registry-Werte VOR den Dateien entfernen.
 ;   * Das Setup baut KEINE Netzverbindung auf - kein Update-Check, keine
@@ -47,7 +47,7 @@
 ; Setups; angezeigt wird die dreistellige Fassung DpccVersionShort (x.y.z),
 ; die unten aus DpccVersion entsteht, indem der letzte Teil wegfaellt.
 #ifndef DpccVersion
-  #define DpccVersionFile DpccRepoRoot + "Packages\dpcc.Text\Source\Product\dpcc.Text.Product.Version.pas"
+  #define DpccVersionFile DpccRepoRoot + "Packages\dpcc.Cache\Source\Text\Product\dpcc.Text.Product.Version.pas"
   ; Zeilenweise lesen bis zur ersten Zeile mit "cVersion = '...'". Bewusst als
   ; Ausdruck im #for und nicht als #sub: ein #if innerhalb von #sub griff
   ; beim Test nicht (Inno Setup 6.7).
@@ -80,10 +80,9 @@
 #define DpccGitHubUrl   "https://github.com/nrodear/DelphiCodeCompletion"
 
 ; --- Quell-BPLs -------------------------------------------------------------------
-; Acht BPLs je Delphi-Version, alle mit {$LIBSUFFIX AUTO}:
-;   dpcc.Text, dpcc.WinBase, dpcc.Common, dpcc.Windows, dpcc.Server,
-;   dpcc.Core, dpcc.UI    Laufzeitpakete ({$RUNONLY})
-;   dpcc.Plugin           Design-Paket ({$DESIGNONLY}), requires die sieben
+; Vier BPLs je Delphi-Version, alle mit {$LIBSUFFIX AUTO}:
+;   dpcc.Cache, dpcc.Server, dpcc.IDE   Laufzeitpakete ({$RUNONLY})
+;   dpcc.Plugin                         Design-Paket ({$DESIGNONLY}), requires die drei
 ; Die dproj setzen DCC_BplOutput auf Output\$(Platform)\$(Config)\Bpl im Repo:
 ;   Delphi 13: dpcc_d13.groupproj, Win32, Konfiguration Debug -> Output\Win32\Debug\Bpl
 ;   Delphi 12: dpcc_d12.groupproj, Win32, Konfiguration D12   -> Output\Win32\D12\Bpl
@@ -104,7 +103,7 @@
 #endif
 
 ; Package-Version (LIBSUFFIX AUTO): 290 fuer Delphi 12, 370 fuer Delphi 13.
-; Der Suffix steckt in JEDEM der acht Namen; damit koennen die BPLs beider
+; Der Suffix steckt in JEDEM der vier Namen; damit koennen die BPLs beider
 ; Versionen nebeneinander im PATH stehen, ohne dass Delphi 12 die Fassung von
 ; Delphi 13 laedt.
 #define DpccSuffixD12 "290"
@@ -255,27 +254,19 @@ Name: "lspserver"; Description: "{cm:CompLspServer}"; Types: full custom; \
   Flags: disablenouninstallwarning
 
 [Files]
-; Acht BPLs je Version, Components statt Check: nur schreiben, wenn die IDE
+; Vier BPLs je Version, Components statt Check: nur schreiben, wenn die IDE
 ; wirklich da und gewaehlt ist. Bewusst einzeln aufgezaehlt, keine Wildcard:
 ; im Ausgabeordner liegen auch .map/.drc, Protokolle und Sicherungskopien.
 ; --- Delphi 12 (BDS 23.0) -----------------------------------------------------
-Source: "{#DpccBplSourceDirD12}\dpcc.Text{#DpccSuffixD12}.bpl";    DestDir: "{app}\bpl\d12"; Flags: ignoreversion; Components: d12
-Source: "{#DpccBplSourceDirD12}\dpcc.WinBase{#DpccSuffixD12}.bpl"; DestDir: "{app}\bpl\d12"; Flags: ignoreversion; Components: d12
-Source: "{#DpccBplSourceDirD12}\dpcc.Common{#DpccSuffixD12}.bpl";  DestDir: "{app}\bpl\d12"; Flags: ignoreversion; Components: d12
-Source: "{#DpccBplSourceDirD12}\dpcc.Windows{#DpccSuffixD12}.bpl"; DestDir: "{app}\bpl\d12"; Flags: ignoreversion; Components: d12
+Source: "{#DpccBplSourceDirD12}\dpcc.Cache{#DpccSuffixD12}.bpl";   DestDir: "{app}\bpl\d12"; Flags: ignoreversion; Components: d12
 Source: "{#DpccBplSourceDirD12}\dpcc.Server{#DpccSuffixD12}.bpl";  DestDir: "{app}\bpl\d12"; Flags: ignoreversion; Components: d12
-Source: "{#DpccBplSourceDirD12}\dpcc.Core{#DpccSuffixD12}.bpl";    DestDir: "{app}\bpl\d12"; Flags: ignoreversion; Components: d12
-Source: "{#DpccBplSourceDirD12}\dpcc.UI{#DpccSuffixD12}.bpl";      DestDir: "{app}\bpl\d12"; Flags: ignoreversion; Components: d12
+Source: "{#DpccBplSourceDirD12}\dpcc.IDE{#DpccSuffixD12}.bpl";     DestDir: "{app}\bpl\d12"; Flags: ignoreversion; Components: d12
 Source: "{#DpccBplSourceDirD12}\{#DpccIdeBplD12}";                 DestDir: "{app}\bpl\d12"; Flags: ignoreversion; Components: d12
 
 ; --- Delphi 13 (BDS 37.0) -----------------------------------------------------
-Source: "{#DpccBplSourceDirD13}\dpcc.Text{#DpccSuffixD13}.bpl";    DestDir: "{app}\bpl\d13"; Flags: ignoreversion; Components: d13
-Source: "{#DpccBplSourceDirD13}\dpcc.WinBase{#DpccSuffixD13}.bpl"; DestDir: "{app}\bpl\d13"; Flags: ignoreversion; Components: d13
-Source: "{#DpccBplSourceDirD13}\dpcc.Common{#DpccSuffixD13}.bpl";  DestDir: "{app}\bpl\d13"; Flags: ignoreversion; Components: d13
-Source: "{#DpccBplSourceDirD13}\dpcc.Windows{#DpccSuffixD13}.bpl"; DestDir: "{app}\bpl\d13"; Flags: ignoreversion; Components: d13
+Source: "{#DpccBplSourceDirD13}\dpcc.Cache{#DpccSuffixD13}.bpl";   DestDir: "{app}\bpl\d13"; Flags: ignoreversion; Components: d13
 Source: "{#DpccBplSourceDirD13}\dpcc.Server{#DpccSuffixD13}.bpl";  DestDir: "{app}\bpl\d13"; Flags: ignoreversion; Components: d13
-Source: "{#DpccBplSourceDirD13}\dpcc.Core{#DpccSuffixD13}.bpl";    DestDir: "{app}\bpl\d13"; Flags: ignoreversion; Components: d13
-Source: "{#DpccBplSourceDirD13}\dpcc.UI{#DpccSuffixD13}.bpl";      DestDir: "{app}\bpl\d13"; Flags: ignoreversion; Components: d13
+Source: "{#DpccBplSourceDirD13}\dpcc.IDE{#DpccSuffixD13}.bpl";     DestDir: "{app}\bpl\d13"; Flags: ignoreversion; Components: d13
 Source: "{#DpccBplSourceDirD13}\{#DpccIdeBplD13}";                 DestDir: "{app}\bpl\d13"; Flags: ignoreversion; Components: d13
 
 ; --- LSP-Server (beide Bitbreiten; die 64-Bit-EXE nur auf 64-Bit-Windows) -----
@@ -301,6 +292,20 @@ Type: dirifempty;     Name: "{app}\server"
 ; Eintraege zum Deinstaller im Startmenue; der Ordner nur, wenn er leer ist.
 Type: files;      Name: "{userprograms}\dpcc\Uninstall dpcc (IDE-Plugin).lnk"
 Type: dirifempty; Name: "{userprograms}\dpcc"
+; Fruehere Setups legten acht BPLs je Version ab. Die sechs Laufzeitpakete, die es seit der Zusammenlegung auf vier
+; Packages nicht mehr gibt, laedt das Plugin nicht mehr; beim Drueberinstallieren entfernen.
+Type: files;      Name: "{app}\bpl\d12\dpcc.Text{#DpccSuffixD12}.bpl"
+Type: files;      Name: "{app}\bpl\d12\dpcc.WinBase{#DpccSuffixD12}.bpl"
+Type: files;      Name: "{app}\bpl\d12\dpcc.Common{#DpccSuffixD12}.bpl"
+Type: files;      Name: "{app}\bpl\d12\dpcc.Windows{#DpccSuffixD12}.bpl"
+Type: files;      Name: "{app}\bpl\d12\dpcc.Core{#DpccSuffixD12}.bpl"
+Type: files;      Name: "{app}\bpl\d12\dpcc.UI{#DpccSuffixD12}.bpl"
+Type: files;      Name: "{app}\bpl\d13\dpcc.Text{#DpccSuffixD13}.bpl"
+Type: files;      Name: "{app}\bpl\d13\dpcc.WinBase{#DpccSuffixD13}.bpl"
+Type: files;      Name: "{app}\bpl\d13\dpcc.Common{#DpccSuffixD13}.bpl"
+Type: files;      Name: "{app}\bpl\d13\dpcc.Windows{#DpccSuffixD13}.bpl"
+Type: files;      Name: "{app}\bpl\d13\dpcc.Core{#DpccSuffixD13}.bpl"
+Type: files;      Name: "{app}\bpl\d13\dpcc.UI{#DpccSuffixD13}.bpl"
 
 [Icons]
 ; Sichtbarer Weg zum Deinstaller: ein IDE-Plugin hat keine startbare EXE und
@@ -308,7 +313,7 @@ Type: dirifempty; Name: "{userprograms}\dpcc"
 Name: "{userprograms}\Delphi Pascal Code Completion\{cm:UninstallShortcut}"; Filename: "{uninstallexe}"
 
 [Registry]
-; HKCU-Registrierung, je Version nur dpcc.Plugin<suffix>.bpl. Die sieben
+; HKCU-Registrierung, je Version nur dpcc.Plugin<suffix>.bpl. Die drei
 ; Laufzeitpakete gehoeren NIE hierher ({$RUNONLY}), sie findet die IDE ueber
 ; den PATH-Override, den CurStepChanged setzt.
 ; Wertname = voller BPL-Pfad, Wertdaten = Beschreibung (NIE leer!).
@@ -417,8 +422,9 @@ begin
   Result := True;
 end;
 
-// Gehoert der BPL-Dateiname zur dpcc-Familie? Die acht Packages mit oder
+// Gehoert der BPL-Dateiname zur dpcc-Familie? Die vier Packages mit oder
 // ohne Versionssuffix (aeltere Staende bauten die Laufzeitpakete ohne), dazu
+// die sechs frueheren Laufzeitpakete (vor der Zusammenlegung auf vier) sowie
 // dpcc.IDE.Base und dpcc.IDE.Expert, fruehere Namen des Plugins. Jede
 // Registrierung dieser Familie ausserhalb des Installationsordners ist eine
 // Koexistenz-Gefahr: dieselben Units in zwei geladenen Packages lassen die
@@ -426,7 +432,9 @@ end;
 // EntferneAltesPlugin vorher still ab, sie stammt von diesem Setup.
 function IsDpccFamilyBpl(const FileName: string): Boolean;
 begin
-  Result := IsPaketMitSuffix(FileName, 'dpcc.Text')
+  Result := IsPaketMitSuffix(FileName, 'dpcc.Cache')
+    or IsPaketMitSuffix(FileName, 'dpcc.IDE')
+    or IsPaketMitSuffix(FileName, 'dpcc.Text')
     or IsPaketMitSuffix(FileName, 'dpcc.WinBase')
     or IsPaketMitSuffix(FileName, 'dpcc.Common')
     or IsPaketMitSuffix(FileName, 'dpcc.Windows')
@@ -879,9 +887,12 @@ begin
   EntferneAltesPlugin(AOrdner, ASuffix, AKnownKey, ADisabledKey);
   EntferneOverrideSegment(AEnvKey, AOrdner);
   EntferneDatei(BplPfad(AOrdner, IdeBplName(ASuffix)));
+  EntferneDatei(BplPfad(AOrdner, 'dpcc.IDE' + ASuffix + '.bpl'));
+  EntferneDatei(BplPfad(AOrdner, 'dpcc.Server' + ASuffix + '.bpl'));
+  EntferneDatei(BplPfad(AOrdner, 'dpcc.Cache' + ASuffix + '.bpl'));
+  // Laufzeitpakete vor der Zusammenlegung auf vier, falls ein frueheres Setup sie hier abgelegt hat.
   EntferneDatei(BplPfad(AOrdner, 'dpcc.UI' + ASuffix + '.bpl'));
   EntferneDatei(BplPfad(AOrdner, 'dpcc.Core' + ASuffix + '.bpl'));
-  EntferneDatei(BplPfad(AOrdner, 'dpcc.Server' + ASuffix + '.bpl'));
   EntferneDatei(BplPfad(AOrdner, 'dpcc.Windows' + ASuffix + '.bpl'));
   EntferneDatei(BplPfad(AOrdner, 'dpcc.Common' + ASuffix + '.bpl'));
   EntferneDatei(BplPfad(AOrdner, 'dpcc.WinBase' + ASuffix + '.bpl'));

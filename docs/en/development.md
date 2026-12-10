@@ -13,18 +13,14 @@
 
 ## Building
 
-`dpcc_d13.groupproj` contains ten projects:
+`dpcc_d13.groupproj` contains six projects:
 
-1. `Packages\dpcc.Text\dpcc.Text.dproj`
-2. `Packages\dpcc.WinBase\dpcc.WinBase.dproj`
-3. `Packages\dpcc.Common\dpcc.Common.dproj`
-4. `Packages\dpcc.Windows\dpcc.Windows.dproj`
-5. `Packages\dpcc.Server\dpcc.Server.dproj` (sources in `Application\Source\Shell`)
-6. `Packages\dpcc.Core\dpcc.Core.dproj`
-7. `Packages\dpcc.UI\dpcc.UI.dproj`
-8. `Packages\dpcc.Plugin\dpcc.Plugin.dproj`
-9. `Tests\dpcc.Completion.Tests.dproj`
-10. `Application\dpcc.LspServer.dproj` (the LSP server `dpcc.LspServer.exe`, see [LSP server](lsp-server.md))
+1. `Packages\dpcc.Cache\dpcc.Cache.dproj`
+2. `Packages\dpcc.Server\dpcc.Server.dproj`
+3. `Packages\dpcc.IDE\dpcc.IDE.dproj`
+4. `Packages\dpcc.Plugin\dpcc.Plugin.dproj`
+5. `Tests\dpcc.Completion.Tests.dproj`
+6. `Application\dpcc.LspServer.dproj` (the LSP server `dpcc.LspServer.exe`, see [LSP server](lsp-server.md))
 
 Open the group in the IDE, select Win32 and Debug, and build all projects. The dependencies of the group determine
 the order.
@@ -43,11 +39,11 @@ in `Output\Win64\Debug\Bin`. The plugin from `Output\Win32\<configuration>\Bpl` 
 of the locations: [LSP server](lsp-server.md#where-dpcc-looks-for-the-exe)). So before `Tools\Build-Setup.ps1`
 there are three builds: `dpcc_d13.groupproj` (Debug), `dpcc_d12.groupproj` (D12) and the Win64 EXE.
 
-All eight packages carry the package version as a suffix (`{$LIBSUFFIX AUTO}`, in the `.dproj` `DllSuffix` =
-`$(Auto)`): `dpcc.Text370.bpl` … under Delphi 13, `dpcc.Text290.bpl` … under Delphi 12. The names in `requires`
+All four packages carry the package version as a suffix (`{$LIBSUFFIX AUTO}`, in the `.dproj` `DllSuffix` =
+`$(Auto)`): `dpcc.Cache370.bpl` … under Delphi 13, `dpcc.Cache290.bpl` … under Delphi 12. The names in `requires`
 and the `.dcp` files stay without a suffix.
 
-**Delphi 12:** `dpcc_d12.groupproj` contains projects 1 to 8 with the same dependencies, without the test program
+**Delphi 12:** `dpcc_d12.groupproj` contains projects 1 to 4 with the same dependencies, without the test program
 and without the LSP server (the EXE from the Delphi 13 group serves both versions).
 Besides Debug (`Cfg_1`) and Release (`Cfg_2`), each package `.dproj` has the build configuration `D12` (`Cfg_3`).
 It inherits all settings from Debug and sets no values of its own. Since all output and search paths contain
@@ -66,7 +62,7 @@ an additional group with a condition of its own (such as `Exists(…)`) is ignor
 
 **Never build Delphi 12 with the configuration Debug.** Otherwise it writes BPLs, DCPs and DCUs into the Delphi 13
 folders (`Output\Win32\Debug\…`); then rebuild the group `dpcc_d13.groupproj` under Delphi 13. In the Delphi 12
-IDE, activate the configuration D12 for all eight projects (**Project › Configuration Manager**, or per project in
+IDE, activate the configuration D12 for all four projects (**Project › Configuration Manager**, or per project in
 the Project Manager under **Build Configurations**). Tools that drive the IDE pass the configuration when building
 (for example `-Config D12 -Platform Win32`). The IDE saves the active configuration in the `.dproj`
 (`<Config Condition="'$(Config)'==''">`). Activate Debug again before saving, otherwise Delphi 13 builds the
@@ -168,19 +164,20 @@ repository.
 
 From the existing code:
 
-- **Unit names**: `dpcc.<Package>.<Area>.<Name>`, for example `dpcc.Core.Completion.Controller`. The server units
-  are named `Shell.*`.
+- **Unit names**: `dpcc.<Part>.<Area>.<Name>`, for example `dpcc.Core.Completion.Controller`. The part names the
+  folder below `Source` (`Text`, `WinBase`, `Common`, `Windows` in `dpcc.Cache`, `Core` and `UI` in `dpcc.IDE`, `IDE`
+  in `dpcc.Plugin`), not the package. The server units are named `Shell.*`.
 - **Names**: fields `F…`, parameters `A…`, local variables `m…`. Types in the plugin `TDpcc…`, interfaces
   `IDpcc…`; in `dpcc.Common` also by area (`TLsp…`, `TIndex…`).
 - **Blocks**: `begin`/`end` even for single statements.
 - **Comments** in German. Every unit starts with a comment about its purpose; public elements carry XMLDoc
   (`/// <summary>`).
-- **Layers**: see [Architecture](architecture.md#layer-rules). No VCL and no ToolsAPI in `dpcc.Core`, no ToolsAPI
-  in `dpcc.UI`.
+- **Layers**: see [Architecture](architecture.md#layer-rules). No VCL and no ToolsAPI in `dpcc.Core.*`, no ToolsAPI
+  in `dpcc.UI.*` (both in `dpcc.IDE`).
 - **IDE entry points**: Every call from the IDE (timers, notifiers, drawing, keys) runs through `TDpccGuard.Run`.
   The main thread never waits for the server; results come back through `TDpccMainThread`.
 - **Texts**: Every user-facing text is in German and English in a table `cTexts: array[TDpccLanguage, …]`. In
-  `dpcc.UI` each feature has its own strings unit. A test checks all tables: no empty text, the same placeholders
+  `dpcc.UI.*` each feature has its own strings unit. A test checks all tables: no empty text, the same placeholders
   in both languages.
 - **Line endings**: CRLF for `.pas`, `.dpr`, `.dpk`, `.inc`, `.dfm`, `.dproj`, `.groupproj`, `.ps1`
   (`.gitattributes`).

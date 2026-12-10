@@ -16,12 +16,11 @@ serveur dans le processus de l'IDE vaut pour le mode Plugin.
 ```
 IDE (bds.exe)
  ├─ dpcc.Plugin370.bpl        plugin : Open Tools API, touches, éditeur, page d'options
- │    ├─ dpcc.UI370.bpl       fenêtres : liste, infobulle, aide aux paramètres, page d'options
- │    └─ dpcc.Core370.bpl     logique : client LSP, déroulement, classement, réglages
+ │    └─ dpcc.IDE370.bpl      logique (client LSP, déroulement, classement, réglages) et fenêtres
  │          │  LSP via JSON-RPC, deux tubes mémoire
  │          ▼
  └─ dpcc.Server370.bpl        serveur de complétion sur son propre thread
-      └─ dpcc.Common370.bpl   analyseur, résolution de noms, index, fonctions LSP
+      └─ dpcc.Cache370.bpl    analyseur, résolution de noms, index, cache, fonctions LSP
 ```
 
 Le thread principal de l'IDE n'attend jamais le serveur. Une écriture ne fait que déposer un message dans le tube ;
@@ -32,30 +31,30 @@ d'attente dédiée.
 
 | Paquet | `requires` (hors RTL/VCL) | Rôle |
 |---|---|---|
-| `dpcc.Text` | – | utilitaires de texte sans Windows : lignes, caractères, encodage, comparaison approximative, JSON, URI, version |
-| `dpcc.WinBase` | – | utilitaires de processus via l'API Windows |
-| `dpcc.Common` | Text | noyau du langage et fonctions du serveur, sans Windows ni VCL |
-| `dpcc.Windows` | WinBase, Common | adaptateurs spécifiques à Windows : surveillance de fichiers, chemins, installation de Delphi, sortie de débogage |
-| `dpcc.Server` | Text, WinBase, Common, Windows | enveloppe du serveur de complétion ; sources dans `Application\Source\Shell` |
-| `dpcc.Core` | Text, WinBase, Common, Windows, Server | logique du plugin, sans VCL ni ToolsAPI |
-| `dpcc.UI` | Text, WinBase, Common, Windows, Server, Core ; `vcl` | interface VCL, sans ToolsAPI |
+| `dpcc.Cache` | – | tout ce que partagent le serveur et le plugin, sans VCL : utilitaires de texte (`Source\Text`), utilitaires de processus via l'API Windows (`Source\WinBase`), noyau du langage avec analyseur, résolution de noms, index, cache et fonctions LSP (`Source\Common`), adaptateurs Windows comme la surveillance de fichiers, les chemins, l'installation de Delphi, la sortie de débogage (`Source\Windows`) |
+| `dpcc.Server` | Cache | enveloppe du serveur de complétion (`Source\Shell`) ; `Source\LspServer` contient le démarrage de `dpcc.LspServer.exe`, hors du paquet |
+| `dpcc.IDE` | Cache, Server ; `vcl` | logique du plugin sans VCL ni ToolsAPI (`Source\Core`) et interface VCL sans ToolsAPI (`Source\UI`) |
 | `dpcc.Plugin` | tous les précédents ; `vcl`, `vclwinx`, `designide` | le plugin ; seul paquet de conception |
 | `dpcc.Completion.Tests` | lie les DCU | programme de test DUnitX |
 
-Tous les paquets sauf `dpcc.Plugin` sont des paquets d'exécution (`{$RUNONLY}`). Les huit portent la version de
+Tous les paquets sauf `dpcc.Plugin` sont des paquets d'exécution (`{$RUNONLY}`). Les quatre portent la version de
 paquet comme suffixe (`{$LIBSUFFIX AUTO}` : `370` sous Delphi 13, `290` sous Delphi 12), les noms dans `requires`
 non. L'ordre dans `dpcc_d13.groupproj` (Delphi 12 : `dpcc_d12.groupproj`, sans tests) suit les dépendances.
 
 ### Règles des couches
 
 - Les dépendances ne pointent que vers le bas dans le tableau.
-- `dpcc.Common` et `dpcc.Text` n'ont besoin ni d'unités Windows ni de la VCL.
-- `dpcc.Core` ne connaît ni la VCL ni la ToolsAPI. Ce dont il a besoin de l'IDE, il l'obtient par des interfaces et
-  des points d'accroche que `dpcc.Plugin` installe.
-- `dpcc.UI` connaît la VCL, mais pas la ToolsAPI.
+- `dpcc.Cache` n'a pas besoin de la VCL ; ses unités `dpcc.Common.*` et `dpcc.Text.*` n'ont pas non plus besoin
+  d'unités Windows.
+- Les unités `dpcc.Core.*` de `dpcc.IDE` ne connaissent ni la VCL ni la ToolsAPI. Ce dont elles ont besoin de l'IDE,
+  elles l'obtiennent par des interfaces et des points d'accroche que `dpcc.Plugin` installe.
+- Les unités `dpcc.UI.*` de `dpcc.IDE` connaissent la VCL, mais pas la ToolsAPI.
 - Seul `dpcc.Plugin` communique avec l'IDE.
 
-## dpcc.Common
+## dpcc.Cache
+
+Les sources sont rangées selon leur origine dans `Source\Text`, `Source\WinBase`, `Source\Common` et
+`Source\Windows`. Le tableau montre les dossiers sous `Source\Common`.
 
 | Dossier | Contenu |
 |---|---|
@@ -71,7 +70,7 @@ non. L'ordre dans `dpcc_d13.groupproj` (Delphi 12 : `dpcc_d12.groupproj`, sans 
 
 ## Serveur (dpcc.Server)
 
-Les sources se trouvent dans `Application\Source\Shell`.
+Les sources se trouvent dans `Packages\dpcc.Server\Source\Shell`.
 
 | Unité | Rôle |
 |---|---|
@@ -86,7 +85,7 @@ survol et à l'aide aux paramètres.
 Si le serveur se bloque lors du déchargement, `Shell.Composition.InProcess` maintient le code de `dpcc.Server` et de
 ses dépendances chargé jusqu'à la fin de l'IDE. Ainsi, aucun thread ne saute dans du code déchargé.
 
-## dpcc.Core
+## dpcc.IDE : logique (`Source\Core`)
 
 | Dossier | Contenu |
 |---|---|
@@ -97,7 +96,7 @@ ses dépendances chargé jusqu'à la fin de l'IDE. Ainsi, aucun thread ne saute 
 | `Diagnostics` | fusible de sécurité (`TDpccGuard`), journal, file d'attente vers le thread principal, démontage |
 | `Localization` | langue des textes |
 
-## dpcc.UI
+## dpcc.IDE : interface (`Source\UI`)
 
 | Dossier | Contenu |
 |---|---|
@@ -160,7 +159,7 @@ fenêtre principale de l'IDE ou lors de la finalisation, selon ce qui arrive en 
    sur des threads de travail ; le thread principal ne l'attend pas à l'ouverture de la liste.
 5. Le serveur détermine le contexte, examine les cas de complétion dans un ordre fixe et livre des entrées, en
    plusieurs parties pour les grandes listes.
-6. `TDpccCompletionController` filtre et trie localement ; le popup de `dpcc.UI` ne dessine que les lignes visibles.
+6. `TDpccCompletionController` filtre et trie localement ; le popup de `dpcc.IDE` ne dessine que les lignes visibles.
 7. La poursuite de la saisie filtre localement. Pour les listes tronquées, dpcc renvoie une requête en arrière-plan.
 8. L'acceptation écrit le nom, l'entrée `uses` et les autres modifications en une seule étape d'annulation. Si
    l'entrée porte une commande, elle part vers le serveur en arrière-plan.
@@ -209,7 +208,7 @@ caches des requêtes, dans son propre thread ; voir [Index et cache](index-cache
 ## Textes et langue
 
 Les textes se trouvent dans des tables `cTexts: array[TDpccLanguage, …]`, avec l'allemand et l'anglais côte à côte,
-et dans `dpcc.UI` dans des unités propres à chaque fonctionnalité (`dpcc.UI.Strings`, `dpcc.UI.Completion.Strings`,
+et dans `dpcc.UI.*` dans des unités propres à chaque fonctionnalité (`dpcc.UI.Strings`, `dpcc.UI.Completion.Strings`,
 `dpcc.UI.Settings.Strings` …). La couche IDE définit la langue au chargement d'après la langue de l'IDE ; elle est
 aussi transmise au serveur. Les identificateurs, les signatures, le XMLDoc et les lignes du journal ne sont jamais
 traduits.

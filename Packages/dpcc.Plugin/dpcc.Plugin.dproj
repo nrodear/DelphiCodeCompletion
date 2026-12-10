@@ -102,13 +102,9 @@
         <DCCReference Include="vcl.dcp"/>
         <DCCReference Include="vclwinx.dcp"/>
         <DCCReference Include="designide.dcp"/>
-        <DCCReference Include="dpcc.Text.dcp"/>
-        <DCCReference Include="dpcc.WinBase.dcp"/>
-        <DCCReference Include="dpcc.Common.dcp"/>
-        <DCCReference Include="dpcc.Windows.dcp"/>
+        <DCCReference Include="dpcc.Cache.dcp"/>
         <DCCReference Include="dpcc.Server.dcp"/>
-        <DCCReference Include="dpcc.Core.dcp"/>
-        <DCCReference Include="dpcc.UI.dcp"/>
+        <DCCReference Include="dpcc.IDE.dcp"/>
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.EditorStyle.pas"/>
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.About.pas"/>
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.EditorBuffer.pas"/>

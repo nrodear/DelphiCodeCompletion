@@ -74,8 +74,8 @@ Danach das Plugin eintragen:
 
 1. In der IDE über **Komponenten › Packages installieren** die Datei
    `Output\Win32\Debug\Bpl\dpcc.Plugin370.bpl` hinzufügen.
-2. `dpcc.Plugin370.bpl` braucht zur Laufzeit die sieben BPLs `dpcc.Text370`, `dpcc.WinBase370`,
-   `dpcc.Common370`, `dpcc.Windows370`, `dpcc.Server370`, `dpcc.Core370` und `dpcc.UI370`. Windows sucht sie
+2. `dpcc.Plugin370.bpl` braucht zur Laufzeit die drei BPLs `dpcc.Cache370`, `dpcc.Server370`
+   und `dpcc.IDE370`. Windows sucht sie
    über den PATH. Der Ordner `Output\Win32\Debug\Bpl` muss deshalb im PATH der IDE stehen.
 3. Unter Delphi 12 heißen die Dateien `…290.bpl` (Plugin `dpcc.Plugin290.bpl`), der Ordner ist
    `Output\Win32\D12\Bpl`.

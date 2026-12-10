@@ -24,7 +24,7 @@ La sortie se trouve sous `Output\Win32\Debug` :
 
 | Dossier | Contenu |
 |---|---|
-| `Bpl` | les huit BPL avec le suffixe `370` (version de paquet de Delphi 13), dont le plugin `dpcc.Plugin370.bpl` |
+| `Bpl` | les quatre BPL avec le suffixe `370` (version de paquet de Delphi 13), dont le plugin `dpcc.Plugin370.bpl` |
 | `Dcp` | les fichiers DCP des paquets |
 | `Dcu` | les DCU, un sous-dossier par projet |
 | `Bin` | le programme de test `dpcc.Completion.Tests.exe` et le serveur LSP `dpcc.LspServer.exe` (32 bits) |
@@ -36,11 +36,11 @@ Le compilateur en ligne de commande (`dcc32`, MSBuild) est bloqué dans les édi
 
 ### Compiler pour Delphi 12
 
-Pour Delphi 12 (RAD Studio 23.0), il existe le groupe `dpcc_d12.groupproj` avec les mêmes huit paquets, sans le
+Pour Delphi 12 (RAD Studio 23.0), il existe le groupe `dpcc_d12.groupproj` avec les mêmes quatre paquets, sans le
 programme de test : les tests ne s'exécutent que sous Delphi 13.
 
 1. Ouvrir `dpcc_d12.groupproj` dans l'IDE de Delphi 12.
-2. Plateforme Win32, configuration **D12** pour les huit projets (**Project › Configuration Manager**).
+2. Plateforme Win32, configuration **D12** pour les quatre projets (**Project › Configuration Manager**).
 3. Compiler tous les projets du groupe.
 
 La configuration D12 hérite de tous les réglages de Debug et compile dans un dossier à part (`Output\Win32\D12`).
@@ -54,7 +54,7 @@ Delphi 13). Pour en savoir plus, voir [Développement](development.md).
 | Configuration | Debug | D12 |
 | Sortie | `Output\Win32\Debug` | `Output\Win32\D12` |
 | Plugin | `dpcc.Plugin370.bpl` | `dpcc.Plugin290.bpl` |
-| Autres BPL | `dpcc.Text370.bpl` … `dpcc.UI370.bpl` | `dpcc.Text290.bpl` … `dpcc.UI290.bpl` |
+| Autres BPL | `dpcc.Cache370.bpl`, `dpcc.Server370.bpl`, `dpcc.IDE370.bpl` | `dpcc.Cache290.bpl`, `dpcc.Server290.bpl`, `dpcc.IDE290.bpl` |
 | PATH de l'IDE | `…\Output\Win32\Debug\Bpl` | `…\Output\Win32\D12\Bpl` |
 | Registre de l'IDE | `HKCU\Software\Embarcadero\BDS\37.0` | `HKCU\Software\Embarcadero\BDS\23.0` |
 | `Tools\IdePath.ps1` | sans `-BdsVersion` | `-BdsVersion 23.0` |
@@ -71,18 +71,14 @@ l'IDE de Delphi 12.
 2. Choisir **Add…** et ouvrir `Output\Win32\Debug\Bpl\dpcc.Plugin370.bpl`.
 3. L'IDE affiche le paquet avec la description « dpcc - Delphi Pascal Code Completion ».
 
-Seul `dpcc.Plugin370.bpl` est installé. Il a besoin à l'exécution de sept autres BPL (sous Delphi 12 avec le
+Seul `dpcc.Plugin370.bpl` est installé. Il a besoin à l'exécution de trois autres BPL (sous Delphi 12 avec le
 suffixe `290` au lieu de `370`) :
 
 | BPL | Rôle |
 |---|---|
-| `dpcc.Text370.bpl` | utilitaires de texte, RTL uniquement |
-| `dpcc.WinBase370.bpl` | RTL et API Windows |
-| `dpcc.Common370.bpl` | analyseur, index, parties LSP, sans Windows ni VCL |
-| `dpcc.Windows370.bpl` | parties spécifiques à Windows, sans VCL |
+| `dpcc.Cache370.bpl` | utilitaires de texte, analyseur, index, cache, parties LSP et parties spécifiques à Windows, sans VCL |
 | `dpcc.Server370.bpl` | le serveur de complétion, s'exécute dans le processus de l'IDE |
-| `dpcc.Core370.bpl` | logique du plugin, sans VCL ni ToolsAPI |
-| `dpcc.UI370.bpl` | interface VCL du plugin |
+| `dpcc.IDE370.bpl` | logique et interface VCL du plugin, sans ToolsAPI |
 
 L'IDE charge ces BPL en même temps. Mais Windows ne les cherche pas dans le dossier de la BPL du plugin ; il les
 cherche via le PATH. Le dossier `Output\Win32\Debug\Bpl` doit donc figurer dans le PATH de l'IDE.
@@ -215,6 +211,11 @@ désenregistre pour cela étape par étape. Redémarrer l'IDE ensuite est la mé
 Les versions plus anciennes compilaient les sept paquets d'exécution sans suffixe (`dpcc.Text.bpl` … `dpcc.UI.bpl`).
 Après la première recompilation, ces fichiers restent dans le dossier des BPL ; le plugin ne les charge plus, on peut
 les supprimer.
+
+Après la fusion en quatre paquets, il en va de même pour les BPL des six anciens paquets d'exécution
+(`dpcc.Text370.bpl`, `dpcc.WinBase370.bpl`, `dpcc.Common370.bpl`, `dpcc.Windows370.bpl`, `dpcc.Core370.bpl`,
+`dpcc.UI370.bpl` ou `…290.bpl`) : ils restent dans le dossier des BPL, le plugin ne les charge plus, on peut les
+supprimer.
 
 ## Désinstallation
 

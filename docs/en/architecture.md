@@ -16,12 +16,11 @@ Plugin mode.
 ```
 IDE (bds.exe)
  ├─ dpcc.Plugin370.bpl        plugin: Open Tools API, keys, editor, options page
- │    ├─ dpcc.UI370.bpl       windows: list, tooltip, parameter hint, options page
- │    └─ dpcc.Core370.bpl     logic: LSP client, flow, ranking, settings
+ │    └─ dpcc.IDE370.bpl      logic (LSP client, flow, ranking, settings) and windows
  │          │  LSP over JSON-RPC, two memory pipes
  │          ▼
  └─ dpcc.Server370.bpl        completion server on its own thread
-      └─ dpcc.Common370.bpl   parser, name resolution, index, LSP features
+      └─ dpcc.Cache370.bpl    parser, name resolution, index, cache, LSP features
 ```
 
 The IDE's main thread never waits for the server. Writing only puts a message into the pipe; a reader thread passes
@@ -31,30 +30,29 @@ the responses on to the client, and results reach the main thread through a sepa
 
 | Package | `requires` (apart from RTL/VCL) | Purpose |
 |---|---|---|
-| `dpcc.Text` | – | text helpers without Windows: lines, characters, encoding, fuzzy matching, JSON, URIs, version |
-| `dpcc.WinBase` | – | process helpers via the Windows API |
-| `dpcc.Common` | Text | language core and server features, free of Windows and VCL |
-| `dpcc.Windows` | WinBase, Common | Windows-specific adapters: file watcher, paths, Delphi installation, debug output |
-| `dpcc.Server` | Text, WinBase, Common, Windows | shell of the completion server; sources in `Application\Source\Shell` |
-| `dpcc.Core` | Text, WinBase, Common, Windows, Server | plugin logic, without VCL and ToolsAPI |
-| `dpcc.UI` | Text, WinBase, Common, Windows, Server, Core; `vcl` | VCL user interface, without ToolsAPI |
+| `dpcc.Cache` | – | everything the server and the plugin share, without VCL: text helpers (`Source\Text`), process helpers via the Windows API (`Source\WinBase`), language core with parser, name resolution, index, cache and LSP features (`Source\Common`), Windows adapters such as file watcher, paths, Delphi installation, debug output (`Source\Windows`) |
+| `dpcc.Server` | Cache | shell of the completion server (`Source\Shell`); `Source\LspServer` holds the program start of `dpcc.LspServer.exe`, not part of the package |
+| `dpcc.IDE` | Cache, Server; `vcl` | plugin logic without VCL and ToolsAPI (`Source\Core`) and VCL user interface without ToolsAPI (`Source\UI`) |
 | `dpcc.Plugin` | all of the above; `vcl`, `vclwinx`, `designide` | the plugin; the only design-time package |
 | `dpcc.Completion.Tests` | links the DCUs | DUnitX test program |
 
-All packages except `dpcc.Plugin` are runtime packages (`{$RUNONLY}`). All eight carry the package version as a
+All packages except `dpcc.Plugin` are runtime packages (`{$RUNONLY}`). All four carry the package version as a
 suffix (`{$LIBSUFFIX AUTO}`: `370` under Delphi 13, `290` under Delphi 12), the names in `requires` do not. The
 order in `dpcc_d13.groupproj` (Delphi 12: `dpcc_d12.groupproj`, without tests) follows the dependencies.
 
 ### Layer rules
 
 - Dependencies point only downwards in the table.
-- `dpcc.Common` and `dpcc.Text` need neither Windows units nor VCL.
-- `dpcc.Core` knows neither VCL nor ToolsAPI. What it needs from the IDE it gets through interfaces and hooks that
-  `dpcc.Plugin` sets.
-- `dpcc.UI` knows the VCL, but not the ToolsAPI.
+- `dpcc.Cache` needs no VCL; its units `dpcc.Common.*` and `dpcc.Text.*` need no Windows units either.
+- The units `dpcc.Core.*` in `dpcc.IDE` know neither VCL nor ToolsAPI. What they need from the IDE they get through
+  interfaces and hooks that `dpcc.Plugin` sets.
+- The units `dpcc.UI.*` in `dpcc.IDE` know the VCL, but not the ToolsAPI.
 - Only `dpcc.Plugin` talks to the IDE.
 
-## dpcc.Common
+## dpcc.Cache
+
+The sources are grouped by origin in `Source\Text`, `Source\WinBase`, `Source\Common` and `Source\Windows`. The
+table shows the folders below `Source\Common`.
 
 | Folder | Contents |
 |---|---|
@@ -70,7 +68,7 @@ order in `dpcc_d13.groupproj` (Delphi 12: `dpcc_d12.groupproj`, without tests) f
 
 ## Server (dpcc.Server)
 
-The sources are in `Application\Source\Shell`.
+The sources are in `Packages\dpcc.Server\Source\Shell`.
 
 | Unit | Purpose |
 |---|---|
@@ -85,7 +83,7 @@ the parameter hint.
 If the server hangs during unloading, `Shell.Composition.InProcess` keeps the code of `dpcc.Server` and its
 dependencies loaded until the IDE exits. This way no thread jumps into unloaded code.
 
-## dpcc.Core
+## dpcc.IDE: logic (`Source\Core`)
 
 | Folder | Contents |
 |---|---|
@@ -96,7 +94,7 @@ dependencies loaded until the IDE exits. This way no thread jumps into unloaded 
 | `Diagnostics` | safety fuse (`TDpccGuard`), log, queue to the main thread, shutdown |
 | `Localization` | language of the texts |
 
-## dpcc.UI
+## dpcc.IDE: user interface (`Source\UI`)
 
 | Folder | Contents |
 |---|---|
@@ -158,7 +156,7 @@ the log.
    threads; the main thread does not wait for it when the list opens.
 5. The server determines the context, checks the completion cases in a fixed order and returns entries, in parts for
    large lists.
-6. `TDpccCompletionController` filters and sorts locally; the popup from `dpcc.UI` draws only the visible rows.
+6. `TDpccCompletionController` filters and sorts locally; the popup from `dpcc.IDE` draws only the visible rows.
 7. Typing on filters locally. dpcc requests truncated lists again in the background.
 8. Accepting writes the name, the `uses` entry and further changes in one undo step. If the entry has a command, it
    goes to the server in the background.
@@ -203,7 +201,7 @@ puts the tree and the units of the `uses` into the requests' caches on its own t
 
 ## Texts and language
 
-Texts are in tables `cTexts: array[TDpccLanguage, …]` with German and English side by side, in `dpcc.UI` in separate
+Texts are in tables `cTexts: array[TDpccLanguage, …]` with German and English side by side, in `dpcc.UI.*` in separate
 units per feature (`dpcc.UI.Strings`, `dpcc.UI.Completion.Strings`, `dpcc.UI.Settings.Strings` …). The IDE layer sets
 the language at load time according to the language of the IDE; it is also passed to the server. Identifiers,
 signatures, XMLDoc and log lines are never translated.

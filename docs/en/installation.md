@@ -24,7 +24,7 @@ The output is in `Output\Win32\Debug`:
 
 | Folder | Contents |
 |---|---|
-| `Bpl` | the eight BPLs with the suffix `370` (package version of Delphi 13), including the plugin `dpcc.Plugin370.bpl` |
+| `Bpl` | the four BPLs with the suffix `370` (package version of Delphi 13), including the plugin `dpcc.Plugin370.bpl` |
 | `Dcp` | the DCP files of the packages |
 | `Dcu` | the DCUs, one subfolder per project |
 | `Bin` | the test program `dpcc.Completion.Tests.exe` and the LSP server `dpcc.LspServer.exe` (32-bit) |
@@ -36,11 +36,11 @@ More on this under [Development](development.md).
 
 ### Building for Delphi 12
 
-For Delphi 12 (RAD Studio 23.0) there is the group `dpcc_d12.groupproj` with the same eight packages, without the
+For Delphi 12 (RAD Studio 23.0) there is the group `dpcc_d12.groupproj` with the same four packages, without the
 test program: the tests run only under Delphi 13.
 
 1. Open `dpcc_d12.groupproj` in the Delphi 12 IDE.
-2. Platform Win32, configuration **D12** for all eight projects (**Project › Configuration Manager**).
+2. Platform Win32, configuration **D12** for all four projects (**Project › Configuration Manager**).
 3. Build all projects in the group.
 
 The configuration D12 inherits all settings from Debug and builds into a folder of its own (`Output\Win32\D12`),
@@ -54,7 +54,7 @@ in [Development](development.md).
 | Configuration | Debug | D12 |
 | Output | `Output\Win32\Debug` | `Output\Win32\D12` |
 | Plugin | `dpcc.Plugin370.bpl` | `dpcc.Plugin290.bpl` |
-| Other BPLs | `dpcc.Text370.bpl` … `dpcc.UI370.bpl` | `dpcc.Text290.bpl` … `dpcc.UI290.bpl` |
+| Other BPLs | `dpcc.Cache370.bpl`, `dpcc.Server370.bpl`, `dpcc.IDE370.bpl` | `dpcc.Cache290.bpl`, `dpcc.Server290.bpl`, `dpcc.IDE290.bpl` |
 | IDE PATH | `…\Output\Win32\Debug\Bpl` | `…\Output\Win32\D12\Bpl` |
 | IDE registry | `HKCU\Software\Embarcadero\BDS\37.0` | `HKCU\Software\Embarcadero\BDS\23.0` |
 | `Tools\IdePath.ps1` | without `-BdsVersion` | `-BdsVersion 23.0` |
@@ -71,18 +71,14 @@ the Delphi 12 IDE.
 2. Choose **Add…** and open `Output\Win32\Debug\Bpl\dpcc.Plugin370.bpl`.
 3. The IDE shows the package with the description “dpcc - Delphi Pascal Code Completion”.
 
-Only `dpcc.Plugin370.bpl` is installed. At run time it needs seven more BPLs (under Delphi 12 with the suffix
+Only `dpcc.Plugin370.bpl` is installed. At run time it needs three more BPLs (under Delphi 12 with the suffix
 `290` instead of `370`):
 
 | BPL | Purpose |
 |---|---|
-| `dpcc.Text370.bpl` | text helpers, RTL only |
-| `dpcc.WinBase370.bpl` | RTL and Windows API |
-| `dpcc.Common370.bpl` | parser, index, LSP parts, without Windows and VCL |
-| `dpcc.Windows370.bpl` | Windows-specific parts, without VCL |
+| `dpcc.Cache370.bpl` | text helpers, parser, index, cache, LSP parts and Windows-specific parts, without VCL |
 | `dpcc.Server370.bpl` | the completion server, runs in the IDE process |
-| `dpcc.Core370.bpl` | plugin logic, without VCL and ToolsAPI |
-| `dpcc.UI370.bpl` | VCL user interface of the plugin |
+| `dpcc.IDE370.bpl` | plugin logic and VCL user interface, without ToolsAPI |
 
 The IDE loads these BPLs along with the plugin. However, Windows does not look for them in the folder of the plugin
 BPL but via the PATH. The folder `Output\Win32\Debug\Bpl` must therefore be in the IDE's PATH.
@@ -209,6 +205,10 @@ unregisters step by step for this. Restarting the IDE afterwards is the safe way
 
 Older versions built the seven runtime packages without a suffix (`dpcc.Text.bpl` … `dpcc.UI.bpl`). After the first
 rebuild these files are still in the BPL folder; the plugin no longer loads them, they can be deleted.
+
+After the merge into four packages the same applies to the BPLs of the six former runtime packages
+(`dpcc.Text370.bpl`, `dpcc.WinBase370.bpl`, `dpcc.Common370.bpl`, `dpcc.Windows370.bpl`, `dpcc.Core370.bpl`,
+`dpcc.UI370.bpl` or `…290.bpl`): they stay in the BPL folder, the plugin no longer loads them, they can be deleted.
 
 ## Uninstalling
 

@@ -2,10 +2,10 @@
 
 // Letzter Schritt des Abbaus (#1233): dpcc-Komponenten, die nach dem Abbau noch an Formularen, Datenmodulen oder
 // der Anwendung der IDE hängen, freigeben, solange ihr Code noch geladen ist. Seit Rückbau R5 (Wurzel
-// dpcc.IDE.Completion.Register) ohne Module. Seit S7b liegt dpcc in drei Packages: Eigene Klassen sind die aus
-// dpcc.Plugin, dpcc.UI (Popups, Hinweisfenster, Optionsseite) und dpcc.Core (TDpccPluginModules). Ein Vergleich
-// mit HInstance sähe nur dpcc.Plugin; die Fenster aus dpcc.UI blieben liegen und die IDE riefe beim Beenden ihren
-// entladenen Code auf.
+// dpcc.IDE.Completion.Register) ohne Module. Seit S7b liegt dpcc in mehreren Packages: Eigene Klassen sind die aus
+// dpcc.Plugin und dpcc.IDE (Popups, Hinweisfenster, Optionsseite; TDpccPluginModules). Ein Vergleich mit HInstance
+// sähe nur dpcc.Plugin; die Fenster aus dpcc.IDE blieben liegen und die IDE riefe beim Beenden ihren entladenen
+// Code auf.
 
 interface
 

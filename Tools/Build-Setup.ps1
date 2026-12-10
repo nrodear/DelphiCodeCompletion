@@ -6,13 +6,12 @@
   Das Setup kompiliert nichts; es buendelt die fertigen BPLs beider Delphi-Versionen:
     Delphi 13: Output\Win32\Debug\Bpl (dpcc_d13.groupproj, Win32, Konfiguration Debug), Endung 370
     Delphi 12: Output\Win32\D12\Bpl   (dpcc_d12.groupproj, Win32, Konfiguration D12),   Endung 290
-  Je Version acht BPLs: dpcc.Text, dpcc.WinBase, dpcc.Common, dpcc.Windows, dpcc.Server, dpcc.Core, dpcc.UI und
-  das Plugin dpcc.Plugin.
+  Je Version vier BPLs: die Laufzeitpakete dpcc.Cache, dpcc.Server und dpcc.IDE und das Plugin dpcc.Plugin.
 
   Vorbedingungen. Das Skript prueft alle und bricht erst dann ab; angelegt wird bis dahin nichts:
     - ISCC.exe gefunden (PATH, -Iscc oder Standardordner von Inno Setup 6)
-    - Version aus Packages\dpcc.Text\Source\Product\dpcc.Text.Product.Version.pas lesbar (x.y.z)
-    - je Version alle acht BPLs vorhanden, PE-Machine 014C (Win32)
+    - Version aus Packages\dpcc.Cache\Source\Text\Product\dpcc.Text.Product.Version.pas lesbar (x.y.z)
+    - je Version alle vier BPLs vorhanden, PE-Machine 014C (Win32)
     - jede BPL juenger als die neueste Quelldatei (.pas, .dpk, .dfm, .inc) ihres Packages; sonst zeigte das Setup
       einen alten Stand
   Die BPLs tragen unter Win32 keine VERSIONINFO (VerInfo_IncludeVerInfo ist dort aus); ein Versionsvergleich der
@@ -24,7 +23,7 @@
   LSP-Server (Betriebsart Server): Das Setup nimmt dpcc.LspServer.exe in beiden Bitbreiten als abwaehlbare
   Komponente auf. Geprueft wird wie bei den BPLs: Output\Win32\Debug\Bin (PE 014C, Gruppenbau dpcc_d13) und
   Output\Win64\Debug\Bin (PE 8664, eigener Bauschritt Win64) vorhanden und nicht aelter als ihre Quellen
-  (Application und die Packages dpcc.Text, dpcc.WinBase, dpcc.Common, dpcc.Windows). Zusaetzlich entsteht
+  (Application und die Quellen von dpcc.Cache und dpcc.Server). Zusaetzlich entsteht
   <OutDir>\dpcc.LspServer-<x.y.z>.zip mit win32\, win64\ und LIESMICH.txt (installer\LspServer-LIESMICH.txt).
 
 .EXAMPLE
@@ -65,8 +64,7 @@ $BplDirD12 = [IO.Path]::GetFullPath($BplDirD12).TrimEnd('\')
 $BplDirD13 = [IO.Path]::GetFullPath($BplDirD13).TrimEnd('\')
 $OutDir = [IO.Path]::GetFullPath($OutDir).TrimEnd('\')
 
-$packages = @('dpcc.Text', 'dpcc.WinBase', 'dpcc.Common', 'dpcc.Windows', 'dpcc.Server', 'dpcc.Core', 'dpcc.UI',
-  'dpcc.Plugin')
+$packages = @('dpcc.Cache', 'dpcc.Server', 'dpcc.IDE', 'dpcc.Plugin')
 $versions = @(
   @{ Name = 'Delphi 12'; Suffix = '290'; Dir = $BplDirD12; Group = 'dpcc_d12.groupproj (Konfiguration D12)' },
   @{ Name = 'Delphi 13'; Suffix = '370'; Dir = $BplDirD13; Group = 'dpcc_d13.groupproj (Konfiguration Debug)' }
@@ -89,12 +87,13 @@ function Get-PeMachine([string]$Path) {
   return [BitConverter]::ToUInt16($bytes, $peOff + 4)
 }
 
-# Neueste Quelldatei eines Packages (ohne __history); $null, wenn keine da ist.
+# Neueste Quelldatei eines Packages (ohne __history); $null, wenn keine da ist. Packages\dpcc.Server\Source\LspServer
+# gehoert nur zur EXE des LSP-Servers, nicht zum Package dpcc.Server.
 function Get-NewestSource([string]$Package) {
   $folder = Join-Path $repo "Packages\$Package"
   if (-not (Test-Path $folder)) { return $null }
   return Get-ChildItem -Path $folder -Recurse -File -Include '*.pas', '*.dpk', '*.dfm', '*.inc' |
-    Where-Object { $_.FullName -notmatch '\\__history\\|\\__recovery\\' } |
+    Where-Object { $_.FullName -notmatch '\\__history\\|\\__recovery\\|\\dpcc\.Server\\Source\\LspServer\\' } |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
 }
 
@@ -120,7 +119,7 @@ if (($Iscc -eq '') -or -not (Test-Path $Iscc)) {
 }
 
 # ---- Version ----------------------------------------------------------------------------------------------------
-$versionFile = Join-Path $repo 'Packages\dpcc.Text\Source\Product\dpcc.Text.Product.Version.pas'
+$versionFile = Join-Path $repo 'Packages\dpcc.Cache\Source\Text\Product\dpcc.Text.Product.Version.pas'
 $version = ''
 if (Test-Path $versionFile) {
   $match = Select-String -Path $versionFile -Pattern "cVersion\s*=\s*'([^']*)'" | Select-Object -First 1
@@ -164,10 +163,10 @@ foreach ($v in $versions) {
 ''
 
 # ---- LSP-Server -------------------------------------------------------------------------------------------------
-# Eine EXE je Bitbreite. Quellen: Application\dpcc.LspServer.dpr, Application\Source und die Packages, deren Units
-# die EXE ueber ihren Suchpfad direkt uebersetzt (dpcc.Text, dpcc.WinBase, dpcc.Common, dpcc.Windows).
+# Eine EXE je Bitbreite. Quellen: Application\dpcc.LspServer.dpr und die Packages, deren Units die EXE ueber ihren
+# Suchpfad direkt uebersetzt (dpcc.Cache, dpcc.Server samt Source\LspServer).
 $lspExe = 'dpcc.LspServer.exe'
-$lspSources = @(Join-Path $repo 'Application') + (@('dpcc.Text', 'dpcc.WinBase', 'dpcc.Common', 'dpcc.Windows') |
+$lspSources = @(Join-Path $repo 'Application') + (@('dpcc.Cache', 'dpcc.Server') |
     ForEach-Object { Join-Path $repo "Packages\$_\Source" })
 $lspNewest = Get-ChildItem -Path $lspSources -Recurse -File -Include '*.pas', '*.dpr', '*.dfm', '*.inc' |
   Where-Object { $_.FullName -notmatch '\\__history\\|\\__recovery\\' } |
@@ -218,7 +217,7 @@ $zipFile = Join-Path $OutDir "dpcc.LspServer-$version.zip"
 "ZIP      : $zipFile"
 
 if ($DryRun) {
-  'Probelauf gruen: 16 BPLs, 2 EXEs des LSP-Servers und Version passen. Nichts angelegt oder veraendert.'
+  'Probelauf gruen: 8 BPLs, 2 EXEs des LSP-Servers und Version passen. Nichts angelegt oder veraendert.'
   return
 }
 

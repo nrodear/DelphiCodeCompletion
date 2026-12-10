@@ -15,14 +15,14 @@
 {$SETPEFLAGS $20}
 
 uses
-  Shell.LspServer.Main in 'Source\LspServer\Shell.LspServer.Main.pas',
-  Shell.LspServer.Options in 'Source\LspServer\Shell.LspServer.Options.pas',
-  Shell.LspServer.FileLog in 'Source\LspServer\Shell.LspServer.FileLog.pas',
-  Shell.LspServer.StdStreams in 'Source\LspServer\Shell.LspServer.StdStreams.pas',
-  Shell.LspServer.Host in 'Source\LspServer\Shell.LspServer.Host.pas',
-  Shell.LspServer.RadStudio.Dialect in 'Source\LspServer\Shell.LspServer.RadStudio.Dialect.pas',
-  Shell.LspServer.RadStudio.Settings in 'Source\LspServer\Shell.LspServer.RadStudio.Settings.pas',
-  Shell.LspServer.DocumentSymbols in 'Source\LspServer\Shell.LspServer.DocumentSymbols.pas';
+  Shell.LspServer.Main in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.Main.pas',
+  Shell.LspServer.Options in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.Options.pas',
+  Shell.LspServer.FileLog in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.FileLog.pas',
+  Shell.LspServer.StdStreams in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.StdStreams.pas',
+  Shell.LspServer.Host in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.Host.pas',
+  Shell.LspServer.RadStudio.Dialect in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Dialect.pas',
+  Shell.LspServer.RadStudio.Settings in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Settings.pas',
+  Shell.LspServer.DocumentSymbols in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.DocumentSymbols.pas';
 
 begin
   ExitCode := TLspServerMain.Run;

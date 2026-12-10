@@ -14,8 +14,8 @@ nur in Delphi 13. Die Tabelle entspricht der Übersicht auf der Seite „Bereit 
 | Delphi | BDS | IDE | BPLs | Registry-Zweig (HKCU) | Setup |
 |---|---|---|---|---|---|
 | ≤ 11 | ≤ 22.0 | 32-Bit | – | – | **nicht unterstützt** (keine Projektgruppe) |
-| 12 Athens | 23.0 | 32-Bit | acht BPLs `…290.bpl`, Ziel `{app}\bpl\d12` | `…\BDS\23.0\Known Packages` | **wird unterstützt** |
-| 13 Florence | 37.0 | 32-Bit | acht BPLs `…370.bpl`, Ziel `{app}\bpl\d13` | `…\BDS\37.0\Known Packages` | **wird unterstützt** |
+| 12 Athens | 23.0 | 32-Bit | vier BPLs `…290.bpl`, Ziel `{app}\bpl\d12` | `…\BDS\23.0\Known Packages` | **wird unterstützt** |
+| 13 Florence | 37.0 | 32-Bit | vier BPLs `…370.bpl`, Ziel `{app}\bpl\d13` | `…\BDS\37.0\Known Packages` | **wird unterstützt** |
 | 13 Florence | 37.0 | 64-Bit | – | – | **nicht unterstützt** (nur 32-Bit-IDE): dpcc baut nur Win32, die 64-Bit-IDE lädt keine Win32-BPL |
 
 Das Setup zeigt nur die Versionen zur Auswahl, deren IDE es findet (`RootDir` unter
@@ -39,12 +39,16 @@ Dazu der LSP-Server, eine EXE je Bitbreite für beide Delphi-Versionen:
 | `dpcc.LspServer.exe` 32 Bit | im Gruppenbau `dpcc_d13.groupproj` (Projekt `Application\dpcc.LspServer.dproj`, Win32 / Debug) | `Output\Win32\Debug\Bin` | `DpccLspServerDirWin32` |
 | `dpcc.LspServer.exe` 64 Bit | **nicht** im Gruppenbau: in Delphi 13 `Application\dpcc.LspServer.dproj` öffnen, Zielplattform Windows 64-Bit, Konfiguration Debug, Erzeugen | `Output\Win64\Debug\Bin` | `DpccLspServerDirWin64` |
 
-Je Version acht BPLs, alle mit `{$LIBSUFFIX AUTO}`:
+Je Version vier BPLs, alle mit `{$LIBSUFFIX AUTO}`:
 
 | BPL | Art |
 |---|---|
-| `dpcc.Text`, `dpcc.WinBase`, `dpcc.Common`, `dpcc.Windows`, `dpcc.Server`, `dpcc.Core`, `dpcc.UI` | Laufzeitpakete (`{$RUNONLY}`) |
-| `dpcc.Plugin` | Design-Paket (`{$DESIGNONLY}`), das Plugin; requires die sieben |
+| `dpcc.Cache`, `dpcc.Server`, `dpcc.IDE` | Laufzeitpakete (`{$RUNONLY}`) |
+| `dpcc.Plugin` | Design-Paket (`{$DESIGNONLY}`), das Plugin; requires die drei |
+
+Frühere Setups legten acht BPLs je Version ab. Beim Drüberinstallieren entfernt das Setup die BPLs der sechs
+Laufzeitpakete, die es seit der Zusammenlegung auf vier Packages nicht mehr gibt (`dpcc.Text`, `dpcc.WinBase`,
+`dpcc.Common`, `dpcc.Windows`, `dpcc.Core`, `dpcc.UI`), aus `{app}\bpl\<version>` (`[InstallDelete]`).
 
 Das Setup nimmt beide Versionen und beide EXEs immer zusammen auf; vor dem Setup also beide Gruppen bauen und die
 Win64-EXE.
@@ -71,8 +75,8 @@ powershell -NoProfile -File Tools\Build-Setup.ps1           # Setup bauen
 Das Skript prüft vorher alles und bricht erst dann ab; angelegt ist bis dahin nichts:
 
 - `ISCC.exe` gefunden,
-- Version aus `Packages\dpcc.Text\Source\Product\dpcc.Text.Product.Version.pas` lesbar (`x.y.z`),
-- je Version alle acht BPLs vorhanden, PE-Machine `014C` (Win32),
+- Version aus `Packages\dpcc.Cache\Source\Text\Product\dpcc.Text.Product.Version.pas` lesbar (`x.y.z`),
+- je Version alle vier BPLs vorhanden, PE-Machine `014C` (Win32),
 - jede BPL jünger als die neueste Quelldatei (`.pas`, `.dpk`, `.dfm`, `.inc`) ihres Packages,
 - beide EXEs des LSP-Servers vorhanden: `Output\Win32\Debug\Bin\dpcc.LspServer.exe` mit PE-Machine `014C`,
   `Output\Win64\Debug\Bin\dpcc.LspServer.exe` mit `8664` (x64), jede nicht älter als ihre Quellen.
@@ -147,9 +151,9 @@ Repo.
   der Ausgangswert (`HKLM\SOFTWARE\WOW6432Node\Embarcadero\BDS\<bds>\Environment Variables\PATH`); HKLM selbst bleibt
   unberührt. Fehlt auch sie, entsteht `<segment>;$(PATH)`. Scheitert das Schreiben, meldet das Setup es (im
   Silent-Lauf im Log) und lässt die fremden Registrierungen dieser Version stehen.
-- **Koexistenz-Check, je Version**: eine Registrierung der dpcc-Familie (die acht Packages mit oder ohne
-  Versionssuffix, dazu die früheren Namen `dpcc.IDE.Base` und `dpcc.IDE.Expert`) unter anderem Pfad – typisch der eigene Bau aus dem
-  Repo – wird gemeldet und aus den Known Packages entfernt; beide zusammen ließen die IDE beim Start scheitern. Der
+- **Koexistenz-Check, je Version**: eine Registrierung der dpcc-Familie (die vier Packages und die sechs
+  Laufzeitpakete vor der Zusammenlegung, mit oder ohne Versionssuffix, dazu die früheren Namen `dpcc.IDE.Base` und
+  `dpcc.IDE.Expert`) unter anderem Pfad – typisch der eigene Bau aus dem Repo – wird gemeldet und aus den Known Packages entfernt; beide zusammen ließen die IDE beim Start scheitern. Der
   PATH-Eintrag des eigenen Baus bleibt stehen. Geprüft wird nur der Zweig angehakter Versionen. Wer danach wieder den
   eigenen Bau nutzt, deinstalliert das Setup und trägt den Bau neu ein
   ([Installation](../docs/de/installation.md#installieren)).
@@ -204,7 +208,7 @@ Repo.
 
 | # | Szenario | Erwartung |
 |---|---|---|
-| 1 | Rechner mit Delphi 13, ohne eigenen Bau, Konto ohne Adminrechte | kein UAC-Prompt; acht BPLs unter `%LOCALAPPDATA%\Programs\dpcc\bpl\d13\`; ein Known-Packages-Wert für `dpcc.Plugin370.bpl`, Daten nicht leer; `{app}\bpl\d13` vorn im PATH-Override |
+| 1 | Rechner mit Delphi 13, ohne eigenen Bau, Konto ohne Adminrechte | kein UAC-Prompt; vier BPLs unter `%LOCALAPPDATA%\Programs\dpcc\bpl\d13\`; ein Known-Packages-Wert für `dpcc.Plugin370.bpl`, Daten nicht leer; `{app}\bpl\d13` vorn im PATH-Override |
 | 2 | IDE-Start danach | dpcc lädt ohne „Package kann nicht geladen werden“; Info-Dialog nennt „dpcc <Version>“; `%LOCALAPPDATA%\dpcc\Logs\dpcc.log` enthält „dpcc angemeldet“ |
 | 3 | Setup starten, während Delphi läuft | Abbruch mit Meldung, nichts geschrieben |
 | 3a | Delphi erst bei offenem Wizard starten, dann Installieren | Stopp auf der Vorbereiten-Seite, nichts geschrieben |
