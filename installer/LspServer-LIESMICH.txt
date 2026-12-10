@@ -5,9 +5,8 @@ startet das Plugin ihn selbst; Liste, Parameterhilfe und Tooltip sind die Fenste
 "Plugin". Der Index liegt außerhalb der IDE, ein Absturz des Servers reißt die IDE nicht mit. Fehlt die EXE,
 arbeitet der in das Plugin eingebaute Sprachserver.
 Inhalt: win32\dpcc.LspServer.exe (32 Bit), win64\dpcc.LspServer.exe (64 Bit), diese Datei.
-Wohin: eine EXE neben das Plugin legen (Ordner von dpcc.Plugin290.bpl bzw. dpcc.Plugin370.bpl) oder die Ordner
-win64 und win32 nach %LOCALAPPDATA%\Programs\dpcc\server entpacken. Auf 64-Bit-Windows die 64-Bit-EXE nehmen;
-die 32-Bit-IDE startet sie.
+Wohin: eine EXE neben das Plugin legen (Ordner von dpcc.Plugin290.bpl bzw. dpcc.Plugin370.bpl). Auf
+64-Bit-Windows die 64-Bit-EXE nehmen; die 32-Bit-IDE startet sie.
 Einschalten: In Delphi unter Tools > Optionen > Drittanbieter > dpcc die Betriebsart "Server" wählen, OK. In
 Delphi 13 wechselt Plugin -> Server mit OK sofort; in Delphi 12 gilt jeder Wechsel erst nach dem Neustart von
 Delphi 12. Findet dpcc die EXE schon beim ersten Start (noch keine Betriebsart gespeichert), gilt Server als
@@ -27,9 +26,8 @@ plugin starts it itself; list, parameter hints and tooltip are the windows of dp
 index lives outside the IDE, and a crash of the server does not take the IDE down. Without the EXE, the language
 server built into the plugin does the work.
 Contents: win32\dpcc.LspServer.exe (32 bit), win64\dpcc.LspServer.exe (64 bit), this file.
-Where to put it: place one EXE next to the plugin (folder of dpcc.Plugin290.bpl or dpcc.Plugin370.bpl) or extract
-the folders win64 and win32 to %LOCALAPPDATA%\Programs\dpcc\server. On 64-bit Windows use the 64-bit EXE; the
-32-bit IDE starts it.
+Where to put it: place one EXE next to the plugin (folder of dpcc.Plugin290.bpl or dpcc.Plugin370.bpl). On
+64-bit Windows use the 64-bit EXE; the 32-bit IDE starts it.
 Turning it on: in Delphi, Tools > Options > Third Party > dpcc, select the mode "Server", OK. In Delphi 13,
 Plugin -> Server switches with OK at once; in Delphi 12 every switch takes effect after restarting Delphi 12.
 If dpcc finds the EXE already at the first start (no mode stored yet), Server applies by default on its own.

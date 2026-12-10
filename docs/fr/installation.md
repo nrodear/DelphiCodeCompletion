@@ -208,14 +208,13 @@ travaille quand même.
 Si l'on compile le groupe dans l'IDE où dpcc est installé, l'IDE décharge le plugin pendant la compilation. dpcc se
 désenregistre pour cela étape par étape. Redémarrer l'IDE ensuite est la méthode sûre.
 
-Les versions plus anciennes compilaient les sept paquets d'exécution sans suffixe (`dpcc.Text.bpl` … `dpcc.UI.bpl`).
-Après la première recompilation, ces fichiers restent dans le dossier des BPL ; le plugin ne les charge plus, on peut
-les supprimer.
+Aujourd'hui, chaque version produit exactement quatre BPL : `dpcc.Cache`, `dpcc.Server`, `dpcc.IDE` et
+`dpcc.Plugin`, chacune avec le suffixe `370` ou `290`. Une recompilation ne supprime pas les anciennes BPL ; ce que
+des versions antérieures ont laissé dans le dossier des BPL, le plugin ne le charge plus, on peut le supprimer :
 
-Après la fusion en quatre paquets, il en va de même pour les BPL des six anciens paquets d'exécution
-(`dpcc.Text370.bpl`, `dpcc.WinBase370.bpl`, `dpcc.Common370.bpl`, `dpcc.Windows370.bpl`, `dpcc.Core370.bpl`,
-`dpcc.UI370.bpl` ou `…290.bpl`) : ils restent dans le dossier des BPL, le plugin ne les charge plus, on peut les
-supprimer.
+- les sept paquets d'exécution sans suffixe d'avant `{$LIBSUFFIX AUTO}` (`dpcc.Text.bpl` … `dpcc.UI.bpl`) ;
+- les six paquets d'exécution d'avant la fusion en quatre paquets (`dpcc.Text370.bpl`, `dpcc.WinBase370.bpl`,
+  `dpcc.Common370.bpl`, `dpcc.Windows370.bpl`, `dpcc.Core370.bpl`, `dpcc.UI370.bpl` ou `…290.bpl`).
 
 ## Désinstallation
 

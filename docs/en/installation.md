@@ -203,12 +203,13 @@ works nevertheless.
 If you build the group in the IDE in which dpcc is installed, the IDE unloads the plugin in the process. dpcc
 unregisters step by step for this. Restarting the IDE afterwards is the safe way.
 
-Older versions built the seven runtime packages without a suffix (`dpcc.Text.bpl` … `dpcc.UI.bpl`). After the first
-rebuild these files are still in the BPL folder; the plugin no longer loads them, they can be deleted.
+Today each version produces exactly four BPLs: `dpcc.Cache`, `dpcc.Server`, `dpcc.IDE` and `dpcc.Plugin`, each with
+the suffix `370` or `290`. A rebuild does not delete older BPLs; whatever earlier versions left in the BPL folder is
+no longer loaded by the plugin and can be deleted:
 
-After the merge into four packages the same applies to the BPLs of the six former runtime packages
-(`dpcc.Text370.bpl`, `dpcc.WinBase370.bpl`, `dpcc.Common370.bpl`, `dpcc.Windows370.bpl`, `dpcc.Core370.bpl`,
-`dpcc.UI370.bpl` or `…290.bpl`): they stay in the BPL folder, the plugin no longer loads them, they can be deleted.
+- the seven runtime packages without a suffix from before `{$LIBSUFFIX AUTO}` (`dpcc.Text.bpl` … `dpcc.UI.bpl`);
+- the six runtime packages from before the merge into four packages (`dpcc.Text370.bpl`, `dpcc.WinBase370.bpl`,
+  `dpcc.Common370.bpl`, `dpcc.Windows370.bpl`, `dpcc.Core370.bpl`, `dpcc.UI370.bpl` or `…290.bpl`).
 
 ## Uninstalling
 

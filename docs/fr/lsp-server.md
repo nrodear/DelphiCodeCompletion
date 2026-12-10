@@ -77,7 +77,8 @@ de transmission à DelphiLSP.
 dpcc.LspServer.exe [--cache-root <dossier>] [--log-level debug|info|warning|error] [--no-log] [--version] [--help]
 ```
 
-Les autres paramètres sont ignorés. Le serveur répond tout de suite à `initialize` et charge projet et index en
+Les valeurs s'écrivent aussi avec un signe égal (`--cache-root=<dossier>`, `--log-level=debug`) ; `-h` et `/?`
+agissent comme `--help`. Sans `--log-level`, c'est `info` qui s'applique. Les autres paramètres sont ignorés. Le serveur répond tout de suite à `initialize` et charge projet et index en
 arrière-plan ; tant que l’index n’est pas prêt, les réponses sont vides ou incomplètes au lieu de l’attendre. Il se
 termine après `exit` (notification ou requête avec id), à la fin de l’entrée ou quand le processus indiqué par
 `processId` dans `initialize` se termine. Le dossier de travail ne joue aucun rôle.

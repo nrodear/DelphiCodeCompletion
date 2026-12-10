@@ -5,6 +5,10 @@ ohne Administratorrechte. Technik: Inno Setup 6, Skript `installer\dpccSetup.iss
 bündelt die in der IDE gebauten BPLs und, als abwählbare Komponente, den LSP-Server `dpcc.LspServer.exe` in 32 und
 64 Bit.
 
+Das Setup wird nicht mehr veröffentlicht: dpcc wird selbst gebaut und von Hand eingetragen
+([Installation](../docs/de/installation.md)), das GitHub-Release enthält nur das ZIP mit dem LSP-Server.
+`Tools\Build-Setup.ps1` erzeugt das Setup weiter, weil im selben Lauf dieses ZIP entsteht.
+
 ## 0. Unterstützte Delphi-Versionen
 
 BPLs sind an die Compiler-Version gebunden: eine BPL mit der Endung `290` lädt nur in Delphi 12, eine mit `370`
@@ -171,7 +175,7 @@ Repo.
   Bit)“): unabhängig von der Delphi-Version, vorgewählt, abwählbar. Ziel `{app}\server\win32` und, nur auf 64-Bit-
   Windows, `{app}\server\win64`; dort sucht das Plugin die EXE (64 Bit zuerst). Wer sie bei einem erneuten Setup
   abwählt, wird beide EXEs und die dann leeren Ordner los. Ohne EXE zeigt die Seite dpcc die Betriebsart „Server“ als
-  nicht wählbar; eine schon gewählte fällt beim Start auf das originale DelphiLSP zurück.
+  nicht wählbar; eine schon gewählte bleibt gewählt, und es arbeitet der eingebaute Sprachserver von dpcc.
 - **IDE-Check** (Fenster der Klasse `TAppBuilder`) beim Start von Setup und Deinstallation und noch einmal vor dem
   Schreiben. Läuft eine IDE, bricht das Setup mit Meldung ab; es beendet nie Prozesse. Im Silent-Lauf endet es
   ohne Dialog, der Grund steht im Log.
@@ -179,11 +183,11 @@ Repo.
   Protokoll (`%LOCALAPPDATA%\dpcc`), die Ablage des LSP-Servers (`%LOCALAPPDATA%\dpcc.LspServer`) und der
   Code-Insight-Anbieter der IDE. Das Setup wählt keine Betriebsart. Nach der Installation gilt die Betriebsart
   „Server“, je Delphi-Version getrennt: Gibt es für die Version noch keinen gespeicherten Wert (auch kein früheres
-  `Enabled`), stellt dpcc beim ersten Start den Code-Insight-Anbieter der IDE selbst auf DelphiLSP, auch wenn ein
-  anderer Anbieter eingetragen ist, schaltet die vier Code-Insight-Optionen des Servers ein und leitet den Start von
-  `DelphiLSP.exe` auf `dpcc.LspServer.exe` um; meist braucht es keinen Neustart. Ohne die Komponente LSP-Server (EXE
-  nicht auffindbar) gilt „Plugin“: dpcc stellt den Anbieter auf dpcc, das wirkt nach einem Neustart von Delphi. Eine
-  gespeicherte Betriebsart bleibt. Gewählt wird sie unter **Tools › Optionen › Drittanbieter › dpcc**
+  `Enabled`), stellt dpcc beim ersten Start in Delphi 13 den Code-Insight-Anbieter der IDE auf dpcc und setzt die
+  nötigen Schalter; das wirkt nach einem Neustart von Delphi. In Delphi 12 bleibt der Anbieter DelphiLSP, dpcc setzt
+  nur die Schalter. `dpcc.LspServer.exe` startet das Plugin selbst als Kindprozess von `bds.exe`, sobald eine
+  Quelltextdatei im Editor angezeigt wird. Ohne die Komponente LSP-Server (EXE nicht auffindbar) gilt „Plugin“: Für
+  die IDE ist das dasselbe, es arbeitet der eingebaute Sprachserver von dpcc. Eine gespeicherte Betriebsart bleibt. Gewählt wird sie unter **Tools › Optionen › Drittanbieter › dpcc**
   ([Einstellungen](../docs/de/settings.md#betriebsart)). Die Ready-Seite sagt das: „Nach der Installation gilt die
   Betriebsart „Server“ … Ohne die Komponente LSP-Server gilt „Plugin“ … je Delphi-Version getrennt; das Setup wählt
   sie nicht.“
@@ -224,10 +228,10 @@ Repo.
 | 10 | Deinstallation (IDE zu) | Registry-Werte weg, PATH ohne unser Segment mit allen fremden Segmenten, danach Dateien weg, auch `{app}\server\win32` und `{app}\server\win64`; `HKCU\Software\dpcc`, `%APPDATA%\dpcc`, `%LOCALAPPDATA%\dpcc`, `%LOCALAPPDATA%\dpcc.LspServer` unverändert; IDE startet ohne Fehlermeldung |
 | 11 | Delphi 12 und 13 gleichzeitig offen | jede IDE lädt ihre `290`- bzw. `370`-Fassung |
 | 12 | Komponente LSP-Server angewählt (Vorgabe), 64-Bit-Windows | `{app}\server\win32\dpcc.LspServer.exe` (PE `014C`) und `{app}\server\win64\dpcc.LspServer.exe` (PE `8664`); auf der Seite dpcc ist „Server“ wählbar, der Hint am Feld nennt die 64-Bit-EXE |
-| 13 | Komponente LSP-Server abgewählt (Setup erneut) | beide EXEs und die leeren `server`-Ordner weg; „Server“ grau mit „Nicht wählbar: …“; war Server gewählt, bleibt es gewählt, und `dpcc.log` nennt „Start von DelphiLSP nicht umgeleitet (dpcc.LspServer.exe nicht gefunden)“ |
-| 14 | Betriebsart Server, Projektgruppe öffnen | `dpcc.log`: „LSP-Umleitung: #n DelphiLSP umgeleitet auf …\server\win64\dpcc.LspServer.exe (PID n)“; die IDE zeigt ihre Liste mit Antworten von `dpcc.LspServer.exe` |
-| 15 | Erste Installation ohne gespeicherte Betriebsart, Komponente LSP-Server angewählt, DelphiLSP gewählt | erster Start: `OperatingMode <bds>` = `server`; `dpcc.log`: „Betriebsart für Delphi …: kein gespeicherter Wert und kein früherer Hauptschalter, Vorgabe Server“ und „IDE-Kontext: erster Start ohne gespeicherte Betriebsart, Vorgabe Server“; ein Hinweis im Reiter „dpcc“ nur, wenn dpcc eine der vier Code-Insight-Optionen des Servers erst einschalten musste; Projektgruppe öffnen: DelphiLSP wird auf `dpcc.LspServer.exe` umgeleitet |
-| 15a | Wie 15, aber Komponente LSP-Server abgewählt | erster Start: Meldung „dpcc hat den Code-Insight-Anbieter der IDE auf dpcc umgestellt …“; `OperatingMode <bds>` = `plugin`; `dpcc.log`: „… Vorgabe Server nicht wählbar (dpcc.LspServer.exe nicht gefunden), deshalb Plugin“; nach dem Neustart ist dpcc Anbieter |
+| 13 | Komponente LSP-Server abgewählt (Setup erneut) | beide EXEs und die leeren `server`-Ordner weg; „Server“ grau mit „Nicht wählbar: …“; war Server gewählt, bleibt es gewählt, und `dpcc.log` nennt „Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (…); es arbeitet der eingebaute Sprachserver von dpcc“ |
+| 14 | Betriebsart Server, eine Unit im Editor anzeigen | `dpcc.log`: „Sprachserver: dpcc.LspServer.exe gestartet (PID n), …“; im Task-Manager `dpcc.LspServer.exe` aus `{app}\server\win64` als Kindprozess unter `bds.exe`; Reiter „dpcc“: „Server gewählt; es antwortet dpcc.LspServer.exe (PID n, gestartet von dpcc …)“; Liste, Tooltip und Parameter-Hint von dpcc |
+| 15 | Erste Installation ohne gespeicherte Betriebsart, Komponente LSP-Server angewählt, DelphiLSP gewählt | erster Start: `OperatingMode <bds>` = `server`; `dpcc.log`: „Betriebsart für Delphi …: kein gespeicherter Wert und kein früherer Hauptschalter, Vorgabe Server“ und „IDE-Kontext: erster Start ohne gespeicherte Betriebsart, Vorgabe Server“; Delphi 13: Meldung „dpcc hat den Code-Insight-Anbieter der IDE auf dpcc umgestellt; wirkt nach dem Neustart von Delphi.“; nach dem Neustart startet beim Anzeigen einer Unit `dpcc.LspServer.exe` (wie #14) |
+| 15a | Wie 15, aber Komponente LSP-Server abgewählt | erster Start: in Delphi 13 Meldung „dpcc hat den Code-Insight-Anbieter der IDE auf dpcc umgestellt …“; `OperatingMode <bds>` = `plugin`; `dpcc.log`: „… Vorgabe Server nicht wählbar (dpcc.LspServer.exe nicht gefunden), deshalb Plugin“; nach dem Neustart ist dpcc Anbieter |
 
 Die Interaktion mit der IDE lässt sich nicht automatisch prüfen; die Matrix wird am gebauten Setup von Hand
 durchgespielt.

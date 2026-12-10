@@ -75,7 +75,8 @@ Weiterreichen an DelphiLSP.
 dpcc.LspServer.exe [--cache-root <Ordner>] [--log-level debug|info|warning|error] [--no-log] [--version] [--help]
 ```
 
-Weitere Parameter werden übergangen. Der Server antwortet auf `initialize` sofort und lädt Projekt und Index im
+Werte gehen auch mit Gleichheitszeichen (`--cache-root=<Ordner>`, `--log-level=debug`); `-h` und `/?` wirken wie
+`--help`. Ohne `--log-level` gilt `info`. Weitere Parameter werden übergangen. Der Server antwortet auf `initialize` sofort und lädt Projekt und Index im
 Hintergrund; bis der Index steht, sind Antworten leer oder unvollständig, statt auf ihn zu warten. Er endet nach `exit`
 (als Benachrichtigung oder als Anfrage mit id), am Ende der Eingabe oder wenn der Prozess aus `processId` von
 `initialize` endet. Der Arbeitsordner spielt keine Rolle.

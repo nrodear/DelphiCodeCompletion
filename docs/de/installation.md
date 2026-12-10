@@ -204,13 +204,13 @@ trotzdem.
 Baut man die Gruppe in der IDE, in der dpcc installiert ist, entlädt die IDE das Plugin dabei. dpcc meldet sich
 dafür Schritt für Schritt ab. Ein Neustart der IDE danach ist der sichere Weg.
 
-Ältere Stände bauten die sieben Laufzeit-Packages ohne Endung (`dpcc.Text.bpl` … `dpcc.UI.bpl`). Nach dem ersten
-Neubau liegen diese Dateien noch im BPL-Ordner; das Plugin lädt sie nicht mehr, sie können weg.
+Heute entstehen je Version genau vier BPLs: `dpcc.Cache`, `dpcc.Server`, `dpcc.IDE` und `dpcc.Plugin`, jeweils mit
+der Endung `370` bzw. `290`. Ein Neubau löscht ältere BPLs nicht; was aus früheren Ständen im BPL-Ordner liegt, lädt
+das Plugin nicht mehr, und es kann weg:
 
-Nach der Zusammenlegung auf vier Packages gilt dasselbe für die BPLs der sechs früheren Laufzeit-Packages
-(`dpcc.Text370.bpl`, `dpcc.WinBase370.bpl`, `dpcc.Common370.bpl`, `dpcc.Windows370.bpl`, `dpcc.Core370.bpl`,
-`dpcc.UI370.bpl` bzw. `…290.bpl`): Sie bleiben im BPL-Ordner liegen, das Plugin lädt sie nicht mehr, sie können
-weg.
+- die sieben Laufzeit-Packages ohne Endung aus der Zeit vor `{$LIBSUFFIX AUTO}` (`dpcc.Text.bpl` … `dpcc.UI.bpl`);
+- die sechs Laufzeit-Packages vor der Zusammenlegung auf vier Packages (`dpcc.Text370.bpl`, `dpcc.WinBase370.bpl`,
+  `dpcc.Common370.bpl`, `dpcc.Windows370.bpl`, `dpcc.Core370.bpl`, `dpcc.UI370.bpl` bzw. `…290.bpl`).
 
 ## Deinstallieren
 

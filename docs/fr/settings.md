@@ -295,9 +295,9 @@ ces clés :
 - L'interrupteur principal « Code Insight by dpcc » a cédé la place au [mode de fonctionnement](#mode-de-fonctionnement) :
   activé correspond à Plugin, désactivé à Off ; Server est nouveau. Le mode s'applique par version de Delphi ; dpcc
   reprend l'ancienne valeur `Enabled` au premier démarrage (voir [Stockage](#stockage)).
-- OK n'enregistre plus que les valeurs de la page : le mode de fonctionnement de la version de Delphi en cours et
-  douze options dans le registre,
-  `index.extraSourceFolders` dans `settings.json`. Auparavant, chaque OK écrivait environ 600 valeurs de registre
+- OK n'enregistre plus que les valeurs de la page : le mode de fonctionnement de la version de Delphi en cours,
+  19 options dans le registre et cinq dans `settings.json` (`index.extraSourceFolders`, `completion.keywords`,
+  `completion.autoUses`, `completion.exclude`, `completion.chainProposals`). Auparavant, chaque OK écrivait environ 600 valeurs de registre
   (y compris des réglages masqués d'anciens onglets, des raccourcis, des interrupteurs de modules et des
   interrupteurs expérimentaux) ainsi que des clés du serveur dans `settings.json` : `slashCommands.enabled`,
   `codeLens.metrics`, `metrics`, `experimental.enabled`, `compiler.onSave`, `architecture.*`, `query.enabled`,

@@ -267,9 +267,9 @@ keys:
 - The master switch “Code Insight by dpcc” has given way to the [operating mode](#operating-mode): on corresponds to
   Plugin, off to Off; Server is new. The mode applies per Delphi version; dpcc migrates the former value `Enabled` at
   the first start (see [Storage](#storage)).
-- OK only saves the values of the page: the operating mode of the running Delphi version and twelve options in the
-  registry,
-  `index.extraSourceFolders` in `settings.json`. Formerly every OK wrote about 600 registry values (including hidden
+- OK only saves the values of the page: the operating mode of the running Delphi version, 19 options in the
+  registry and five in `settings.json` (`index.extraSourceFolders`, `completion.keywords`, `completion.autoUses`,
+  `completion.exclude`, `completion.chainProposals`). Formerly every OK wrote about 600 registry values (including hidden
   settings of former tabs, keys, module switches and experimental switches) plus server keys in `settings.json`:
   `slashCommands.enabled`, `codeLens.metrics`, `metrics`, `experimental.enabled`, `compiler.onSave`,
   `architecture.*`, `query.enabled`, `ruleChecks.enabled`, `hotspots.*`, `references.*`, `navigation.*`, `tests.*`,

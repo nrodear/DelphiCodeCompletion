@@ -1,7 +1,7 @@
 # Neu in dpcc seit dem 8.12.2026 abends
 
 Alles hier ist gebaut, durch automatische Tests geprüft (letzter Gesamtlauf
-2608 gefunden, 2602 bestanden, 6 stillgelegt) und veröffentlicht, aber
+2621 gefunden, 2615 bestanden, 6 stillgelegt) und veröffentlicht, aber
 **noch in keiner IDE gesehen**. Die Marken führen zur Stelle im DpccDemo
 (Strg+F `dpcc S05` usw.), was zu sehen ist, steht in [DPCC.md](DPCC.md).
 
