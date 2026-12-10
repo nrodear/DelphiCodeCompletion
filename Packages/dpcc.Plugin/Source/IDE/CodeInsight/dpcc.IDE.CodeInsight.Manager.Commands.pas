@@ -1,12 +1,9 @@
 ﻿unit dpcc.IDE.CodeInsight.Manager.Commands;
 
-// Befehle des Code Insight-Managers an den Server, dritte Stufe der Klassenkette: QueryStatusAsync fragt
-// dpcc.server.status im Hintergrund (#591); der Stopp im Hintergrund (StopDetachedAsync) wartet auf eine laufende
-// Abfrage, bevor er die Sitzung freigibt. Ob Abfrage, Befehl oder Bedienbefehle laufen, steht in den
-// referenzgezählten Leerlauf-Signalen (FSignals): Die Threads fassen danach den Manager nicht mehr an.
-// RunCommandAsync (#66) schickt einen Befehl mit Argumenten im Hintergrund, etwa die Metriken des Projekts nach einem
-// Build; RunCommandsAsync (#68) mehrere nacheinander in einem Hintergrundlauf. Bedienbefehle
-// (#874) laufen im Hintergrund und antworten im Hauptthread.
+// Befehle des Code Insight-Managers an den Server, dritte Stufe der Klassenkette: Bedienbefehle (#874) laufen im
+// Hintergrund und antworten im Hauptthread; der Stopp im Hintergrund (StopDetachedAsync) wartet auf sie, bevor er die
+// Sitzung freigibt. Ob Bedienbefehle laufen, steht in den referenzgezählten Leerlauf-Signalen (FSignals): Die Threads
+// fassen danach den Manager nicht mehr an.
 
 interface
 
@@ -25,40 +22,16 @@ type
     procedure RunInBackground(ASession: TLspSession; const AWork: TFunc<TLspSession, TJSONValue>;
       const ADone: TProc<TJSONValue>);
   public
-    /// <summary>Benachrichtigung an den Server, falls eine Sitzung läuft (#527); übernimmt AParams.
-    /// Startet den Server dafür nicht.</summary>
-    procedure NotifyServer(const AMethod: string; AParams: TJSONObject);
     /// <summary>Gespeichert: didSave an den Server, falls eine Sitzung läuft (Prüfung mit dcc).</summary>
     procedure NotifySaved(const AFileName: string);
     /// <summary>Die IDE hat AFileName geschlossen: didClose an den Server, falls die Datei abgeglichen ist, und den
     /// gemerkten Stand des Editorpuffers verwerfen (a1, Speicher-Optimierung Phase 2). Startet keinen Server.
     /// </summary>
     procedure NotifyClosed(const AFileName: string);
-    /// <summary>Befehl mit Argumenten (JSON-Array) an den laufenden Server (#108); startet keinen Server.
-    /// nil ohne Sitzung, bei Fehler oder Zeitlimit; das Ergebnis gehört dem Aufrufer.</summary>
-    function RunServerCommand(const ACommand, AArgumentsJson: string; ATimeoutMs: Cardinal): TJSONValue;
     /// <summary>Wie RunServerCommand, aber im Hintergrund (#874): ADone im Hauptthread mit der Antwort oder nil;
     /// den Wert gibt der Manager nach ADone frei. Startet keinen Server.</summary>
     procedure RunServerCommandAsync(const ACommand, AArgumentsJson: string; ATimeoutMs: Cardinal;
       const ADone: TProc<TJSONValue>);
-    /// <summary>Anfrage AMethod (Parameter als JSON-Objekt) im Hintergrund an den laufenden Server (#1351), abbrechbar
-    /// über ACancelled (aus dem Hintergrund-Thread gefragt); ADone bekommt die Antwort im Hauptthread (nil bei
-    /// Fehler, Abbruch oder Zeitlimit). Startet keinen Server.</summary>
-    procedure RunServerRequestAsync(const AMethod, AParamsJson: string; ATimeoutMs: Cardinal;
-      const ACancelled: TFunc<Boolean>; const ADone: TProc<TJSONValue>);
-    /// <summary>dpcc.server.status im Hintergrund, nur bei laufender Sitzung und ohne laufende
-    /// Abfrage; ADone bekommt das JSON ('' bei Fehler) im Hintergrund-Thread. False = nicht gestartet.</summary>
-    function QueryStatusAsync(const ADone: TProc<string>): Boolean;
-    /// <summary>Befehl mit Argumenten (JSON-Array) im Hintergrund an den laufenden Server (#66), nur ohne
-    /// laufenden Hintergrundbefehl; startet keinen Server. ADone bekommt das Ergebnis als JSON ('' bei Fehler
-    /// oder Zeitlimit) im Hintergrund-Thread. False = nicht gestartet.</summary>
-    function RunCommandAsync(const ACommand, AArgumentsJson: string; ATimeoutMs: Cardinal;
-      const ADone: TProc<string>): Boolean;
-    /// <summary>Mehrere Befehle nacheinander in einem Hintergrundlauf (#68), sonst wie RunCommandAsync; ATimeoutMs
-    /// gilt je Befehl. ADone bekommt die Ergebnisse in derselben Reihenfolge ('' bei Fehler oder Zeitlimit).
-    /// False = nicht gestartet oder ungleich viele Befehle und Argumente.</summary>
-    function RunCommandsAsync(const ACommands, AArgumentsJson: TArray<string>; ATimeoutMs: Cardinal;
-      const ADone: TProc<TArray<string>>): Boolean;
   end;
 
 implementation
@@ -66,7 +39,6 @@ implementation
 uses
   System.SyncObjs,
   dpcc.Core.Lsp.SessionStart,
-  dpcc.Core.Status.Lines,
   dpcc.Core.Diagnostics.Guard,
   dpcc.Core.Diagnostics.MainThread,
   dpcc.IDE.Foundation.EditorSnapshot;
@@ -96,35 +68,6 @@ begin
     end;
   finally
     AAnswer.Free;
-  end;
-end;
-
-/// <summary>Ein Befehl im Hintergrund; Fehler, Zeitlimit oder geschlossene Verbindung: ''.</summary>
-function CommandJson(ASession: TLspSession; const ACommand, AArguments: string; ATimeoutMs: Cardinal): string;
-var
-  mAnswer: TJSONValue;
-begin
-  try
-    mAnswer := ASession.RunCommand(ACommand, AArguments, ATimeoutMs);
-  except
-    on Exception do
-    begin
-      mAnswer := nil;
-    end;
-  end;
-  Result := TakeJson(mAnswer);
-end;
-
-/// <summary>Befehle nacheinander; je Befehl die Antwort als JSON oder ''.</summary>
-function CommandsJson(ASession: TLspSession; const ACommands, AArguments: TArray<string>;
-  ATimeoutMs: Cardinal): TArray<string>;
-var
-  mIndex: Integer;
-begin
-  SetLength(Result, Length(ACommands));
-  for mIndex := 0 to High(ACommands) do
-  begin
-    Result[mIndex] := CommandJson(ASession, ACommands[mIndex], AArguments[mIndex], ATimeoutMs);
   end;
 end;
 
@@ -174,109 +117,6 @@ begin
     end);
 end;
 
-function TDpccCodeInsightCommands.QueryStatusAsync(const ADone: TProc<string>): Boolean;
-var
-  mSession: TLspSession;
-  mSignals: IDpccIdleSignals;
-begin
-  Result := False;
-  // Server ohne dpcc.server.status (schlanker Server): wie ohne Server keine Abfrage.
-  if FSignals.QueryRunning or (ReadySession = nil) or
-    not FSession.Offers(cExecuteCommandMethod, TDpccStatusLines.cStatusCommand) or not FSignals.TryBeginQuery then
-  begin
-    Exit;
-  end;
-  mSession := FSession;
-  mSignals := FSignals;
-  FThreads.Start(
-    procedure
-    var
-      mJson: string;
-    begin
-      try
-        try
-          mJson := TakeJson(mSession.ExecuteCommand(TDpccStatusLines.cStatusCommand, 5000));
-          if Assigned(ADone) then
-          begin
-            ADone(mJson);
-          end;
-        except
-          // Hintergrund-Thread: nie eine Ausnahme nach außen.
-          on Exception do
-          begin
-          end;
-        end;
-      finally
-        // Nie am Manager: Der Stopp im Hintergrund wartet genau auf dieses Signal.
-        mSignals.EndQuery;
-      end;
-    end);
-  Result := True;
-end;
-
-function TDpccCodeInsightCommands.RunCommandAsync(const ACommand, AArgumentsJson: string; ATimeoutMs: Cardinal;
-  const ADone: TProc<string>): Boolean;
-var
-  mDone: TProc<string>;
-begin
-  mDone := ADone;
-  Result := RunCommandsAsync([ACommand], [AArgumentsJson], ATimeoutMs,
-    procedure(AAnswers: TArray<string>)
-    begin
-      if Assigned(mDone) then
-      begin
-        mDone(AAnswers[0]);
-      end;
-    end);
-end;
-
-function TDpccCodeInsightCommands.RunCommandsAsync(const ACommands, AArgumentsJson: TArray<string>;
-  ATimeoutMs: Cardinal; const ADone: TProc<TArray<string>>): Boolean;
-var
-  mSession: TLspSession;
-  mSignals: IDpccIdleSignals;
-  mCommands, mArguments: TArray<string>;
-  mTimeout: Cardinal;
-  mDone: TProc<TArray<string>>;
-begin
-  Result := False;
-  if (Length(ACommands) = 0) or (Length(ACommands) <> Length(AArgumentsJson)) or FSignals.CommandRunning or
-    (ReadySession = nil) or not FSignals.TryBeginCommand then
-  begin
-    Exit;
-  end;
-  mSession := FSession;
-  mSignals := FSignals;
-  mCommands := Copy(ACommands);
-  mArguments := Copy(AArgumentsJson);
-  mTimeout := ATimeoutMs;
-  mDone := ADone;
-  FThreads.Start(
-    procedure
-    var
-      mAnswers: TArray<string>;
-    begin
-      try
-        try
-          mAnswers := CommandsJson(mSession, mCommands, mArguments, mTimeout);
-          if Assigned(mDone) then
-          begin
-            mDone(mAnswers);
-          end;
-        except
-          // Hintergrund-Thread: nie eine Ausnahme nach außen.
-          on Exception do
-          begin
-          end;
-        end;
-      finally
-        // Nie am Manager: Der Stopp im Hintergrund wartet genau auf dieses Signal.
-        mSignals.EndCommand;
-      end;
-    end);
-  Result := True;
-end;
-
 procedure TDpccCodeInsightCommands.RunServerCommandAsync(const ACommand, AArgumentsJson: string;
   ATimeoutMs: Cardinal; const ADone: TProc<TJSONValue>);
 var
@@ -290,24 +130,6 @@ begin
     function(ASession: TLspSession): TJSONValue
     begin
       Result := ASession.RunCommand(mCommand, mArguments, mTimeout);
-    end, ADone);
-end;
-
-procedure TDpccCodeInsightCommands.RunServerRequestAsync(const AMethod, AParamsJson: string; ATimeoutMs: Cardinal;
-  const ACancelled: TFunc<Boolean>; const ADone: TProc<TJSONValue>);
-var
-  mMethod, mParams: string;
-  mTimeout: Cardinal;
-  mCancelled: TFunc<Boolean>;
-begin
-  mMethod := AMethod;
-  mParams := AParamsJson;
-  mTimeout := ATimeoutMs;
-  mCancelled := ACancelled;
-  RunInBackground(OfferingSession(RunningSession, mMethod, ''),
-    function(ASession: TLspSession): TJSONValue
-    begin
-      Result := ASession.RunRequest(mMethod, mParams, mTimeout, mCancelled);
     end, ADone);
 end;
 
@@ -344,27 +166,6 @@ begin
     end);
 end;
 
-function TDpccCodeInsightCommands.RunServerCommand(const ACommand, AArgumentsJson: string;
-  ATimeoutMs: Cardinal): TJSONValue;
-var
-  mSession: TLspSession;
-begin
-  Result := nil;
-  mSession := RunningSession;
-  if mSession = nil then
-  begin
-    Exit;
-  end;
-  try
-    Result := mSession.RunCommand(ACommand, AArgumentsJson, ATimeoutMs);
-  except
-    on E: Exception do
-    begin
-      Diagnose('Befehl ' + ACommand + ' fehlgeschlagen: ' + E.ClassName);
-    end;
-  end;
-end;
-
 procedure TDpccCodeInsightCommands.NotifySaved(const AFileName: string);
 begin
   if (FSession = nil) or not FSession.Initialized then
@@ -395,24 +196,6 @@ begin
     on E: Exception do
     begin
       Diagnose('didClose nicht gesendet: ' + E.Message);
-    end;
-  end;
-end;
-
-procedure TDpccCodeInsightCommands.NotifyServer(const AMethod: string; AParams: TJSONObject);
-begin
-  // Nur eine laufende Sitzung; für eine Meldung startet der Server nicht.
-  if (FSession = nil) or not FSession.Initialized then
-  begin
-    AParams.Free;
-    Exit;
-  end;
-  try
-    FSession.Notify(AMethod, AParams);
-  except
-    on E: Exception do
-    begin
-      Diagnose(Format('%s nicht gesendet: %s', [AMethod, E.Message]));
     end;
   end;
 end;

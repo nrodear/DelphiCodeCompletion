@@ -89,15 +89,6 @@ type
     procedure AvailabilityAloneIsNotEmpty;
   end;
 
-  [TestFixture]
-  TDpccXmlDocTests = class
-  public
-    [Test]
-    procedure RecognizesTagContext;
-    [Test]
-    procedure OffersParamsOfFollowingMethod;
-  end;
-
   /// <summary>Zeitbudget (#409): Filtern und Sortieren beim Weitertippen.</summary>
   [TestFixture]
   TDpccMatchingBudgetTests = class
@@ -170,7 +161,6 @@ uses
   dpcc.Core.Completion.Matching,
   dpcc.Core.Completion.Presentation,
   dpcc.Core.Completion.Ranking,
-  dpcc.Core.Completion.Providers.XmlDoc,
   System.Diagnostics,
   dpcc.Core.Diagnostics.Guard,
   dpcc.Core.Lsp.Client,
@@ -907,45 +897,6 @@ begin
   end;
 end;
 
-{ TDpccXmlDocTests }
-
-procedure TDpccXmlDocTests.RecognizesTagContext;
-begin
-  Assert.IsTrue(TDpccXmlDoc.IsTagContext('  /// <'));
-  Assert.IsTrue(TDpccXmlDoc.IsTagContext('  /// Text <su'));
-  Assert.IsFalse(TDpccXmlDoc.IsTagContext('  // <'), 'nur ///');
-  Assert.IsFalse(TDpccXmlDoc.IsTagContext('  /// Text'));
-  Assert.IsFalse(TDpccXmlDoc.IsTagContext('  if A < B'));
-end;
-
-procedure TDpccXmlDocTests.OffersParamsOfFollowingMethod;
-const
-  Text = 'type'#13#10 +
-    '  TFoo = class'#13#10 +
-    '    /// <'#13#10 +
-    '    /// weiter'#13#10 +
-    '    function CalcDiscount(const Customer: TCustomer;'#13#10 +
-    '      Rate, Extra: Double): Currency;'#13#10 +
-    '  end;';
-var
-  Declaration, Names: string;
-  Item: TDpccCompletionItem;
-begin
-  Declaration := TDpccXmlDoc.FollowingDeclaration(Text, 2);
-  Assert.AreEqual('function CalcDiscount(const Customer: TCustomer; Rate, Extra: Double): Currency;', Declaration);
-  Assert.AreEqual('Customer,Rate,Extra', String.Join(',', TDpccXmlDoc.ParamNames(Declaration)));
-  Names := '';
-  for Item in TDpccXmlDoc.TagItems(Declaration) do
-  begin
-    Names := Names + Item.Name + '|';
-  end;
-  Assert.IsTrue(Names.StartsWith('summary|param name="Customer"|param name="Rate"|param name="Extra"|returns|'),
-    Names);
-  Assert.AreEqual('summary>$0</summary>', TDpccXmlDoc.TagItems(Declaration)[0].InsertText);
-  // Prozedur: kein returns.
-  Assert.IsFalse(String.Join('|', [TDpccXmlDoc.TagItems('procedure Add(A: Integer);')[2].Name]) = 'returns');
-end;
-
 { TDpccMatchingBudgetTests }
 
 procedure TDpccMatchingBudgetTests.Filters5000EntriesWithin12ms;
@@ -1440,7 +1391,6 @@ initialization
   TDUnitX.RegisterTestFixture(TDpccCompositeNoWaitTests);
   TDUnitX.RegisterTestFixture(TDpccServerCompletionTests);
   TDUnitX.RegisterTestFixture(TDpccItemDetailsTests);
-  TDUnitX.RegisterTestFixture(TDpccXmlDocTests);
   TDUnitX.RegisterTestFixture(TDpccMatchingBudgetTests);
   TDUnitX.RegisterTestFixture(TDpccWordTests);
   TDUnitX.RegisterTestFixture(TDpccPlainRowTests);

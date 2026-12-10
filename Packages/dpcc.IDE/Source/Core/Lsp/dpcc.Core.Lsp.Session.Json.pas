@@ -60,49 +60,6 @@ type
     EditChoices: TArray<TArray<Integer>>;
     /// <summary>Aus einem Eintrag der Antwort: CodeAction oder Command; False bei anderem.</summary>
     class function FromJson(const AValue: TJSONValue; out AAction: TLspCodeAction): Boolean; static;
-    /// <summary>Die Aktion nur mit den Edits, deren Teile alle in AChosen gewählt sind (#2054). Ohne Teile oder
-    /// bei mehr als einer Datei unverändert.</summary>
-    function WithChoices(const AChosen: TArray<Boolean>): TLspCodeAction;
-  end;
-
-  /// <summary>Teile eines Hovers für den dpcc-Tooltip (#442).</summary>
-  TLspHoverParts = record
-    Declaration: string;
-    UnitName: string;
-    Documentation: string;
-    Value: string;
-    Deprecation: string;
-    function Found: Boolean;
-    /// <summary>Aus einer Hover-Antwort: das Feld "dpcc" des Servers, sonst erster Absatz als Deklaration.</summary>
-    class function FromHover(const AHover: TJSONValue): TLspHoverParts; static;
-  end;
-
-  /// <summary>Diagnosebericht einer Datei (#398).</summary>
-  TLspDiagnosticReport = record
-    FileName: string;
-    ResultId: string;
-    /// <summary>Seit der vorigen Ergebnis-Id unverändert; Problems ist dann leer.</summary>
-    Unchanged: Boolean;
-    Problems: TArray<TDpccProblem>;
-    /// <summary>Aus einem Bericht des Servers ({kind, resultId, items}); AFileName, wenn er keine uri hat.</summary>
-    class function FromJson(const AReport: TJSONObject; const AFileName: string): TLspDiagnosticReport; static;
-  end;
-
-  /// <summary>Stand der Projektprüfung des Servers (#1247) aus "dpcc.run" der Antwort auf workspace/diagnostic.
-  /// </summary>
-  TLspWorkspaceRun = record
-    /// <summary>Der Server hat einen Stand gemeldet (ältere Server nicht).</summary>
-    Known: Boolean;
-    Serial: Integer;
-    Active: Boolean;
-    Done: Integer;
-    Total: Integer;
-    Skipped: Integer;
-    /// <summary>"compile", "debug", "index" oder ''.</summary>
-    Paused: string;
-    ElapsedMs: Int64;
-    /// <summary>Aus der ganzen Antwort; Known = False ohne "dpcc.run".</summary>
-    class function FromJson(const AResponse: TJSONValue): TLspWorkspaceRun; static;
   end;
 
   /// <summary>Zähler, den der Lese-Thread erhöht; überlebt die Sitzung, solange der Client ihn hält.</summary>
@@ -196,11 +153,6 @@ type
       static;
     /// <summary>Antwort von dpcc/impact (#1120); ohne Objekt leer (kein Symbol am Cursor).</summary>
     class function ImpactFromJson(const AValue: TJSONValue): TDpccImpact; static;
-    /// <summary>Antwort von dpcc/affectedTests (#1353); ohne Objekt leer.</summary>
-    class function AffectedTestsFromJson(const AValue: TJSONValue): TDpccAffectedTests; static;
-    /// <summary>Bezeichner aus der Antwort auf textDocument/inlineValue; nur InlineValueVariableLookup mit
-    /// variableName.</summary>
-    class function InlineValueRefsOf(const AResponse: TJSONValue): TDpccInlineValueRefs; static;
   end;
 
 implementation
@@ -670,107 +622,6 @@ begin
   end;
 end;
 
-/// <summary>Die Werte eines JSON-Arrays als Text; kein Array ergibt nichts.</summary>
-function ValuesOf(const AValue: TJSONValue): TArray<string>;
-var
-  mItem: TJSONValue;
-begin
-  Result := nil;
-  if AValue is TJSONArray then
-  begin
-    for mItem in TJSONArray(AValue) do
-    begin
-      Result := Result + [mItem.Value];
-    end;
-  end;
-end;
-
-/// <summary>Grund eines betroffenen Tests: der Weg ab der geänderten Stelle, ohne Weg nur sie; erschlossene
-/// Gründe mit Zusatz.</summary>
-function AffectedReasonOf(AReason: TJSONObject): string;
-begin
-  // Der Weg beginnt mit der geänderten Stelle; ohne Weg nur sie.
-  Result := string.Join(' → ', ValuesOf(AReason.GetValue('path')));
-  if Result = '' then
-  begin
-    Result := AReason.GetValue<string>('change', '');
-  end;
-  if AReason.GetValue<Boolean>('inferred', False) then
-  begin
-    Result := Result + ' (erschlossen)';
-  end;
-end;
-
-/// <summary>Ein Test aus tests der Antwort auf dpcc/affectedTests.</summary>
-function AffectedTestOf(AEntry: TJSONObject): TDpccAffectedTest;
-var
-  mReason: TJSONObject;
-begin
-  Result := Default(TDpccAffectedTest);
-  Result.Name := AEntry.GetValue<string>('name', '');
-  Result.RunNames := RunNamesOf(AEntry.GetValue('run'), Result.Name);
-  Result.FileName := TLspSessionJson.UriToPath(AEntry.GetValue<string>('uri', ''));
-  Result.Line := AEntry.GetValue<Integer>('line', 0);
-  for mReason in ObjectsOf(AEntry.GetValue('reasons')) do
-  begin
-    Result.Reasons := Result.Reasons + [AffectedReasonOf(mReason)];
-  end;
-end;
-
-class function TLspSessionJson.AffectedTestsFromJson(const AValue: TJSONValue): TDpccAffectedTests;
-var
-  mRoot, mEntry: TJSONObject;
-begin
-  Result := Default(TDpccAffectedTests);
-  if not (AValue is TJSONObject) then
-  begin
-    Exit;
-  end;
-  mRoot := TJSONObject(AValue);
-  Result.Base := mRoot.GetValue<string>('base', '');
-  Result.Depth := mRoot.GetValue<Integer>('depth', 0);
-  Result.All := mRoot.GetValue<Boolean>('all', False);
-  Result.AllReason := mRoot.GetValue<string>('reason', '');
-  Result.Run := ValuesOf(mRoot.GetValue('run'));
-  for mEntry in ObjectsOf(mRoot.GetValue('changes')) do
-  begin
-    Result.Changes := Result.Changes + [mEntry.GetValue<string>('name', '')];
-  end;
-  for mEntry in ObjectsOf(mRoot.GetValue('tests')) do
-  begin
-    Result.Tests := Result.Tests + [AffectedTestOf(mEntry)];
-  end;
-end;
-
-class function TLspSessionJson.InlineValueRefsOf(const AResponse: TJSONValue): TDpccInlineValueRefs;
-var
-  mItem: TJSONValue;
-  mEntry: TJSONObject;
-  mName: string;
-begin
-  Result := nil;
-  if not (AResponse is TJSONArray) then
-  begin
-    Exit;
-  end;
-  for mItem in TJSONArray(AResponse) do
-  begin
-    if not (mItem is TJSONObject) then
-    begin
-      Continue;
-    end;
-    mEntry := TJSONObject(mItem);
-    // InlineValueText (text) und InlineValueEvaluatableExpression (expression) wertet dpcc nicht aus.
-    mName := mEntry.GetValue<string>('variableName', '');
-    if mName = '' then
-    begin
-      Continue;
-    end;
-    Result := Result + [TDpccInlineValueRef.Create(mEntry.GetValue<Integer>('range.start.line', -1),
-      mEntry.GetValue<Integer>('range.start.character', 0), mName, mEntry.GetValue<string>('dpccType', ''))];
-  end;
-end;
-
 class function TLspSessionJson.SettingsParams(const AJson: string): TJSONObject;
 var
   mValue: TJSONValue;
@@ -869,41 +720,6 @@ begin
   end;
 end;
 
-/// <summary>Sind alle Teile in ANeeded in AChosen gewählt?</summary>
-function AllChosen(const ANeeded: TArray<Integer>; const AChosen: TArray<Boolean>): Boolean;
-var
-  mChoice: Integer;
-begin
-  Result := True;
-  for mChoice in ANeeded do
-  begin
-    Result := Result and (mChoice >= 0) and (mChoice <= High(AChosen)) and AChosen[mChoice];
-  end;
-end;
-
-function TLspCodeAction.WithChoices(const AChosen: TArray<Boolean>): TLspCodeAction;
-var
-  mIndex: Integer;
-  mKept: TArray<TLspTextEdit>;
-begin
-  Result := Self;
-  if (Choices = nil) or (Length(Edit.Files) <> 1) then
-  begin
-    Exit;
-  end;
-  mKept := nil;
-  for mIndex := 0 to High(Edit.Files[0].Edits) do
-  begin
-    if (mIndex > High(EditChoices)) or AllChosen(EditChoices[mIndex], AChosen) then
-    begin
-      mKept := mKept + [Edit.Files[0].Edits[mIndex]];
-    end;
-  end;
-  // Eigene Kopie des Arrays: Result teilt sonst die Dateiliste mit Self.
-  Result.Edit.Files := Copy(Edit.Files);
-  Result.Edit.Files[0].Edits := mKept;
-end;
-
 class function TLspCodeAction.FromJson(const AValue: TJSONValue; out AAction: TLspCodeAction): Boolean;
 var
   mItem, mCommand: TJSONObject;
@@ -955,100 +771,6 @@ begin
     (mArguments.Items[0] is TJSONObject) then
   begin
     AAction.Rule := TJSONObject(mArguments.Items[0]).GetValue<string>('code', '');
-  end;
-end;
-
-{ TLspWorkspaceRun }
-
-class function TLspWorkspaceRun.FromJson(const AResponse: TJSONValue): TLspWorkspaceRun;
-var
-  mRun: TJSONObject;
-begin
-  Result := Default(TLspWorkspaceRun);
-  if not ((AResponse is TJSONObject) and TJSONObject(AResponse).TryGetValue<TJSONObject>('dpcc.run', mRun)) then
-  begin
-    Exit;
-  end;
-  Result.Known := True;
-  Result.Serial := mRun.GetValue<Integer>('serial', 0);
-  Result.Active := mRun.GetValue<Boolean>('active', False);
-  Result.Done := mRun.GetValue<Integer>('done', 0);
-  Result.Total := mRun.GetValue<Integer>('total', 0);
-  Result.Skipped := mRun.GetValue<Integer>('skipped', 0);
-  Result.Paused := mRun.GetValue<string>('paused', '');
-  Result.ElapsedMs := mRun.GetValue<Int64>('elapsedMs', 0);
-end;
-
-{ TLspDiagnosticReport }
-
-class function TLspDiagnosticReport.FromJson(const AReport: TJSONObject; const AFileName: string): TLspDiagnosticReport;
-var
-  mItems: TJSONValue;
-  mUri: string;
-begin
-  Result := Default(TLspDiagnosticReport);
-  mUri := AReport.GetValue<string>('uri', '');
-  if mUri <> '' then
-  begin
-    Result.FileName := TLspSessionJson.UriToPath(mUri);
-  end
-  else
-  begin
-    Result.FileName := AFileName;
-  end;
-  Result.ResultId := AReport.GetValue<string>('resultId', '');
-  Result.Unchanged := AReport.GetValue<string>('kind', 'full') = 'unchanged';
-  mItems := AReport.GetValue('items');
-  if mItems is TJSONArray then
-  begin
-    Result.Problems := TDpccProblem.ListFromJson(TJSONArray(mItems));
-  end;
-end;
-
-{ TLspHoverParts }
-
-function TLspHoverParts.Found: Boolean;
-begin
-  Result := Declaration <> '';
-end;
-
-class function TLspHoverParts.FromHover(const AHover: TJSONValue): TLspHoverParts;
-var
-  mParts: TJSONValue;
-  mText: string;
-  mParagraphs: TArray<string>;
-begin
-  Result := Default(TLspHoverParts);
-  if not (AHover is TJSONObject) then
-  begin
-    Exit;
-  end;
-  mParts := TJSONObject(AHover).GetValue('dpcc');
-  if mParts is TJSONObject then
-  begin
-    Result.Declaration := TJSONObject(mParts).GetValue<string>('declaration', '');
-    Result.UnitName := TJSONObject(mParts).GetValue<string>('unit', '');
-    // Seit #654 ist "documentation" strukturiert; der Klartext steht in "documentationText".
-    if not TJSONObject(mParts).TryGetValue<string>('documentationText', Result.Documentation) and
-      (TJSONObject(mParts).GetValue('documentation') is TJSONString) then
-    begin
-      Result.Documentation := TJSONObject(mParts).GetValue('documentation').Value;
-    end;
-    Result.Value := TJSONObject(mParts).GetValue<string>('value', '');
-    Result.Deprecation := TJSONObject(mParts).GetValue<string>('deprecation', '');
-    Exit;
-  end;
-  // Ältere Server: Klartext, erster Absatz ist die Deklaration, der Rest Doku.
-  mText := TLspSessionJson.HoverText(AHover).Replace(#13#10, #10).Trim;
-  if mText = '' then
-  begin
-    Exit;
-  end;
-  mParagraphs := mText.Split([#10#10], 2);
-  Result.Declaration := mParagraphs[0];
-  if Length(mParagraphs) > 1 then
-  begin
-    Result.Documentation := mParagraphs[1];
   end;
 end;
 

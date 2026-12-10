@@ -13,7 +13,7 @@
 
 uses
   // Muss als erste Unit stehen: zählt den Speicherrest beim Beenden (#177).
-  dpcc.Common.Diagnostics.ShutdownLeaks,
+  dpcc.Common.Diagnostics.ShutdownLeaks in 'Support\dpcc.Common.Diagnostics.ShutdownLeaks.pas',
   System.SysUtils,
   System.IOUtils,
   {$IFDEF TESTINSIGHT}
@@ -69,6 +69,7 @@ uses
   dpcc.Core.Signature.CallScanner in '..\Packages\dpcc.IDE\Source\Core\Signature\dpcc.Core.Signature.CallScanner.pas',
   dpcc.Core.Signature.CallScanner.Tests in 'IDE\dpcc.Core.Signature.CallScanner.Tests.pas',
   dpcc.Tests.LeakMonitor in 'Support\dpcc.Tests.LeakMonitor.pas',
+  dpcc.Tests.Settings in 'Support\dpcc.Tests.Settings.pas',
   dpcc.Core.Localization.Language in '..\Packages\dpcc.IDE\Source\Core\Localization\dpcc.Core.Localization.Language.pas',
   dpcc.Core.Lsp.Client in '..\Packages\dpcc.IDE\Source\Core\Lsp\dpcc.Core.Lsp.Client.pas',
   dpcc.Core.Lsp.Contract in '..\Packages\dpcc.IDE\Source\Core\Lsp\dpcc.Core.Lsp.Contract.pas',
@@ -228,7 +229,6 @@ uses
   dpcc.UI.Signature.Hint in '..\Packages\dpcc.IDE\Source\UI\Signature\dpcc.UI.Signature.Hint.pas',
   dpcc.UI.Popup.Render.Tests in 'IDE\dpcc.UI.Popup.Render.Tests.pas',
   dpcc.UI.Completion.Popup.Accessibility.Tests in 'IDE\dpcc.UI.Completion.Popup.Accessibility.Tests.pas',
-  dpcc.Core.Completion.Providers.XmlDoc in '..\Packages\dpcc.IDE\Source\Core\Completion\Providers\dpcc.Core.Completion.Providers.XmlDoc.pas',
   dpcc.Core.Completion.Templates in '..\Packages\dpcc.IDE\Source\Core\Completion\dpcc.Core.Completion.Templates.pas',
   dpcc.Core.Completion.Placeholders in '..\Packages\dpcc.IDE\Source\Core\Completion\dpcc.Core.Completion.Placeholders.pas',
   dpcc.Core.Completion.Placeholders.Tests in 'IDE\dpcc.Core.Completion.Placeholders.Tests.pas',
@@ -236,7 +236,6 @@ uses
   dpcc.Core.Completion.Parentheses.Tests in 'IDE\dpcc.Core.Completion.Parentheses.Tests.pas',
   dpcc.Core.Diagnostics.PluginModules.Tests in 'IDE\dpcc.Core.Diagnostics.PluginModules.Tests.pas',
   dpcc.Core.Diagnostics.LogWriter.Tests in 'IDE\dpcc.Core.Diagnostics.LogWriter.Tests.pas',
-  dpcc.Core.Build.Events in '..\Packages\dpcc.IDE\Source\Core\Build\dpcc.Core.Build.Events.pas',
   dpcc.Core.Files.WatchedChanges in '..\Packages\dpcc.IDE\Source\Core\Files\dpcc.Core.Files.WatchedChanges.pas',
   dpcc.Core.Files.Contract in '..\Packages\dpcc.IDE\Source\Core\Files\dpcc.Core.Files.Contract.pas',
   dpcc.Core.Files.TextFile in '..\Packages\dpcc.IDE\Source\Core\Files\dpcc.Core.Files.TextFile.pas',
@@ -244,7 +243,6 @@ uses
   dpcc.Core.Projects.Contract in '..\Packages\dpcc.IDE\Source\Core\Projects\dpcc.Core.Projects.Contract.pas',
   dpcc.Core.Projects.ContextGate in '..\Packages\dpcc.IDE\Source\Core\Projects\dpcc.Core.Projects.ContextGate.pas',
   dpcc.Core.Projects.ContextGate.Tests in 'IDE\dpcc.Core.Projects.ContextGate.Tests.pas',
-  dpcc.Core.Status.Contract in '..\Packages\dpcc.IDE\Source\Core\Status\dpcc.Core.Status.Contract.pas',
   dpcc.Core.Notifications.Contract in '..\Packages\dpcc.IDE\Source\Core\Notifications\dpcc.Core.Notifications.Contract.pas',
   dpcc.Core.Notifications.Sources in '..\Packages\dpcc.IDE\Source\Core\Notifications\dpcc.Core.Notifications.Sources.pas',
   dpcc.Core.Diagnostics.Timing in '..\Packages\dpcc.IDE\Source\Core\Diagnostics\dpcc.Core.Diagnostics.Timing.pas',

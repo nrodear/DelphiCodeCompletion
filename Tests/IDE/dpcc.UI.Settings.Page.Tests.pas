@@ -175,6 +175,7 @@ uses
   Vcl.StdCtrls,
   dpcc.Core.Localization.Language,
   dpcc.Core.Settings.Plugin,
+  dpcc.Tests.Settings,
   dpcc.Core.Settings.CompletionView,
   dpcc.Core.Settings.OperatingMode,
   dpcc.Core.Settings.ModeState,

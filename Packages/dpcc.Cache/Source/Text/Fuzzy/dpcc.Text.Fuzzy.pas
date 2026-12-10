@@ -21,12 +21,6 @@ type
     /// anschließend oder auf einem Wortanfang ("stl" → TStringList, nicht "myLis" →
     /// ERROR_TOO_MANY_LINKS). Ohne Groß/Klein; leeres Muster passt.</summary>
     class function MatchesBoundedSubsequence(const APattern, AName: string): Boolean; static;
-    /// <summary>Editierabstand nach Levenshtein ohne Groß-/Kleinschreibung; über ALimit hinaus ALimit + 1.</summary>
-    class function EditDistance(const A, B: string; ALimit: Integer): Integer; static;
-    /// <summary>Nächstliegender Name aus ACandidates für einen Tippfehler (#989, #997): höchstens zwei Zeichen
-    /// anders und weniger als die Hälfte von AName, bei Gleichstand der erste; '' ohne passenden Namen oder
-    /// wenn AName selbst vorkommt.</summary>
-    class function Closest(const AName: string; const ACandidates: TArray<string>): string; static;
   end;
 
 implementation
@@ -117,64 +111,6 @@ begin
     if mReached[mNameIndex] then
     begin
       Exit(True);
-    end;
-  end;
-end;
-
-class function TTextFuzzy.EditDistance(const A, B: string; ALimit: Integer): Integer;
-var
-  mLeft, mRight: string;
-  mRow, mNext: TArray<Integer>;
-  I, J, mBest: Integer;
-begin
-  mLeft := LowerCase(A);
-  mRight := LowerCase(B);
-  if Abs(Length(mLeft) - Length(mRight)) > ALimit then
-  begin
-    Exit(ALimit + 1);
-  end;
-  SetLength(mRow, Length(mRight) + 1);
-  SetLength(mNext, Length(mRight) + 1);
-  for J := 0 to Length(mRight) do
-  begin
-    mRow[J] := J;
-  end;
-  for I := 1 to Length(mLeft) do
-  begin
-    mNext[0] := I;
-    mBest := mNext[0];
-    for J := 1 to Length(mRight) do
-    begin
-      mNext[J] := Min(Min(mRow[J] + 1, mNext[J - 1] + 1), mRow[J - 1] + Ord(mLeft[I] <> mRight[J]));
-      mBest := Min(mBest, mNext[J]);
-    end;
-    if mBest > ALimit then
-    begin
-      Exit(ALimit + 1);
-    end;
-    mRow := Copy(mNext);
-  end;
-  Result := mRow[Length(mRight)];
-end;
-
-class function TTextFuzzy.Closest(const AName: string; const ACandidates: TArray<string>): string;
-var
-  mCandidate: string;
-  mBest, mValue: Integer;
-begin
-  Result := '';
-  mBest := Min(3, (Length(AName) + 1) div 2);
-  for mCandidate in ACandidates do
-  begin
-    mValue := EditDistance(AName, mCandidate, mBest);
-    if mValue = 0 then
-    begin
-      Exit('');
-    end;
-    if mValue < mBest then
-    begin
-      mBest := mValue;
-      Result := mCandidate;
     end;
   end;
 end;

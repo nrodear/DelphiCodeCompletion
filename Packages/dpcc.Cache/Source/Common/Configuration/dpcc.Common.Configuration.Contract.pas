@@ -23,27 +23,12 @@ uses
   dpcc.Common.Configuration.CompletionExclusion,
   dpcc.Common.Configuration.FieldNameRoutines;
 
-const
-  /// <summary>Eingebaute Regelprofile (#146).</summary>
-  cBuiltinProfileNames: array[0..4] of string = ('standard', 'fast', 'strict', 'security', 'style');
-
 type
   /// <summary>Schweregrad einer Prüfregel; Default = Vorgabe der Regel.</summary>
   TRuleSeverity = (Default, Off, Hint, Information, Warning, Error);
 
   /// <summary>Beweislage eines Regeltreffers; begrenzt den Schweregrad.</summary>
   TRuleConfidence = (Low, Medium, High);
-
-  /// <summary>Umbenannte Regelkennungen (#910): Konfiguration und Unterdrückungen mit der
-  /// früheren Kennung wirken weiter auf die Regel unter ihrer neuen.</summary>
-  TRuleIdAliases = record
-  public const
-    cFormerIds: array[0..1] of string = ('recursive-property-accessor', 'owned-field-not-freed');
-    cCurrentIds: array[0..1] of string = ('setter-recursion', 'field-not-freed');
-  public
-    /// <summary>Heutige Kennung zu AId; AId selbst, wenn sie nicht umbenannt wurde.</summary>
-    class function Current(const AId: string): string; static;
-  end;
 
   TRuleSetting = record
     Id: string;
@@ -56,17 +41,6 @@ type
   /// eigenes aus "profiles", das ein eingebautes erweitern kann.</summary>
   TRuleProfile = record
     Name: string;
-    /// <summary>Eingebautes oder eigenes Profil als Grundlage, '' = standard.</summary>
-    Extends: string;
-    /// <summary>Nur Regeln dieser Kategorien (bug, vulnerability, code-smell, security-hotspot); leer = alle.</summary>
-    Categories: TArray<string>;
-    Rules: TArray<TRuleSetting>;
-  end;
-
-  /// <summary>Pfadregel (#146): Schweregrade für Dateien, die eines der Muster treffen.
-  /// Die Regel-ID "*" steht für alle Regeln.</summary>
-  TPathOverride = record
-    Files: TArray<string>;
     Rules: TArray<TRuleSetting>;
   end;
 
@@ -84,10 +58,6 @@ type
     IncludeDefines: Boolean;
     /// <summary>Hinter Steuerzeichen wie ^C in Konstanten der Code (#3, #862).</summary>
     ControlChars: Boolean;
-    /// <summary>Marke „braucht kein Self“ hinter Methoden, die Self nicht brauchen (#686). Kein Schlüssel unter
-    /// inlayHints: Die Komposition setzt sie aus refactoring.methodKind und refactoring.methodKindMarker; in
-    /// Default aus.</summary>
-    MethodWithoutSelf: Boolean;
     class function Default: TInlayHintSettings; static;
   end;
 
@@ -150,8 +120,6 @@ type
     /// <summary>Auch Namen in String-Literalen als erschlossen melden (RTTI, MethodAddress).</summary>
     TextMatches: Boolean;
     class function Default: TReferenceSettings; static;
-    /// <summary>Nur sichere Treffer wie vor #1119, für Umbauten, die nur eindeutige Stellen ändern.</summary>
-    class function SureOnly: TReferenceSettings; static;
   end;
 
   /// <summary>Navigation über den Code ("navigation"): Weg zwischen Symbolen (#1117) und Auswirkungsanalyse
@@ -426,9 +394,6 @@ type
     /// <summary>Passt ein Eintrag nicht zum erwarteten Typ, die übliche Umwandlung als weiteren Eintrag (#490).
     /// </summary>
     TypeConversion: TCompletionTypeConversion;
-    /// <summary>Hinter "Ausdruck." am Anweisungsanfang „Alle Felder zuweisen (n)“ für Records und Klassen
-    /// (#491).</summary>
-    AssignAllFields: Boolean;
     /// <summary>Im uses-Abschnitt Gruppen, Hinweise auf den anderen Abschnitt, Zirkelbezüge und Details;
     /// eingebundene Units fehlen (#469). Aus: alle Units des Index als schlichte Liste.</summary>
     UsesDetails: Boolean;
@@ -513,8 +478,6 @@ type
     ExtractMethodDuplicates: Boolean;
     /// <summary>Code-Aktion „case vervollständigen“ (#50).</summary>
     CompleteCase: Boolean;
-    /// <summary>Code-Aktion „with auflösen“ (#50).</summary>
-    ResolveWith: Boolean;
     /// <summary>Code-Aktionen „Variable einbetten“ und „Methode einbetten“ (#103, experimentell).</summary>
     InlineCode: Boolean;
     /// <summary>Code-Aktion „Klasse in eigene Unit verschieben“ (#103, experimentell).</summary>
@@ -627,28 +590,6 @@ type
     class function Default: TRefactoringSettings; static;
   end;
 
-  /// <summary>Argument eines eigenen MCP-Prompts (mcp.customPrompts, #1357).</summary>
-  TMcpCustomPromptArgument = record
-    Name: string;
-    Description: string;
-    Required: Boolean;
-  end;
-
-  /// <summary>Eigener MCP-Prompt aus mcp.customPrompts (#1357): Text mit Platzhaltern {argument} und
-  /// eingebettete Inhalte aus Include.</summary>
-  TMcpCustomPrompt = record
-    Name: string;
-    Description: string;
-    Arguments: TArray<TMcpCustomPromptArgument>;
-    Text: string;
-    /// <summary>Kennungen aus KnownIncludes, z. B. diagnostics oder metrics.</summary>
-    Include: TArray<string>;
-    /// <summary>Erlaubte Werte für include: outline, diagnostics, metrics, unused, todos, form, impact,
-    /// dependencies, conventions, lastBuild.</summary>
-    class function KnownIncludes: TArray<string>; static;
-    class function IsKnownInclude(const AName: string): Boolean; static;
-  end;
-
   TServerSettings = record
     /// <summary>Delphi-Version als BDS-Version der Registry, z. B. "37.0" (Produktnummern wie "12" werden
     /// beim Lesen umgerechnet, siehe BdsVersionOf); '' = passend zur ProjectVersion der .dproj, sonst neueste
@@ -674,48 +615,14 @@ type
     Rules: TArray<TRuleSetting>;
     /// <summary>Aktives Regelprofil im Editor, '' = standard (#146).</summary>
     Profile: string;
-    /// <summary>Regelprofil der Kommandozeile, '' = wie Profile.</summary>
-    CliProfile: string;
     /// <summary>Eigene Profile aus "profiles".</summary>
     Profiles: TArray<TRuleProfile>;
-    /// <summary>Pfadregeln aus "overrides"; spätere Einträge haben Vorrang.</summary>
-    Overrides: TArray<TPathOverride>;
     /// <summary>Test-Units und Testprojekte (DUnit, DUnitX) nicht prüfen.</summary>
     ExcludeTests: Boolean;
-    /// <summary>Regelprofil für Test-Units und Testprojekte, '' = wie Profile.</summary>
-    TestProfile: string;
-    /// <summary>Treffer unter dieser Konfidenz werden ausgeblendet; Vorgabe Medium.</summary>
-    MinConfidence: TRuleConfidence;
-    /// <summary>"minConfidence" steht ausdrücklich in der Konfiguration und geht dem Profil vor (#146).</summary>
-    MinConfidenceGiven: Boolean;
-    /// <summary>fix.minConfidence (#1352): Untergrenze der Konfidenz für Sammelkorrekturen; Vorgabe High.</summary>
-    FixMinConfidence: TRuleConfidence;
     /// <summary>Glob-Muster relativ zum Ordner der Konfiguration (*, **, ?).</summary>
     Exclude: TArray<string>;
-    /// <summary>MCP-Werkzeuge, die der Server nicht anbietet (mcp.disabledTools, #99).</summary>
-    McpDisabledTools: TArray<string>;
-    /// <summary>MCP-Modus liest die globale settings.json (mcp.globalSettings); Vorgabe True.</summary>
-    McpGlobalSettings: Boolean;
-    /// <summary>Prompts und Ressourcenvorlagen anbieten (mcp.prompts, #1357); Vorgabe True.</summary>
-    McpPrompts: Boolean;
-    /// <summary>Sprache der Anleitungen in den Prompts (mcp.promptLanguage): de (Vorgabe) oder en.</summary>
-    McpPromptLanguage: string;
-    /// <summary>Eigene Prompts des Projekts (mcp.customPrompts).</summary>
-    McpCustomPrompts: TArray<TMcpCustomPrompt>;
     /// <summary>Formatierungsstil als JSON-Objekt (Text), sonst ''.</summary>
     Format: string;
-    /// <summary>Projektaufgaben (#900) als JSON-Liste (Text), sonst ''. Ausführen tut sie das Plugin; der Server
-    /// prüft nur die Datei.</summary>
-    Tasks: string;
-    /// <summary>Persönliche Tracker-Verbindungen (issues.connections, #1260) als JSON-Liste (Text), sonst ''.
-    /// Nutzen tut sie das Plugin; der Server prüft nur die Datei.</summary>
-    IssueConnections: string;
-    /// <summary>Persönliche Zuordnung Delphi-Projekt → Tracker-Projekt (issues.projects, #1261) als JSON-Liste
-    /// (Text), sonst ''. Nutzen tut sie das Plugin; der Server prüft nur die Datei.</summary>
-    IssueProjects: string;
-    /// <summary>Benannte Abfragen für „Meine Issues“ (issues.queries, #1262) als JSON-Liste (Text), sonst ''.
-    /// Nutzen tut sie das Plugin; der Server prüft nur die Datei.</summary>
-    IssueQueries: string;
     /// <summary>Ausgewerteter Block "format" (#43).</summary>
     Formatting: TFormatStyle;
     InlayHints: TInlayHintSettings;
@@ -744,27 +651,6 @@ type
     /// <summary>Kennzahlen überhaupt ("metrics", global): false schaltet die Code Lens der Kennzahlen und
     /// alle Regeln metric-* ab. Eine Regel, die das Projekt unter "rules" ausdrücklich setzt, gilt trotzdem.</summary>
     Metrics: Boolean;
-    /// <summary>Schnellbefehle mit "/" überhaupt auswerten (#293).</summary>
-    SlashCommands: Boolean;
-    /// <summary>Abgeschaltete Schnellbefehle ohne "/", z. B. uses.</summary>
-    SlashCommandsDisabled: TArray<string>;
-    /// <summary>Vorlage für /header mit {unit}, {jahr}, {autor} (#306); '' = Vorlage der Regel file-header.</summary>
-    SlashHeaderTemplate: string;
-    /// <summary>Protokollaufruf für /log, /except und /measure (#304): Routinenname oder Vorlage mit {text};
-    /// '' = OutputDebugString.</summary>
-    SlashLogCall: string;
-    /// <summary>Palettenseite für /component (#299).</summary>
-    SlashComponentPalette: string;
-    /// <summary>Name hinter -o für /todo (#297); '' = git config user.name.</summary>
-    SlashTodoOwner: string;
-    /// <summary>Kategorie hinter -c für /todo (#297); '' = keine.</summary>
-    SlashTodoCategory: string;
-    /// <summary>/sortuses streicht ungenutzte Units (#297, #284).</summary>
-    SlashSortUsesRemoveUnused: Boolean;
-    /// <summary>/helper für Aufzählungen mit cNames, ToString und FromString (#875).</summary>
-    SlashEnumHelper: Boolean;
-    /// <summary>/helper für Mengen mit Contains, ToText, Toggle und All (#875).</summary>
-    SlashSetHelper: Boolean;
     /// <summary>"uses aufräumen" (source.organizeImports) sortiert alphabetisch; Vorgabe aus,
     /// weil die Reihenfolge die Initialisierung bestimmt (#182).</summary>
     SortUses: Boolean;
@@ -792,14 +678,6 @@ type
     MemoryBudgetMb: Integer;
     /// <summary>Zeitlimit für Anfragen in ms (#283); länger laufende werden abgebrochen.</summary>
     RequestTimeoutMs: Integer;
-    /// <summary>Absturzfälle sichern und melden (#1355, server.crashCases).</summary>
-    ServerCrashCases: Boolean;
-    /// <summary>Sicherheitsnetz: Anfrage nach zwei Abstürzen an derselben Datei überspringen (#1355,
-    /// server.crashSkip).</summary>
-    ServerCrashSkip: Boolean;
-    /// <summary>Statusdatei je Server für dpccMonitor und get_server_status schreiben (#1901,
-    /// server.statusFile).</summary>
-    ServerStatusFile: Boolean;
     /// <summary>Anonymisiertes Diagnoselog (#647): schreiben, Aufbewahrung in Tagen und lokale
     /// Zuordnung Kurz-ID → Name (nur für die eigene Analyse).</summary>
     DiagnosticsLog: Boolean;
@@ -888,28 +766,8 @@ type
     LogLevel: string;
     LogFile: string;
     TraceFile: string;
-    /// <summary>Versionsverwaltung (vcs.provider, #571): "auto", "git", "svn" oder "off".</summary>
-    VcsProvider: string;
-    /// <summary>Eigener Pfad zu git bzw. svn (vcs.git.path, vcs.svn.path, #1285); '' = automatisch suchen.</summary>
-    VcsGitPath: string;
-    VcsSvnPath: string;
-    /// <summary>Zeitlimit je Aufruf von git bzw. svn in Sekunden (vcs.timeoutSeconds, #1285, 1–300).</summary>
-    VcsTimeoutSeconds: Integer;
-    /// <summary>Persönliche Art und Hauptbranch je Delphi-Projekt (vcs.projects, #1286) als JSON-Liste (Text),
-    /// sonst ''. Nutzen tut sie das Plugin; der Server prüft nur die Datei.</summary>
-    VcsProjects: string;
-    /// <summary>True, wenn AFileName unter ein Muster aus IndexExclude fällt.</summary>
-    function IsIndexExcluded(const AFileName: string): Boolean;
     /// <summary>Vorgaben, wenn keine Konfigurationsdatei existiert.</summary>
     class function Default: TServerSettings; static;
-    /// <summary>Schweregrad aus der Konfiguration oder ADefault.</summary>
-    function RuleSeverity(const ARuleId: string; ADefault: TRuleSeverity): TRuleSeverity;
-    /// <summary>True, wenn der Pfad (relativ zum Ordner der Konfiguration, "/" oder "\") ausgeschlossen ist.</summary>
-    function IsExcluded(const ARelativePath: string): Boolean;
-    /// <summary>True für '', eingebaute Profile und Profile aus "profiles".</summary>
-    function IsKnownProfile(const AName: string): Boolean;
-    /// <summary>Eigenes Profil aus "profiles".</summary>
-    function TryFindProfile(const AName: string; out AProfile: TRuleProfile): Boolean;
   end;
 
   /// <summary>Fehler oder Warnung beim Lesen der Konfiguration, mit Position in der Datei.</summary>
@@ -937,10 +795,6 @@ procedure ApplyFixedIndexSettings(var ASettings: TServerSettings);
 /// <summary>True für dpcc.json und den früheren Namen (ohne Pfad, ohne Groß-/Kleinschreibung).</summary>
 function IsConfigurationFileName(const AFileName: string): Boolean;
 
-/// <summary>Pfad von AFileName im Ordner ADirectory. Fehlt die Datei und existiert nur
-/// ALegacyFileName, dann dessen Pfad (Abwärtskompatibilität, #403).</summary>
-function ExistingOrLegacyFile(const ADirectory, AFileName, ALegacyFileName: string): string;
-
 /// <summary>Glob-Vergleich: * ohne Trenner, ** über Ordner, ? ein Zeichen; ohne Groß-/Kleinschreibung.</summary>
 function MatchesGlob(const APattern, APath: string): Boolean;
 
@@ -952,41 +806,9 @@ function BdsVersionOf(const AText: string): string;
 
 implementation
 
-{ TRuleIdAliases }
-
-class function TRuleIdAliases.Current(const AId: string): string;
-var
-  mIndex: Integer;
-begin
-  for mIndex := Low(cFormerIds) to High(cFormerIds) do
-  begin
-    if SameText(AId, cFormerIds[mIndex]) then
-    begin
-      Exit(cCurrentIds[mIndex]);
-    end;
-  end;
-  Result := AId;
-end;
-
 function IsConfigurationFileName(const AFileName: string): Boolean;
 begin
   Result := SameText(AFileName, cConfigurationFileName) or SameText(AFileName, cLegacyConfigurationFileName);
-end;
-
-function ExistingOrLegacyFile(const ADirectory, AFileName, ALegacyFileName: string): string;
-var
-  mLegacy: string;
-begin
-  Result := IncludeTrailingPathDelimiter(ADirectory) + AFileName;
-  if FileExists(Result) then
-  begin
-    Exit;
-  end;
-  mLegacy := IncludeTrailingPathDelimiter(ADirectory) + ALegacyFileName;
-  if FileExists(mLegacy) then
-  begin
-    Result := mLegacy;
-  end;
 end;
 
 function BdsVersionOf(const AText: string): string;
@@ -1147,28 +969,6 @@ begin
     ((Pos('*', mPattern) = 0) and (Pos('?', mPattern) = 0) and MatchAt(mPattern + '/**', 1, NormalizeSlashes(APath), 1));
 end;
 
-{ TMcpCustomPrompt }
-
-class function TMcpCustomPrompt.KnownIncludes: TArray<string>;
-begin
-  Result := TArray<string>.Create('outline', 'diagnostics', 'metrics', 'unused', 'todos', 'form', 'impact',
-    'dependencies', 'conventions', 'lastBuild');
-end;
-
-class function TMcpCustomPrompt.IsKnownInclude(const AName: string): Boolean;
-var
-  mName: string;
-begin
-  for mName in KnownIncludes do
-  begin
-    if mName = AName then
-    begin
-      Exit(True);
-    end;
-  end;
-  Result := False;
-end;
-
 { TInlayHintSettings }
 
 class function TInlayHintSettings.Default: TInlayHintSettings;
@@ -1186,12 +986,6 @@ end;
 class function TReferenceSettings.Default: TReferenceSettings;
 begin
   Result.Inferred := True;
-  Result.TextMatches := False;
-end;
-
-class function TReferenceSettings.SureOnly: TReferenceSettings;
-begin
-  Result.Inferred := False;
   Result.TextMatches := False;
 end;
 
@@ -1348,7 +1142,6 @@ begin
   ASettings.Extract := True;
   ASettings.ExtractMethodDuplicates := True;
   ASettings.CompleteCase := True;
-  ASettings.ResolveWith := True;
   ASettings.InlineCode := False;
   ASettings.MoveClass := False;
   ASettings.UnitRenameFollowUp := False;
@@ -1433,7 +1226,6 @@ begin
   Result.ResourceStrings := True;
   Result.ResourceStringUnit := '';
   Result.TypeConversion := TCompletionTypeConversion.Off;
-  Result.AssignAllFields := False;
   Result.UsesDetails := True;
   Result.InheritedCall := True;
   Result.Attributes := True;
@@ -1464,14 +1256,8 @@ begin
   ASettings.Platform := '';
   ASettings.Rules := nil;
   ASettings.Profile := '';
-  ASettings.CliProfile := '';
   ASettings.Profiles := nil;
-  ASettings.Overrides := nil;
   ASettings.ExcludeTests := False;
-  ASettings.TestProfile := '';
-  ASettings.MinConfidenceGiven := False;
-  ASettings.MinConfidence := TRuleConfidence.Medium;
-  ASettings.FixMinConfidence := TRuleConfidence.High;
   ASettings.Exclude := nil;
   ASettings.Format := '';
   ASettings.Formatting := TFormatStyle.Default;
@@ -1497,16 +1283,6 @@ begin
   ASettings.CompleteBlocksDocComment := True;
   ASettings.ExperimentalEnabled := False;
   ASettings.Metrics := True;
-  ASettings.SlashCommands := True;
-  ASettings.SlashCommandsDisabled := nil;
-  ASettings.SlashHeaderTemplate := '';
-  ASettings.SlashLogCall := '';
-  ASettings.SlashComponentPalette := 'Eigene';
-  ASettings.SlashTodoOwner := '';
-  ASettings.SlashTodoCategory := '';
-  ASettings.SlashSortUsesRemoveUnused := True;
-  ASettings.SlashEnumHelper := True;
-  ASettings.SlashSetHelper := True;
   ASettings.SortUses := False;
   ASettings.SortUsesByNamespace := False;
   ASettings.UsesKeep := nil;
@@ -1536,19 +1312,12 @@ begin
   // Umfang, Verwendungen und Speichergrenze des Index: feste Werte (S4).
   ApplyFixedIndexSettings(ASettings);
   ASettings.RequestTimeoutMs := 10000;
-  ASettings.ServerCrashCases := True;
-  ASettings.ServerCrashSkip := True;
-  ASettings.ServerStatusFile := True;
   ASettings.DiagnosticsLog := True;
   ASettings.DiagnosticsLogDays := 7;
   ASettings.DiagnosticsLogMapFile := False;
   ASettings.DiagnosticsUsesCycleLive := True;
   ASettings.DiagnosticsUsesCycleImplementation := False;
   ASettings.DiagnosticsLibrarySources := False;
-  ASettings.McpGlobalSettings := True;
-  ASettings.McpPrompts := True;
-  ASettings.McpPromptLanguage := 'de';
-  ASettings.McpCustomPrompts := nil;
   ASettings.IndexExclude := nil;
   ASettings.IndexExtraSourceFolders := nil;
   ASettings.IndexRemoveOrphans := True;
@@ -1585,11 +1354,6 @@ begin
   ASettings.LogLevel := 'info';
   ASettings.LogFile := '';
   ASettings.TraceFile := '';
-  ASettings.VcsProvider := 'auto';
-  ASettings.VcsGitPath := '';
-  ASettings.VcsSvnPath := '';
-  ASettings.VcsTimeoutSeconds := 15;
-  ASettings.VcsProjects := '';
 end;
 
 class function TServerSettings.Default: TServerSettings;
@@ -1598,87 +1362,6 @@ begin
   SetEditorDefaults(Result);
   SetServerDefaults(Result);
   SetAnalysisDefaults(Result);
-end;
-
-function TServerSettings.RuleSeverity(const ARuleId: string; ADefault: TRuleSeverity): TRuleSeverity;
-var
-  mRule: TRuleSetting;
-begin
-  for mRule in Rules do
-  begin
-    if SameText(mRule.Id, ARuleId) and (mRule.Severity <> TRuleSeverity.Default) then
-    begin
-      Exit(mRule.Severity);
-    end;
-  end;
-  Result := ADefault;
-end;
-
-function TServerSettings.TryFindProfile(const AName: string; out AProfile: TRuleProfile): Boolean;
-var
-  mProfile: TRuleProfile;
-begin
-  for mProfile in Profiles do
-  begin
-    if SameText(mProfile.Name, AName) then
-    begin
-      AProfile := mProfile;
-      Exit(True);
-    end;
-  end;
-  // Nicht Default(…): innerhalb von TServerSettings träfe das die gleichnamige Klassenfunktion.
-  AProfile.Name := '';
-  AProfile.Extends := '';
-  AProfile.Categories := nil;
-  AProfile.Rules := nil;
-  Result := False;
-end;
-
-function TServerSettings.IsKnownProfile(const AName: string): Boolean;
-var
-  mName: string;
-  mProfile: TRuleProfile;
-begin
-  if AName = '' then
-  begin
-    Exit(True);
-  end;
-  for mName in cBuiltinProfileNames do
-  begin
-    if SameText(mName, AName) then
-    begin
-      Exit(True);
-    end;
-  end;
-  Result := TryFindProfile(AName, mProfile);
-end;
-
-function TServerSettings.IsIndexExcluded(const AFileName: string): Boolean;
-var
-  mPattern: string;
-begin
-  for mPattern in IndexExclude do
-  begin
-    if MatchesGlob(mPattern, AFileName) then
-    begin
-      Exit(True);
-    end;
-  end;
-  Result := False;
-end;
-
-function TServerSettings.IsExcluded(const ARelativePath: string): Boolean;
-var
-  mPattern: string;
-begin
-  for mPattern in Exclude do
-  begin
-    if MatchesGlob(mPattern, ARelativePath) then
-    begin
-      Exit(True);
-    end;
-  end;
-  Result := False;
 end;
 
 end.

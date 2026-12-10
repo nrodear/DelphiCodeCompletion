@@ -33,13 +33,6 @@
 //   Ruhezustand: der Takt des Wächters selbst setzt länger aus), zählt diese
 //   Zeit nicht.
 // - TDpccHangMonitor: Schwelle, Statistik je Sitzung und Bericht.
-// - TDpccStackScan: ordnet Adressen eines rohen Stapelabzugs Modulen zu
-//   (Modul+Offset), ohne Symbole; der Bericht zeigt so, ob dpcc beteiligt ist.
-//   Angezeigt werden die obersten 24 Rahmen; ob dpcc beteiligt ist, sucht
-//   FirstIn über den ganzen Abzug (#1989). Vorher zählte ein Hänger ohne
-//   dpcc-Rahmen unter den obersten 24 als „ohne dpcc“, etwa wenn dpcc eine
-//   lange Arbeit der IDE aufrief und deren Stapel tiefer war. Der heutige
-//   Wächter zieht keinen Stapel mehr ab (kein SuspendThread).
 
 interface
 
@@ -105,10 +98,6 @@ type
 
   TDpccActivity = class
   public const
-    /// <summary>Name der Aktion des künstlichen Hängers im Protokoll.</summary>
-    cHangTestName = 'Watchdog test';
-    /// <summary>Dauer des künstlichen Hängers; über der Schwelle des Wächters.</summary>
-    cHangTestMs = 1000;
   private class var
     FLock: TCriticalSection;
     FTimes: TDpccStartTimes;
@@ -132,10 +121,6 @@ type
     /// <summary>Arbeit der IDE in einer dpcc-Aktion (TDpccGuard.RunIde): keine dpcc-Aktivität, ihre Zeit zählt nicht
     /// zur Dauer der umgebenden Scopes.</summary>
     class function IdeWork: IInterface; static;
-    /// <summary>Ab jetzt die Dauer jeder äußersten Aktion als „Aktion Name“ zu ATimes addieren
-    /// (Startanteile); nil beendet das. ATimes gehört dem Aufrufer und darf nach TimeInto(nil) freigegeben werden.
-    /// </summary>
-    class procedure TimeInto(ATimes: TDpccStartTimes); static;
     /// <summary>Innerste laufende Aktion; '' ohne. Aus jedem Thread, ohne Sperre und ohne Warten.</summary>
     class function Current: string; static;
     /// <summary>Current, sonst die innerste Funktion aus TDpccGuard.Run; für den Einfrier-Wächter.</summary>
@@ -145,11 +130,6 @@ type
     class procedure MessagePumped; static;
     /// <summary>Läuft der Aufrufer im Hauptthread?</summary>
     class function IsMainThread: Boolean; static;
-    /// <summary>Künstlicher Hänger für den Einfrier-Wächter (#501): blockiert den aufrufenden Thread AMs lang
-    /// unter cHangTestName. Aus der Befehlspalette und den Einstellungen, beide nur im Diagnosemodus.</summary>
-    class procedure HangTest(AMs: Cardinal); overload; static;
-    /// <summary>HangTest mit cHangTestMs.</summary>
-    class procedure HangTest; overload; static;
   end;
 
   /// <summary>Gedrosselte Zeilen je Schlüssel: die erste, danach höchstens eine je Abstand; übergangene Meldungen
@@ -212,27 +192,6 @@ type
     class function WaitLine(const AMethod: string; AMs: Int64; const AOutcome: string): string; static;
     /// <summary>„ (dazu n weitere seit der letzten Meldung, längste m ms)“; '' ohne.</summary>
     class function SkippedText(ASkipped: Integer; AMaxMs: Int64): string; static;
-  end;
-
-  TDpccModuleRange = record
-    Name: string;
-    Base: UInt64;
-    Size: UInt64;
-  end;
-
-  TDpccStackScan = class
-  public
-    /// <summary>Adressen, die in einem Modul liegen, als "Modul+Offset" (hex); höchstens AMax,
-    /// gleiche Einträge direkt hintereinander nur einmal.</summary>
-    class function Frames(const AAddresses: TArray<UInt64>; const AModules: TArray<TDpccModuleRange>;
-      AMax: Integer): TArray<string>; overload; static;
-    /// <summary>Wie oben mit AMax = 24.</summary>
-    class function Frames(const AAddresses: TArray<UInt64>;
-      const AModules: TArray<TDpccModuleRange>): TArray<string>; overload; static;
-    /// <summary>Erste Adresse (von oben) in einem Modul, dessen Name mit APrefix beginnt, als "Modul+Offset";
-    /// '' ohne. Durchsucht alle Adressen.</summary>
-    class function FirstIn(const AAddresses: TArray<UInt64>; const AModules: TArray<TDpccModuleRange>;
-      const APrefix: string): string; static;
   end;
 
   TDpccHang = record
@@ -359,10 +318,8 @@ type
     /// eine fürs Diagnoselog, wenn es andere gab.</summary>
     function Summary: TArray<TDpccHangLine>;
     property Monitor: TDpccHangMonitor read FMonitor;
-    property Hanging: Boolean read FHanging;
     /// <summary>Nicht einzeln protokollierte Hänger mit bzw. ohne dpcc-Aktivität in der Sitzung.</summary>
     property DpccSkippedTotal: Integer read FDpccSkippedTotal;
-    property OtherSkippedTotal: Integer read FOtherSkippedTotal;
     /// <summary>Summe der Lücken, in denen der Prozess stand (Tick).</summary>
     property PausedMs: Int64 read FPausedMs;
   end;
@@ -674,16 +631,6 @@ begin
   end;
 end;
 
-class procedure TDpccActivity.TimeInto(ATimes: TDpccStartTimes);
-begin
-  FLock.Enter;
-  try
-    FTimes := ATimes;
-  finally
-    FLock.Leave;
-  end;
-end;
-
 class function TDpccActivity.Current: string;
 begin
   Result := '';
@@ -707,89 +654,6 @@ begin
   if Result = '' then
   begin
     Result := TDpccGuard.CurrentFeatureName;
-  end;
-end;
-
-class procedure TDpccActivity.HangTest(AMs: Cardinal);
-var
-  mActivity: IInterface;
-begin
-  mActivity := Scope(cHangTestName);
-  Sleep(AMs);
-end;
-
-class procedure TDpccActivity.HangTest;
-begin
-  HangTest(cHangTestMs);
-end;
-
-{ TDpccStackScan }
-
-class function TDpccStackScan.Frames(const AAddresses: TArray<UInt64>;
-  const AModules: TArray<TDpccModuleRange>): TArray<string>;
-begin
-  Result := Frames(AAddresses, AModules, 24);
-end;
-
-class function TDpccStackScan.Frames(const AAddresses: TArray<UInt64>; const AModules: TArray<TDpccModuleRange>;
-  AMax: Integer): TArray<string>;
-var
-  mAddress: UInt64;
-  mModule: TDpccModuleRange;
-  mFrame: string;
-begin
-  Result := nil;
-  for mAddress in AAddresses do
-  begin
-    if Length(Result) >= AMax then
-    begin
-      Break;
-    end;
-    for mModule in AModules do
-    begin
-      if (mAddress >= mModule.Base) and (mAddress < mModule.Base + mModule.Size) then
-      begin
-        mFrame := Format('%s+%x', [mModule.Name, mAddress - mModule.Base]);
-        if (Length(Result) = 0) or (Result[High(Result)] <> mFrame) then
-        begin
-          Result := Result + [mFrame];
-        end;
-        Break;
-      end;
-    end;
-  end;
-end;
-
-class function TDpccStackScan.FirstIn(const AAddresses: TArray<UInt64>; const AModules: TArray<TDpccModuleRange>;
-  const APrefix: string): string;
-var
-  mCandidates: TArray<TDpccModuleRange>;
-  mModule: TDpccModuleRange;
-  mAddress: UInt64;
-begin
-  Result := '';
-  // Erst die wenigen passenden Module: Der Abzug hat bis zu 64K Adressen, die IDE Hunderte Module.
-  mCandidates := nil;
-  for mModule in AModules do
-  begin
-    if mModule.Name.StartsWith(APrefix, True) then
-    begin
-      mCandidates := mCandidates + [mModule];
-    end;
-  end;
-  if mCandidates = nil then
-  begin
-    Exit;
-  end;
-  for mAddress in AAddresses do
-  begin
-    for mModule in mCandidates do
-    begin
-      if (mAddress >= mModule.Base) and (mAddress < mModule.Base + mModule.Size) then
-      begin
-        Exit(Format('%s+%x', [mModule.Name, mAddress - mModule.Base]));
-      end;
-    end;
   end;
 end;
 

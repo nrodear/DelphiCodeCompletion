@@ -108,7 +108,6 @@
         <DCCReference Include="Source\Shell\Shell.Composition.Workspaces.pas"/>
         <DCCReference Include="Source\Shell\Shell.Diagnostics.pas"/>
         <DCCReference Include="Source\Shell\Shell.Platform.pas"/>
-        <DCCReference Include="Source\Shell\Shell.Texts.pas"/>
         <DCCReference Include="Source\Shell\Shell.Workspace.pas"/>
         <DCCReference Include="Source\Shell\Shell.Workspace.Build.pas"/>
         <DCCReference Include="Source\Shell\Shell.Workspace.Cache.pas"/>

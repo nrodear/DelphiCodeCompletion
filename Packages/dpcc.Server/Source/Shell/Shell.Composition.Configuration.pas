@@ -46,8 +46,6 @@ type
     destructor Destroy; override;
     /// <summary>Meldet didChangeConfiguration am Dispatcher an.</summary>
     procedure Attach(ADispatcher: TJsonRpcDispatcher);
-    /// <summary>Wiedergabe eines Mitschnitts: statt settings.json des Benutzers AFileName (leer: keine).</summary>
-    procedure UseReplaySettings(const AFileName: string);
     /// <summary>Liest die globale Datei und beginnt die Beobachtung; vor dem ersten Ordner.</summary>
     procedure Start;
     /// <summary>Beendet die Beobachtung; vor der Verbindung, weil der Beobachter sie über FilesChanged ruft.</summary>
@@ -99,12 +97,6 @@ end;
 procedure TShellConfiguration.Attach(ADispatcher: TJsonRpcDispatcher);
 begin
   ADispatcher.RegisterNotification(TLspConfiguration.cDidChangeConfigurationMethod, DidChangeConfiguration);
-end;
-
-procedure TShellConfiguration.UseReplaySettings(const AFileName: string);
-begin
-  FReplay := True;
-  FReplaySettingsFile := AFileName;
 end;
 
 procedure TShellConfiguration.Start;

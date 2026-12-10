@@ -35,6 +35,10 @@ type
     /// <summary>completion.exclude als Text mit ";" und als Liste; falscher Typ meldet einen Fehler.</summary>
     [Test]
     procedure ReadFromSettings;
+    /// <summary>Alte Dateien mit Abschnitten entfernter Funktionen (Profile, MCP, Aufgaben, Issues, vcs, server,
+    /// Schnellbefehle) laden ohne Meldung; die übrigen Werte bleiben.</summary>
+    [Test]
+    procedure RetiredSectionsKeepOtherValues;
     /// <summary>Importe aus nicht eingebundenen Units: Unit- und Symbolmuster blenden sie aus, der Rest bleibt.
     /// </summary>
     [Test]
@@ -335,6 +339,24 @@ begin
   Settings := TConfigurationParser.Parse('{ "completion": { "exclude": 5 } }', Issues);
   Assert.AreEqual(1, Integer(Length(Issues)), 'falscher Typ');
   Assert.IsTrue(Settings.Completion.Exclude.IsEmpty, 'falscher Typ: Vorgabe');
+end;
+
+procedure TCompletionExclusionTests.RetiredSectionsKeepOtherValues;
+var
+  Settings: TServerSettings;
+  Issues: TArray<TConfigurationIssue>;
+begin
+  Settings := TConfigurationParser.Parse('{ "profiles": [{ "name": "eigen", "extends": "strict", "categories": ["bug"] }], ' +
+    '"overrides": [{ "files": "*.pas" }], "testProfile": "fast", "minConfidence": "high", ' +
+    '"fix": { "minConfidence": "high" }, "mcp": { "disabledTools": ["a"], "globalSettings": false, "prompts": false, ' +
+    '"promptLanguage": "en", "customPrompts": [{ "name": "p", "arguments": [{ "name": "x", "required": true }] }] }, ' +
+    '"tasks": [], "issues": { "connections": [], "projects": [], "queries": [] }, ' +
+    '"vcs": { "provider": "git", "git": { "path": "" }, "svn": { "path": "" }, "timeoutSeconds": 5, "projects": [] }, ' +
+    '"server": { "crashCases": false, "crashSkip": false, "statusFile": false }, ' +
+    '"slashCommands": { "enabled": false, "disabled": ["uses"], "logCall": "Log" }, ' +
+    '"completion": { "exclude": "Winapi.*; *.TFoo" } }', Issues);
+  Assert.AreEqual(0, Integer(Length(Issues)), 'keine Meldung');
+  Assert.AreEqual('Winapi.*|*.TFoo', string.Join('|', Settings.Completion.Exclude.Patterns), 'übrige Werte bleiben');
 end;
 
 procedure TCompletionExclusionTests.ImportsWithoutAndWithExclusion;

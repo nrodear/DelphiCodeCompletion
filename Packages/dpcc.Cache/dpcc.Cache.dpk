@@ -96,8 +96,6 @@ contains
   dpcc.Common.Compiler.CommandLine in 'Source\Common\Compiler\dpcc.Common.Compiler.CommandLine.pas',
   dpcc.Common.Diagnostics.Contract in 'Source\Common\Diagnostics\dpcc.Common.Diagnostics.Contract.pas',
   dpcc.Common.Diagnostics.Anonymizer in 'Source\Common\Diagnostics\dpcc.Common.Diagnostics.Anonymizer.pas',
-  dpcc.Common.Diagnostics.CheckProfile in 'Source\Common\Diagnostics\dpcc.Common.Diagnostics.CheckProfile.pas',
-  dpcc.Common.Diagnostics.ShutdownLeaks in 'Source\Common\Diagnostics\dpcc.Common.Diagnostics.ShutdownLeaks.pas',
   dpcc.Common.Diagnostics.RequestScope in 'Source\Common\Diagnostics\dpcc.Common.Diagnostics.RequestScope.pas',
   dpcc.Common.Diagnostics.StackGuard in 'Source\Common\Diagnostics\dpcc.Common.Diagnostics.StackGuard.pas',
   dpcc.Common.Diagnostics.Providers.Log in 'Source\Common\Diagnostics\Providers\dpcc.Common.Diagnostics.Providers.Log.pas',
@@ -122,7 +120,6 @@ contains
   dpcc.Common.Index.Scheduler in 'Source\Common\Index\dpcc.Common.Index.Scheduler.pas',
   dpcc.Common.Index.Service in 'Source\Common\Index\dpcc.Common.Index.Service.pas',
   dpcc.Common.Rules.Contract in 'Source\Common\Rules\dpcc.Common.Rules.Contract.pas',
-  dpcc.Common.Editing.Colors in 'Source\Common\Editing\dpcc.Common.Editing.Colors.pas',
   dpcc.Common.JsonRpc.Statistics in 'Source\Common\JsonRpc\dpcc.Common.JsonRpc.Statistics.pas',
   dpcc.Common.Lsp.Completion in 'Source\Common\Lsp\dpcc.Common.Lsp.Completion.pas',
   dpcc.Common.Lsp.Completion.Context in 'Source\Common\Lsp\dpcc.Common.Lsp.Completion.Context.pas',
@@ -161,7 +158,6 @@ contains
   dpcc.Common.Lsp.SignatureHelp in 'Source\Common\Lsp\dpcc.Common.Lsp.SignatureHelp.pas',
   dpcc.Common.Lsp.SignatureFormat in 'Source\Common\Lsp\dpcc.Common.Lsp.SignatureFormat.pas',
   dpcc.Common.Lsp.MessageHandlers in 'Source\Common\Lsp\dpcc.Common.Lsp.MessageHandlers.pas',
-  dpcc.Common.Query.Contract in 'Source\Common\Query\dpcc.Common.Query.Contract.pas',
   dpcc.Common.Rationale.Contract in 'Source\Common\Rationale\dpcc.Common.Rationale.Contract.pas',
   dpcc.Common.Rationale.Scanner in 'Source\Common\Rationale\dpcc.Common.Rationale.Scanner.pas',
   dpcc.Common.Architecture.UsesGraph in 'Source\Common\Architecture\dpcc.Common.Architecture.UsesGraph.pas',
@@ -169,7 +165,6 @@ contains
   dpcc.Common.Editing.TypeComments in 'Source\Common\Editing\dpcc.Common.Editing.TypeComments.pas',
   dpcc.Common.Editing.ClassBodies in 'Source\Common\Editing\dpcc.Common.Editing.ClassBodies.pas',
   dpcc.Common.Editing.CallArguments in 'Source\Common\Editing\dpcc.Common.Editing.CallArguments.pas',
-  dpcc.Common.Lsp.Status in 'Source\Common\Lsp\dpcc.Common.Lsp.Status.pas',
   dpcc.Common.Lsp.KeywordReference in 'Source\Common\Lsp\dpcc.Common.Lsp.KeywordReference.pas',
   dpcc.Common.Editing.StringLiterals in 'Source\Common\Editing\dpcc.Common.Editing.StringLiterals.pas',
   dpcc.Common.Editing.PostfixTemplates in 'Source\Common\Editing\dpcc.Common.Editing.PostfixTemplates.pas',
@@ -295,12 +290,9 @@ contains
   dpcc.Windows.Diagnostics.Adapters.DebugOutputSink in 'Source\Windows\Diagnostics\dpcc.Windows.Diagnostics.Adapters.DebugOutputSink.pas',
   dpcc.Windows.Diagnostics.StackGuard in 'Source\Windows\Diagnostics\dpcc.Windows.Diagnostics.StackGuard.pas',
   dpcc.Windows.Diagnostics.ProcessInfo in 'Source\Windows\Diagnostics\dpcc.Windows.Diagnostics.ProcessInfo.pas',
-  dpcc.Windows.Process.Instances in 'Source\Windows\Process\dpcc.Windows.Process.Instances.pas',
   dpcc.Windows.Projects.DelphiInstallation in 'Source\Windows\Projects\dpcc.Windows.Projects.DelphiInstallation.pas',
-  dpcc.Windows.Compiler.Adapters.ProcessRunner in 'Source\Windows\Compiler\dpcc.Windows.Compiler.Adapters.ProcessRunner.pas',
   dpcc.Windows.Documents.PathCanonicalizer in 'Source\Windows\Documents\dpcc.Windows.Documents.PathCanonicalizer.pas',
   dpcc.Windows.Documents.FileWatcher in 'Source\Windows\Documents\dpcc.Windows.Documents.FileWatcher.pas',
-  dpcc.Windows.Documents.SharedRead in 'Source\Windows\Documents\dpcc.Windows.Documents.SharedRead.pas',
-  dpcc.Windows.Editing.SystemColors in 'Source\Windows\Editing\dpcc.Windows.Editing.SystemColors.pas';
+  dpcc.Windows.Documents.SharedRead in 'Source\Windows\Documents\dpcc.Windows.Documents.SharedRead.pas';
 
 end.

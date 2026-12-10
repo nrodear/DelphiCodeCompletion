@@ -108,13 +108,6 @@ const
     (Section: psIde; Kind: pkSetting; Name: 'Diagnose'));
 
 type
-  TDpccCompletionView = class
-  public
-    /// <summary>Namen der Einstellungen auf der Seite in der Reihenfolge von cPageItems (mit Hauptschalter).
-    /// </summary>
-    class function SettingNames: TArray<string>; static;
-  end;
-
   /// <summary>Optionen, die seit OPT1 nicht mehr auf der Seite stehen: Sie gelten fest mit ihrer bisherigen
   /// Vorgabe. Ein abweichender alter Wert in der Registry bleibt liegen und wirkt nicht mehr.</summary>
   TDpccFixedSettings = class
@@ -139,21 +132,5 @@ type
   end;
 
 implementation
-
-{ TDpccCompletionView }
-
-class function TDpccCompletionView.SettingNames: TArray<string>;
-var
-  mItem: TDpccPageItem;
-begin
-  Result := nil;
-  for mItem in cPageItems do
-  begin
-    if mItem.Kind = pkSetting then
-    begin
-      Result := Result + [mItem.Name];
-    end;
-  end;
-end;
 
 end.

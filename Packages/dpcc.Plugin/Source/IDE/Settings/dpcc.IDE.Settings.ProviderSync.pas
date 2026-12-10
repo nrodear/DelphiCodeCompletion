@@ -96,7 +96,6 @@ type
     /// <summary>Womit die IDE beim ersten Blick auf das Feld arbeitete; was dpcc zuletzt gesetzt hat ('' = nichts).
     /// </summary>
     FCommitted: string;
-    FPushed: string;
     /// <summary>Was das Feld beim letzten Blick zeigte (Sprache Delphi).</summary>
     FFieldNow: string;
     procedure Tick(Sender: TObject);
@@ -480,7 +479,6 @@ begin
     FCombo.OnSelect(FCombo);
   end;
   FSync.Pushed(ATarget);
-  FPushed := ATarget;
   FFieldNow := ATarget;
   TDpccGuard.Log(Format('Abgleich Code-Insight-Manager: Betriebsart %s auf der Seite dpcc → Feld „%s“ (%s, vorher %s)',
     [TDpccOperatingModes.LogName(FSync.Mode), mDisplay, ATarget, IfThen(AField <> '', AField, '-')]));

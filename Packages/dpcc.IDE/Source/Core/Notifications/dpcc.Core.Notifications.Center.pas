@@ -96,15 +96,10 @@ type
     function Version: Integer;
     function AddListener(const AListener: TProc): Integer;
     procedure RemoveListener(AHandle: Integer);
-    /// <summary>Alle Verhalten aus notifications.sources setzen; nicht genannte Quellen zeigen wieder (Show).
-    /// </summary>
-    procedure ApplyModes(const ASpec: string);
     /// <summary>Zentrale an (Plugin-Einstellung Notifications); aus = kein Sammeln, alle Quellen zeigen.</summary>
     property Enabled: Boolean read GetEnabled write SetEnabled;
     /// <summary>Zentrale des Plugins; andere Funktionen melden hier ihre Hinweise.</summary>
     class function Default: IDpccNotificationCenter; static;
-    /// <summary>Dieselbe Zentrale als Objekt (Einschalten, Verhalten setzen); nur für die Komposition.</summary>
-    class function DefaultCenter: TDpccNotificationCenter; static;
     /// <summary>Gibt die Zentrale des Plugins frei (Entladen).</summary>
     class procedure ReleaseDefault; static;
     /// <summary>Aktion mit Beschriftung.</summary>
@@ -242,12 +237,6 @@ begin
     GDefaultCenter := GDefaultCenterObject;
   end;
   Result := GDefaultCenter;
-end;
-
-class function TDpccNotificationCenter.DefaultCenter: TDpccNotificationCenter;
-begin
-  Default;
-  Result := GDefaultCenterObject;
 end;
 
 class procedure TDpccNotificationCenter.ReleaseDefault;
@@ -431,26 +420,6 @@ begin
     else
     begin
       FModes.AddOrSetValue(LowerCase(ASource), AMode);
-    end;
-  finally
-    FLock.Leave;
-  end;
-  NotifyChanged(Self);
-end;
-
-procedure TDpccNotificationCenter.ApplyModes(const ASpec: string);
-var
-  mEntry: TDpccNotificationSourceMode;
-begin
-  FLock.Enter;
-  try
-    FModes.Clear;
-    for mEntry in TDpccNotificationSources.Parse(ASpec) do
-    begin
-      if mEntry.Mode <> TDpccNotificationMode.Show then
-      begin
-        FModes.AddOrSetValue(LowerCase(mEntry.Source), mEntry.Mode);
-      end;
     end;
   finally
     FLock.Leave;

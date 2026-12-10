@@ -135,8 +135,6 @@
         <DCCReference Include="Source\Common\Compiler\dpcc.Common.Compiler.CommandLine.pas"/>
         <DCCReference Include="Source\Common\Diagnostics\dpcc.Common.Diagnostics.Contract.pas"/>
         <DCCReference Include="Source\Common\Diagnostics\dpcc.Common.Diagnostics.Anonymizer.pas"/>
-        <DCCReference Include="Source\Common\Diagnostics\dpcc.Common.Diagnostics.CheckProfile.pas"/>
-        <DCCReference Include="Source\Common\Diagnostics\dpcc.Common.Diagnostics.ShutdownLeaks.pas"/>
         <DCCReference Include="Source\Common\Diagnostics\dpcc.Common.Diagnostics.RequestScope.pas"/>
         <DCCReference Include="Source\Common\Diagnostics\dpcc.Common.Diagnostics.StackGuard.pas"/>
         <DCCReference Include="Source\Common\Diagnostics\Providers\dpcc.Common.Diagnostics.Providers.Log.pas"/>
@@ -161,7 +159,6 @@
         <DCCReference Include="Source\Common\Index\dpcc.Common.Index.Scheduler.pas"/>
         <DCCReference Include="Source\Common\Index\dpcc.Common.Index.Service.pas"/>
         <DCCReference Include="Source\Common\Rules\dpcc.Common.Rules.Contract.pas"/>
-        <DCCReference Include="Source\Common\Editing\dpcc.Common.Editing.Colors.pas"/>
         <DCCReference Include="Source\Common\JsonRpc\dpcc.Common.JsonRpc.Statistics.pas"/>
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.Completion.pas"/>
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.Completion.Context.pas"/>
@@ -200,7 +197,6 @@
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.SignatureHelp.pas"/>
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.SignatureFormat.pas"/>
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.MessageHandlers.pas"/>
-        <DCCReference Include="Source\Common\Query\dpcc.Common.Query.Contract.pas"/>
         <DCCReference Include="Source\Common\Rationale\dpcc.Common.Rationale.Contract.pas"/>
         <DCCReference Include="Source\Common\Rationale\dpcc.Common.Rationale.Scanner.pas"/>
         <DCCReference Include="Source\Common\Architecture\dpcc.Common.Architecture.UsesGraph.pas"/>
@@ -208,7 +204,6 @@
         <DCCReference Include="Source\Common\Editing\dpcc.Common.Editing.TypeComments.pas"/>
         <DCCReference Include="Source\Common\Editing\dpcc.Common.Editing.ClassBodies.pas"/>
         <DCCReference Include="Source\Common\Editing\dpcc.Common.Editing.CallArguments.pas"/>
-        <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.Status.pas"/>
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.KeywordReference.pas"/>
         <DCCReference Include="Source\Common\Editing\dpcc.Common.Editing.StringLiterals.pas"/>
         <DCCReference Include="Source\Common\Editing\dpcc.Common.Editing.PostfixTemplates.pas"/>
@@ -334,13 +329,10 @@
         <DCCReference Include="Source\Windows\Diagnostics\dpcc.Windows.Diagnostics.Adapters.DebugOutputSink.pas"/>
         <DCCReference Include="Source\Windows\Diagnostics\dpcc.Windows.Diagnostics.StackGuard.pas"/>
         <DCCReference Include="Source\Windows\Diagnostics\dpcc.Windows.Diagnostics.ProcessInfo.pas"/>
-        <DCCReference Include="Source\Windows\Process\dpcc.Windows.Process.Instances.pas"/>
         <DCCReference Include="Source\Windows\Projects\dpcc.Windows.Projects.DelphiInstallation.pas"/>
-        <DCCReference Include="Source\Windows\Compiler\dpcc.Windows.Compiler.Adapters.ProcessRunner.pas"/>
         <DCCReference Include="Source\Windows\Documents\dpcc.Windows.Documents.PathCanonicalizer.pas"/>
         <DCCReference Include="Source\Windows\Documents\dpcc.Windows.Documents.FileWatcher.pas"/>
         <DCCReference Include="Source\Windows\Documents\dpcc.Windows.Documents.SharedRead.pas"/>
-        <DCCReference Include="Source\Windows\Editing\dpcc.Windows.Editing.SystemColors.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

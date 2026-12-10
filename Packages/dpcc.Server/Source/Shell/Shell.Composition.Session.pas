@@ -51,8 +51,6 @@ type
     constructor Create(const AServices: TShellSessionServices; ARequestTimeoutMs: Cardinal);
     /// <summary>Gibt das Diagnoselog frei; der Verteiler beobachtet dann nicht mehr.</summary>
     destructor Destroy; override;
-    /// <summary>Anonyme Bezeichnung einer Unit im Diagnoselog (#1094).</summary>
-    function FileLabel(const AFileName: string): string;
     /// <summary>Fehler mit letzter Nachricht und Stapel für das Server-Log.</summary>
     function DescribeFailure(const AError: Exception): string;
     /// <summary>Zeitlimit und Einstellungen des Diagnoselogs aus den Servereinstellungen.</summary>
@@ -61,8 +59,6 @@ type
     function Run(AConnection: TJsonRpcConnection; ALifecycle: TLspLifecycle): Integer;
     property ClientName: string read FClientName write FClientName;
     property EndReason: TDiagnosticEndReason read FEndReason write FEndReason;
-    /// <summary>Zuletzt gesetztes Zeitlimit für Anfragen.</summary>
-    property RequestTimeout: Cardinal read FRequestTimeout;
     property Diagnostics: TShellDiagnostics read FDiagnostics;
   end;
 
@@ -117,15 +113,6 @@ end;
 function TShellSession.IndexLoading: Integer;
 begin
   Result := FServices.IndexLoading();
-end;
-
-function TShellSession.FileLabel(const AFileName: string): string;
-begin
-  Result := 'unit';
-  if FDiagnostics <> nil then
-  begin
-    Result := FDiagnostics.FileLabel(AFileName);
-  end;
 end;
 
 function TShellSession.DescribeFailure(const AError: Exception): string;

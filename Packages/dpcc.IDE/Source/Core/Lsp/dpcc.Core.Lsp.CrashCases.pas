@@ -40,12 +40,6 @@ type
     class function Empty: TDpccCrashCase; static;
   end;
 
-  /// <summary>Eine Datei des Falls: Name im Ordner und Inhalt.</summary>
-  TDpccCrashCaseFile = record
-    Name: string;
-    Text: string;
-  end;
-
   /// <summary>Beginn (Active) bzw. Ende des Überspringens einer Anfrage an einer Datei (dpcc/crashSkip).</summary>
   TDpccCrashSkip = record
     Active: Boolean;
@@ -63,12 +57,6 @@ type
     cSkipNotification = 'dpcc/crashSkip';
     cRetryCommand = 'dpcc.crash.retry';
     cRequestName = 'anfrage.json';
-    cStackName = 'stapel.txt';
-    /// <summary>Quelle der Einträge im Prüffenster.</summary>
-    cProblemSource = 'dpcc-Server';
-    cProblemCode = 'crash-skip';
-    /// <summary>Höchstens so lang wird eine Datei des Falls angehängt (Schnappschüsse großer Units).</summary>
-    cMaxAttachChars = 2 * 1024 * 1024;
   public
     class function ParseCase(const AParams: TJSONValue; out ACase: TDpccCrashCase): Boolean; static;
     class function ParseSkip(const AParams: TJSONValue; out ASkip: TDpccCrashSkip): Boolean; static;
@@ -80,13 +68,6 @@ type
     class function Newest(const ARoot: string; ASince: TDateTime; out ACase: TDpccCrashCase): Boolean; static;
     /// <summary>Text der Meldung nach dem Neustart bzw. bei einem gesicherten Fall.</summary>
     class function SummaryText(const ACase: TDpccCrashCase): string; static;
-    /// <summary>Titel für „Issue anlegen“.</summary>
-    class function IssueTitle(const ACase: TDpccCrashCase): string; static;
-    /// <summary>Text für „Issue anlegen“ (Markdown): Zusammenfassung, Version, Ausnahme, Stapel aus stapel.txt.
-    /// </summary>
-    class function IssueDescription(const ACase: TDpccCrashCase): string; static;
-    /// <summary>Dateien des Falls als Anhang (Text, ohne wiederholen.cmd), anfrage.json zuerst.</summary>
-    class function AttachFiles(const AFolder: string): TArray<TDpccCrashCaseFile>; static;
     /// <summary>Argumente von dpcc.crash.retry: die Uri ('' = alle).</summary>
     class function RetryArguments(const AUri: string): TJSONArray; static;
   end;
@@ -341,115 +322,6 @@ begin
   if (Result <> '') and (ACase.Version <> '') then
   begin
     Result := Result + ' (dpcc ' + ACase.Version + ')';
-  end;
-end;
-
-class function TDpccCrashCases.IssueTitle(const ACase: TDpccCrashCase): string;
-begin
-  Result := UiText(TCrashCasesText.Crash) + ACase.Summary;
-end;
-
-class function TDpccCrashCases.IssueDescription(const ACase: TDpccCrashCase): string;
-var
-  mLines: TStringBuilder;
-  mStack: string;
-  mFile: string;
-begin
-  mStack := '';
-  mFile := TPath.Combine(ACase.Folder, cStackName);
-  try
-    if (ACase.Folder <> '') and TFile.Exists(mFile) then
-    begin
-      mStack := Trim(TFile.ReadAllText(mFile, TEncoding.UTF8));
-    end;
-  except
-    // Gesperrt oder gelöscht: der Text ohne Stapel.
-    on Exception do
-      mStack := '';
-  end;
-  mLines := TStringBuilder.Create;
-  try
-    mLines.Append(UiText(TCrashCasesText.TheDpccServerCrashed)).Append(ACase.Summary).Append('.').Append(sLineBreak);
-    mLines.Append(sLineBreak);
-    mLines.Append(UiText(TCrashCasesText.Method)).Append(ACase.Method).Append('`').Append(sLineBreak);
-    if ACase.FileName <> '' then
-    begin
-      mLines.Append(UiText(TCrashCasesText.FileText)).Append(ExtractFileName(ACase.FileName)).Append('`');
-      if ACase.Line >= 0 then
-      begin
-        mLines.Append(UiText(TCrashCasesText.Line)).Append(IntToStr(ACase.Line + 1));
-      end;
-      mLines.Append(sLineBreak);
-    end;
-    if ACase.ExceptionClass <> '' then
-    begin
-      mLines.Append(UiText(TCrashCasesText.Exception)).Append(ACase.ExceptionClass).Append('`: ')
-        .Append(ACase.ExceptionMessage)
-        .Append(sLineBreak);
-    end;
-    if ACase.Version <> '' then
-    begin
-      mLines.Append('- dpcc-Version: ').Append(ACase.Version).Append(sLineBreak);
-    end;
-    mLines.Append(UiText(TCrashCasesText.CaseText)).Append(ExtractFileName(ACase.Folder))
-      .Append(UiText(TCrashCasesText.FilesAttachedReproduceWithDpccServer)).Append(sLineBreak);
-    if mStack <> '' then
-    begin
-      mLines.Append(sLineBreak).Append('```').Append(sLineBreak);
-      mLines.Append(mStack).Append(sLineBreak);
-      mLines.Append('```').Append(sLineBreak);
-    end;
-    Result := mLines.ToString;
-  finally
-    mLines.Free;
-  end;
-end;
-
-class function TDpccCrashCases.AttachFiles(const AFolder: string): TArray<TDpccCrashCaseFile>;
-var
-  mFiles: TArray<string>;
-  mFile, mName, mText: string;
-  mAttach: TDpccCrashCaseFile;
-begin
-  Result := nil;
-  if (AFolder = '') or not TDirectory.Exists(AFolder) then
-  begin
-    Exit;
-  end;
-  mFiles := TDirectory.GetFiles(AFolder);
-  TArray.Sort<string>(mFiles, TComparer<string>.Construct(
-    function(const ALeft, ARight: string): Integer
-    begin
-      // anfrage.json zuerst, dann nach Namen.
-      Result := Ord(not SameText(ExtractFileName(ALeft), cRequestName)) -
-        Ord(not SameText(ExtractFileName(ARight), cRequestName));
-      if Result = 0 then
-      begin
-        Result := CompareText(ExtractFileName(ALeft), ExtractFileName(ARight));
-      end;
-    end));
-  for mFile in mFiles do
-  begin
-    mName := ExtractFileName(mFile);
-    // Ein Skript im Anhang nützt dem Empfänger nichts und wirkt verdächtig.
-    if SameText(ExtractFileExt(mName), '.cmd') then
-    begin
-      Continue;
-    end;
-    try
-      mText := TFile.ReadAllText(mFile, TEncoding.UTF8);
-      if Length(mText) > cMaxAttachChars then
-      begin
-        Continue;
-      end;
-      mAttach.Name := mName;
-      mAttach.Text := mText;
-      Result := Result + [mAttach];
-    except
-      // Gesperrt: ohne diese Datei.
-      on Exception do
-        Continue;
-    end;
   end;
 end;
 

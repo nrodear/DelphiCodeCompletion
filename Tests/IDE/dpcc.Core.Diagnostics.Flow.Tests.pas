@@ -61,7 +61,8 @@ uses
   dpcc.Text.LogMarks,
   dpcc.Core.Diagnostics.Flow,
   dpcc.Core.Editor.Navigation,
-  dpcc.Core.Settings.Plugin;
+  dpcc.Core.Settings.Plugin,
+  dpcc.Tests.Settings;
 
 { TDpccFlowTests }
 

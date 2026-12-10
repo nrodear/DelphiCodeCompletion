@@ -222,7 +222,6 @@ type
     /// fehlgeschlagen oder verworfen). Der Manager fragt dann einen gemerkten Sprungwunsch und holt Anfragen nach, die
     /// in den Start fielen; hier die Zeile zum Ausgang eines Frühstarts.</summary>
     procedure SessionStartDone(AAdopted: Boolean); virtual;
-    function SessionOrNil: TLspSession;
     /// <summary>Gibt es den Server? Der eingebaute (Package dpcc.Server) ist immer da; fehlt in der Betriebsart
     /// Server dpcc.LspServer.exe, arbeitet er an ihrer Stelle.</summary>
     function ServerAvailable: Boolean;
@@ -233,8 +232,6 @@ type
   public
     constructor Create(const AAdapters: TDpccCodeInsightAdapters);
     destructor Destroy; override;
-    /// <summary>Laufende Sitzung; sonst nil und der Start ist angestoßen (Hauptthread).</summary>
-    function ActiveSession: TLspSession;
     /// <summary>„Server neu starten“ (#591, #393): Sitzung im Hintergrund beenden und neu starten; hebt das Anhalten
     /// nach Abstürzen und die Sperre nach einem Fehlschlag auf (AllowStart). True = Start angestoßen.</summary>
     function RestartServer: Boolean;
@@ -248,9 +245,6 @@ type
     /// <summary>Start von Hand („Server starten“): Nach zwei gleichen Abstürzen startet dpcc den Server wieder
     ///; ebenso vor Ablauf der Sperre nach einem Fehlschlag.</summary>
     procedure AllowStart;
-    /// <summary>Neustarts des Servers in dieser Sitzung (Starts nach dem ersten; Fenster „dpcc-Server“, #1356).
-    /// </summary>
-    function ServerRestarts: Integer;
     /// <summary>Stand des Sprachservers von dpcc (eingebaut oder dpcc.LspServer.exe) für den gemessenen Satz „wer
     /// antwortet“ (Auftrag MS, Schritt 3a): nur Zustand der Sitzung und ein Lebenszeichen, startet nichts und wartet
     /// auf nichts (Hauptthread).</summary>
@@ -1067,15 +1061,6 @@ begin
   begin
     TDpccGuard.Log(Format('Entladen: Start- oder Stopp-Thread nach %d ms nicht beendet; Packages bleiben geladen',
       [cUnloadWaitMs]));
-  end;
-end;
-
-function TDpccCodeInsightSession.ServerRestarts: Integer;
-begin
-  Result := AtomicCmpExchange(FStarts, 0, 0) - 1;
-  if Result < 0 then
-  begin
-    Result := 0;
   end;
 end;
 
@@ -2132,20 +2117,6 @@ begin
       Diagnose('Änderungen außerhalb der IDE nicht gemeldet: ' + E.Message);
     end;
   end;
-end;
-
-function TDpccCodeInsightSession.SessionOrNil: TLspSession;
-begin
-  Result := nil;
-  if EnsureSession then
-  begin
-    Result := FSession;
-  end;
-end;
-
-function TDpccCodeInsightSession.ActiveSession: TLspSession;
-begin
-  Result := SessionOrNil;
 end;
 
 function TDpccCodeInsightSession.ServerAvailable: Boolean;

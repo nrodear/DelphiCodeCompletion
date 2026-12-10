@@ -127,9 +127,6 @@ type
     procedure AllowMethods(const AMethods: TArray<string>);
     /// <summary>Ordner der Delphi-Installation: Units darunter erscheinen mit Namen.</summary>
     procedure SetLibraryRoots(const ARoots: TArray<string>);
-    /// <summary>Anonymes Kennzeichen einer Quelldatei für das Diagnoselog (#1094): "unit#N", unter einem
-    /// Bibliothekspfad der Unit-Name.</summary>
-    function FileLabel(const AFileName: string): string;
     /// <summary>Kurz-ID eines Dokuments wie in den Zeilen der Anfragen ("doc#4"), etwa fürs Vorladen.</summary>
     function DocumentLabel(const AFileName: string): string;
     /// <summary>Speicher jetzt (a0) mit Index und Dokumenten dieses Servers.</summary>
@@ -467,11 +464,6 @@ begin
     FFolder.WriteMap(FIds.MapLines);
   end;
   FFolder.EndRun;
-end;
-
-function TShellDiagnostics.FileLabel(const AFileName: string): string;
-begin
-  Result := FIds.UnitLabel(ChangeFileExt(ExtractFileName(AFileName), ''), AFileName);
 end;
 
 function TShellDiagnostics.DocumentLabel(const AFileName: string): string;

@@ -395,6 +395,7 @@ uses
   dpcc.Core.Editor.CodeInsightKeys,
   dpcc.Core.Settings.OperatingMode,
   dpcc.Core.Settings.Plugin,
+  dpcc.Tests.Settings,
   dpcc.Core.Settings.IdeCheck;
 
 const

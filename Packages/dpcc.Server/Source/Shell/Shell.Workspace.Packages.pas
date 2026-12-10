@@ -58,8 +58,6 @@ type
     /// <summary>Packages, die ein Package verlangt: dcc sieht auch deren Units (dpcc.IDE → dpcc.Server →
     /// dpcc.Cache).</summary>
     class function Requires(const AHold: IPackageLocatorHold): TFunc<string, TArray<string>>; static;
-    /// <summary>Wie Requires, als Typ der Prüfregeln.</summary>
-    class function RuleRequires(const AHold: IPackageLocatorHold): TRulePackageRequires; static;
     class function Exists(const AHold: IPackageLocatorHold): TFunc<string, Boolean>; static;
     /// <summary>DCU-Ausgabe und Units der anderen Projekte der Gruppe (uses-unit-not-found, 3a): bei jeder Anfrage
     /// die aktuelle Liste AFiles, gelesen werden die .dproj nur, wenn sie sich geändert hat. Die IDE meldet die
@@ -328,15 +326,6 @@ class function TShellPackageLookups.Requires(const AHold: IPackageLocatorHold): 
 begin
   Result :=
     function(APackage: string): TArray<string>
-    begin
-      Result := AHold.Locator.Requires(APackage);
-    end;
-end;
-
-class function TShellPackageLookups.RuleRequires(const AHold: IPackageLocatorHold): TRulePackageRequires;
-begin
-  Result :=
-    function(const APackage: string): TArray<string>
     begin
       Result := AHold.Locator.Requires(APackage);
     end;

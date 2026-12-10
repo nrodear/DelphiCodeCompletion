@@ -11,8 +11,6 @@ uses
 type
   /// <summary>Arbeit an einer Momentaufnahme der Arbeitsbereiche, unter deren Sperre ausgeführt.</summary>
   TShellWorkspacesProc = reference to procedure(const AWorkspaces: TArray<TShellWorkspace>);
-  /// <summary>Ruft AVisit mit allen Arbeitsbereichen unter deren Sperre auf.</summary>
-  TShellVisitWorkspacesProc = reference to procedure(const AVisit: TShellWorkspacesProc);
 
 implementation
 

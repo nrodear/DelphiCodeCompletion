@@ -17,25 +17,12 @@ type
     /// Rücksicht auf Groß-/Kleinschreibung, „-“, „_“, „.“ und Leerzeichen. Nur der ganze Name zählt:
     /// "tokenCount" oder die Regel "hardcoded-password" sind keine Zugangsdaten.</summary>
     class function IsCredentialKey(const AKey: string): Boolean; static;
-    /// <summary>Name einer Umgebungsvariablen oder eines Parameters, der ein Geheimnis trägt: wie IsCredentialKey
-    /// oder endet auf password, passwort, pwd, token, secret, apikey oder credentials (DB_PASSWORD, GITHUB_TOKEN).
-    /// </summary>
-    class function IsCredentialName(const AName: string): Boolean; static;
     /// <summary>Adresse mit Zugangsdaten: Benutzer oder Passwort vor „@“ (https://user:pw@host/…) oder ein
     /// Abfrageparameter wie ?token=… bzw. &amp;api_key=… (Namen wie bei IsCredentialKey).</summary>
     class function HasUrlCredentials(const AValue: string): Boolean; static;
     /// <summary>Laufwerk („C:\“, „C:/“, „C:“) oder UNC-Pfad („\\server“, „//server“): ein Ort auf genau einem
     /// Rechner. Glob-Muster wie "/Generated/**" zählen nicht.</summary>
     class function IsMachinePath(const APath: string): Boolean; static;
-    /// <summary>Wie IsMachinePath, dazu ein Pfad ab der Wurzel des Laufwerks („\Daten“, „/Daten“) und „~“ für
-    /// den Benutzerordner.</summary>
-    class function IsAbsolutePath(const APath: string): Boolean; static;
-    /// <summary>Enthält AText ein Wort, das ein Pfad auf einem bestimmten Rechner ist (IsMachinePath)? Wörter
-    /// trennen Leerraum, Anführungszeichen, „=“, „;“ und „,“; für Startparameter und Umgebungsvariablen.</summary>
-    class function ContainsMachinePath(const AText: string): Boolean; static;
-    /// <summary>Bleibt ARelative, an den Ordner ABase gehängt, innerhalb von ARoot? Beachtet „.“ und „..“;
-    /// False für absolute Pfade (IsAbsolutePath) und wenn ABase nicht in ARoot liegt. '' bleibt in ABase.</summary>
-    class function StaysInside(const ARoot, ABase, ARelative: string): Boolean; static;
   end;
 
 implementation
@@ -50,9 +37,6 @@ const
     'refreshtoken', 'idtoken', 'apikey', 'secret', 'clientsecret', 'secretkey', 'privatekey', 'credential',
     'credentials', 'zugangsdaten', 'user', 'username', 'benutzer', 'benutzername', 'login', 'auth',
     'authorization', 'cookie');
-  /// <summary>Endungen normierter Namen, die ein Geheimnis tragen.</summary>
-  cCredentialEndings: array[0..7] of string = ('password', 'passwort', 'pwd', 'token', 'secret', 'apikey',
-    'credentials', 'credential');
 
 function Normalized(const AName: string): string;
 var
@@ -79,28 +63,6 @@ begin
   Result := ((ACh >= 'A') and (ACh <= 'Z')) or ((ACh >= 'a') and (ACh <= 'z'));
 end;
 
-/// <summary>Teile eines Pfads ohne leere Teile und ohne „.“, klein geschrieben.</summary>
-function Segments(const APath: string): TArray<string>;
-var
-  mStart, mIndex: Integer;
-  mPart: string;
-begin
-  Result := nil;
-  mStart := 1;
-  for mIndex := 1 to Length(APath) + 1 do
-  begin
-    if (mIndex > Length(APath)) or IsSeparator(APath[mIndex]) then
-    begin
-      mPart := Trim(Copy(APath, mStart, mIndex - mStart));
-      if (mPart <> '') and (mPart <> '.') then
-      begin
-        Result := Result + [LowerCase(mPart)];
-      end;
-      mStart := mIndex + 1;
-    end;
-  end;
-end;
-
 { TTextCheckin }
 
 class function TTextCheckin.IsCredentialKey(const AKey: string): Boolean;
@@ -111,25 +73,6 @@ begin
   for mItem in cCredentialKeys do
   begin
     if mName = mItem then
-    begin
-      Exit(True);
-    end;
-  end;
-  Result := False;
-end;
-
-class function TTextCheckin.IsCredentialName(const AName: string): Boolean;
-var
-  mName, mItem: string;
-begin
-  if IsCredentialKey(AName) then
-  begin
-    Exit(True);
-  end;
-  mName := Normalized(AName);
-  for mItem in cCredentialEndings do
-  begin
-    if (Length(mName) > Length(mItem)) and (Copy(mName, Length(mName) - Length(mItem) + 1, Length(mItem)) = mItem) then
     begin
       Exit(True);
     end;
@@ -226,81 +169,6 @@ begin
   end;
   Result := (Length(mPath) >= 3) and IsSeparator(mPath[1]) and IsSeparator(mPath[2]) and not IsSeparator(mPath[3]) and
     (mPath[3] <> '*');
-end;
-
-class function TTextCheckin.IsAbsolutePath(const APath: string): Boolean;
-var
-  mPath: string;
-begin
-  if IsMachinePath(APath) then
-  begin
-    Exit(True);
-  end;
-  mPath := Trim(APath);
-  Result := (mPath <> '') and (IsSeparator(mPath[1]) or (mPath[1] = '~'));
-end;
-
-class function TTextCheckin.ContainsMachinePath(const AText: string): Boolean;
-var
-  mStart, mIndex: Integer;
-  mWord: string;
-begin
-  mStart := 1;
-  for mIndex := 1 to Length(AText) + 1 do
-  begin
-    if (mIndex > Length(AText)) or CharInSet(AText[mIndex], [' ', #9, #10, #13, '"', '''', '=', ';', ',']) then
-    begin
-      mWord := Copy(AText, mStart, mIndex - mStart);
-      if (mWord <> '') and IsMachinePath(mWord) then
-      begin
-        Exit(True);
-      end;
-      mStart := mIndex + 1;
-    end;
-  end;
-  Result := False;
-end;
-
-class function TTextCheckin.StaysInside(const ARoot, ABase, ARelative: string): Boolean;
-var
-  mRoot, mBase, mRelative: TArray<string>;
-  mIndex, mDepth: Integer;
-begin
-  if IsAbsolutePath(ARelative) then
-  begin
-    Exit(False);
-  end;
-  mRoot := Segments(ARoot);
-  mBase := Segments(ABase);
-  if Length(mBase) < Length(mRoot) then
-  begin
-    Exit(False);
-  end;
-  for mIndex := 0 to High(mRoot) do
-  begin
-    if mRoot[mIndex] <> mBase[mIndex] then
-    begin
-      Exit(False);
-    end;
-  end;
-  mDepth := Length(mBase) - Length(mRoot);
-  mRelative := Segments(ARelative);
-  for mIndex := 0 to High(mRelative) do
-  begin
-    if mRelative[mIndex] = '..' then
-    begin
-      Dec(mDepth);
-      if mDepth < 0 then
-      begin
-        Exit(False);
-      end;
-    end
-    else
-    begin
-      Inc(mDepth);
-    end;
-  end;
-  Result := True;
 end;
 
 end.

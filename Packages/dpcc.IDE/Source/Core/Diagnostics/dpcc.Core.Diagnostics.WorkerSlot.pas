@@ -6,10 +6,6 @@
 // Finished und dem Setzen, blieb das Objekt liegen, und wurde das Package
 // seines Codes bei laufender IDE entladen, lief er in nicht mehr geladenem
 // Code weiter.
-// - TDpccWorkerSlot hält die Threads eines Objekts (FreeOnTerminate aus),
-//   gibt beendete frei und wartet in Stop bis zur Zeitgrenze. Wer dann noch
-//   läuft, geht an TDpccOverdueThreads, zusammen mit dem Package seines
-//   Codes (im Package: HInstance).
 // - TDpccOverdueThreads gibt überfällige Threads frei, sobald sie enden.
 //   Wird ein Package entladen (AddModuleUnloadProc, sein Code ist dann noch
 //   geladen), wartet es auf dessen überfällige Threads noch bis
@@ -73,39 +69,6 @@ type
     /// mehr läuft. Sonst sind AModule und alle übrigen Module der noch laufenden Threads als unsicher
     /// gekennzeichnet (TDpccUnloadSafety).</summary>
     class function Settle(AModule: HMODULE; AMs: Cardinal): Boolean; static;
-  end;
-
-  /// <summary>Hält die Arbeiter-Threads eines Objekts; Stop wartet bis zur Zeitgrenze und übergibt überfällige an
-  /// TDpccOverdueThreads.</summary>
-  TDpccWorkerSlot = class
-  public const
-    /// <summary>Für Stop: ohne Zeitgrenze warten (Threads mit eigener Zeitgrenze, die Objekte des Aufrufers
-    /// roh halten).</summary>
-    cWaitForever = High(Cardinal);
-  private
-    FModule: HMODULE;
-    FThreads: TList<TThread>;
-  public
-    /// <summary>AModule: Package, in dem der Code der Threads liegt (im Package HInstance).</summary>
-    constructor Create(AModule: HMODULE);
-    /// <summary>Wie Stop(TDpccShutdown.cStopMs).</summary>
-    destructor Destroy; override;
-    /// <summary>AThread (angehalten erzeugt) übernehmen und starten; gibt vorher beendete frei.</summary>
-    procedure Start(AThread: TThread);
-    /// <summary>Schon laufenden AThread (FreeOnTerminate aus) übernehmen, etwa einen abgelösten Vorgänger; nil wird
-    /// ignoriert.</summary>
-    procedure Keep(AThread: TThread);
-    /// <summary>Läuft noch ein Thread?</summary>
-    function Busy: Boolean;
-    /// <summary>Threads, auch beendete, die noch nicht freigegeben sind.</summary>
-    function Count: Integer;
-    /// <summary>Beendete Threads freigeben, ohne zu warten.</summary>
-    procedure Prune;
-    /// <summary>Bis AWaitMs auf alle warten und sie freigeben; True, wenn alle beendet waren. Überfällige gehen an
-    /// TDpccOverdueThreads; der Slot ist danach leer.</summary>
-    function Stop(AWaitMs: Cardinal): Boolean;
-    /// <summary>AWait: Stop(TDpccShutdown.cStopMs), sonst Prune.</summary>
-    procedure Release(AWait: Boolean);
   end;
 
 implementation
@@ -358,110 +321,6 @@ begin
     begin
       MarkUnsafe(mModules, Length(ThreadsOf(AModule)));
     end;
-  end;
-end;
-
-{ TDpccWorkerSlot }
-
-constructor TDpccWorkerSlot.Create(AModule: HMODULE);
-begin
-  inherited Create;
-  FModule := AModule;
-  FThreads := TList<TThread>.Create;
-end;
-
-destructor TDpccWorkerSlot.Destroy;
-begin
-  if FThreads <> nil then
-  begin
-    Stop(TDpccShutdown.cStopMs);
-  end;
-  FThreads.Free;
-  inherited;
-end;
-
-procedure TDpccWorkerSlot.Start(AThread: TThread);
-begin
-  Prune;
-  AThread.FreeOnTerminate := False;
-  FThreads.Add(AThread);
-  AThread.Start;
-end;
-
-procedure TDpccWorkerSlot.Keep(AThread: TThread);
-begin
-  if AThread <> nil then
-  begin
-    AThread.FreeOnTerminate := False;
-    FThreads.Add(AThread);
-  end;
-end;
-
-function TDpccWorkerSlot.Busy: Boolean;
-var
-  mThread: TThread;
-begin
-  Result := False;
-  for mThread in FThreads do
-  begin
-    if not mThread.Finished then
-    begin
-      Exit(True);
-    end;
-  end;
-end;
-
-function TDpccWorkerSlot.Count: Integer;
-begin
-  Result := FThreads.Count;
-end;
-
-procedure TDpccWorkerSlot.Prune;
-var
-  mIndex: Integer;
-begin
-  for mIndex := FThreads.Count - 1 downto 0 do
-  begin
-    if FThreads[mIndex].Finished then
-    begin
-      FThreads[mIndex].Free;
-      FThreads.Delete(mIndex);
-    end;
-  end;
-end;
-
-function TDpccWorkerSlot.Stop(AWaitMs: Cardinal): Boolean;
-var
-  mThreads: TArray<TThread>;
-  mThread: TThread;
-begin
-  // Kein Terminate: Ein Thread, der noch nicht angelaufen ist, übersprünge sonst Execute ganz. Abbrechen ist
-  // Sache des Aufrufers (Abbruchsignal, Transport).
-  mThreads := FThreads.ToArray;
-  FThreads.Clear;
-  Result := TDpccShutdown.WaitForThreads(mThreads, AWaitMs);
-  for mThread in mThreads do
-  begin
-    if mThread.Finished then
-    begin
-      mThread.Free;
-    end
-    else
-    begin
-      TDpccOverdueThreads.Adopt(mThread, FModule);
-    end;
-  end;
-end;
-
-procedure TDpccWorkerSlot.Release(AWait: Boolean);
-begin
-  if AWait then
-  begin
-    Stop(TDpccShutdown.cStopMs);
-  end
-  else
-  begin
-    Prune;
   end;
 end;
 

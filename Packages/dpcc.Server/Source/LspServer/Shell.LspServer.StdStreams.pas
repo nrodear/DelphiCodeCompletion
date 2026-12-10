@@ -18,8 +18,6 @@ type
     class function CreateInput: TStream; static;
     /// <summary>Stream auf das echte stdout; danach erreicht nur noch er stdout (siehe Kopf).</summary>
     class function ReserveOutputForProtocol: TStream; static;
-    /// <summary>Text auf stderr (nur für --help und --version, nie im Betrieb).</summary>
-    class procedure WriteError(const AText: string); static;
     /// <summary>Text auf stdout (nur für --help und --version, nie im Betrieb).</summary>
     class procedure WriteOutput(const AText: string); static;
   end;
@@ -86,11 +84,6 @@ begin
   {$WARN SYMBOL_PLATFORM OFF}
   NoErrMsg := True;
   {$WARN SYMBOL_PLATFORM DEFAULT}
-end;
-
-class procedure TLspStdStreams.WriteError(const AText: string);
-begin
-  WriteTo(STD_ERROR_HANDLE, AText);
 end;
 
 class procedure TLspStdStreams.WriteOutput(const AText: string);

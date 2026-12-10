@@ -58,8 +58,6 @@ type
     function References(const AFileName: string; ALine, ACharacter: Integer): TArray<TLspLocation>;
     /// <summary>Implementierungen des Symbols (textDocument/implementation, #400).</summary>
     function Implementations(const AFileName: string; ALine, ACharacter: Integer): TArray<TLspLocation>;
-    /// <summary>Projektweite Symbolsuche (workspace/symbol, #400); unscharf filtert der Server.</summary>
-    function WorkspaceSymbols(const AQuery: string; ATimeoutMs: Cardinal): TArray<TDpccSymbol>;
     /// <summary>Gliederung einer Datei (textDocument/documentSymbol, #503), flach in Dateireihenfolge.</summary>
     function DocumentSymbols(const AFileName: string; ATimeoutMs: Cardinal): TArray<TDpccSymbol>;
     /// <summary>Unveränderte Antwort von textDocument/documentSymbol samt dpcc-Angaben (Gliederungsfenster,
@@ -74,10 +72,6 @@ type
     /// <summary>workspace/executeCommand mit Argumenten (JSON-Array, '' = keine, #399); ELspClientError bei
     /// Fehler oder Zeitlimit. Ergebnis gehört dem Aufrufer.</summary>
     function RunCommand(const ACommand, AArgumentsJson: string; ATimeoutMs: Cardinal): TJSONValue;
-    /// <summary>Anfrage AMethod mit Parametern (JSON-Objekt, '' = keine), abbrechbar über ACancelled (#1351:
-    /// dpcc/query); ELspClientError bei Fehler, Abbruch oder Zeitlimit. Ergebnis gehört dem Aufrufer.</summary>
-    function RunRequest(const AMethod, AParamsJson: string; ATimeoutMs: Cardinal;
-      const ACancelled: TFunc<Boolean>): TJSONValue;
     /// <summary>textDocument/onTypeFormatting (#399): Schnellbefehle nach Enter (ACh = #10) und
     /// ///-Gerüste (ACh = '/'). Leer, wenn der Server nichts ändert.</summary>
     function OnTypeFormatting(const AFileName: string; ALine, ACharacter: Integer; const ACh: string;
@@ -89,11 +83,6 @@ type
     /// <summary>textDocument/rangeFormatting (#43): nur die Zeilen von ARange.</summary>
     function Formatting(const AFileName: string; const ARange: TLspRange; ATabSize: Integer; AInsertSpaces: Boolean;
       ATimeoutMs: Cardinal): TArray<TLspTextEdit>; overload;
-    /// <summary>Umgebende Bereiche am Fundort, innen zuerst (textDocument/selectionRange, #399).</summary>
-    function SelectionRanges(const AFileName: string; ALine, ACharacter: Integer): TArray<TLspRange>;
-    /// <summary>textDocument/linkedEditingRange nur für lokale Bezeichner ("dpccLocals", #658): Antwort des
-    /// Servers (Aufrufer gibt frei), nil ohne Antwort. Threadsicher wie die übrigen Anfragen.</summary>
-    function LinkedLocals(const AFileName: string; ALine, ACharacter: Integer): TJSONValue;
     /// <summary>Typ des Symbols (textDocument/typeDefinition, #399).</summary>
     function TypeDefinition(const AFileName: string; ALine, ACharacter: Integer): TArray<TLspLocation>;
     /// <summary>textDocument/definition mit Abgleich: das erste Ziel; Zeitlimit der Sitzung.</summary>
@@ -167,18 +156,6 @@ begin
     .AddPair('character', TJSONNumber.Create(ARange.StartPos.Character)));
   Result.AddPair('end', TJSONObject.Create.AddPair('line', TJSONNumber.Create(ARange.EndPos.Line))
     .AddPair('character', TJSONNumber.Create(ARange.EndPos.Character)));
-end;
-
-function RangeOf(const AValue: TJSONValue; out ARange: TLspRange): Boolean;
-var
-  mRange: TJSONObject;
-begin
-  ARange := Default(TLspRange);
-  Result := (AValue is TJSONObject) and TJSONObject(AValue).TryGetValue<TJSONObject>('range', mRange) and
-    mRange.TryGetValue<Integer>('start.line', ARange.StartPos.Line) and
-    mRange.TryGetValue<Integer>('start.character', ARange.StartPos.Character) and
-    mRange.TryGetValue<Integer>('end.line', ARange.EndPos.Line) and
-    mRange.TryGetValue<Integer>('end.character', ARange.EndPos.Character);
 end;
 
 /// <summary>Parameter von formatting und rangeFormatting ohne Bereich.</summary>
@@ -407,24 +384,6 @@ begin
     TJSONObject.Create.AddPair('command', ACommand).AddPair('arguments', mArguments), ATimeoutMs);
 end;
 
-function TLspSessionRequests.RunRequest(const AMethod, AParamsJson: string; ATimeoutMs: Cardinal;
-  const ACancelled: TFunc<Boolean>): TJSONValue;
-var
-  mParams: TJSONValue;
-begin
-  mParams := nil;
-  if Trim(AParamsJson) <> '' then
-  begin
-    mParams := TJSONObject.ParseJSONValue(AParamsJson);
-  end;
-  if not (mParams is TJSONObject) then
-  begin
-    mParams.Free;
-    mParams := TJSONObject.Create;
-  end;
-  Result := FClient.RequestCancellable(AMethod, mParams, ATimeoutMs, ACancelled);
-end;
-
 function TLspSessionRequests.OnTypeFormatting(const AFileName: string; ALine, ACharacter: Integer;
   const ACh: string; const AOptions: TLspFormatOptions; ATimeoutMs: Cardinal): TArray<TLspTextEdit>;
 var
@@ -454,49 +413,6 @@ begin
   Result := TextEditsOf(FClient.Request('textDocument/rangeFormatting', mParams, ATimeoutMs));
 end;
 
-function TLspSessionRequests.SelectionRanges(const AFileName: string; ALine, ACharacter: Integer): TArray<TLspRange>;
-var
-  mParams, mPosition: TJSONObject;
-  mPositions: TJSONArray;
-  mResponse, mCurrent: TJSONValue;
-  mRange: TLspRange;
-begin
-  Result := nil;
-  // selectionRange will eine Liste von Positionen statt "position".
-  mPosition := TJSONObject.Create;
-  mPosition.AddPair('line', TJSONNumber.Create(ALine));
-  mPosition.AddPair('character', TJSONNumber.Create(ACharacter));
-  mPositions := TJSONArray.Create;
-  mPositions.AddElement(mPosition);
-  mParams := TJSONObject.Create;
-  mParams.AddPair('textDocument', TJSONObject.Create(TJSONPair.Create('uri', PathToUri(AFileName))));
-  mParams.AddPair('positions', mPositions);
-  mResponse := FClient.Request('textDocument/selectionRange', mParams, FTimeoutMs);
-  try
-    if not (mResponse is TJSONArray) or (TJSONArray(mResponse).Count = 0) then
-    begin
-      Exit;
-    end;
-    mCurrent := TJSONArray(mResponse).Items[0];
-    while RangeOf(mCurrent, mRange) do
-    begin
-      Result := Result + [mRange];
-      mCurrent := TJSONObject(mCurrent).GetValue('parent');
-    end;
-  finally
-    mResponse.Free;
-  end;
-end;
-
-function TLspSessionRequests.LinkedLocals(const AFileName: string; ALine, ACharacter: Integer): TJSONValue;
-var
-  mParams: TJSONObject;
-begin
-  mParams := PositionParams(AFileName, ALine, ACharacter);
-  mParams.AddPair('dpccLocals', TJSONBool.Create(True));
-  Result := FClient.Request('textDocument/linkedEditingRange', mParams, FTimeoutMs);
-end;
-
 function TLspSessionRequests.TypeDefinition(const AFileName: string; ALine, ACharacter: Integer): TArray<TLspLocation>;
 var
   mResponse: TJSONValue;
@@ -505,48 +421,6 @@ begin
     FTimeoutMs * 2);
   try
     Result := LocationsOf(mResponse);
-  finally
-    mResponse.Free;
-  end;
-end;
-
-function TLspSessionRequests.WorkspaceSymbols(const AQuery: string; ATimeoutMs: Cardinal): TArray<TDpccSymbol>;
-var
-  mResponse, mItem: TJSONValue;
-  mEntry: TJSONObject;
-  mSymbol: TDpccSymbol;
-  mLocations: TArray<TLspLocation>;
-  mLocation: TJSONValue;
-begin
-  Result := nil;
-  mResponse := FClient.Request('workspace/symbol', TJSONObject.Create(TJSONPair.Create('query', AQuery)), ATimeoutMs);
-  try
-    if not (mResponse is TJSONArray) then
-    begin
-      Exit;
-    end;
-    for mItem in TJSONArray(mResponse) do
-    begin
-      if not (mItem is TJSONObject) then
-      begin
-        Continue;
-      end;
-      mEntry := TJSONObject(mItem);
-      mSymbol := Default(TDpccSymbol);
-      mSymbol.Name := mEntry.GetValue<string>('name', '');
-      mSymbol.Container := mEntry.GetValue<string>('containerName', '');
-      mSymbol.Kind := mEntry.GetValue<Integer>('kind', 0);
-      mLocation := mEntry.GetValue('location');
-      mLocations := LocationsOf(mLocation);
-      if (mSymbol.Name = '') or (Length(mLocations) = 0) then
-      begin
-        Continue;
-      end;
-      mSymbol.FileName := mLocations[0].FileName;
-      mSymbol.Line := mLocations[0].Line;
-      mSymbol.Character := mLocations[0].Character;
-      Result := Result + [mSymbol];
-    end;
   finally
     mResponse.Free;
   end;

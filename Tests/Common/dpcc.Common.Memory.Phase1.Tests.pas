@@ -97,6 +97,7 @@ uses
   dpcc.Common.Configuration.Contract,
   dpcc.Common.Configuration.Parser,
   dpcc.Core.Settings.Plugin,
+  dpcc.Tests.Settings,
   dpcc.Core.Settings.Scopes,
   dpcc.Core.Settings.CompletionView,
   dpcc.Common.Index.ProjectFiles,

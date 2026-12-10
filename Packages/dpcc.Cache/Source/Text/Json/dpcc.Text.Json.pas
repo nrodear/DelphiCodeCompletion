@@ -18,11 +18,6 @@ uses
   System.JSON;
 
 type
-  TJsonText = class
-  public
-    /// <summary>AText als JSON-String samt Anführungszeichen.</summary>
-    class function Quote(const AText: string): string; static;
-  end;
 
   /// <summary>Nachsichtiges Lesen aus TJSONObject: nil, fehlender Wert, null und falscher Typ geben die
   /// Vorgabe.</summary>
@@ -47,8 +42,6 @@ type
     class function Int(AObject: TJSONObject; const AName: string): Integer; static;
     /// <summary>Ganzzahl AName, sonst ADefault. Werte außerhalb von Integer geben ADefault.</summary>
     class function IntOr(AObject: TJSONObject; const AName: string; ADefault: Integer): Integer; static;
-    /// <summary>64-Bit-Ganzzahl AName, sonst ADefault.</summary>
-    class function Int64Or(AObject: TJSONObject; const AName: string; ADefault: Int64): Int64; static;
     /// <summary>True, wenn AName eine Ganzzahl ist (auch 12.0 oder "12"); AValue ist sonst 0.</summary>
     class function TryInt64(AObject: TJSONObject; const AName: string; out AValue: Int64): Boolean; static;
     /// <summary>Zahl AName, sonst 0.</summary>
@@ -64,49 +57,6 @@ type
   end;
 
 implementation
-
-{ TJsonText }
-
-class function TJsonText.Quote(const AText: string): string;
-var
-  mBuilder: TStringBuilder;
-  mChar: Char;
-begin
-  mBuilder := TStringBuilder.Create;
-  try
-    mBuilder.Append('"');
-    for mChar in AText do
-      case mChar of
-        '"':
-          mBuilder.Append('\"');
-        '\':
-          mBuilder.Append('\\');
-        #8:
-          mBuilder.Append('\b');
-        #9:
-          mBuilder.Append('\t');
-        #10:
-          mBuilder.Append('\n');
-        #12:
-          mBuilder.Append('\f');
-        #13:
-          mBuilder.Append('\r');
-      else
-        if Ord(mChar) < 32 then
-        begin
-          mBuilder.Append('\u' + IntToHex(Ord(mChar), 4));
-        end
-        else
-        begin
-          mBuilder.Append(mChar);
-        end;
-      end;
-    mBuilder.Append('"');
-    Result := mBuilder.ToString;
-  finally
-    mBuilder.Free;
-  end;
-end;
 
 { TJsonRead }
 
@@ -216,14 +166,6 @@ begin
   if TryInt64(AObject, AName, mValue) and (mValue >= Low(Integer)) and (mValue <= High(Integer)) then
   begin
     Result := Integer(mValue);
-  end;
-end;
-
-class function TJsonRead.Int64Or(AObject: TJSONObject; const AName: string; ADefault: Int64): Int64;
-begin
-  if not TryInt64(AObject, AName, Result) then
-  begin
-    Result := ADefault;
   end;
 end;
 

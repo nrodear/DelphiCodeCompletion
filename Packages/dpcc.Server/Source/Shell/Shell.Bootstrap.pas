@@ -37,9 +37,6 @@ type
     /// ALogger; ohne ALogger geht die Ausnahme an den Aufrufer.</summary>
     class function LoadGlobalSettings(const ALogger: ILogger): string; overload; static;
     class function LoadGlobalSettings(const AFileName: string; const ALogger: ILogger): string; overload; static;
-    /// <summary>Einstellungen aus dpcc.json (oder der früheren Datei) in ARoot, ohne globale Datei und
-    /// Editor; ohne Datei die Vorgaben.</summary>
-    class function ProjectSettings(const ARoot: string): TServerSettings; static;
   end;
 
 implementation
@@ -159,18 +156,6 @@ begin
       ALogger.Warning('Globale Einstellungen nicht lesbar: ' + TLogMarks.Text(E.Message));
     end;
   end;
-end;
-
-class function TShellBootstrap.ProjectSettings(const ARoot: string): TServerSettings;
-var
-  mText: string;
-  mIssues: TArray<TConfigurationIssue>;
-begin
-  if not ReadSourceText(ExistingOrLegacyFile(ARoot, cConfigurationFileName, cLegacyConfigurationFileName), mText) then
-  begin
-    Exit(TServerSettings.Default);
-  end;
-  Result := TConfigurationParser.Parse(TConfigurationScopes.Filter(mText, TConfigurationScope.Project), mIssues);
 end;
 
 end.

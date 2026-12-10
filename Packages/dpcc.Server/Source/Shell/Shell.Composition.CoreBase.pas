@@ -88,9 +88,6 @@ type
     function ReadText(const AFileName: string; out AText: string): Boolean;
     /// <summary>Projektdateien aller Ordner und geöffnete Dateien außerhalb der Projekte.</summary>
     function ProjectFiles: TArray<string>;
-    /// <summary>Einstellungsdateien zu AUri für Absturzfälle (#1355): settings.json und dpcc.json des Ordners.
-    /// </summary>
-    function SettingsFilesFor(const AUri: string): TArray<string>;
     property Workspaces: TShellWorkspaceRegistry read FWorkspaces;
     property Settings: TShellSettings read FSettings;
     property Configuration: TShellConfiguration read FConfiguration;
@@ -260,32 +257,6 @@ begin
   for mDocument in FBaseServices.Documents.Documents do
   begin
     Result := Result + [TDocumentUris.ToPath(mDocument.Uri)];
-  end;
-end;
-
-function TShellCoreBase.SettingsFilesFor(const AUri: string): TArray<string>;
-var
-  mWorkspace: TShellWorkspace;
-begin
-  Result := nil;
-  if FConfiguration.GlobalSettingsFile <> '' then
-  begin
-    Result := Result + [FConfiguration.GlobalSettingsFile];
-  end;
-  if not StartsText('file:', AUri) then
-  begin
-    Exit;
-  end;
-  System.TMonitor.Enter(FWorkspaces.Lock);
-  try
-    mWorkspace := FWorkspaces.WorkspaceOf(TDocumentUris.ToPath(AUri));
-    if mWorkspace <> nil then
-    begin
-      Result := Result + [ExistingOrLegacyFile(mWorkspace.Root, cConfigurationFileName,
-        cLegacyConfigurationFileName)];
-    end;
-  finally
-    System.TMonitor.Exit(FWorkspaces.Lock);
   end;
 end;
 

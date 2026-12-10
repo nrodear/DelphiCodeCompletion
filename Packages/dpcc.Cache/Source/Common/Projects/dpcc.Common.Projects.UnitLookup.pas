@@ -93,8 +93,6 @@ type
 
   TUnitLookup = class(TInterfacedObject, IRuleUnitLookup)
   private const
-    /// <summary>So tief sucht FolderOutsidePaths unter dem Projektordner.</summary>
-    cMaxFolderDepth = 4;
   private
     FSetup: TUnitLookupSetup;
     // Unit-Aliase des Projekts samt Vorgaben von Delphi; nach dem Konstruktor nur gelesen.
@@ -123,8 +121,6 @@ type
     function FindInProject(const AUnitName, AFromFile: string; out AUnsure: Boolean): Boolean;
     function FindInDpcc(const AUnitName: string): Boolean;
     function BuiltByGroup(const ANames: TArray<string>): Boolean;
-    /// <summary>Ist APackage ein Projekt der Gruppe (requires eines Packages derselben Projektgruppe)?</summary>
-    function PackageInGroup(const APackage: string): Boolean;
     function InFolderAny(const AFolder: string; const ANames: TArray<string>): Boolean;
     /// <summary>Gibt es die Datei neben AFromFile oder in einem der Ordner für FindFile?</summary>
     function ExistsInFileFolders(const AFileName, AFromFile: string): Boolean;
@@ -132,10 +128,7 @@ type
     constructor Create(const ASetup: TUnitLookupSetup);
     destructor Destroy; override;
     function Find(const AUnitName, AInPath, AFromFile: string; ASources: TRuleUnitSources): TRuleUnitAnswer;
-    function FindPackage(const APackage: string): TRuleUnitAnswer;
     function FindFile(const AFileName, AFromFile: string): TRuleUnitAnswer;
-    function KnownUnits(ASources: TRuleUnitSources): TArray<string>;
-    function FolderOutsidePaths(const AUnitName: string): string;
     function ReadProject(out AFileName, AText: string): Boolean;
     /// <summary>DCU-Ausgabeordner (DCC_DcuOutput) mit eingesetzter Plattform und Konfiguration; '' ohne.</summary>
     class function DcuOutputOf(const AProject: TProjectInfo): string; static;
@@ -636,44 +629,6 @@ begin
   end;
 end;
 
-function TUnitLookup.PackageInGroup(const APackage: string): Boolean;
-var
-  mOutputs: TArray<TUnitLookupGroupOutput>;
-  mOutput: TUnitLookupGroupOutput;
-begin
-  mOutputs := FSetup.GroupOutputs;
-  if Assigned(FSetup.GroupOutputsOf) then
-  begin
-    mOutputs := mOutputs + FSetup.GroupOutputsOf();
-  end;
-  for mOutput in mOutputs do
-  begin
-    if (mOutput.ProjectName <> '') and SameText(mOutput.ProjectName, APackage) then
-    begin
-      Exit(True);
-    end;
-  end;
-  Result := False;
-end;
-
-function TUnitLookup.FindPackage(const APackage: string): TRuleUnitAnswer;
-begin
-  // Ein Package derselben Projektgruppe entsteht beim Bauen der Gruppe, auch wenn seine .dcp noch fehlt.
-  if PackageInGroup(APackage) then
-  begin
-    Exit(TRuleUnitAnswer.Found);
-  end;
-  if not Assigned(FSetup.PackageExists) or not FSetup.LibraryKnown or FUncertain then
-  begin
-    Exit(TRuleUnitAnswer.Unknown);
-  end;
-  if FSetup.PackageExists(APackage) then
-  begin
-    Exit(TRuleUnitAnswer.Found);
-  end;
-  Result := TRuleUnitAnswer.Missing;
-end;
-
 function TUnitLookup.ExistsInFileFolders(const AFileName, AFromFile: string): Boolean;
 var
   mFolder: string;
@@ -712,125 +667,6 @@ begin
   else
   begin
     Result := TRuleUnitAnswer.Missing;
-  end;
-end;
-
-function TUnitLookup.KnownUnits(ASources: TRuleUnitSources): TArray<string>;
-var
-  mSeen: TDictionary<string, Boolean>;
-  mFolders: TArray<string>;
-  mFolder, mName: string;
-  mProjectUnit: TProjectUnit;
-
-  procedure Add(const AName: string);
-  begin
-    if (AName <> '') and not mSeen.ContainsKey(LowerCase(AName)) then
-    begin
-      mSeen.Add(LowerCase(AName), True);
-      Result := Result + [AName];
-    end;
-  end;
-
-begin
-  Result := nil;
-  mSeen := TDictionary<string, Boolean>.Create;
-  try
-    mFolders := nil;
-    if TRuleUnitSource.Project in ASources then
-    begin
-      for mProjectUnit in FSetup.Project.Units do
-      begin
-        Add(mProjectUnit.Name);
-      end;
-      mFolders := FProjectFolders;
-    end;
-    if TRuleUnitSource.Dpcc in ASources then
-    begin
-      mFolders := mFolders + FSetup.BrowsingPaths;
-      if Assigned(FSetup.IndexUnits) then
-      begin
-        for mName in FSetup.IndexUnits() do
-        begin
-          Add(mName);
-        end;
-      end;
-    end;
-    for mFolder in mFolders do
-    begin
-      for mName in Listing(mFolder).Values do
-      begin
-        Add(mName);
-      end;
-    end;
-  finally
-    mSeen.Free;
-  end;
-end;
-
-type
-  TQueuedFolder = record
-    Folder: string;
-    Depth: Integer;
-  end;
-
-function Queued(const AFolder: string; ADepth: Integer): TQueuedFolder;
-begin
-  Result.Folder := AFolder;
-  Result.Depth := ADepth;
-end;
-
-/// <summary>AFolder relativ zu ARoot, ohne Trenner am Anfang und Ende.</summary>
-function RelativeFolder(const ARoot, AFolder: string): string;
-begin
-  Result := Copy(AFolder, Length(ARoot) + 1, MaxInt);
-  while (Result <> '') and CharInSet(Result[1], ['\', '/']) do
-  begin
-    Delete(Result, 1, 1);
-  end;
-  while (Result <> '') and CharInSet(Result[Length(Result)], ['\', '/']) do
-  begin
-    Delete(Result, Length(Result), 1);
-  end;
-end;
-
-function TUnitLookup.FolderOutsidePaths(const AUnitName: string): string;
-var
-  mRoot, mFolder: string;
-  mQueue: TList<TQueuedFolder>;
-  mItem: TQueuedFolder;
-  mPosition: Integer;
-begin
-  Result := '';
-  if (FSetup.Project.FileName = '') or not Assigned(FSetup.ListFolders) then
-  begin
-    Exit;
-  end;
-  mRoot := TProjectPaths.DirectoryOf(FSetup.Project.FileName);
-  mQueue := TList<TQueuedFolder>.Create;
-  try
-    mQueue.Add(Queued(mRoot, 0));
-    mPosition := 0;
-    while mPosition < mQueue.Count do
-    begin
-      mItem := mQueue[mPosition];
-      Inc(mPosition);
-      if (mItem.Depth > 0) and not ContainsFolder(FProjectFolders, mItem.Folder) and
-        InFolder(mItem.Folder, AUnitName) then
-      begin
-        // Relativ zur .dproj, mit dem Trenner der Pfade.
-        Exit(RelativeFolder(mRoot, mItem.Folder));
-      end;
-      if mItem.Depth >= cMaxFolderDepth then
-      begin
-        Continue;
-      end;
-      for mFolder in FSetup.ListFolders(mItem.Folder) do
-      begin
-        mQueue.Add(Queued(mFolder, mItem.Depth + 1));
-      end;
-    end;
-  finally
-    mQueue.Free;
   end;
 end;
 

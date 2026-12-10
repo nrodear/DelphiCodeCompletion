@@ -2,7 +2,7 @@
 
 // Einstellungen des IDE-Plugins (#227), ohne VCL und ohne Registry: Vorgaben, Grenzen, Lesen und Schreiben über
 // einen Speicher. Die IDE-Schicht speichert in HKCU\Software\dpcc\IdePlugin, Tests im Arbeitsspeicher
-// (TDpccMemorySettingsStore). Breiten in logischen Pixeln (96 dpi, #412).
+// (TDpccMemorySettingsStore in dpcc.Tests.Settings). Breiten in logischen Pixeln (96 dpi, #412).
 // Seit OPT2 steht hier nur noch, was wirkt:
 // - Seit Stufe 2 von dpcc.LspServer.exe ist der Hauptschalter die Betriebsart (Mode: Aus, Plugin, Server) je
 //   Delphi-Version, gespeichert als Text "OperatingMode <Version>"; Enabled ist nur noch abgeleitet (Mode = Plugin)
@@ -56,7 +56,6 @@
 interface
 
 uses
-  System.Generics.Collections,
   dpcc.Core.Settings.Plugin.Store,
   dpcc.Core.Settings.OperatingMode,
   dpcc.Core.Style.Look;
@@ -242,8 +241,6 @@ type
     procedure Load(const AStore: IDpccSettingsStore);
     /// <summary>Schreibt genau die gespeicherten Werte (StoredNames) nach AStore, sonst nichts.</summary>
     procedure Save(const AStore: IDpccSettingsStore);
-    /// <summary>Namen, die Save schreibt, in der Reihenfolge des Schreibens.</summary>
-    class function StoredNames: TArray<string>; static;
     /// <summary>Namen, die Load nur liest.</summary>
     class function ReadOnlyNames: TArray<string>; static;
     /// <summary>Name eines Merkers „aus der IDE übernommen“: AName = cOpenAfterDotName, cKeywordsName (für alle
@@ -252,37 +249,6 @@ type
     /// <summary>Die übernommenen Startwerte (OpenAfterDot, ShowKeywords) und die gesetzten Merker „IdeAdopted …“
     /// nach AStore; sonst nichts (die übrigen Werte schreibt nur Save mit OK).</summary>
     procedure SaveAdoption(const AStore: IDpccSettingsStore);
-  end;
-
-  /// <summary>Einstellungen im Arbeitsspeicher (Tests); Namen ohne Groß-/Kleinschreibung wie in der Registry.
-  /// </summary>
-  IDpccMemorySettingsStore = interface(IDpccSettingsStore)
-    ['{8E1F4C62-3A7D-4B95-9C20-5D6E7F8A1B34}']
-    function HasInteger(const AName: string): Boolean;
-    /// <summary>Alle Namen in der Reihenfolge des ersten Schreibens.</summary>
-    function Names: TArray<string>;
-    /// <summary>Wert als Text (Zahl bzw. String) für Vergleiche; '' ohne.</summary>
-    function Text(const AName: string): string;
-  end;
-
-  TDpccMemorySettingsStore = class(TInterfacedObject, IDpccSettingsStore, IDpccMemorySettingsStore)
-  private
-    FIntegers: TDictionary<string, Integer>;
-    FStrings: TDictionary<string, string>;
-    FNames: TList<string>;
-    procedure Remember(const AName: string);
-  public
-    constructor Create;
-    destructor Destroy; override;
-    function ReadInteger(const AName: string; ADefault: Integer): Integer;
-    procedure WriteInteger(const AName: string; AValue: Integer);
-    function ReadString(const AName, ADefault: string): string;
-    procedure WriteString(const AName, AValue: string);
-    function HasInteger(const AName: string): Boolean;
-    function Names: TArray<string>;
-    function Text(const AName: string): string;
-    /// <summary>Speicher mit den Werten, die ASettings.Save schreibt.</summary>
-    class function FromSettings(const ASettings: TDpccPluginSettings): IDpccMemorySettingsStore; static;
   end;
 
 implementation
@@ -528,14 +494,6 @@ begin
   end;
 end;
 
-class function TDpccPluginSettings.StoredNames: TArray<string>;
-var
-  mSettings: TDpccPluginSettings;
-begin
-  mSettings := Defaults;
-  Result := TDpccMemorySettingsStore.FromSettings(mSettings).Names;
-end;
-
 class function TDpccPluginSettings.ReadOnlyNames: TArray<string>;
 begin
   // Enabled: der frühere Hauptschalter, nur noch Quelle der Überführung der Betriebsart. Die Merker der Übernahme aus
@@ -543,93 +501,6 @@ begin
   // "IdeAdopted <Version> TooltipMarkers") hängen an IdeVersion und stehen deshalb nicht in dieser Liste.
   Result := ['XmlDocMaxLines', 'LogNames', TDpccOperatingModes.cLegacyName, AdoptedName(cOpenAfterDotName),
     AdoptedName(cKeywordsName)];
-end;
-
-{ TDpccMemorySettingsStore }
-
-constructor TDpccMemorySettingsStore.Create;
-begin
-  inherited Create;
-  FIntegers := TDictionary<string, Integer>.Create;
-  FStrings := TDictionary<string, string>.Create;
-  FNames := TList<string>.Create;
-end;
-
-destructor TDpccMemorySettingsStore.Destroy;
-begin
-  FNames.Free;
-  FStrings.Free;
-  FIntegers.Free;
-  inherited Destroy;
-end;
-
-procedure TDpccMemorySettingsStore.Remember(const AName: string);
-begin
-  if FNames.IndexOf(AName) < 0 then
-  begin
-    FNames.Add(AName);
-  end;
-end;
-
-function TDpccMemorySettingsStore.ReadInteger(const AName: string; ADefault: Integer): Integer;
-begin
-  if not FIntegers.TryGetValue(LowerCase(AName), Result) then
-  begin
-    Result := ADefault;
-  end;
-end;
-
-procedure TDpccMemorySettingsStore.WriteInteger(const AName: string; AValue: Integer);
-begin
-  FIntegers.AddOrSetValue(LowerCase(AName), AValue);
-  Remember(AName);
-end;
-
-function TDpccMemorySettingsStore.ReadString(const AName, ADefault: string): string;
-begin
-  if not FStrings.TryGetValue(LowerCase(AName), Result) then
-  begin
-    Result := ADefault;
-  end;
-end;
-
-procedure TDpccMemorySettingsStore.WriteString(const AName, AValue: string);
-begin
-  FStrings.AddOrSetValue(LowerCase(AName), AValue);
-  Remember(AName);
-end;
-
-function TDpccMemorySettingsStore.HasInteger(const AName: string): Boolean;
-begin
-  Result := FIntegers.ContainsKey(LowerCase(AName));
-end;
-
-function TDpccMemorySettingsStore.Names: TArray<string>;
-begin
-  Result := FNames.ToArray;
-end;
-
-function TDpccMemorySettingsStore.Text(const AName: string): string;
-var
-  mValue: Integer;
-begin
-  if FIntegers.TryGetValue(LowerCase(AName), mValue) then
-  begin
-    Result := IntToStr(mValue);
-  end
-  else if not FStrings.TryGetValue(LowerCase(AName), Result) then
-  begin
-    Result := '';
-  end;
-end;
-
-class function TDpccMemorySettingsStore.FromSettings(const ASettings: TDpccPluginSettings): IDpccMemorySettingsStore;
-var
-  mSettings: TDpccPluginSettings;
-begin
-  Result := TDpccMemorySettingsStore.Create;
-  mSettings := ASettings;
-  mSettings.Save(Result);
 end;
 
 end.

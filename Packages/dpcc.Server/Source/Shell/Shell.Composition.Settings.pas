@@ -34,10 +34,6 @@ type
     /// <summary>Einstellungen des Arbeitsbereichs zur Datei, ohne Arbeitsbereich global und Editor. Sperrt
     /// selbst und liefert eine Kopie.</summary>
     function SettingsFor(const AUri: string): TServerSettings;
-    /// <summary>Einstellungen des Arbeitsbereichs zur Datei; False ohne Arbeitsbereich.</summary>
-    function WorkspaceSettingsOf(const AUri: string; out ASettings: TServerSettings): Boolean;
-    /// <summary>Einstellungen ohne Arbeitsbereich; Aufrufer hält die Sperre der Arbeitsbereiche.</summary>
-    function Loose: TServerSettings;
     /// <summary>Text der Editor-Ebene (unter der Sperre gelesen).</summary>
     function EditorSettings: string;
     /// <summary>Setzt die Editor-Ebene unter der Sperre (#874) und berechnet Loose neu.</summary>
@@ -96,24 +92,6 @@ begin
   end;
 end;
 
-function TShellSettings.WorkspaceSettingsOf(const AUri: string; out ASettings: TServerSettings): Boolean;
-var
-  mWorkspace: TShellWorkspace;
-begin
-  System.TMonitor.Enter(FWorkspaces.Lock);
-  try
-    mWorkspace := FWorkspaces.Pick(TDocumentUris.ToPath(AUri));
-    Result := mWorkspace <> nil;
-    ASettings := Default(TServerSettings);
-    if Result then
-    begin
-      ASettings := mWorkspace.Configuration.Settings;
-    end;
-  finally
-    System.TMonitor.Exit(FWorkspaces.Lock);
-  end;
-end;
-
 /// <summary>Neue Einstellungen ohne Arbeitsbereich; wählt die Sprache der Texte (#1458): language ist global
 /// (settings.json bzw. Editor), sonst die Sprache des Clients.</summary>
 procedure TShellSettings.SetLoose(const ASettings: TServerSettings);
@@ -130,11 +108,6 @@ end;
 procedure TShellSettings.SetClientLocale(const ALocale: string);
 begin
   FClientLocale := ALocale;
-end;
-
-function TShellSettings.Loose: TServerSettings;
-begin
-  Result := FLooseSettings;
 end;
 
 function TShellSettings.EditorSettings: string;
@@ -200,7 +173,6 @@ var
 begin
   mSettings := SettingsFor(AUri);
   Result := mSettings.InlayHints;
-  Result.MethodWithoutSelf := mSettings.Refactoring.MethodKind and mSettings.Refactoring.MethodKindMarker;
 end;
 
 function TShellSettings.Hints(const AUri: string): THintSettings;

@@ -47,8 +47,6 @@ type
     /// <summary>Offset (0-basiert) zur Position; Zeichen hinter dem Zeilenende → Zeilenende,
     /// negative Zeile → 0, Zeile hinter der letzten → Länge.</summary>
     function OffsetAt(const APosition: TTextPosition): Integer;
-    /// <summary>Länge des Texts, für den die Tabelle gebaut wurde.</summary>
-    property TextLength: Integer read FLength;
   end;
 
   TTextLines = class
@@ -67,9 +65,6 @@ type
     class function SplitLines(const AText: string): TArray<string>; overload; static;
     /// <summary>Wie oben, dazu ALineBreak = LineBreakOf(AText).</summary>
     class function SplitLines(const AText: string; out ALineBreak: string): TArray<string>; overload; static;
-    /// <summary>Zeilen samt Umbruch; die letzte ohne, wenn AText nicht mit einem endet; leerer Text →
-    /// leeres Array.</summary>
-    class function SplitKeepingBreaks(const AText: string): TArray<string>; static;
     /// <summary>Zeilen mit ALineBreak dazwischen (nicht dahinter).</summary>
     class function JoinLines(const ALines: array of string; const ALineBreak: string): string; static;
     /// <summary>Führende Leerzeichen und Tabs.</summary>
@@ -78,8 +73,6 @@ type
     class function IndentOf(const AText: string; ALine: Integer): string; overload; static;
     /// <summary>Anzahl führender Leerzeichen und Tabs.</summary>
     class function IndentLength(const ALine: string): Integer; static;
-    /// <summary>ALine ohne ein abschließendes #13.</summary>
-    class function StripTrailingCr(const ALine: string): string; static;
     /// <summary>Alle Umbrüche (CRLF, LF, CR) durch ALineBreak ersetzen.</summary>
     class function NormalizeLineBreaks(const AText, ALineBreak: string): string; static;
   end;
@@ -392,39 +385,6 @@ begin
   Result := SplitLines(AText);
 end;
 
-class function TTextLines.SplitKeepingBreaks(const AText: string): TArray<string>;
-var
-  mIndex, mStart, mCount, mLen: Integer;
-begin
-  Result := nil;
-  if AText = '' then
-  begin
-    Exit;
-  end;
-  mCount := CountBreaks(AText);
-  // Ohne Umbruch am Ende kommt die letzte Zeile ohne Umbruch dazu.
-  if BreakLengthAt(AText, Length(AText)) = 0 then
-  begin
-    Inc(mCount);
-  end;
-  SetLength(Result, mCount);
-  mCount := 0;
-  mStart := 1;
-  mIndex := NextBreak(AText, 1);
-  while mIndex <= Length(AText) do
-  begin
-    mLen := BreakLengthAt(AText, mIndex);
-    Result[mCount] := Copy(AText, mStart, mIndex - mStart + mLen);
-    Inc(mCount);
-    mStart := mIndex + mLen;
-    mIndex := NextBreak(AText, mStart);
-  end;
-  if mStart <= Length(AText) then
-  begin
-    Result[mCount] := Copy(AText, mStart, MaxInt);
-  end;
-end;
-
 class function TTextLines.JoinLines(const ALines: array of string; const ALineBreak: string): string;
 var
   mBuilder: TStringBuilder;
@@ -471,18 +431,6 @@ begin
   end;
   Result := IndentOf(Copy(AText, mTable.LineStart(ALine) + 1,
     mTable.LineContentEnd(ALine) - mTable.LineStart(ALine)));
-end;
-
-class function TTextLines.StripTrailingCr(const ALine: string): string;
-begin
-  if (ALine <> '') and (ALine[Length(ALine)] = #13) then
-  begin
-    Result := Copy(ALine, 1, Length(ALine) - 1);
-  end
-  else
-  begin
-    Result := ALine;
-  end;
 end;
 
 class function TTextLines.NormalizeLineBreaks(const AText, ALineBreak: string): string;

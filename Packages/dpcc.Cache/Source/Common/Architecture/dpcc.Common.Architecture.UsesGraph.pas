@@ -115,7 +115,6 @@ type
     procedure ForgetUnresolved(ANode: Integer);
     procedure Relink(const ANames: TArray<string>);
     function NamesOf(ANode: Integer): TArray<string>;
-    function RecompileMarks(ANode: Integer; out ACount: Integer): TArray<Boolean>;
   public
     constructor Create(const AOptions: TUsesGraphOptions); overload;
     constructor Create(const AUnits: TArray<TUnitIndex>; const AOptions: TUsesGraphOptions); overload;
@@ -131,27 +130,11 @@ type
     /// <summary>Zahl der Knotennummern einschließlich entfernter.</summary>
     function NodeCount: Integer;
     function ActiveCount: Integer;
-    function EdgeCount: Integer;
     function Node(AIndex: Integer): TUsesNode;
     /// <summary>Knoten zum Unit-Namen (auch über Namespaces); -1 ohne Treffer.</summary>
     function IndexOf(const AUnitName: string): Integer;
-    function IndexOfFile(const AFileName: string): Integer;
     /// <summary>Aktive Knoten nach Unit-Name sortiert.</summary>
     function SortedNodes: TArray<Integer>;
-    /// <summary>Direkte Abhängigkeiten von ANode (Ziele seiner uses) in Quelltextreihenfolge, ohne doppelte.</summary>
-    function DirectDependencies(ANode: Integer; ASections: TUsesSections): TArray<Integer>;
-    /// <summary>Direkte Abhängige (Units, die ANode verwenden), ohne doppelte, nach Name sortiert.</summary>
-    function DirectDependents(ANode: Integer; ASections: TUsesSections): TArray<Integer>;
-    /// <summary>Transitive Hülle der Abhängigkeiten ohne ANode selbst, nach Name sortiert.</summary>
-    function Dependencies(ANode: Integer; ASections: TUsesSections): TArray<Integer>;
-    /// <summary>Transitive Hülle der Abhängigen ohne ANode selbst, nach Name sortiert.</summary>
-    function Dependents(ANode: Integer; ASections: TUsesSections): TArray<Integer>;
-    /// <summary>Units, die neu übersetzt werden, wenn sich der interface-Teil von ANode ändert: alle direkten
-    /// Verwender und, über interface-uses weitergereicht, deren Verwender (#554, #593, #1118 „gesamt
-    /// abhängig“). Ohne ANode, nach Name sortiert.</summary>
-    function RecompileSet(ANode: Integer): TArray<Integer>;
-    /// <summary>Länge von RecompileSet, ohne die Liste zu bauen.</summary>
-    function RecompileCount(ANode: Integer): Integer;
     /// <summary>Kürzester Weg von AFrom nach ATo als Kanten (Breitensuche, bei Gleichstand die Kante, die im
     /// Quelltext früher steht); leer, wenn es keinen gibt oder AFrom = ATo.</summary>
     function Path(AFrom, ATo: Integer; ASections: TUsesSections): TUsesEdges;
@@ -159,21 +142,10 @@ type
     /// als einer Unit (oder einer Unit, die sich selbst verwendet) der kürzeste Rundweg durch ihre Unit mit
     /// dem kleinsten Namen. Nach diesem Namen sortiert.</summary>
     function Cycles(ASections: TUsesSections): TArray<TUsesCycle>;
-    /// <summary>Alle Zyklen für die Anzeige (#1118): zuerst die über interface-uses (Compilerfehler), dann jede
-    /// weitere Komponente über alle Kanten mit ihrem kürzesten Rundweg.</summary>
-    function AllCycles: TArray<TUsesCycle>;
-    /// <summary>Initialisierungsreihenfolge ab ARoot (Programm oder Unit): Tiefensuche über die uses in
-    /// Quelltextreihenfolge, erst interface, dann implementation; eine Unit kommt nach allen, die sie zuerst
-    /// erreicht. Nur Units mit initialization-/finalization-Teil, wenn AOnlyWithInitialization.</summary>
-    function InitializationOrder(ARoot: Integer; AOnlyWithInitialization: Boolean): TArray<Integer>;
     /// <summary>Text eines Wegs oder Zyklus: "A → B → C" (bei Zyklen mit A am Ende).</summary>
     function Describe(const AEdges: TUsesEdges): string;
     property Options: TUsesGraphOptions read FOptions;
   end;
-
-const
-  cAllUsesSections: TUsesSections = [TUsesSection.Interface_, TUsesSection.Implementation_];
-  cInterfaceUsesOnly: TUsesSections = [TUsesSection.Interface_];
 
 implementation
 
@@ -644,20 +616,6 @@ begin
   end;
 end;
 
-function TUsesGraph.EdgeCount: Integer;
-var
-  mIndex_: Integer;
-begin
-  Result := 0;
-  for mIndex_ := 0 to FNodes.Count - 1 do
-  begin
-    if FNodes[mIndex_].Active then
-    begin
-      Inc(Result, Length(FNodes[mIndex_].Outgoing));
-    end;
-  end;
-end;
-
 function TUsesGraph.Node(AIndex: Integer): TUsesNode;
 begin
   Result := FNodes[AIndex];
@@ -666,14 +624,6 @@ end;
 function TUsesGraph.IndexOf(const AUnitName: string): Integer;
 begin
   Result := Resolve(AUnitName);
-end;
-
-function TUsesGraph.IndexOfFile(const AFileName: string): Integer;
-begin
-  if not FByFile.TryGetValue(NormalizedPath(AFileName), Result) then
-  begin
-    Result := -1;
-  end;
 end;
 
 function TUsesGraph.SortedNodes: TArray<Integer>;
@@ -723,176 +673,6 @@ end;
 function EdgeAllowed(AGraph: TUsesGraph; const AEdge: TUsesEdge; ASections: TUsesSections): Boolean;
 begin
   Result := (AEdge.Section in ASections) and AGraph.Node(AEdge.Target).Active;
-end;
-
-function TUsesGraph.DirectDependencies(ANode: Integer; ASections: TUsesSections): TArray<Integer>;
-var
-  mEdge: TUsesEdge;
-begin
-  Result := nil;
-  for mEdge in FNodes[ANode].Outgoing do
-  begin
-    if EdgeAllowed(Self, mEdge, ASections) and not ContainsNode(Result, mEdge.Target) then
-    begin
-      Result := Result + [mEdge.Target];
-    end;
-  end;
-end;
-
-function TUsesGraph.DirectDependents(ANode: Integer; ASections: TUsesSections): TArray<Integer>;
-var
-  mRef: TUsesEdgeRef;
-  mEdge: TUsesEdge;
-begin
-  Result := nil;
-  for mRef in FNodes[ANode].Incoming do
-  begin
-    mEdge := FNodes[mRef.Source].Outgoing[mRef.Item];
-    if (mEdge.Section in ASections) and FNodes[mRef.Source].Active and
-      not ContainsNode(Result, mRef.Source) then
-    begin
-      Result := Result + [mRef.Source];
-    end;
-  end;
-  SortByName(Self, Result);
-end;
-
-function TUsesGraph.Dependencies(ANode: Integer; ASections: TUsesSections): TArray<Integer>;
-var
-  mSeen: TArray<Boolean>;
-  mStack: TStack<Integer>;
-  mFound: TList<Integer>;
-  mCurrent, mNext: Integer;
-begin
-  SetLength(mSeen, FNodes.Count);
-  mSeen[ANode] := True;
-  mStack := TStack<Integer>.Create;
-  mFound := TList<Integer>.Create;
-  try
-    mStack.Push(ANode);
-    while mStack.Count > 0 do
-    begin
-      mCurrent := mStack.Pop;
-      for mNext in DirectDependencies(mCurrent, ASections) do
-      begin
-        if not mSeen[mNext] then
-        begin
-          mSeen[mNext] := True;
-          mFound.Add(mNext);
-          mStack.Push(mNext);
-        end;
-      end;
-    end;
-    Result := mFound.ToArray;
-  finally
-    mFound.Free;
-    mStack.Free;
-  end;
-  SortByName(Self, Result);
-end;
-
-function TUsesGraph.Dependents(ANode: Integer; ASections: TUsesSections): TArray<Integer>;
-var
-  mSeen: TArray<Boolean>;
-  mStack: TStack<Integer>;
-  mFound: TList<Integer>;
-  mCurrent, mNext: Integer;
-begin
-  SetLength(mSeen, FNodes.Count);
-  mSeen[ANode] := True;
-  mStack := TStack<Integer>.Create;
-  mFound := TList<Integer>.Create;
-  try
-    mStack.Push(ANode);
-    while mStack.Count > 0 do
-    begin
-      mCurrent := mStack.Pop;
-      for mNext in DirectDependents(mCurrent, ASections) do
-      begin
-        if not mSeen[mNext] then
-        begin
-          mSeen[mNext] := True;
-          mFound.Add(mNext);
-          mStack.Push(mNext);
-        end;
-      end;
-    end;
-    Result := mFound.ToArray;
-  finally
-    mFound.Free;
-    mStack.Free;
-  end;
-  SortByName(Self, Result);
-end;
-
-function TUsesGraph.RecompileMarks(ANode: Integer; out ACount: Integer): TArray<Boolean>;
-var
-  mSpreads: TArray<Boolean>;
-  mQueue: TQueue<Integer>;
-  mCurrent: Integer;
-  mRef: TUsesEdgeRef;
-  mSource: TUsesNode;
-begin
-  // Ändert sich das interface von X, übersetzt der Compiler jeden Verwender von X neu. Verwendet ein Verwender X
-  // im interface, ändert sich dadurch auch seine Schnittstelle, und seine Verwender folgen.
-  ACount := 0;
-  // Result kann auf ein altes Feld des Aufrufers zeigen: frisch anlegen.
-  Result := nil;
-  SetLength(Result, FNodes.Count);
-  SetLength(mSpreads, FNodes.Count);
-  mSpreads[ANode] := True;
-  mQueue := TQueue<Integer>.Create;
-  try
-    mQueue.Enqueue(ANode);
-    while mQueue.Count > 0 do
-    begin
-      mCurrent := mQueue.Dequeue;
-      for mRef in FNodes[mCurrent].Incoming do
-      begin
-        mSource := FNodes[mRef.Source];
-        if not mSource.Active then
-        begin
-          Continue;
-        end;
-        if (mRef.Source <> ANode) and not Result[mRef.Source] then
-        begin
-          Result[mRef.Source] := True;
-          Inc(ACount);
-        end;
-        if (mSource.Outgoing[mRef.Item].Section = TUsesSection.Interface_) and not mSpreads[mRef.Source] then
-        begin
-          mSpreads[mRef.Source] := True;
-          mQueue.Enqueue(mRef.Source);
-        end;
-      end;
-    end;
-  finally
-    mQueue.Free;
-  end;
-end;
-
-function TUsesGraph.RecompileSet(ANode: Integer): TArray<Integer>;
-var
-  mMarks: TArray<Boolean>;
-  mCount, mNode_: Integer;
-begin
-  mMarks := RecompileMarks(ANode, mCount);
-  SetLength(Result, mCount);
-  mCount := 0;
-  for mNode_ := 0 to High(mMarks) do
-  begin
-    if mMarks[mNode_] then
-    begin
-      Result[mCount] := mNode_;
-      Inc(mCount);
-    end;
-  end;
-  SortByName(Self, Result);
-end;
-
-function TUsesGraph.RecompileCount(ANode: Integer): Integer;
-begin
-  RecompileMarks(ANode, Result);
 end;
 
 function TUsesGraph.Path(AFrom, ATo: Integer; ASections: TUsesSections): TUsesEdges;
@@ -1269,99 +1049,6 @@ end;
 function TUsesGraph.Cycles(ASections: TUsesSections): TArray<TUsesCycle>;
 begin
   Result := CyclesOf(Self, ASections);
-end;
-
-function TUsesGraph.AllCycles: TArray<TUsesCycle>;
-var
-  mErrors, mWider: TArray<TUsesCycle>;
-  mCycle, mError: TUsesCycle;
-  mCovered: Boolean;
-  mMember: Integer;
-  mInError: TArray<Boolean>;
-begin
-  mErrors := CyclesOf(Self, cInterfaceUsesOnly);
-  mWider := CyclesOf(Self, cAllUsesSections);
-  Result := mErrors;
-  SetLength(mInError, FNodes.Count);
-  for mError in mErrors do
-  begin
-    for mMember in mError.Component do
-    begin
-      mInError[mMember] := True;
-    end;
-  end;
-  // Eine Komponente über alle Kanten, die nur aus Units eines interface-Zyklus besteht, zeigt nichts Neues.
-  for mCycle in mWider do
-  begin
-    mCovered := True;
-    for mMember in mCycle.Component do
-    begin
-      if not mInError[mMember] then
-      begin
-        mCovered := False;
-      end;
-    end;
-    if not mCovered then
-    begin
-      Result := Result + [mCycle];
-    end;
-  end;
-end;
-
-function TUsesGraph.InitializationOrder(ARoot: Integer; AOnlyWithInitialization: Boolean): TArray<Integer>;
-var
-  mSeen: TArray<Boolean>;
-  mFrames: TStack<TTarjanFrame>;
-  mFrame, mChild: TTarjanFrame;
-  mEdge: TUsesEdge;
-  mAdvanced: Boolean;
-begin
-  // Der Compiler initialisiert eine Unit, nachdem alle Units ihrer uses (in deren Reihenfolge, zuerst interface)
-  // initialisiert sind: Nachordnung einer Tiefensuche.
-  Result := nil;
-  if (ARoot < 0) or not FNodes[ARoot].Active then
-  begin
-    Exit;
-  end;
-  SetLength(mSeen, FNodes.Count);
-  mFrames := TStack<TTarjanFrame>.Create;
-  try
-    mFrame.Node := ARoot;
-    mFrame.Next := 0;
-    mSeen[ARoot] := True;
-    mFrames.Push(mFrame);
-    while mFrames.Count > 0 do
-    begin
-      mFrame := mFrames.Pop;
-      mAdvanced := False;
-      while mFrame.Next <= High(FNodes[mFrame.Node].Outgoing) do
-      begin
-        mEdge := FNodes[mFrame.Node].Outgoing[mFrame.Next];
-        Inc(mFrame.Next);
-        if not FNodes[mEdge.Target].Active or mSeen[mEdge.Target] then
-        begin
-          Continue;
-        end;
-        mSeen[mEdge.Target] := True;
-        mFrames.Push(mFrame);
-        mChild.Node := mEdge.Target;
-        mChild.Next := 0;
-        mFrames.Push(mChild);
-        mAdvanced := True;
-        Break;
-      end;
-      if mAdvanced then
-      begin
-        Continue;
-      end;
-      if not AOnlyWithInitialization or FNodes[mFrame.Node].HasInitialization then
-      begin
-        Result := Result + [mFrame.Node];
-      end;
-    end;
-  finally
-    mFrames.Free;
-  end;
 end;
 
 function TUsesGraph.Describe(const AEdges: TUsesEdges): string;

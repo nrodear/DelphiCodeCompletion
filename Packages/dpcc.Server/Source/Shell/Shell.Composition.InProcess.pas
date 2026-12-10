@@ -181,8 +181,6 @@ type
     function WaitFor(ATimeoutMs: Cardinal): Boolean;
     /// <summary>Exit-Code der Schleife (0 nach shutdown/exit); gültig nach dem Ende, vorher 1.</summary>
     function ExitCode: Integer;
-    /// <summary>Die Pipe zum Server lief über (der Server las nicht mehr).</summary>
-    function InputOverflowed: Boolean;
     /// <summary>Lies hier die Nachrichten des Servers (0 = Ende).</summary>
     property ClientInput: TStream read FClientInput;
     /// <summary>Schreib hier die Nachrichten an den Server; wartet nie.</summary>
@@ -1013,11 +1011,6 @@ begin
   begin
     Result := FRun.ExitCode;
   end;
-end;
-
-function TShellInProcessServer.InputOverflowed: Boolean;
-begin
-  Result := FToServer.Overflowed;
 end;
 
 initialization

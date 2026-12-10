@@ -154,11 +154,9 @@
         <DCCReference Include="Source\Core\Completion\dpcc.Core.Completion.Docs.pas"/>
         <DCCReference Include="Source\Core\Completion\dpcc.Core.Completion.Usage.pas"/>
         <DCCReference Include="Source\Core\Completion\dpcc.Core.Completion.Favorites.pas"/>
-        <DCCReference Include="Source\Core\Completion\Providers\dpcc.Core.Completion.Providers.XmlDoc.pas"/>
         <DCCReference Include="Source\Core\Completion\dpcc.Core.Completion.Templates.pas"/>
         <DCCReference Include="Source\Core\Completion\dpcc.Core.Completion.Placeholders.pas"/>
         <DCCReference Include="Source\Core\Completion\dpcc.Core.Completion.Parentheses.pas"/>
-        <DCCReference Include="Source\Core\Build\dpcc.Core.Build.Events.pas"/>
         <DCCReference Include="Source\Core\Diagnostics\dpcc.Core.Diagnostics.LogRedaction.pas"/>
         <DCCReference Include="Source\Core\Diagnostics\dpcc.Core.Diagnostics.LogWriter.pas"/>
         <DCCReference Include="Source\Core\Diagnostics\dpcc.Core.Diagnostics.Guard.pas"/>
@@ -184,8 +182,6 @@
         <DCCReference Include="Source\Core\Editor\dpcc.Core.Editor.TabStops.pas"/>
         <DCCReference Include="Source\Core\Editor\dpcc.Core.Editor.Prewarm.pas"/>
         <DCCReference Include="Source\Core\Editor\dpcc.Core.Editor.CompleteStatement.pas"/>
-        <DCCReference Include="Source\Core\Status\dpcc.Core.Status.Contract.pas"/>
-        <DCCReference Include="Source\Core\Files\dpcc.Core.Files.Format.pas"/>
         <DCCReference Include="Source\Core\Status\dpcc.Core.Status.Lines.pas"/>
         <DCCReference Include="Source\Core\Diagnostics\dpcc.Core.Diagnostics.Teardown.pas"/>
         <DCCReference Include="Source\Core\Diagnostics\dpcc.Core.Diagnostics.ExitWatch.pas"/>

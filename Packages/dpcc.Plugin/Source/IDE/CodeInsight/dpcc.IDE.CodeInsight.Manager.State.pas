@@ -91,29 +91,10 @@ type
     destructor Destroy; override;
     /// <summary>Laufende, initialisierte Sitzung oder nil; startet keinen Server (#402).</summary>
     function RunningSession: TLspSession;
-    /// <summary>Fortschritt des Servers ("Index 45 %"); '' ohne Sitzung oder Vorgang. Startet keinen Server
-    /// (#492).</summary>
-    function ServerProgress: string;
-    /// <summary>Stand des Servers für das Statusfeld (#591); startet keinen Server.</summary>
-    function ServerInfo: TDpccServerInfo;
-    /// <summary>Indizierung läuft? APercent = Fortschritt, -1 = unbekannt; False ohne Sitzung.</summary>
-    function ServerIndexing(out APercent: Integer): Boolean;
-    /// <summary>Wie ServerIndexing für den Vorgang AToken (ein Projekt der Gruppe, #2142).</summary>
-    function ServerIndexingOf(const AToken: string; out APercent: Integer): Boolean;
     /// <summary>Zeile im Diagnoseprotokoll (nur mit Diagnose = 1 bzw. „Ablauf protokollieren (Log)“).</summary>
     procedure Log(const AMessage: string);
     /// <summary>Zeile im Protokoll unabhängig von Diagnose, z. B. Hänger (#501).</summary>
     procedure Report(const AMessage: string);
-    /// <summary>Phase, Version oder Fortschritt haben sich geändert; aus jedem Thread.</summary>
-    property OnServerChanged: TProc read FOnServerChanged write FOnServerChanged;
-    /// <summary>„Protokoll öffnen“ für die Einträge der Quelle Server in der Benachrichtigungszentrale (#601).
-    /// </summary>
-    property OnOpenLog: TProc read FOnOpenLog write FOnOpenLog;
-    /// <summary>„Fehlerbericht erstellen…“ in der Meldung nach zwei gleichen Abstürzen des Servers.
-    /// </summary>
-    property OnBugReport: TProc read FOnBugReport write FOnBugReport;
-    /// <summary>„Issue anlegen“ in der Meldung zu einem Absturzfall (#1355, Dialog aus #1268).</summary>
-    property OnCrashIssue: TProc<TDpccCrashCase> read FOnCrashIssue write FOnCrashIssue;
   end;
 
 /// <summary>Ist AManager der lebende Manager? Späte Einträge im Hauptthread (applyEdit, Meldungen) tun sonst nichts.
@@ -296,51 +277,6 @@ begin
   begin
     Result := ReadySession;
   end;
-end;
-
-function TDpccCodeInsightState.ServerProgress: string;
-begin
-  Result := '';
-  if (FSession <> nil) and FSession.Initialized then
-  begin
-    Result := FSession.ProgressText;
-  end;
-end;
-
-function TDpccCodeInsightState.ServerInfo: TDpccServerInfo;
-begin
-  Result := Default(TDpccServerInfo);
-  Result.Phase := FPhase.Phase;
-  Result.Error := FPhase.Error;
-  Result.Since := FPhase.Since;
-  Result.Ended := FPhase.Ended;
-  Result.Version := '';
-  Result.AverageMs := 0;
-  Result.Samples := 0;
-  if (FSession <> nil) and FSession.Initialized then
-  begin
-    Result.Version := FSession.ServerVersion;
-  end;
-  if FServer <> nil then
-  begin
-    Result.AverageMs := FServer.Client.AverageMs(Result.Samples);
-  end;
-  if (FCrashSkips <> nil) and (FPhase.Phase = TDpccServerPhase.Running) then
-  begin
-    Result.Skipped := FCrashSkips.Count;
-  end;
-end;
-
-function TDpccCodeInsightState.ServerIndexing(out APercent: Integer): Boolean;
-begin
-  APercent := -1;
-  Result := (FSession <> nil) and FSession.Initialized and FSession.Indexing(APercent);
-end;
-
-function TDpccCodeInsightState.ServerIndexingOf(const AToken: string; out APercent: Integer): Boolean;
-begin
-  APercent := -1;
-  Result := (FSession <> nil) and FSession.Initialized and FSession.IndexingOf(AToken, APercent);
 end;
 
 end.

@@ -66,7 +66,6 @@ contains
   Shell.Composition.Workspaces in 'Source\Shell\Shell.Composition.Workspaces.pas',
   Shell.Diagnostics in 'Source\Shell\Shell.Diagnostics.pas',
   Shell.Platform in 'Source\Shell\Shell.Platform.pas',
-  Shell.Texts in 'Source\Shell\Shell.Texts.pas',
   Shell.Workspace in 'Source\Shell\Shell.Workspace.pas',
   Shell.Workspace.Build in 'Source\Shell\Shell.Workspace.Build.pas',
   Shell.Workspace.Cache in 'Source\Shell\Shell.Workspace.Cache.pas',

@@ -20,7 +20,6 @@ uses
   dpcc.Common.Logging.Contract,
   dpcc.Common.Configuration.Contract,
   dpcc.Common.Lsp.Configuration,
-  dpcc.Common.Lsp.Status,
   dpcc.Common.Index.Contract,
   Shell.Workspace.Setup,
   Shell.Workspace.State,
@@ -43,8 +42,6 @@ type
     FIndexing: TShellWorkspaceIndexing;
     procedure SettingsChanged(const ASettings: TServerSettings);
     procedure StartIndex(const ASettings: TServerSettings);
-    /// <summary>Token und laufender Aufbau für den Status (#2142).</summary>
-    procedure AddIndexing(var AStatus: TWorkspaceStatus);
   public
     constructor Create(const ARoot, AName: string; const AServices: TShellWorkspaceServices);
     destructor Destroy; override;
@@ -78,17 +75,8 @@ type
     function IndexStatusIndex: ISymbolIndex;
     function ApplyChanges(const AChanges: TArray<TFileChange>): Integer;
     function ApplyText(const AFileName, AText: string): Boolean;
-    /// <summary>Wechselt Konfiguration und/oder Plattform ('' = unverändert) und lädt das Projekt neu (#46).
-    /// False mit Grund in AError ohne Projekt oder bei unbekannten Werten. Threadsicher.</summary>
-    function SelectBuild(const AConfig, APlatform: string; out AError: string): Boolean; overload;
-    /// <summary>Wie oben; mit AHasDefines ersetzen ADefines die Symbole (DCC_Define) der .dproj,
-    /// etwa ungespeicherte Projektoptionen der IDE (#615).</summary>
-    function SelectBuild(const AConfig, APlatform: string; const ADefines: TArray<string>; AHasDefines: Boolean;
-      out AError: string): Boolean; overload;
     /// <summary>Fortschritt des laufenden Indexaufbaus in Prozent; -1, wenn keiner läuft (#647).</summary>
     function IndexLoading: Integer;
-    /// <summary>Letzter Indexlauf für den Status-Befehl (#28). Threadsicher.</summary>
-    function IndexStatus: TWorkspaceStatus;
     /// <summary>Projekt aus der Gruppe, das mit index.projectGroup = false noch wartet: jetzt indizieren.</summary>
     procedure Activate;
     property Root: string read FRoot;
@@ -117,22 +105,10 @@ uses
   System.Classes,
   dpcc.Common.Documents.FileEncoding,
   dpcc.Common.Projects.Contract,
-  dpcc.Common.Index.Adapters.CacheDirectory,
   dpcc.Common.Index.Scheduler,
   Shell.Bootstrap,
   Shell.Workspace.Loader,
-  dpcc.Text.LogMarks,
-  dpcc.Common.Localization.Texts,
-  Shell.Texts;
-
-type
-{$SCOPEDENUMS ON}
-  TWorkspaceText = (NotLoadedFor);
-{$SCOPEDENUMS OFF}
-
-const
-  cTexts: array[TWorkspaceText] of TDpccText = (
-    (De: 'Für %s ist kein Projekt geladen.'; En: 'No project is loaded for %s.'));
+  dpcc.Text.LogMarks;
 
 /// <summary>Teile für den Indexaufbau eines Arbeitsbereichs.</summary>
 function IndexingParts(const ARoot, AName: string; const AServices: TShellWorkspaceServices;
@@ -350,91 +326,9 @@ begin
   Result := FIndexing.ApplyChanges(AChanges);
 end;
 
-function TShellWorkspace.SelectBuild(const AConfig, APlatform: string; out AError: string): Boolean;
-begin
-  Result := SelectBuild(AConfig, APlatform, nil, False, AError);
-end;
-
-function TShellWorkspace.SelectBuild(const AConfig, APlatform: string; const ADefines: TArray<string>;
-  AHasDefines: Boolean; out AError: string): Boolean;
-var
-  mProject: TProjectInfo;
-begin
-  Result := FState.Project(mProject);
-  if not Result then
-  begin
-    AError := cTexts[TWorkspaceText.NotLoadedFor].Fmt([FName]);
-    Exit;
-  end;
-  Result := FBuild.Select(mProject, AConfig, APlatform, ADefines, AHasDefines, AError);
-  if not Result then
-  begin
-    Exit;
-  end;
-  FLogger.Info(Format('%s: Konfiguration %s, Plattform %s gewählt', [TLogMarks.Name(FName), TLogMarks.Name(AConfig),
-    TLogMarks.Name(APlatform)]));
-  // Über Neustarts merken (#46); die Symbole der IDE kommen nach dem Start neu.
-  if (FSetup.Selection <> nil) and ((AConfig <> '') or (APlatform <> '')) then
-  begin
-    FSetup.Selection.SetBuild(FState.ProjectFileName, AConfig, APlatform);
-  end;
-  Reload;
-end;
-
 function TShellWorkspace.IndexLoading: Integer;
 begin
   Result := FIndexing.Loading;
-end;
-
-function TShellWorkspace.IndexStatus: TWorkspaceStatus;
-var
-  mStats: TShellIndexStats;
-  mFiles: TShellCacheFiles;
-  mProject: TProjectInfo;
-begin
-  Result := Default(TWorkspaceStatus);
-  mStats := FState.Stats;
-  mFiles := FCache.Files;
-  Result.Name := FName;
-  Result.LastIndexMs := mStats.LastIndexMs;
-  Result.Parsed := mStats.LastIndex.Parsed;
-  Result.FromCache := mStats.LastIndex.FromCache;
-  Result.Missing := mStats.LastIndex.Missing;
-  Result.LastUpdate := mStats.LastUpdate;
-  Result.CacheFile := mFiles.ProjectFile;
-  Result.LibraryCacheFile := mFiles.LibraryFile;
-  // Projektwahl (#46); aktiv und ausgewählt ergänzt die Komposition.
-  Result.Project := FSetup.ProjectFile;
-  if FState.Project(mProject) then
-  begin
-    Result.Project := mProject.FileName;
-    Result.Config := mProject.Config;
-    Result.Platform := mProject.Platform;
-  end;
-  Result.BuildChosen := FBuild.Chosen;
-  Result.CacheBytes := TIndexCacheDirectory.SizeOf([Result.CacheFile]);
-  Result.LibraryCacheBytes := TIndexCacheDirectory.SizeOf([Result.LibraryCacheFile]);
-  AddIndexing(Result);
-end;
-
-procedure TShellWorkspace.AddIndexing(var AStatus: TWorkspaceStatus);
-var
-  mStage: TIndexStageState;
-begin
-  // Fortschritt je Projekt für „dpcc-Einrichtung“ (#2142).
-  AStatus.ProgressToken := FIndexing.ProgressToken;
-  AStatus.IndexPercent := FIndexing.Loading;
-  AStatus.Indexing := AStatus.IndexPercent >= 0;
-  if not AStatus.Indexing then
-  begin
-    Exit;
-  end;
-  mStage := FIndexing.Stage;
-  if mStage.Running then
-  begin
-    AStatus.IndexStage := mStage.StageName;
-    AStatus.IndexWaiting := mStage.Waiting;
-  end;
 end;
 
 procedure TShellWorkspace.Activate;
@@ -463,8 +357,5 @@ begin
     Result := AAll[0];
   end;
 end;
-
-initialization
-  TDpccTextTables.Add('Shell.Workspace', cTexts);
 
 end.

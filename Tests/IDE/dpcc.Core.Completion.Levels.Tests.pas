@@ -150,6 +150,7 @@ uses
   dpcc.Core.Completion.Providers.Server,
   dpcc.Core.Localization.Language,
   dpcc.Core.Settings.Plugin,
+  dpcc.Tests.Settings,
   dpcc.UI.Strings,
   dpcc.UI.Completion.PopupTexts,
   dpcc.Common.Lsp.Completion.Levels.Tests;

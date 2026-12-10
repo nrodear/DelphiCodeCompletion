@@ -136,6 +136,7 @@ uses
   System.StrUtils,
   System.JSON,
   dpcc.Core.Settings.Plugin,
+  dpcc.Tests.Settings,
   dpcc.Core.Settings.OperatingMode,
   dpcc.Core.Settings.Scopes,
   dpcc.Core.Settings.JsonText,

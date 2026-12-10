@@ -58,6 +58,7 @@
         <DelphiCompile Include="$(MainSource)">
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
+        <DCCReference Include="Support\dpcc.Common.Diagnostics.ShutdownLeaks.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Definition.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Definition.NoTarget.Tests.pas"/>
@@ -94,6 +95,7 @@
         <DCCReference Include="Common\Pascal\dpcc.Common.Pascal.Parser.Tests.pas"/>
         <DCCReference Include="Common\Pascal\dpcc.Common.Pascal.Preprocessor.Tests.pas"/>
         <DCCReference Include="Support\dpcc.Tests.LeakMonitor.pas"/>
+        <DCCReference Include="Support\dpcc.Tests.Settings.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Localization\dpcc.Core.Localization.Language.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Lsp\dpcc.Core.Lsp.Client.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Lsp\dpcc.Core.Lsp.Contract.pas"/>
@@ -267,7 +269,6 @@
         <DCCReference Include="..\Packages\dpcc.IDE\Source\UI\Signature\dpcc.UI.Signature.Hint.pas"/>
         <DCCReference Include="IDE\dpcc.UI.Popup.Render.Tests.pas"/>
         <DCCReference Include="IDE\dpcc.UI.Completion.Popup.Accessibility.Tests.pas"/>
-        <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Completion\Providers\dpcc.Core.Completion.Providers.XmlDoc.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Completion\dpcc.Core.Completion.Templates.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Completion\dpcc.Core.Completion.Placeholders.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Placeholders.Tests.pas"/>
@@ -275,7 +276,6 @@
         <DCCReference Include="IDE\dpcc.Core.Completion.Parentheses.Tests.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Diagnostics.PluginModules.Tests.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Diagnostics.LogWriter.Tests.pas"/>
-        <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Build\dpcc.Core.Build.Events.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Files\dpcc.Core.Files.WatchedChanges.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Files\dpcc.Core.Files.Contract.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Files\dpcc.Core.Files.TextFile.pas"/>
@@ -283,7 +283,6 @@
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Projects\dpcc.Core.Projects.Contract.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Projects\dpcc.Core.Projects.ContextGate.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Projects.ContextGate.Tests.pas"/>
-        <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Status\dpcc.Core.Status.Contract.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Notifications\dpcc.Core.Notifications.Contract.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Notifications\dpcc.Core.Notifications.Sources.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Diagnostics\dpcc.Core.Diagnostics.Timing.pas"/>

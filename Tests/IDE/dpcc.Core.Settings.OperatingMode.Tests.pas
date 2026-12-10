@@ -53,6 +53,7 @@ uses
   System.SysUtils,
   System.StrUtils,
   dpcc.Core.Settings.Plugin,
+  dpcc.Tests.Settings,
   dpcc.Core.Settings.OperatingMode;
 
 function Loaded(const AStore: IDpccSettingsStore; const AVersion: string): TDpccPluginSettings;

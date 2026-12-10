@@ -4,17 +4,11 @@
 // - TLspProgress: verfolgt $/progress des Servers (begin/report/end) aus dem
 //   Lese-Thread; Text liefert dem Hauptthread den aktuellen Stand, z. B.
 //   "Index 45 %". Mehrere laufende Vorgänge: der zuletzt gemeldete zählt.
-// - TLspIndexStatus: Antwort von dpcc.server.status als Zeilen für die
-//   Meldungsansicht (Units, Symbole, Indexgröße, letzter Lauf je Ordner) und
-//   als Kennzahlen für die Einstellungsseite (Units, Deklarationen, Größe im
-//   Speicher und auf der Platte, letzte Aktualisierung).
 // - IndexingText: Text für die Statusleiste des Editors, solange der Server
 //   indiziert ("dpcc indiziert … (45 %)"); die Vervollständigung zeigt
 //   dann "eingeschränkt".
 // - OnChanged (#591): nach jeder $/progress-Nachricht, im Lese-Thread; das
 //   dpcc-Statusfeld aktualisiert so die Zeile „Index“ ohne Abfrage.
-// - ActiveOf (#2142): Stand eines einzelnen Vorgangs über sein Token; die
-//   Einrichtung ordnet so jedem Projekt der Gruppe seinen Fortschritt zu.
 
 interface
 
@@ -35,8 +29,6 @@ type
     function IndexingText: string;
     /// <summary>Fortschritt in Prozent (-1 = unbekannt) und ob ein Vorgang läuft.</summary>
     function Active(out APercent: Integer): Boolean;
-    /// <summary>Läuft der Vorgang AToken? APercent = sein Fortschritt, -1 = unbekannt (#2142).</summary>
-    function ActiveOf(const AToken: string; out APercent: Integer): Boolean;
     /// <summary>Beobachter für Änderungen; läuft im Lese-Thread.</summary>
     procedure SetOnChanged(const AProc: TProc);
   end;
@@ -59,37 +51,9 @@ type
     function Text: string;
     function IndexingText: string;
     function Active(out APercent: Integer): Boolean;
-    function ActiveOf(const AToken: string; out APercent: Integer): Boolean;
     procedure SetOnChanged(const AProc: TProc);
     /// <summary>Wie IndexingText aus Prozent (-1 = unbekannt); '' wenn nicht AActive.</summary>
     class function IndexingTextOf(AActive: Boolean; APercent: Integer): string; static;
-  end;
-
-  /// <summary>Kennzahlen des Index für die Einstellungsseite (#492).</summary>
-  TLspIndexMetrics = record
-    Valid: Boolean;
-    Units: Integer;
-    Declarations: Integer;
-    MemoryBytes: Int64;
-    BudgetBytes: Int64;
-    OffloadedUnits: Integer;
-    DiskBytes: Int64;
-    /// <summary>Jüngste Aktualisierung aller Ordner (Ortszeit); 0 = keine.</summary>
-    LastUpdate: TDateTime;
-    /// <summary>Mehrzeiliger Text für die Einstellungsseite.</summary>
-    function Text: string;
-  end;
-
-  TLspIndexStatus = class
-  public
-    /// <summary>Zeilen aus der JSON-Antwort von dpcc.server.status; leer bei unbekanntem Format.</summary>
-    class function Lines(const AStatus: TJSONValue): TArray<string>; static;
-    /// <summary>Kennzahlen aus derselben Antwort; Valid = False bei unbekanntem Format.</summary>
-    class function Metrics(const AStatus: TJSONValue): TLspIndexMetrics; static;
-    /// <summary>Meldung zur Antwort von dpcc.server.clearIndex.</summary>
-    class function ClearedText(const AAnswer: TJSONValue): string; static;
-    /// <summary>Größe für Menschen: "12,3 MB".</summary>
-    class function SizeText(ABytes: Int64): string; static;
   end;
 
 implementation
@@ -251,23 +215,6 @@ begin
   end;
 end;
 
-function TLspProgress.ActiveOf(const AToken: string; out APercent: Integer): Boolean;
-var
-  mEntry: TEntry;
-begin
-  APercent := -1;
-  FLock.Enter;
-  try
-    Result := FRunning.TryGetValue(AToken, mEntry);
-    if Result then
-    begin
-      APercent := mEntry.Percent;
-    end;
-  finally
-    FLock.Leave;
-  end;
-end;
-
 function TLspProgress.Text: string;
 var
   mEntry: TEntry;
@@ -348,156 +295,6 @@ begin
   else
   begin
     Result := '';
-  end;
-end;
-
-{ TLspIndexMetrics }
-
-function TLspIndexMetrics.Text: string;
-begin
-  if not Valid then
-  begin
-    Exit(UiText(TProgressText.FiguresNotAvailableServerNot));
-  end;
-  Result := Format(UiText(TProgressText.UnitsDeclarations), [Units, Declarations]) + sLineBreak +
-    UiText(TProgressText.InMemory) + TLspIndexStatus.SizeText(MemoryBytes);
-  if BudgetBytes > 0 then
-  begin
-    Result := Result + UiText(TProgressText.OfText) + TLspIndexStatus.SizeText(BudgetBytes);
-  end;
-  if OffloadedUnits > 0 then
-  begin
-    Result := Result + Format(UiText(TProgressText.UsagesOfUnitsOffloaded), [OffloadedUnits]);
-  end;
-  Result := Result + sLineBreak + UiText(TProgressText.OnDisk) + TLspIndexStatus.SizeText(DiskBytes) + sLineBreak +
-    UiText(TProgressText.LastUpdate);
-  if LastUpdate = 0 then
-  begin
-    Result := Result + '–';
-  end
-  else
-  begin
-    Result := Result + FormatDateTime('dd.mm.yyyy hh":"nn":"ss', LastUpdate);
-  end;
-end;
-
-{ TLspIndexStatus }
-
-class function TLspIndexStatus.SizeText(ABytes: Int64): string;
-var
-  mSettings: TFormatSettings;
-begin
-  mSettings := TFormatSettings.Invariant;
-  mSettings.DecimalSeparator := ',';
-  if ABytes < 1024 * 1024 then
-  begin
-    Result := FormatFloat('0.0', ABytes / 1024, mSettings) + ' KB';
-  end
-  else
-  begin
-    Result := FormatFloat('0.0', ABytes / (1024 * 1024), mSettings) + ' MB';
-  end;
-end;
-
-function LocalTimeOf(const AText: string): TDateTime;
-begin
-  Result := 0;
-  if AText = '' then
-  begin
-    Exit;
-  end;
-  try
-    Result := ISO8601ToDate(AText, False);
-  except
-    on Exception do
-      Result := 0;
-  end;
-end;
-
-class function TLspIndexStatus.Metrics(const AStatus: TJSONValue): TLspIndexMetrics;
-var
-  mStatus: TJSONObject;
-  mWorkspaces, mItem: TJSONValue;
-  mUpdate: TDateTime;
-begin
-  Result := Default(TLspIndexMetrics);
-  if not (AStatus is TJSONObject) then
-  begin
-    Exit;
-  end;
-  mStatus := TJSONObject(AStatus);
-  if mStatus.GetValue('units') = nil then
-  begin
-    Exit;
-  end;
-  Result.Valid := True;
-  Result.Units := mStatus.GetValue<Integer>('units', 0);
-  Result.Declarations := mStatus.GetValue<Integer>('symbols', 0);
-  Result.MemoryBytes := mStatus.GetValue<Int64>('indexBytes', 0);
-  Result.BudgetBytes := mStatus.GetValue<Int64>('budgetBytes', 0);
-  Result.OffloadedUnits := mStatus.GetValue<Integer>('offloadedUnits', 0);
-  Result.DiskBytes := mStatus.GetValue<Int64>('diskBytes', 0);
-  mWorkspaces := mStatus.GetValue('workspaces');
-  if mWorkspaces is TJSONArray then
-  begin
-    for mItem in TJSONArray(mWorkspaces) do
-    begin
-      if mItem is TJSONObject then
-      begin
-        mUpdate := LocalTimeOf(TJSONObject(mItem).GetValue<string>('lastUpdate', ''));
-        if mUpdate > Result.LastUpdate then
-        begin
-          Result.LastUpdate := mUpdate;
-        end;
-      end;
-    end;
-  end;
-end;
-
-class function TLspIndexStatus.ClearedText(const AAnswer: TJSONValue): string;
-begin
-  if not (AAnswer is TJSONObject) then
-  begin
-    Exit(UiText(TProgressText.IndexDeletedItIsBeing));
-  end;
-  Result := Format(UiText(TProgressText.IndexDeletedCachesFreedIt),
-    [TJSONObject(AAnswer).GetValue<Integer>('removed', 0),
-     SizeText(TJSONObject(AAnswer).GetValue<Int64>('freedBytes', 0))]);
-end;
-
-class function TLspIndexStatus.Lines(const AStatus: TJSONValue): TArray<string>;
-var
-  mStatus: TJSONObject;
-  mWorkspaces: TJSONValue;
-  mItem: TJSONValue;
-  mBytes: Int64;
-begin
-  Result := nil;
-  if not (AStatus is TJSONObject) then
-  begin
-    Exit;
-  end;
-  mStatus := TJSONObject(AStatus);
-  mBytes := mStatus.GetValue<Int64>('indexBytes', 0);
-  // Beide Größen wie SizeText mit Dezimalkomma, unabhängig vom Gebietsschema.
-  Result := Result + [Format(UiText(TProgressText.DpccIndexUnitsSymbolsIn),
-    [mStatus.GetValue<Integer>('units', 0), mStatus.GetValue<Integer>('symbols', 0), SizeText(mBytes),
-     SizeText(mStatus.GetValue<Int64>('diskBytes', 0))])];
-  mWorkspaces := mStatus.GetValue('workspaces');
-  if mWorkspaces is TJSONArray then
-  begin
-    for mItem in TJSONArray(mWorkspaces) do
-    begin
-      if mItem is TJSONObject then
-      begin
-        Result := Result + [Format(UiText(TProgressText.LastRunMsReadFrom),
-          [TJSONObject(mItem).GetValue<string>('name', ''), TJSONObject(mItem).GetValue<Integer>('lastIndexMs', 0),
-          TJSONObject(mItem).GetValue<Integer>('parsed', 0), TJSONObject(mItem).GetValue<Integer>('fromCache', 0),
-          TJSONObject(mItem).GetValue<Integer>('missing', 0),
-          SizeText(TJSONObject(mItem).GetValue<Int64>('cacheBytes', 0) +
-            TJSONObject(mItem).GetValue<Int64>('libraryCacheBytes', 0))])];
-      end;
-    end;
   end;
 end;
 

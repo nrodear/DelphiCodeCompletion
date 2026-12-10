@@ -25,9 +25,6 @@ type
   TShellCompletionRefactoringFunc = reference to function(const AUri: string): TRefactoringSettings;
   TShellLanguageLevelFunc = reference to function(const AUri: string): string;
 
-  /// <summary>Typen aus der IDE (dpcc/ideTypes); derselbe Typ wie in den Hooks, nur ohne deren Unit.</summary>
-  TShellCompletionIdeTypesFunc = TCompletionIdeTypesFunc;
-
   /// <summary>Was die Vervollständigung von der Komposition braucht.</summary>
   TShellCompletionServices = record
     Documents: IDocumentStore;
