@@ -1,4 +1,4 @@
-unit Shell.Composition.PackageJump.Tests;
+﻿unit Shell.Composition.PackageJump.Tests;
 
 // Sprung in ein anderes Package (Strg+Klick, textDocument/declaration) über die ganze Komposition: In-Process-Server,
 // echte Projekte im Temp-Ordner. Package P (UnitA) verlangt Package Q (UnitB, TQType); gesprungen wird von TQType in

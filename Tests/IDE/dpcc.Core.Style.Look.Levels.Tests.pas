@@ -1,4 +1,4 @@
-unit dpcc.Core.Style.Look.Levels.Tests;
+﻿unit dpcc.Core.Style.Look.Levels.Tests;
 
 // Tests für die Stufen der Darstellung (LOOK1, dpcc.Core.Style.Look): Jede Farbe von TDpccLook folgt in jeder Stufe
 // der Formel aus dem Entwurf (dpcc-popups.html, Abschnitt „Stufen“), geprüft gegen TDpccColorMath.Mix auf heller

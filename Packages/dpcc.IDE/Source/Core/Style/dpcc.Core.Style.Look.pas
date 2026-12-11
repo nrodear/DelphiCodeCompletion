@@ -1,4 +1,4 @@
-unit dpcc.Core.Style.Look;
+﻿unit dpcc.Core.Style.Look;
 
 // Darstellung der Popups in drei Stufen (LOOK1): Intensiv, Dezent, Unscheinbar. TDpccLook enthält alle Farben, die
 // die Zeichner der Fenster (Liste, Hover, Parameterhilfe, Doku, Editor-Überlagerungen) brauchen, abgeleitet aus der

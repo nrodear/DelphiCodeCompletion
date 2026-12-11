@@ -913,8 +913,7 @@ var
 begin
   if TDelphiInstallation.RootDirOf('37.0') = '' then
   begin
-    Assert.Pass('Delphi 13 nicht installiert');
-    Exit;
+    Exit; // Delphi 13 nicht installiert; kein Assert.Pass: dessen Ausnahme zählt die Leckmessung mit
   end;
   mInstallation := TDelphiInstallation.Create('37.0');
   mHold := mInstallation;

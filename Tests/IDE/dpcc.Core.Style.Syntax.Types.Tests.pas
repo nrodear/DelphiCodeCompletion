@@ -1,4 +1,4 @@
-unit dpcc.Core.Style.Syntax.Types.Tests;
+﻿unit dpcc.Core.Style.Syntax.Types.Tests;
 
 // Tests für die Typnamen in Signaturen (LOOK1, TDpccSyntax.TypeRanges und SignatureTokens): Typ ist der Bezeichner
 // direkt hinter einem Doppelpunkt bzw. hinter „of“ in „array of X“, auch qualifiziert und generisch; Schlüsselwörter,

@@ -1,4 +1,4 @@
-unit dpcc.UI.Completion.RowColors.Tests;
+﻿unit dpcc.UI.Completion.RowColors.Tests;
 
 // Tests für die Farben einer Zeile der Vervollständigungsliste je Stufe der Darstellung (LOOK1,
 // dpcc.UI.Completion.RowColors): Art-Spalte, Marken rechts, Name von Aktionszeilen, getippte Zeichen, Kästchen im

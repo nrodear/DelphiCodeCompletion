@@ -270,8 +270,7 @@ var
 begin
   if not FileExists(cLib + 'win32\release\rtl.dcp') then
   begin
-    Assert.Pass('Delphi 13 nicht installiert');
-    Exit;
+    Exit; // Delphi 13 nicht installiert; kein Assert.Pass: dessen Ausnahme zählt die Leckmessung mit
   end;
   for mPlatform in ['win32', 'win64'] do
   begin

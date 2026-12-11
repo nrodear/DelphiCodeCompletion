@@ -1627,7 +1627,7 @@ begin
   mOut := Trim(GetEnvironmentVariable('DPCC_MEMBENCH_OUT'));
   if mOut = '' then
   begin
-    Assert.Pass('DPCC_MEMBENCH_OUT nicht gesetzt: keine Messung');
+    // Ohne Messauftrag nichts tun. Kein Assert.Pass: Die Ausnahme lebt bei der Leckmessung noch (136 Byte).
     Exit;
   end;
   mGroup := Trim(GetEnvironmentVariable('DPCC_MEMBENCH_GROUP'));

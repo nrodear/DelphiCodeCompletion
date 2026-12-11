@@ -1,4 +1,4 @@
-unit dpcc.Common.Lsp.CompiledUnits;
+﻿unit dpcc.Common.Lsp.CompiledUnits;
 
 // Units, die nur als .dcu vorliegen (S3), für die Vervollständigung in der uses-Klausel. Quelle sind die Ordner, in
 // denen auch der Compiler sucht: Suchpfade des Projekts und Bibliothekspfad der Plattform (im Plugin-Betrieb aus der

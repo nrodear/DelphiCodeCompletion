@@ -1,4 +1,4 @@
-unit dpcc.UI.Completion.RowColors;
+﻿unit dpcc.UI.Completion.RowColors;
 
 // Vervollständigungs-Popup (#410): Farben einer Zeile der Liste nach der Stufe der Darstellung (LOOK1), ohne
 // Fenster und ohne VCL, damit sie sich je Stufe prüfen lassen. Gezeichnet wird in dpcc.UI.Completion.PopupPainter.

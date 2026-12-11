@@ -1,4 +1,4 @@
-unit dpcc.Core.Diagnostics.LogWriter.Tests;
+﻿unit dpcc.Core.Diagnostics.LogWriter.Tests;
 
 // Tests für den Schreib-Thread der Protokolle (perf1, dpcc.Core.Diagnostics.LogWriter) und seinen Einsatz in
 // TDpccRotatingLog:

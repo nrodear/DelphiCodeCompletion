@@ -1,4 +1,4 @@
-unit dpcc.Core.Hover.Look.Tests;
+﻿unit dpcc.Core.Hover.Look.Tests;
 
 // Tests für die Stufen der Darstellung im Hover-Tooltip und in der Doku (LOOK2): Der Satz der XMLDoc vergibt Rollen
 // (Überschrift, Parametername, Rückgabetyp, Verweis, Fehler, Warnung, Zahl), TDpccDocTypeset.ColorOf macht daraus je

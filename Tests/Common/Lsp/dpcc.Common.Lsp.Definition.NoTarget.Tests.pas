@@ -1,4 +1,4 @@
-unit dpcc.Common.Lsp.Definition.NoTarget.Tests;
+﻿unit dpcc.Common.Lsp.Definition.NoTarget.Tests;
 
 // Sprung ohne Ziel (dpcc/noTarget): Vor der leeren Antwort auf textDocument/declaration bzw. definition meldet der
 // Server den Grund (noDocument, noIdentifier, unresolved, unitNotFound, noSource, inactiveBranch) samt Name und

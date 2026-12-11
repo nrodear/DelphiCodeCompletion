@@ -1,4 +1,4 @@
-unit dpcc.Core.Diagnostics.LogWriter;
+﻿unit dpcc.Core.Diagnostics.LogWriter;
 
 // Schreib-Thread der Protokolle (perf1). Wer protokolliert, reiht die Zeile samt
 // Zeitstempel vom Zeitpunkt des Aufrufs nur ein (Enqueue); ein eigener Thread

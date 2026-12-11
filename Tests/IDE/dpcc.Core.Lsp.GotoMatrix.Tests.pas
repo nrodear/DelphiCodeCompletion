@@ -20,7 +20,7 @@
 // dürfen rot sein, bis der Fehler behoben ist.
 // FileDuringIndexBuild: Strg+Klick ohne Warten auf den Index. Erwartet sofort kein Ziel mit Indexing = True und eine
 // Meldung, die zum erneuten Klick auffordert (deutsch „erneut“, englisch „again“) statt „Kein Sprungziel“. Ist der
-// Index beim Klick schon fertig, ist der Fall nicht nachgestellt (Assert.Pass).
+// Index beim Klick schon fertig, ist der Fall nicht nachgestellt (Test endet ohne Prüfung).
 
 interface
 
@@ -717,7 +717,7 @@ begin
   begin
     // Ohne 8.3-Namen auf diesem Laufwerk gibt es keine Kurzform zu prüfen.
     Stop;
-    Assert.Pass('Laufwerk ohne 8.3-Kurznamen');
+    Exit; // kein Assert.Pass: dessen Ausnahme zählt die Leckmessung mit
   end;
   mTo := Default(TJumpSpot);
   mFileOnly := StartsText('*', mRow.ToFile);
@@ -729,7 +729,7 @@ begin
     // Der Index war beim Klick schon fertig: Der Fall (Klick während des Aufbaus) ist nicht nachgestellt.
     WaitForIndex;
     Stop;
-    Assert.Pass('Index beim Klick schon fertig, Fall nicht nachgestellt');
+    Exit; // kein Assert.Pass: dessen Ausnahme zählt die Leckmessung mit
   end;
   if mRow.ToFile = '' then
   begin

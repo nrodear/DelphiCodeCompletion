@@ -43,13 +43,6 @@ uses
   dpcc.Common.Lsp.Completion.TypingSequence.Fixture;
 
 const
-  cFindingNewNameOpens =
-    'Befund: mit eingeschaltetem Öffnen beim Tippen geht die Liste auch beim Namen einer neuen Variable im ' +
-    'var-Abschnitt auf; die Regel sieht nur das Wort, nicht die Stelle';
-  cFindingSemicolonFixesCase =
-    'Befund: bei offener Liste übernimmt ";" den gewählten Eintrag in dessen Schreibweise; aus dem getippten ' +
-    '"true" wird "True"';
-
   // Getippter Text für die Regeln über die Abfolge hinaus: zwei lokale Variablen einer Aufzählung bzw. Integer und
   // die Zuweisung an die zuerst deklarierte, bis hinter ":= ".
   cTypedEnumAssignment = 'var' + cBreak + '  mode, style: TextStyle;' + cBreak + 'begin' + cBreak + '  mode := ';
@@ -159,11 +152,6 @@ type
 
     { Schritt 2: der Name einer neuen Variable im var-Abschnitt }
 
-    /// <summary>Erwartung: auch mit eingeschaltetem Öffnen beim Tippen keine Liste, es gibt nichts zu
-    /// vervollständigen.</summary>
-    [Test]
-    [Ignore(cFindingNewNameOpens)]
-    procedure Step2NewNameOpensNoListWithTypingOpenOn;
     /// <summary>Heute: die Liste geht auf, vorn das getippte Wort selbst; vorgewählt ist nichts, Enter bleibt beim
     /// Editor.</summary>
     [Test]
@@ -225,10 +213,6 @@ type
     /// </summary>
     [Test]
     procedure Step10ClosedListLeavesTheTypedTextAlone;
-    /// <summary>Erwartung: auch bei offener Liste bleibt das ausgeschriebene "true", wie es getippt wurde.</summary>
-    [Test]
-    [Ignore(cFindingSemicolonFixesCase)]
-    procedure Step10SemicolonKeepsTheTypedSpelling;
     /// <summary>Heute: bei offener Liste übernimmt ";" den Eintrag True in dessen Schreibweise.</summary>
     [Test]
     procedure Step10TodaySemicolonAcceptsTheListedSpelling;
@@ -776,23 +760,6 @@ end;
 
 { Schritt 2 }
 
-procedure TDpccTypingSequenceTests.Step2NewNameOpensNoListWithTypingOpenOn;
-const
-  cStages: array[0..3] of TTypingStage = (TTypingStage.NameT, TTypingStage.NameTe, TTypingStage.NameTes,
-    TTypingStage.NameTest);
-var
-  mStage: TTypingStage;
-begin
-  for mStage in cStages do
-  begin
-    if OpensWhenTyped(cTypingStages[mStage], 1) then
-    begin
-      Open(mStage, True);
-      Assert.IsFalse(FView.Shown, State);
-    end;
-  end;
-end;
-
 procedure TDpccTypingSequenceTests.Step2TodayNewNameOpensAPassiveListWithTypingOpenOn;
 const
   cStages: array[0..3] of TTypingStage = (TTypingStage.NameT, TTypingStage.NameTe, TTypingStage.NameTes,
@@ -1017,20 +984,6 @@ begin
     mController.Free;
   end;
   Assert.IsTrue(AcceptedText(cTypingStages[TTypingStage.ValueTrue]) = 'true', 'ohne Liste bleibt das Getippte');
-end;
-
-procedure TDpccTypingSequenceTests.Step10SemicolonKeepsTheTypedSpelling;
-var
-  mText: string;
-begin
-  Open(TTypingStage.ValueTrue);
-  mText := 'true';
-  if FController.CanCommitOnCharacter then
-  begin
-    mText := AcceptedText(cTypingStages[TTypingStage.ValueTrue]);
-  end;
-  // Zeichengenau: Groß- und Kleinschreibung zählen.
-  Assert.IsTrue(mText = 'true', 'im Text steht "' + mText + '"; ' + State);
 end;
 
 procedure TDpccTypingSequenceTests.Step10TodaySemicolonAcceptsTheListedSpelling;

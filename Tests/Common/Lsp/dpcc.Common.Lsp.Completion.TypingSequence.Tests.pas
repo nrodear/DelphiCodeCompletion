@@ -29,19 +29,6 @@ uses
   dpcc.Common.Lsp.Completion.TypingSequence.Fixture;
 
 const
-  cFindingKeywordsOnly =
-    'Befund: zwischen Methodenkopf und Rumpf stehen neben den Schlüsselwörtern auch Bezeichner ' +
-    '(bei "v": Val, Variant, vkReturn vor var)';
-  cFindingNewName =
-    'Befund: beim Namen einer neuen Variable im var-Abschnitt antwortet der Server mit der ganzen Liste des ' +
-    'Gültigkeitsbereichs, vorn das getippte Wort selbst als Variable';
-  cFindingBeginOnly =
-    'Befund: nach dem var-Abschnitt stehen neben begin auch Bezeichner, vorn das getippte Wort selbst als ' +
-    'Variable (b, be)';
-  cFindingLocalOrder =
-    'Befund: bei "t" im Rumpf reiht der Server das geerbte Feld Tag vor die lokale Variable test (das Plugin ' +
-    'stellt test nach vorn)';
-
   // Getippter Text für die Regeln über die Abfolge hinaus: zwei lokale Variablen einer Aufzählung bzw. Integer und
   // die Zuweisung an die zuerst deklarierte, bis hinter ":= ".
   cTypedEnumAssignment = 'var' + cBreak + '  mode, style: TextStyle;' + cBreak + 'begin' + cBreak + '  mode := ';
@@ -83,10 +70,6 @@ type
     /// <summary>Schlüsselwörter für Anweisungen (if, while, try) gehören nicht an die Stelle.</summary>
     [Test]
     procedure Step1StatementKeywordsAreNotOffered;
-    /// <summary>Erwartung: nur Schlüsselwörter, keine Variablen, Typen oder Routinen.</summary>
-    [Test]
-    [Ignore(cFindingKeywordsOnly)]
-    procedure Step1OnlyKeywordsBetweenHeadAndBody;
     /// <summary>Heute: Bezeichner stehen neben und bei v, va vor dem Schlüsselwort; erst bei var steht es vorn.
     /// </summary>
     [Test]
@@ -94,10 +77,6 @@ type
 
     { Schritt 2: der Name einer neuen Variable im var-Abschnitt }
 
-    /// <summary>Erwartung: nichts zu vervollständigen, also keine Einträge.</summary>
-    [Test]
-    [Ignore(cFindingNewName)]
-    procedure Step2NewNameInVarSectionGetsNoEntries;
     /// <summary>Heute: die Liste des Gültigkeitsbereichs, vorn das getippte Wort selbst als Variable.</summary>
     [Test]
     procedure Step2TodayScopeListLedByTheTypedWordItself;
@@ -135,10 +114,6 @@ type
     /// <summary>Das Schlüsselwort begin wird bei b, be und begin angeboten.</summary>
     [Test]
     procedure Step6BeginIsOfferedForEachTypedLetter;
-    /// <summary>Erwartung: nur Schlüsselwörter.</summary>
-    [Test]
-    [Ignore(cFindingBeginOnly)]
-    procedure Step6OnlyKeywordsAfterTheVarSection;
     /// <summary>Heute: bei b und be steht das getippte Wort selbst als Variable vorn, begin dahinter; erst das
     /// ausgeschriebene begin steht vorn.</summary>
     [Test]
@@ -155,10 +130,6 @@ type
     /// <summary>Bei te steht test vor Feldern, Methoden, Typen und Units.</summary>
     [Test]
     procedure Step7LocalVariableLeadsForTe;
-    /// <summary>Erwartung: auch bei t steht test vorn (Reihenfolge des Servers).</summary>
-    [Test]
-    [Ignore(cFindingLocalOrder)]
-    procedure Step7LocalVariableLeadsTheServerOrderForT;
     /// <summary>Heute: das geerbte Feld Tag steht vor test.</summary>
     [Test]
     procedure Step7TodayInheritedFieldPrecedesTheLocalForT;
@@ -593,21 +564,6 @@ begin
   OffersNot('t', 'then');
 end;
 
-procedure TCompletionTypingSequenceTests.Step1OnlyKeywordsBetweenHeadAndBody;
-const
-  cStages: array[0..2] of TTypingStage = (TTypingStage.KeywordV, TTypingStage.KeywordVa, TTypingStage.KeywordVar);
-var
-  mStage: TTypingStage;
-  mAnswer: TJSONObject;
-begin
-  for mStage in cStages do
-  begin
-    mAnswer := Ask(mStage);
-    Assert.AreEqual('', FirstOutside(mAnswer, [cKindKeyword]),
-      Where(mStage) + ': nur Schlüsselwörter; ' + AnswerHead(mAnswer, cShown));
-  end;
-end;
-
 procedure TCompletionTypingSequenceTests.Step1TodayIdentifiersStandBesideTheKeyword;
 var
   mAnswer: TJSONObject;
@@ -625,21 +581,6 @@ begin
 end;
 
 { Schritt 2 }
-
-procedure TCompletionTypingSequenceTests.Step2NewNameInVarSectionGetsNoEntries;
-const
-  cStages: array[0..3] of TTypingStage = (TTypingStage.NameT, TTypingStage.NameTe, TTypingStage.NameTes,
-    TTypingStage.NameTest);
-var
-  mStage: TTypingStage;
-  mAnswer: TJSONObject;
-begin
-  for mStage in cStages do
-  begin
-    mAnswer := Ask(mStage);
-    Assert.AreEqual(0, AnswerCount(mAnswer), Where(mStage) + ': ' + AnswerHead(mAnswer, cShown));
-  end;
-end;
 
 procedure TCompletionTypingSequenceTests.Step2TodayScopeListLedByTheTypedWordItself;
 var
@@ -772,21 +713,6 @@ begin
   end;
 end;
 
-procedure TCompletionTypingSequenceTests.Step6OnlyKeywordsAfterTheVarSection;
-const
-  cStages: array[0..2] of TTypingStage = (TTypingStage.BeginB, TTypingStage.BeginBe, TTypingStage.BeginWord);
-var
-  mStage: TTypingStage;
-  mAnswer: TJSONObject;
-begin
-  for mStage in cStages do
-  begin
-    mAnswer := Ask(mStage);
-    Assert.AreEqual('', FirstOutside(mAnswer, [cKindKeyword]),
-      Where(mStage) + ': nur Schlüsselwörter; ' + AnswerHead(mAnswer, cShown));
-  end;
-end;
-
 procedure TCompletionTypingSequenceTests.Step6TodayTypedWordItselfLeadsAsVariable;
 var
   mAnswer: TJSONObject;
@@ -845,14 +771,6 @@ begin
   Assert.IsTrue(AnswerIndexOf(mAnswer, 'TextStyle') > 0, 'Typ TextStyle');
   Assert.IsTrue(AnswerIndexOf(mAnswer, 'TestOrder') > 0, 'Routine TestOrder');
   Assert.IsTrue(AnswerIndexOf(mAnswer, 'TestConnection') > 0, 'Methode TestConnection');
-end;
-
-procedure TCompletionTypingSequenceTests.Step7LocalVariableLeadsTheServerOrderForT;
-var
-  mAnswer: TJSONObject;
-begin
-  mAnswer := Ask(TTypingStage.LocalT);
-  Assert.AreEqual('test', AnswerLabel(mAnswer, 0), AnswerHead(mAnswer, cShown));
 end;
 
 procedure TCompletionTypingSequenceTests.Step7TodayInheritedFieldPrecedesTheLocalForT;

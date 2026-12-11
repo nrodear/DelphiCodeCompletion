@@ -1072,7 +1072,7 @@ begin
       // Fall aus dpcc.log 25.11.2026 19:16 (Delphi 12): Strg+Klick direkt nach dem Start, Index im Aufbau →
       // unitNotFound. Nutzer: nicht warten und nicht nachreichen, sondern sofort ohne Sprung melden „Index wird
       // aufgebaut, bitte erneut klicken“ statt „kein Ziel“. War der Index beim Klick schon fertig, ist der Fall nicht
-      // nachgestellt (Assert.Pass im Test).
+      // nachgestellt (der Test endet dann ohne Prüfung).
       Result := NoJump(cN, 'Frei(Rechne(1));', 'Frei').IndexingNotice.InSetup(TJumpSetup.NoIndexWait).NewExpectation;
 
     // D. Kein Sprung
