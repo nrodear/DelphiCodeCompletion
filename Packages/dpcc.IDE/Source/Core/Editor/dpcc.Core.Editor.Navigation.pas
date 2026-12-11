@@ -339,9 +339,9 @@ const
      'dem nächsten Start nicht mehr der Anbieter.',
      'Strg+Alt+↑/↓',
      'Kein Sprungziel: Unit %s liegt nur als Package vor (kein Quelltext). Quellordner unter Tools › Optionen › ' +
-     'Drittanbieter › dpcc › Zusätzliche Quellordner eintragen.',
+     'Drittanbieter › Code Completion - dpcc › Zusätzliche Quellordner eintragen.',
      'Kein Sprungziel: Die Unit liegt nur als Package vor (kein Quelltext). Quellordner unter Tools › Optionen › ' +
-     'Drittanbieter › dpcc › Zusätzliche Quellordner eintragen.',
+     'Drittanbieter › Code Completion - dpcc › Zusätzliche Quellordner eintragen.',
      'Kein Sprungziel: Unit %s nicht gefunden.',
      'Kein Sprungziel: Unit nicht gefunden.',
      'Kein Sprungziel: „%s“ nicht aufgelöst.',
@@ -366,9 +366,9 @@ const
      'is then no longer the provider from the next start.',
      'Ctrl+Alt+↑/↓',
      'No jump target: unit %s is only available as a package (no source). Add its source folder under Tools › ' +
-     'Options › Third Party › dpcc › Additional source folders.',
+     'Options › Third Party › Code Completion - dpcc › Additional source folders.',
      'No jump target: the unit is only available as a package (no source). Add its source folder under Tools › ' +
-     'Options › Third Party › dpcc › Additional source folders.',
+     'Options › Third Party › Code Completion - dpcc › Additional source folders.',
      'No jump target: unit %s not found.',
      'No jump target: unit not found.',
      'No jump target: “%s” could not be resolved.',

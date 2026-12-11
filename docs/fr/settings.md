@@ -4,7 +4,7 @@
 
 [Vue d'ensemble](index.md) › Réglages
 
-Les options se trouvent sous **Tools › Options › Third Party › dpcc**. C'est une seule page, sans sous-pages.
+Les options se trouvent sous **Tools › Options › Third Party › Code Completion - dpcc**. C'est une seule page, sans sous-pages.
 
 L'interface de dpcc n'existe qu'en allemand et en anglais ; une IDE française affiche cette page en anglais. Les
 noms d'options sont donc cités ici en anglais, avec une traduction française entre parenthèses.
@@ -569,7 +569,7 @@ démarrage de l'IDE. dpcc les y lit et les y écrit, indépendamment de la versi
 
 Sous Tools › Options, dpcc se bascule à deux emplacements : dans le champ « Code Insight Manager » (gestionnaire Code
 Insight) de l'IDE (Editor › Language, langage Delphi, onglet Code Insight) et avec le mode de fonctionnement sur la page
-dpcc (Third Party › dpcc). Tant que la boîte de dialogue est ouverte, les deux se synchronisent ; c'est la dernière
+dpcc (Third Party › Code Completion - dpcc). Tant que la boîte de dialogue est ouverte, les deux se synchronisent ; c'est la dernière
 modification faite qui s'applique :
 
 | Modification | L'autre emplacement affiche (Delphi 13) | Delphi 12 |

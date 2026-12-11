@@ -307,7 +307,7 @@ Si l'origine d'un cache se trouve sur un lecteur actuellement absent (USB, rése
 
 ## Reconstruire l'index
 
-**Tools › Options › Third Party › dpcc › Rebuild index** (reconstruire l'index) :
+**Tools › Options › Third Party › Code Completion - dpcc › Rebuild index** (reconstruire l'index) :
 
 1. dpcc demande confirmation : « Delete all index caches and rebuild the index? The first build can take a few
    minutes. » (supprimer tous les caches d'index et reconstruire l'index ? La première construction peut prendre

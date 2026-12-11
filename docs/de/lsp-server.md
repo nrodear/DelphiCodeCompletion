@@ -121,7 +121,7 @@ stellt dpcc sie selbst ein (siehe [Einstellungen](settings.md#ablage)). Von Hand
 
 1. Die EXE bereitstellen: sie aus dem ZIP an einen der [Orte](#wo-dpcc-die-exe-sucht) legen oder selbst bauen
    (siehe [Installation](installation.md#lsp-server)).
-2. **Tools › Optionen › Drittanbieter › dpcc**, Betriebsart „Server – dpcc.LspServer.exe als eigener Prozess
+2. **Tools › Optionen › Drittanbieter › Code Completion - dpcc**, Betriebsart „Server – dpcc.LspServer.exe als eigener Prozess
    (Vorgabe)“ wählen und mit **OK** schließen.
 3. Delphi 13: Kam der Wechsel aus Plugin, gilt er mit OK sofort; dpcc beendet den eingebauten Sprachserver und
    startet `dpcc.LspServer.exe`. Kam er aus Aus, wird dpcc Code-Insight-Anbieter: mit OK sofort, wenn das Feld „Code

@@ -87,10 +87,10 @@ type
 
 const
   cTexts: array[TScopesText] of TDpccText = (
-    (De: '"%s" gilt für alle Projekte und gehört in die globalen Einstellungen (Tools › Optionen › dpcc, Datei ' +
-      '%%APPDATA%%\dpcc\settings.json); in dpcc.json wird es ignoriert';
-     En: '"%s" applies to all projects and belongs in the global settings (Tools › Options › dpcc, file ' +
-      '%%APPDATA%%\dpcc\settings.json); in dpcc.json it is ignored'),
+    (De: '"%s" gilt für alle Projekte und gehört in die globalen Einstellungen (Tools › Optionen › ' +
+      'Drittanbieter › Code Completion - dpcc, Datei %%APPDATA%%\dpcc\settings.json); in dpcc.json wird es ignoriert';
+     En: '"%s" applies to all projects and belongs in the global settings (Tools › Options › ' +
+      'Third Party › Code Completion - dpcc, file %%APPDATA%%\dpcc\settings.json); in dpcc.json it is ignored'),
     (De: '"%s" gehört zum Projekt (dpcc.json, dpcc › Projekt-Einstellungen); in den globalen Einstellungen wird es ' +
       'ignoriert';
      En: '"%s" belongs to the project (dpcc.json, dpcc › Project Settings); in the global settings it is ignored'));

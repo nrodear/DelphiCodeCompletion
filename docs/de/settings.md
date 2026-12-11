@@ -4,7 +4,7 @@ Deutsch | [English](../en/settings.md) | [Français](../fr/settings.md)
 
 [Übersicht](index.md) › Einstellungen
 
-Die Optionen stehen unter **Tools › Optionen › Drittanbieter › dpcc**. Das ist eine einzige Seite ohne Unterseiten.
+Die Optionen stehen unter **Tools › Optionen › Drittanbieter › Code Completion - dpcc**. Das ist eine einzige Seite ohne Unterseiten.
 
 ## Die Seite
 
@@ -521,7 +521,7 @@ gelesen. dpcc liest und schreibt sie dort, versionsneutral über den Basisschlü
 ### Beide Stellen im Optionsdialog
 
 dpcc lässt sich in Tools › Optionen an zwei Stellen umschalten: im Feld „Code Insight-Manager“ der IDE (Editor ›
-Sprache, Sprache Delphi, Reiter Code Insight) und mit der Betriebsart auf der Seite dpcc (Drittanbieter › dpcc).
+Sprache, Sprache Delphi, Reiter Code Insight) und mit der Betriebsart auf der Seite dpcc (Drittanbieter › Code Completion - dpcc).
 Solange der Dialog offen ist, gleichen sich beide ab; es gilt die zuletzt gemachte Änderung:
 
 | Änderung | Die andere Stelle zeigt (Delphi 13) | Delphi 12 |
@@ -770,6 +770,6 @@ Protokollzeile lautet etwa
 - Vor dem Deinstallieren: Betriebsart Aus, OK, Delphi neu starten. Sonst bleiben in Delphi 13 `dpcc.CodeInsight` als
   Anbieter und in beiden Versionen die Schalter von dpcc stehen (in Delphi 12 etwa „Automatisch aufrufen“ und
   „Code-Parameter“ aus).
-- Zusätzlich meldet dpcc einen eigenen Code-Insight-Manager und die Tastenbindung „dpcc Code Completion“ für
+- Zusätzlich meldet dpcc einen eigenen Code-Insight-Manager und die Tastenbindung „Code Completion - dpcc“ für
   Strg+Leertaste und Strg+Umschalt+Leertaste an (den Manager auch in Delphi 12, dort ist er aber nicht gewählt).
   Beides baut es beim Entladen wieder ab.

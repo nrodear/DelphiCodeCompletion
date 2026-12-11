@@ -37,7 +37,7 @@ Full documentation: [docs/en/index.md](docs/en/index.md).
 All the details: [Usage](docs/en/usage.md). What the first release contains and where its limits are:
 [Release notes 0.1.0](docs/releases/v0.1.0.md).
 
-dpcc runs per Delphi version in one of three modes (**Tools › Options › Third Party › dpcc**). In the Plugin mode
+dpcc runs per Delphi version in one of three modes (**Tools › Options › Third Party › Code Completion - dpcc**). In the Plugin mode
 the list after “.” and the parameter hint at “(” and “,” also come from dpcc; its language server runs inside the
 IDE. The Server mode (default after installation; without `dpcc.LspServer.exe` Plugin applies) shows the same
 windows, but the language server runs as a separate process, `dpcc.LspServer.exe`, which dpcc starts itself: the
@@ -98,7 +98,7 @@ powershell -NoProfile -File Tools\IdePath.ps1 -Action Remove  # remove the entry
 The entry takes effect at the next start of the IDE. All steps, checking and uninstalling:
 [Installation](docs/en/installation.md).
 
-The options are under **Tools › Options › Third Party › dpcc**: [Settings](docs/en/settings.md).
+The options are under **Tools › Options › Third Party › Code Completion - dpcc**: [Settings](docs/en/settings.md).
 If something does not work: [Troubleshooting](docs/en/troubleshooting.md).
 
 ## Tests

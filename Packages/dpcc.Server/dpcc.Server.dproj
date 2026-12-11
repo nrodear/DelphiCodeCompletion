@@ -42,7 +42,7 @@
         <GenDll>true</GenDll>
         <RuntimeOnlyPackage>true</RuntimeOnlyPackage>
         <DllSuffix>$(Auto)</DllSuffix>
-        <DCC_Description>dpcc Server (Completion-Server ohne Programmstart)</DCC_Description>
+        <DCC_Description>Code Completion - dpcc Server (Completion-Server ohne Programmstart)</DCC_Description>
         <DCC_Namespace>System;Winapi;System.Win;$(DCC_Namespace)</DCC_Namespace>
         <DCC_OutputNeverBuildDcps>true</DCC_OutputNeverBuildDcps>
         <DCC_UnitSearchPath>..\..\Output\$(Platform)\$(Config)\Dcp;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>

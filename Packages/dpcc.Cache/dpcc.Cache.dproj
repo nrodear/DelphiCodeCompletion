@@ -42,7 +42,7 @@
         <GenDll>true</GenDll>
         <RuntimeOnlyPackage>true</RuntimeOnlyPackage>
         <DllSuffix>$(Auto)</DllSuffix>
-        <DCC_Description>dpcc Cache (Parser, Index, Cache und LSP-Typen; ohne VCL)</DCC_Description>
+        <DCC_Description>Code Completion - dpcc Cache (Parser, Index, Cache und LSP-Typen; ohne VCL)</DCC_Description>
         <DCC_Namespace>System;Winapi;System.Win;$(DCC_Namespace)</DCC_Namespace>
         <DCC_OutputNeverBuildDcps>true</DCC_OutputNeverBuildDcps>
         <DCC_DcuOutput>..\..\Output\$(Platform)\$(Config)\Dcu\dpcc.Cache</DCC_DcuOutput>

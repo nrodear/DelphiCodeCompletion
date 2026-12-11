@@ -25,7 +25,7 @@
 {$IMAGEBASE $400000}
 {$DEFINE DEBUG}
 {$ENDIF IMPLICITBUILDING}
-{$DESCRIPTION 'dpcc IDE (Logik und VCL-Oberfläche des Plugins, ohne ToolsAPI)'}
+{$DESCRIPTION 'Code Completion - dpcc IDE (Logik und VCL-Oberfläche des Plugins, ohne ToolsAPI)'}
 {$RUNONLY}
 {$IMPLICITBUILD ON}
 {$LIBSUFFIX AUTO}

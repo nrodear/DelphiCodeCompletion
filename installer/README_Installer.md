@@ -187,7 +187,7 @@ Repo.
   nötigen Schalter; das wirkt nach einem Neustart von Delphi. In Delphi 12 bleibt der Anbieter DelphiLSP, dpcc setzt
   nur die Schalter. `dpcc.LspServer.exe` startet das Plugin selbst als Kindprozess von `bds.exe`, sobald eine
   Quelltextdatei im Editor angezeigt wird. Ohne die Komponente LSP-Server (EXE nicht auffindbar) gilt „Plugin“: Für
-  die IDE ist das dasselbe, es arbeitet der eingebaute Sprachserver von dpcc. Eine gespeicherte Betriebsart bleibt. Gewählt wird sie unter **Tools › Optionen › Drittanbieter › dpcc**
+  die IDE ist das dasselbe, es arbeitet der eingebaute Sprachserver von dpcc. Eine gespeicherte Betriebsart bleibt. Gewählt wird sie unter **Tools › Optionen › Drittanbieter › Code Completion - dpcc**
   ([Einstellungen](../docs/de/settings.md#betriebsart)). Die Ready-Seite sagt das: „Nach der Installation gilt die
   Betriebsart „Server“ … Ohne die Komponente LSP-Server gilt „Plugin“ … je Delphi-Version getrennt; das Setup wählt
   sie nicht.“

@@ -189,7 +189,7 @@ trotzdem.
   Optionen der IDE beim ersten Start einmal auf den Stand der Betriebsart Plugin (siehe
   [LSP-Server](lsp-server.md#was-sich-geändert-hat)).
 - Eine gespeicherte Betriebsart (auch der frühere Hauptschalter) gilt weiter; ein Update ändert sie nicht.
-- Eine andere Betriebsart wählt man unter **Tools › Optionen › Drittanbieter › dpcc**: „Aus“ (Delphi ohne dpcc),
+- Eine andere Betriebsart wählt man unter **Tools › Optionen › Drittanbieter › Code Completion - dpcc**: „Aus“ (Delphi ohne dpcc),
   „Plugin“ (eigene Liste, Tooltip und Parameter-Hint von dpcc; in Delphi 13 ist dpcc dafür der Code-Insight-Anbieter,
   in Delphi 12 arbeitet es neben DelphiLSP) oder „Server“ (dieselben Fenster wie Plugin, der Sprachserver läuft als
   eigener Prozess `dpcc.LspServer.exe`). Siehe [Einstellungen](settings.md#betriebsart) und
@@ -214,7 +214,7 @@ das Plugin nicht mehr, und es kann weg:
 
 ## Deinstallieren
 
-1. Damit dpcc den Anbieter und die Schalter der IDE zurückgibt: unter **Tools › Optionen › Drittanbieter › dpcc**
+1. Damit dpcc den Anbieter und die Schalter der IDE zurückgibt: unter **Tools › Optionen › Drittanbieter › Code Completion - dpcc**
    die Betriebsart „Aus“ wählen, mit **OK** schließen und Delphi einmal neu starten. dpcc stellt dann den Anbieter
    zurück (Vorgabe DelphiLSP; in Delphi 12 ist er das schon) und dreht seine Schalter zurück. Das gilt je
    Delphi-Version.

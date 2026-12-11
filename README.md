@@ -37,7 +37,7 @@ Ausführliche Dokumentation: [docs/de/index.md](docs/de/index.md).
 Alles im Einzelnen: [Bedienung](docs/de/usage.md). Was das erste Release enthält und wo seine Grenzen liegen:
 [Versionshinweise 0.1.0](docs/releases/v0.1.0_de.md).
 
-dpcc läuft je Delphi-Version in einer von drei Betriebsarten (**Tools › Optionen › Drittanbieter › dpcc**). In der
+dpcc läuft je Delphi-Version in einer von drei Betriebsarten (**Tools › Optionen › Drittanbieter › Code Completion - dpcc**). In der
 Betriebsart Plugin kommen auch die Liste nach „.“ und die Parameterhilfe bei „(“ und „,“ von dpcc; sein
 Sprachserver läuft in der IDE. Die Betriebsart Server (Vorgabe nach der Installation; ohne `dpcc.LspServer.exe` gilt
 Plugin) zeigt dieselben Fenster, der Sprachserver läuft aber als eigener Prozess `dpcc.LspServer.exe`, den dpcc
@@ -101,7 +101,7 @@ powershell -NoProfile -File Tools\IdePath.ps1 -Action Remove  # Eintrag wieder e
 Der Eintrag wirkt beim nächsten Start der IDE. Alle Schritte, Prüfen und Deinstallieren:
 [Installation](docs/de/installation.md).
 
-Die Optionen stehen unter **Tools › Optionen › Drittanbieter › dpcc**: [Einstellungen](docs/de/settings.md).
+Die Optionen stehen unter **Tools › Optionen › Drittanbieter › Code Completion - dpcc**: [Einstellungen](docs/de/settings.md).
 Wenn etwas nicht geht: [Fehlersuche](docs/de/troubleshooting.md).
 
 ## Tests

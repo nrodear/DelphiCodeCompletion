@@ -12,7 +12,7 @@
 | Ctrl+Shift+Space | open the dpcc parameter hint |
 | Alt+Enter | complete the statement (see [below](#complete-statement)) |
 
-dpcc assigns these keys with its own key binding (“dpcc Code Completion”). It takes the first two only if it serves
+dpcc assigns these keys with its own key binding (“Code Completion - dpcc”). It takes the first two only if it serves
 the file: extension `.pas`, `.dpr`, `.dpk` or `.inc`, Plugin or Server mode, and the feature not switched off by the
 safety fuse (see [Troubleshooting](troubleshooting.md)). Otherwise the keys go to the IDE. A second Ctrl+Space also
 goes to the IDE if the dpcc list stayed empty at the same position, and so does every Ctrl+Space while the IDE list is
@@ -27,7 +27,7 @@ windows is open and needs the key.
 
 Delphi 12 and 13 pass automatic triggers (typing “.”, “(”, “,”) only to the Code Insight provider that is selected
 for Delphi in the IDE options. The IDE default is DelphiLSP. dpcc works in one of three modes, selected per Delphi
-version under **Tools › Options › Third Party › dpcc** (details under [Settings](settings.md#operating-mode) and
+version under **Tools › Options › Third Party › Code Completion - dpcc** (details under [Settings](settings.md#operating-mode) and
 [What dpcc changes in the IDE](settings.md#what-dpcc-changes-in-the-ide)):
 
 - **Plugin** (default only if `dpcc.LspServer.exe` is missing): the list after “.”, the parameter hint on “(” and “,”,

@@ -125,8 +125,8 @@ const
      'Schreibt jeden Schritt von Strg+Klick, Vervollständigung, Hover und Parameterhilfe ins Diagnoseprotokoll ' +
      'neben dem Plugin, ohne Quelltext außer dem Wort an der Stelle. Wirkt nach OK ohne Neustart.',
      'Protokolldatei: %s',
-     'dpcc: Der Ablauf wird protokolliert in %s. Ausschalten: Tools › Optionen › Drittanbieter › dpcc, „Ablauf ' +
-     'protokollieren (Log)“.',
+     'dpcc: Der Ablauf wird protokolliert in %s. Ausschalten: Tools › Optionen › ' +
+     'Drittanbieter › Code Completion - dpcc, „Ablauf protokollieren (Log)“.',
      'dpcc: Ablaufprotokoll aus.',
      'Aus – Delphi arbeitet ohne dpcc',
      'Plugin – Code Insight von dpcc im Editor',
@@ -231,8 +231,8 @@ const
      'Writes every step of Ctrl+click, completion, hover and parameter hints to the diagnostic log next to the ' +
      'plugin, without source code except the word at the position. Takes effect after OK without a restart.',
      'Log file: %s',
-     'dpcc: The flow is logged to %s. To turn it off: Tools › Options › Third Party › dpcc, “Log the flow (log ' +
-     'file)”.',
+     'dpcc: The flow is logged to %s. To turn it off: Tools › Options › ' +
+     'Third Party › Code Completion - dpcc, “Log the flow (log file)”.',
      'dpcc: Flow log off.',
      'Off – Delphi works without dpcc',
      'Plugin – Code Insight by dpcc in the editor',

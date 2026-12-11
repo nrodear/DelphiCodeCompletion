@@ -92,7 +92,7 @@ end;
 
 function TDpccAddInOptions.GetCaption: string;
 begin
-  Result := 'dpcc';
+  Result := 'Code Completion - dpcc';
 end;
 
 function TDpccAddInOptions.GetFrameClass: TCustomFrameClass;

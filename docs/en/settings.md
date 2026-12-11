@@ -4,7 +4,7 @@
 
 [Overview](index.md) › Settings
 
-The options are under **Tools › Options › Third Party › dpcc**. This is a single page without subpages.
+The options are under **Tools › Options › Third Party › Code Completion - dpcc**. This is a single page without subpages.
 
 ## The page
 
@@ -508,7 +508,7 @@ reads and writes them there, version-neutrally via the base key of the running I
 ### Both places in the options dialog
 
 dpcc can be switched in two places under Tools › Options: in the IDE's “Code Insight Manager” field (Editor › Language,
-language Delphi, Code Insight tab) and with the operating mode on the dpcc page (Third Party › dpcc). While the dialog
+language Delphi, Code Insight tab) and with the operating mode on the dpcc page (Third Party › Code Completion - dpcc). While the dialog
 is open, the two reconcile with each other; the most recent change applies:
 
 | Change | The other place shows (Delphi 13) | Delphi 12 |
@@ -750,6 +750,6 @@ the result says “key missing (IDE default)”; this is not an error. The log l
 - Before uninstalling: Off mode, OK, restart Delphi. Otherwise `dpcc.CodeInsight` stays selected as the provider in
   Delphi 13, and in both versions dpcc's switches stay in place (in Delphi 12 for example “Auto invoke” and “Code
   parameters” off).
-- In addition, dpcc registers its own Code Insight manager and the key binding “dpcc Code Completion” for
+- In addition, dpcc registers its own Code Insight manager and the key binding “Code Completion - dpcc” for
   Ctrl+Space and Ctrl+Shift+Space (the manager in Delphi 12 too, but it is not selected there). It removes both again
   when it is unloaded.

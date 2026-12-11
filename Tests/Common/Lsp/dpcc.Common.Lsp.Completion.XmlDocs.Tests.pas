@@ -422,7 +422,7 @@ begin
   mAnswer := FServer.Answer('/// <summary>Adds.</summary>' + cB + '/// <|' + cB + cSum);
   try
     mFirst := XmlDocItems(mAnswer).Items[0] as TJSONObject;
-    Assert.AreEqual('dpcc', mFirst.GetValue<string>('detail', ''), 'Parameter abgleichen zuerst');
+    Assert.AreEqual('Code Completion - dpcc', mFirst.GetValue<string>('detail', ''), 'Parameter abgleichen zuerst');
     Assert.AreEqual('param name="ACustomer"', (XmlDocItems(mAnswer).Items[1] as TJSONObject).GetValue<string>('label',
       ''));
   finally

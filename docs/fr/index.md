@@ -25,7 +25,7 @@ parenthèses.
 | [Notes de version 0.1.0](../releases/v0.1.0_fr.md) | Ce que contient la première version, installation, versions prises en charge, limites connues |
 | [Installation](installation.md) | Prérequis, compilation, installation, PATH de l'IDE, mise à jour, désinstallation |
 | [Utilisation](usage.md) | Touches, la liste, ce qu'elle propose, survol, aide aux paramètres, espaces réservés, mode ensemble, favoris |
-| [Réglages](settings.md) | Chaque option de la page Tools › Options › Third Party › dpcc, stockage, ce que dpcc modifie dans l'IDE |
+| [Réglages](settings.md) | Chaque option de la page Tools › Options › Third Party › Code Completion - dpcc, stockage, ce que dpcc modifie dans l'IDE |
 | [Index et cache](index-cache.md) | Ce que contient l'index, où se trouve le cache, reconstruction, nettoyage |
 | [Dépannage](troubleshooting.md) | Le plugin ne se charge pas, la liste manque, infobulles en double, journaux |
 | [Serveur LSP](lsp-server.md) | dpcc.LspServer.exe : serveur de langage autonome sur stdio, mode Server, appel, stockage, ce qu’il fait |

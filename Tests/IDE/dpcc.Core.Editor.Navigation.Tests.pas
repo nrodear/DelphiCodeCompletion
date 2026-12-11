@@ -355,7 +355,7 @@ begin
   mText := TDpccGotoNotice.ForNoTarget(TDpccLanguage.German, NoTarget(TDpccNoTargetReason.NoSource, 'Vcl.Forms',
     False));
   Assert.AreEqual('Kein Sprungziel: Unit Vcl.Forms liegt nur als Package vor (kein Quelltext). Quellordner unter ' +
-    'Tools › Optionen › Drittanbieter › dpcc › Zusätzliche Quellordner eintragen.', mText);
+    'Tools › Optionen › Drittanbieter › Code Completion - dpcc › Zusätzliche Quellordner eintragen.', mText);
   mText := TDpccGotoNotice.ForNoTarget(TDpccLanguage.English, NoTarget(TDpccNoTargetReason.NoSource, 'Vcl.Forms',
     False));
   Assert.Contains(mText, 'Vcl.Forms');

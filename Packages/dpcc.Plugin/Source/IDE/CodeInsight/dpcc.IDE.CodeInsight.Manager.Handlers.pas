@@ -97,10 +97,10 @@ begin
   begin
     Exit;
   end;
-  mGroup := mMessages.GetGroup('dpcc');
+  mGroup := mMessages.GetGroup('Code Completion - dpcc');
   if mGroup = nil then
   begin
-    mGroup := mMessages.AddMessageGroup('dpcc');
+    mGroup := mMessages.AddMessageGroup('Code Completion - dpcc');
   end;
   mMessages.AddTitleMessage(AText, mGroup);
 end;

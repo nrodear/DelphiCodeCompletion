@@ -42,7 +42,7 @@
         <GenDll>true</GenDll>
         <RuntimeOnlyPackage>true</RuntimeOnlyPackage>
         <DllSuffix>$(Auto)</DllSuffix>
-        <DCC_Description>dpcc IDE (Logik und VCL-Oberfläche des Plugins, ohne ToolsAPI)</DCC_Description>
+        <DCC_Description>Code Completion - dpcc IDE (Logik und VCL-Oberfläche des Plugins, ohne ToolsAPI)</DCC_Description>
         <DCC_Namespace>System;Winapi;System.Win;Vcl;$(DCC_Namespace)</DCC_Namespace>
         <DCC_OutputNeverBuildDcps>true</DCC_OutputNeverBuildDcps>
         <DCC_UnitSearchPath>..\..\Output\$(Platform)\$(Config)\Dcp;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>

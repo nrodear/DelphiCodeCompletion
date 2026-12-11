@@ -46,7 +46,7 @@ dpcc gibt die Taste an die IDE weiter, wenn es die Datei nicht bedient:
 | Ursache | Abhilfe |
 |---|---|
 | Die Datei endet nicht auf `.pas`, `.dpr`, `.dpk` oder `.inc`. | Erwartet. |
-| Die Betriebsart ist Aus. | Erwartet. Für die Liste von dpcc unter **Tools › Optionen › Drittanbieter › dpcc** die Betriebsart „Plugin“ oder „Server“ wählen (in Delphi 13 mit OK sofort, wenn das Feld „Code Insight-Manager“ der IDE im selben Dialog mitgegangen ist, sonst nach dem Neustart von Delphi, siehe [Einstellungen](settings.md#beide-stellen-im-optionsdialog); in Delphi 12 nach dem Neustart von Delphi 12, siehe [Einstellungen](settings.md#umschalten)). |
+| Die Betriebsart ist Aus. | Erwartet. Für die Liste von dpcc unter **Tools › Optionen › Drittanbieter › Code Completion - dpcc** die Betriebsart „Plugin“ oder „Server“ wählen (in Delphi 13 mit OK sofort, wenn das Feld „Code Insight-Manager“ der IDE im selben Dialog mitgegangen ist, sonst nach dem Neustart von Delphi, siehe [Einstellungen](settings.md#beide-stellen-im-optionsdialog); in Delphi 12 nach dem Neustart von Delphi 12, siehe [Einstellungen](settings.md#umschalten)). |
 | Die Sicherung hat die Vervollständigung abgeschaltet. | Das Meldungsfenster nennt das (siehe unten). Die IDE neu starten. |
 | Die Liste von dpcc blieb leer, und Strg+Leertaste kam ein zweites Mal an derselben Stelle. | Erwartet, siehe [Bedienung](usage.md#liste-der-ide-wenn-dpcc-nichts-findet). Nach einer Eingabe oder an einer anderen Stelle fragt Strg+Leertaste wieder dpcc. |
 
@@ -88,7 +88,7 @@ daneben noch seine eigene Liste, weil die IDE den Wert erst beim Start liest. Is
 In den Betriebsarten Plugin und Server zeigt dpcc dieselben Fenster. Welcher Sprachserver dahinter antwortet, sagen
 drei Stellen:
 
-- **Der Satz auf der Seite dpcc** (Tools › Optionen › Drittanbieter › dpcc, unter der Betriebsart; „Jetzt prüfen“
+- **Der Satz auf der Seite dpcc** (Tools › Optionen › Drittanbieter › Code Completion - dpcc, unter der Betriebsart; „Jetzt prüfen“
   misst neu) **und im Reiter dpcc des Meldungsfensters** (Ansicht › Tool-Fenster › Meldungen). Er ist gemessen und
   nennt, was gewählt ist, wer antwortet und, wenn das abweicht, ab wann die Wahl gilt:
   - „Server gewählt; es antwortet dpcc.LspServer.exe (PID 1234, gestartet von dpcc).“
@@ -174,7 +174,7 @@ auf.
 
 Abhilfe: Die Meldung schließen und den Dialog mit Abbrechen verlassen; die Wahl ist trotzdem gespeichert und gilt nach
 dem Neustart von Delphi. Besser vorher ein Projekt öffnen oder die Betriebsart über die Seite dpcc wechseln
-(Tools › Optionen › Drittanbieter › dpcc); dort stellt dpcc den Anbieter selbst um (in Delphi 12 immer über die
+(Tools › Optionen › Drittanbieter › Code Completion - dpcc); dort stellt dpcc den Anbieter selbst um (in Delphi 12 immer über die
 Registry, wirksam nach dem Neustart; das Feld der IDE setzt es dort nicht).
 
 ## „Server“ ist grau
@@ -428,7 +428,7 @@ die übrigen Aufrufe der IDE an den Code-Insight-Manager.
 
 Einschalten:
 
-1. **Tools › Optionen › Drittanbieter › dpcc**, Abschnitt **IDE**: „Ablauf protokollieren (Log)“ anhaken und mit OK
+1. **Tools › Optionen › Drittanbieter › Code Completion - dpcc**, Abschnitt **IDE**: „Ablauf protokollieren (Log)“ anhaken und mit OK
    bestätigen. Das wirkt sofort, ohne Neustart. Das Meldungsfenster (Gruppe dpcc) nennt die Datei („dpcc: Der Ablauf
    wird protokolliert in …“), der Hint am Schalter ebenso.
 2. Oder wie bisher von Hand: unter `HKCU\Software\dpcc\IdePlugin` den DWORD-Wert `Diagnose` = 1 anlegen und die IDE

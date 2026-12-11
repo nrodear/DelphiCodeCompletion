@@ -51,7 +51,7 @@ dpcc transmet la touche à l'IDE lorsqu'il ne traite pas le fichier :
 | Cause | Solution |
 |---|---|
 | Le fichier ne se termine pas par `.pas`, `.dpr`, `.dpk` ou `.inc`. | Comportement attendu. |
-| Le mode est Off. | Attendu. Pour la liste de dpcc, choisir le mode « Plugin » ou « Server » sous **Tools › Options › Third Party › dpcc** (dans Delphi 13 avec OK immédiatement si le champ « Code Insight Manager » de l'IDE a suivi dans la même boîte de dialogue, sinon après le redémarrage de Delphi, voir [Réglages](settings.md#les-deux-emplacements-dans-la-boîte-de-dialogue-des-options) ; dans Delphi 12 après le redémarrage de Delphi 12, voir [Réglages](settings.md#basculer)). |
+| Le mode est Off. | Attendu. Pour la liste de dpcc, choisir le mode « Plugin » ou « Server » sous **Tools › Options › Third Party › Code Completion - dpcc** (dans Delphi 13 avec OK immédiatement si le champ « Code Insight Manager » de l'IDE a suivi dans la même boîte de dialogue, sinon après le redémarrage de Delphi, voir [Réglages](settings.md#les-deux-emplacements-dans-la-boîte-de-dialogue-des-options) ; dans Delphi 12 après le redémarrage de Delphi 12, voir [Réglages](settings.md#basculer)). |
 | Le fusible de sécurité a désactivé la complétion. | La fenêtre Messages le signale (voir plus bas). Redémarrer l'IDE. |
 | La liste de dpcc est restée vide, et Ctrl+Espace a été pressé une seconde fois au même endroit. | Comportement attendu, voir [Utilisation](usage.md#liste-de-lide-quand-dpcc-ne-trouve-rien). Après une saisie ou à un autre endroit, Ctrl+Espace interroge de nouveau dpcc. |
 
@@ -95,7 +95,7 @@ est déjà ouverte, dpcc n'en ouvre pas de seconde.
 Dans les modes Plugin et Server, dpcc affiche les mêmes fenêtres. Quel serveur de langage répond derrière, trois
 endroits le disent :
 
-- **La phrase sur la page dpcc** (Tools › Options › Third Party › dpcc, sous le mode ; « Check now » mesure de
+- **La phrase sur la page dpcc** (Tools › Options › Third Party › Code Completion - dpcc, sous le mode ; « Check now » mesure de
   nouveau) **et dans l'onglet dpcc de la fenêtre Messages** (View › Tool Windows › Messages). Elle est mesurée et
   nomme ce qui est choisi, qui répond et, si cela diffère, à partir de quand le choix s'applique :
   - « Server selected; dpcc.LspServer.exe (PID 1234, started by dpcc) answers. » (Server choisi ; c'est
@@ -188,7 +188,7 @@ dans Delphi 13, elle ne se produit pas.
 
 Remède : fermer le message et quitter le dialogue avec Annuler ; le choix est tout de même enregistré et s'applique
 après le redémarrage de Delphi. Mieux vaut ouvrir d'abord un projet ou changer de mode de fonctionnement sur la page
-dpcc (Tools › Options › Third Party › dpcc) ; dpcc y change lui-même le fournisseur (dans Delphi 12 toujours via
+dpcc (Tools › Options › Third Party › Code Completion - dpcc) ; dpcc y change lui-même le fournisseur (dans Delphi 12 toujours via
 le registre, effectif après le redémarrage ; il n'y règle pas le champ de l'IDE).
 
 ## « Server » est grisé
@@ -456,7 +456,7 @@ ligne d'une chaîne dit où et pourquoi elle s'arrête. Comme avant, le journal 
 
 Pour l'activer :
 
-1. **Tools › Options › Third Party › dpcc**, section **IDE** : cocher « Log the flow (log file) »
+1. **Tools › Options › Third Party › Code Completion - dpcc**, section **IDE** : cocher « Log the flow (log file) »
    (journaliser le déroulement) et confirmer avec OK. L'effet est immédiat, sans redémarrage. La fenêtre Messages
    (groupe dpcc) nomme le fichier (« dpcc: The flow is logged to … »), l'infobulle de la case aussi.
 2. Ou à la main comme avant : sous `HKCU\Software\dpcc\IdePlugin`, créer la valeur DWORD `Diagnose` = 1 et

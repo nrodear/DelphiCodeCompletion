@@ -124,7 +124,7 @@ mode :
 
 1. Mettre l’EXE à disposition : la placer depuis le ZIP à l’un des [emplacements](#où-dpcc-cherche-lexe) ou la
    compiler soi-même (voir [Installation](installation.md#serveur-lsp)).
-2. **Tools › Options › Third Party › dpcc**, choisir le mode « Server – dpcc.LspServer.exe as a separate process
+2. **Tools › Options › Third Party › Code Completion - dpcc**, choisir le mode « Server – dpcc.LspServer.exe as a separate process
    (default) » (Server – dpcc.LspServer.exe comme processus séparé, par défaut) et fermer avec **OK**.
 3. Delphi 13 : si le changement vient de Plugin, il prend effet immédiatement avec OK ; dpcc arrête le serveur de
    langage intégré et lance `dpcc.LspServer.exe`. S’il vient de Off, dpcc devient le fournisseur Code Insight : avec

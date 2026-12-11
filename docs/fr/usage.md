@@ -28,7 +28,7 @@ qu'une de ses fenêtres est ouverte et a besoin de la touche.
 Delphi 12 et 13 ne transmettent les déclencheurs automatiques (saisie de « . », « ( », « , ») qu'au fournisseur Code
 Insight choisi pour Delphi dans les options de l'IDE. La valeur par défaut de l'IDE est DelphiLSP. dpcc fonctionne
 dans l'un de trois modes de fonctionnement, choisi pour chaque version de
-Delphi sous **Tools › Options › Third Party › dpcc** (détails sous [Réglages](settings.md#mode-de-fonctionnement) et
+Delphi sous **Tools › Options › Third Party › Code Completion - dpcc** (détails sous [Réglages](settings.md#mode-de-fonctionnement) et
 [Ce que dpcc modifie dans l'IDE](settings.md#ce-que-dpcc-modifie-dans-lide)) :
 
 - **Plugin** (par défaut seulement si `dpcc.LspServer.exe` manque) : la liste après « . », l'aide aux paramètres

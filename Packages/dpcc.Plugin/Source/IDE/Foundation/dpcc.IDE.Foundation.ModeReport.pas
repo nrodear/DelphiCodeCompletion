@@ -125,7 +125,7 @@ uses
   dpcc.IDE.CodeInsight.Manager.Paths;
 
 const
-  cMessageGroup = 'dpcc';
+  cMessageGroup = 'Code Completion - dpcc';
   cIdeLspExe = 'DelphiLSP.exe';
 
 type

@@ -19,7 +19,7 @@ your own build under Delphi 12 there is a separate project group without tests, 
 | [Release notes 0.1.0](../releases/v0.1.0.md) | What the first release contains, installation, supported versions, known limits |
 | [Installation](installation.md) | Requirements, building, installing, the IDE PATH, updating, uninstalling |
 | [Usage](usage.md) | Keys, the list, what it offers, hover, parameter hint, placeholders, set mode, favorites |
-| [Settings](settings.md) | Every option on the Tools › Options › Third Party › dpcc page, storage, what dpcc changes in the IDE |
+| [Settings](settings.md) | Every option on the Tools › Options › Third Party › Code Completion - dpcc page, storage, what dpcc changes in the IDE |
 | [Index and cache](index-cache.md) | What the index contains, where the cache is, rebuilding, cleanup |
 | [Troubleshooting](troubleshooting.md) | Plugin does not load, list missing, duplicate tooltips, logs |
 | [LSP server](lsp-server.md) | dpcc.LspServer.exe: standalone language server over stdio, Server mode, command line, storage, what it does |

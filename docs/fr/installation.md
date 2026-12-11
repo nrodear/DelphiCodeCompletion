@@ -192,7 +192,7 @@ travaille quand même.
   [Serveur LSP](lsp-server.md#ce-qui-a-changé)).
 - Un mode enregistré (y compris l'ancien interrupteur principal) continue de s'appliquer ; une mise à jour ne le
   change pas.
-- Un autre mode se choisit sous **Tools › Options › Third Party › dpcc** : « Off » (Delphi sans dpcc), « Plugin »
+- Un autre mode se choisit sous **Tools › Options › Third Party › Code Completion - dpcc** : « Off » (Delphi sans dpcc), « Plugin »
   (propre liste, infobulle et aide aux paramètres de dpcc ; dans Delphi 13, dpcc est pour cela le fournisseur Code
   Insight, dans Delphi 12 il travaille à côté de DelphiLSP) ou « Server » (les mêmes fenêtres que Plugin, le serveur
   de langage tourne comme processus séparé, `dpcc.LspServer.exe`). Voir
@@ -218,7 +218,7 @@ des versions antérieures ont laissé dans le dossier des BPL, le plugin ne le c
 
 ## Désinstallation
 
-1. Pour que dpcc rende le fournisseur et les réglages de l'IDE : sous **Tools › Options › Third Party › dpcc**,
+1. Pour que dpcc rende le fournisseur et les réglages de l'IDE : sous **Tools › Options › Third Party › Code Completion - dpcc**,
    choisir le mode « Off », fermer avec **OK** et redémarrer Delphi une fois. dpcc rétablit alors le fournisseur
    (par défaut DelphiLSP ; dans Delphi 12, c'est déjà le cas) et annule ses réglages. Cela vaut pour chaque version de
    Delphi.

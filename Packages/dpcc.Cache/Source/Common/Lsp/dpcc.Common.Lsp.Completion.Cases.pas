@@ -306,7 +306,7 @@ begin
   end;
   AItem.Name := mAction.Title;
   AItem.Kind := cKindSnippet;
-  AItem.Detail := 'dpcc';
+  AItem.Detail := 'Code Completion - dpcc';
   AItem.Fits := True;
   AItem.Pinned := True;
   AItem.Action := 'docParams';

@@ -282,7 +282,7 @@ Liegt die Herkunft eines Caches auf einem Laufwerk, das gerade fehlt (USB, Netz)
 
 ## Index neu aufbauen
 
-**Tools › Optionen › Drittanbieter › dpcc › Index neu aufbauen**:
+**Tools › Optionen › Drittanbieter › Code Completion - dpcc › Index neu aufbauen**:
 
 1. dpcc fragt nach: „Alle Index-Caches löschen und den Index neu aufbauen? Der erste Aufbau kann einige Minuten
    dauern.“

@@ -20,7 +20,7 @@ den eigenen Bau unter Delphi 12 gibt es eine eigene Projektgruppe ohne Tests, si
 | [Versionshinweise 0.1.0](../releases/v0.1.0_de.md) | Was das erste Release enthält, Installation, unterstützte Versionen, bekannte Grenzen |
 | [Installation](installation.md) | Voraussetzungen, Bauen, Installieren, PATH der IDE, Aktualisieren, Deinstallieren |
 | [Bedienung](usage.md) | Tasten, die Liste, was sie anbietet, Hover, Parameterhilfe, Platzhalter, Mengenmodus, Favoriten |
-| [Einstellungen](settings.md) | Jede Option der Seite Tools › Optionen › Drittanbieter › dpcc, Ablage, was dpcc an der IDE umstellt |
+| [Einstellungen](settings.md) | Jede Option der Seite Tools › Optionen › Drittanbieter › Code Completion - dpcc, Ablage, was dpcc an der IDE umstellt |
 | [Index und Cache](index-cache.md) | Was im Index steht, wo der Cache liegt, Neuaufbau, Aufräumen |
 | [Fehlersuche](troubleshooting.md) | Plugin lädt nicht, Liste fehlt, doppelte Tooltips, Protokolle |
 | [LSP-Server](lsp-server.md) | dpcc.LspServer.exe: eigenständiger Language Server über stdio, Betriebsart Server, Aufruf, Ablage, was er kann |

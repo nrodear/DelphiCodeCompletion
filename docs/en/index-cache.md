@@ -281,7 +281,7 @@ If the origin of a cache is on a drive that is currently missing (USB, network),
 
 ## Rebuilding the index
 
-**Tools › Options › Third Party › dpcc › Rebuild index**:
+**Tools › Options › Third Party › Code Completion - dpcc › Rebuild index**:
 
 1. dpcc asks: “Delete all index caches and rebuild the index? The first build can take a few minutes.”
 2. It stops a running session, deletes all index caches that are not locked, and restarts the session. This runs

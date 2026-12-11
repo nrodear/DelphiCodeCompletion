@@ -49,7 +49,7 @@ dpcc passes the key on to the IDE if it does not serve the file:
 | Cause | Fix |
 |---|---|
 | The file does not end in `.pas`, `.dpr`, `.dpk` or `.inc`. | Expected. |
-| The mode is Off. | Expected. For the dpcc list, select the mode “Plugin” or “Server” under **Tools › Options › Third Party › dpcc** (on OK in Delphi 13 if the IDE's “Code Insight Manager” field followed in the same dialog, otherwise after restarting Delphi, see [Settings](settings.md#both-places-in-the-options-dialog); in Delphi 12 after restarting Delphi 12, see [Settings](settings.md#switching)). |
+| The mode is Off. | Expected. For the dpcc list, select the mode “Plugin” or “Server” under **Tools › Options › Third Party › Code Completion - dpcc** (on OK in Delphi 13 if the IDE's “Code Insight Manager” field followed in the same dialog, otherwise after restarting Delphi, see [Settings](settings.md#both-places-in-the-options-dialog); in Delphi 12 after restarting Delphi 12, see [Settings](settings.md#switching)). |
 | The safety fuse has switched off completion. | The Messages window reports this (see below). Restart the IDE. |
 | The dpcc list stayed empty, and Ctrl+Space was pressed a second time at the same position. | Expected, see [Usage](usage.md#ide-list-when-dpcc-finds-nothing). After typing or at another position, Ctrl+Space asks dpcc again. |
 
@@ -90,7 +90,7 @@ a second one.
 In the Plugin and Server modes dpcc shows the same windows. Which language server answers behind them is said in
 three places:
 
-- **The sentence on the dpcc page** (Tools › Options › Third Party › dpcc, below the mode; “Check now” measures
+- **The sentence on the dpcc page** (Tools › Options › Third Party › Code Completion - dpcc, below the mode; “Check now” measures
   again) **and on the dpcc tab of the Messages window** (View › Tool Windows › Messages). It is measured and names
   what is selected, who answers and, if that differs, from when the choice applies:
   - “Server selected; dpcc.LspServer.exe (PID 1234, started by dpcc) answers.”
@@ -174,7 +174,7 @@ stack). With a project open and in Delphi 13 it does not occur.
 
 Remedy: close the message and leave the dialog with Cancel; the choice is saved anyway and takes effect after
 restarting Delphi. Better open a project first or switch the operating mode on the dpcc page (Tools › Options ›
-Third Party › dpcc); there dpcc changes the provider itself (in Delphi 12 always via the registry, effective after
+Third Party › Code Completion - dpcc); there dpcc changes the provider itself (in Delphi 12 always via the registry, effective after
 the restart; it does not set the IDE's field there).
 
 ## “Server” is greyed out
@@ -429,7 +429,7 @@ calls to the Code Insight manager.
 
 To switch it on:
 
-1. **Tools › Options › Third Party › dpcc**, section **IDE**: check “Log the flow (log file)” and confirm with OK.
+1. **Tools › Options › Third Party › Code Completion - dpcc**, section **IDE**: check “Log the flow (log file)” and confirm with OK.
    This takes effect immediately, without a restart. The Messages window (group dpcc) names the file (“dpcc: The flow
    is logged to …”), so does the hint on the check box.
 2. Or by hand as before: create the DWORD value `Diagnose` = 1 under `HKCU\Software\dpcc\IdePlugin` and restart the

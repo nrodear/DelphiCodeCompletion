@@ -12,7 +12,7 @@ Deutsch | [English](../en/usage.md) | [Français](../fr/usage.md)
 | Strg+Umschalt+Leertaste | Parameterhilfe von dpcc öffnen |
 | Alt+Eingabe | Anweisung vervollständigen (siehe [unten](#anweisung-vervollständigen)) |
 
-dpcc belegt diese Tasten mit einer eigenen Tastenbindung („dpcc Code Completion“). Die ersten zwei nimmt es nur, wenn
+dpcc belegt diese Tasten mit einer eigenen Tastenbindung („Code Completion - dpcc“). Die ersten zwei nimmt es nur, wenn
 es die Datei bedient: Endung `.pas`, `.dpr`, `.dpk` oder `.inc`, Betriebsart Plugin oder Server und die Funktion nicht
 von der Sicherung abgeschaltet (siehe [Fehlersuche](troubleshooting.md)). Sonst gehen die Tasten an die IDE. Ebenso
 geht ein zweites Strg+Leertaste an die IDE, wenn die Liste von dpcc an derselben Stelle leer blieb, und jedes
@@ -27,7 +27,7 @@ offen ist und die Taste braucht.
 
 Delphi 12 und 13 leiten automatische Auslöser (Tippen von „.“, „(“, „,“) nur an den Code-Insight-Anbieter weiter,
 der in den Optionen der IDE für Delphi gewählt ist. Die Vorgabe der IDE ist DelphiLSP. dpcc arbeitet in einer von
-drei Betriebsarten, je Delphi-Version gewählt unter **Tools › Optionen › Drittanbieter › dpcc** (Einzelheiten unter
+drei Betriebsarten, je Delphi-Version gewählt unter **Tools › Optionen › Drittanbieter › Code Completion - dpcc** (Einzelheiten unter
 [Einstellungen](settings.md#betriebsart) und
 [Was dpcc an der IDE umstellt](settings.md#was-dpcc-an-der-ide-umstellt)):
 

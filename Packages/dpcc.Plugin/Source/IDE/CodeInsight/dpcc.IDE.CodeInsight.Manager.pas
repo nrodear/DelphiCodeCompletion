@@ -354,6 +354,8 @@ const
   // Unterscheidet sich vom gleichnamigen benutzerdefinierten LSP-Eintrag.
   cManagerName = 'dpcc';
   cManagerId = 'dpcc.CodeInsight';
+  // Anzeige in den Code-Insight-Optionen der IDE; GetName bleibt cManagerName.
+  cManagerDisplayName = 'Code Completion - dpcc';
   cDefinitionMethod = 'textDocument/definition';
 
 const
@@ -2144,10 +2146,10 @@ begin
   begin
     Exit;
   end;
-  mGroup := mMessages.GetGroup('dpcc');
+  mGroup := mMessages.GetGroup('Code Completion - dpcc');
   if mGroup = nil then
   begin
-    mGroup := mMessages.AddMessageGroup('dpcc');
+    mGroup := mMessages.AddMessageGroup('Code Completion - dpcc');
   end;
   mMessages.AddTitleMessage(AText, mGroup);
 end;
@@ -2212,7 +2214,7 @@ end;
 
 function TDpccCodeInsightManager.GetDisplayName: string;
 begin
-  Result := cManagerName;
+  Result := cManagerDisplayName;
 end;
 
 function TDpccCodeInsightManager.GetOptionSetName: string;
@@ -2338,7 +2340,7 @@ end;
 
 function TDpccCodeInsightManager.GetCodeInsightUIName: string;
 begin
-  Result := cManagerName;
+  Result := cManagerDisplayName;
 end;
 
 /// <summary>Wahl im Dialog weiterreichen; während des Abbaus nicht mehr (die IDE meldet beim Abmelden des Managers

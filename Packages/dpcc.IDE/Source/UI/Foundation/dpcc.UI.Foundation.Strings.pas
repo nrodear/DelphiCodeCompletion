@@ -27,9 +27,9 @@ uses
 
 const
   cTexts: array[TDpccLanguage, TDpccFoundationTextId] of string = (
-    ('dpcc %s',
+    ('Code Completion - dpcc %s',
      'Delphi Pascal Code Completion: Vervollständigung, Parameterhilfe und Hover für Delphi.'),
-    ('dpcc %s',
+    ('Code Completion - dpcc %s',
      'Delphi Pascal Code Completion: completion, parameter hints and hover for Delphi.'));
 
 { TDpccFoundationStrings }

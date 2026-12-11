@@ -119,7 +119,7 @@ uses
   dpcc.IDE.Hover.HelpInsightHide;
 
 const
-  cMessageGroup = 'dpcc';
+  cMessageGroup = 'Code Completion - dpcc';
 
 var
   // Unregister lief schon: beim Zerstören des Hauptfensters, die finalization kommt danach oder gar nicht.
@@ -501,7 +501,7 @@ end;
 
 function TDpccCompletionKeys.GetDisplayName: string;
 begin
-  Result := 'dpcc Code Completion';
+  Result := 'Code Completion - dpcc';
 end;
 
 function TDpccCompletionKeys.GetName: string;

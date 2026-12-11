@@ -188,7 +188,7 @@ works nevertheless.
 - If the former Server mode was stored (redirection of the start of `DelphiLSP.exe`), dpcc carries the IDE options
   over once at the first start to the state of the Plugin mode (see [LSP server](lsp-server.md#what-has-changed)).
 - A stored mode (also the former master switch) still applies; an update does not change it.
-- Another mode is selected under **Tools › Options › Third Party › dpcc**: “Off” (Delphi without dpcc), “Plugin”
+- Another mode is selected under **Tools › Options › Third Party › Code Completion - dpcc**: “Off” (Delphi without dpcc), “Plugin”
   (dpcc's own list, tooltip and parameter hint; in Delphi 13 dpcc is the Code Insight provider for this, in Delphi 12
   it works beside DelphiLSP) or “Server” (the same windows as Plugin, the language server runs as a separate
   process, `dpcc.LspServer.exe`). See [Settings](settings.md#operating-mode) and
@@ -213,7 +213,7 @@ no longer loaded by the plugin and can be deleted:
 
 ## Uninstalling
 
-1. So that dpcc hands the provider and the IDE switches back: under **Tools › Options › Third Party › dpcc**, select
+1. So that dpcc hands the provider and the IDE switches back: under **Tools › Options › Third Party › Code Completion - dpcc**, select
    the mode “Off”, close with **OK** and restart Delphi once. dpcc then switches the provider back (default
    DelphiLSP; in Delphi 12 it already is) and reverts its switches. This applies per Delphi version.
 2. Open **Component › Install Packages…**, select “dpcc - Delphi Pascal Code Completion” and click **Remove**.

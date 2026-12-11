@@ -181,7 +181,7 @@ type
 
 const
   /// <summary>Reiter des Meldungsfensters für die Hinweise.</summary>
-  cMessageGroup = 'dpcc';
+  cMessageGroup = 'Code Completion - dpcc';
 
 var
   // Zuletzt gewollter Anlass dieser Sitzung (für AtExit); Applied = es wurde schon einmal geplant. Jeder Plan, der

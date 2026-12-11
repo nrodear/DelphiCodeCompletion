@@ -38,7 +38,7 @@ Documentation détaillée : [docs/fr/index.md](docs/fr/index.md).
 Tous les détails : [Utilisation](docs/fr/usage.md). Ce que contient la première version et où sont ses limites :
 [Notes de version 0.1.0](docs/releases/v0.1.0_fr.md).
 
-dpcc fonctionne, pour chaque version de Delphi, dans l'un de trois modes (**Tools › Options › Third Party › dpcc**).
+dpcc fonctionne, pour chaque version de Delphi, dans l'un de trois modes (**Tools › Options › Third Party › Code Completion - dpcc**).
 Dans le mode Plugin, la liste après « . » et l'aide aux paramètres à « ( » et « , » viennent aussi de dpcc ; son
 serveur de langage tourne dans l'IDE. Le mode Server (par défaut après l'installation ; sans `dpcc.LspServer.exe`,
 Plugin s'applique) affiche les mêmes fenêtres, mais le serveur de langage tourne comme processus séparé,
@@ -102,7 +102,7 @@ powershell -NoProfile -File Tools\IdePath.ps1 -Action Remove  # retirer l'entré
 L'entrée prend effet au prochain démarrage de l'IDE. Toutes les étapes, la vérification et la désinstallation :
 [Installation](docs/fr/installation.md).
 
-Les options se trouvent sous **Tools › Options › Third Party › dpcc** : [Réglages](docs/fr/settings.md).
+Les options se trouvent sous **Tools › Options › Third Party › Code Completion - dpcc** : [Réglages](docs/fr/settings.md).
 En cas de problème : [Dépannage](docs/fr/troubleshooting.md).
 
 ## Tests
