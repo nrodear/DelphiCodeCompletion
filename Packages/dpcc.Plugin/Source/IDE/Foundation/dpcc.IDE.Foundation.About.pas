@@ -1,8 +1,11 @@
 ﻿unit dpcc.IDE.Foundation.About;
 
 // Eintrag von dpcc im Startbildschirm (IOTASplashScreenServices) und im Info-Dialog (IOTAAboutBoxServices) der IDE:
-// nur Text (Name, Version, Beschreibung), ohne Bild. Beide Dienste erwarten ein HBITMAP; dpcc übergibt 0.
-// Seit S5 hat dpcc keine Bilder mehr (kein Symbol, keine Bildliste, kein Fenstersymbol).
+// Name, Version, Beschreibung und das Logo aus branding\dpcc.png. Das Logo liegt als Bitmap in sechs Größen in
+// Resources\dpcc.Plugin.Logo.res (24 und 32 nur der Delfin, ab 48 das ganze Bild); über die Überladungen mit
+// TGraphicArray (seit Delphi 11) wählt die IDE die Größe passend zur Bildschirmauflösung. Das Pixel unten links hat
+// eine sonst nicht benutzte Farbe, falls die IDE es wie beim HBITMAP als Transparenzfarbe nimmt. Die Bitmaps leben
+// bis Unregister, weil nicht dokumentiert ist, ob die IDE sie kopiert. Fehlt das Logo, kommt der Eintrag ohne Bild.
 
 interface
 
@@ -17,9 +20,12 @@ type
 
 implementation
 
+{$R '..\..\..\Resources\dpcc.Plugin.Logo.res'}
+
 uses
   Winapi.Windows,
   System.SysUtils,
+  Vcl.Graphics,
   ToolsAPI,
   dpcc.Core.Product.Version,
   dpcc.Core.Diagnostics.Guard,
@@ -27,10 +33,50 @@ uses
 
 const
   cNoBitmap = HBITMAP(0);
+  cLogoSizes: array[0..5] of Integer = (24, 32, 48, 64, 96, 128);
 
 var
   AboutIndex: Integer = -1;
   SplashDone: Boolean;
+  Logo: TGraphicArray;
+
+procedure FreeLogo;
+var
+  mGraphic: TGraphic;
+begin
+  for mGraphic in Logo do
+  begin
+    mGraphic.Free;
+  end;
+  Logo := nil;
+end;
+
+/// <summary>Das Logo in allen Größen, einmal geladen; leer, wenn eine Größe fehlt.</summary>
+function LogoImages: TGraphicArray;
+var
+  mSize: Integer;
+  mBitmap: TBitmap;
+begin
+  if Logo = nil then
+  begin
+    try
+      for mSize in cLogoSizes do
+      begin
+        mBitmap := TBitmap.Create;
+        Logo := Logo + [mBitmap];
+        mBitmap.LoadFromResourceName(HInstance, Format('DPCC_LOGO_%d', [mSize]));
+        mBitmap.Transparent := False;
+      end;
+    except
+      on E: Exception do
+      begin
+        FreeLogo;
+        TDpccGuard.Report(TDpccFeature.Status, E);
+      end;
+    end;
+  end;
+  Result := Logo;
+end;
 
 function Title: string;
 begin
@@ -44,7 +90,14 @@ begin
     Exit;
   end;
   SplashDone := True;
-  SplashScreenServices.AddPluginBitmap(Title, cNoBitmap);
+  if LogoImages <> nil then
+  begin
+    SplashScreenServices.AddPluginBitmap(Title, LogoImages);
+  end
+  else
+  begin
+    SplashScreenServices.AddPluginBitmap(Title, cNoBitmap);
+  end;
 end;
 
 procedure AddAbout;
@@ -55,8 +108,16 @@ begin
   begin
     Exit;
   end;
-  AboutIndex := mServices.AddPluginInfo(Title, TDpccFoundationStrings.Text(TDpccFoundationTextId.SymbolDescription),
-    cNoBitmap);
+  if LogoImages <> nil then
+  begin
+    AboutIndex := mServices.AddPluginInfo(Title,
+      TDpccFoundationStrings.Text(TDpccFoundationTextId.SymbolDescription), LogoImages);
+  end
+  else
+  begin
+    AboutIndex := mServices.AddPluginInfo(Title,
+      TDpccFoundationStrings.Text(TDpccFoundationTextId.SymbolDescription), cNoBitmap);
+  end;
 end;
 
 { TDpccIdeAbout }
@@ -86,6 +147,7 @@ begin
     mAbout.RemovePluginInfo(AboutIndex);
   end;
   AboutIndex := -1;
+  FreeLogo;
 end;
 
 end.

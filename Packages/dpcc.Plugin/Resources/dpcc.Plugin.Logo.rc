@@ -1,0 +1,8 @@
+// Logo von dpcc fuer Startbild und Info-Dialog der IDE (TGraphicArray, je Groesse ein Bitmap).
+// Erzeugt aus branding\dpcc.png; neu uebersetzen mit: brcc32 dpcc.Plugin.Logo.rc
+DPCC_LOGO_24 BITMAP "dpcc_logo_24.bmp"
+DPCC_LOGO_32 BITMAP "dpcc_logo_32.bmp"
+DPCC_LOGO_48 BITMAP "dpcc_logo_48.bmp"
+DPCC_LOGO_64 BITMAP "dpcc_logo_64.bmp"
+DPCC_LOGO_96 BITMAP "dpcc_logo_96.bmp"
+DPCC_LOGO_128 BITMAP "dpcc_logo_128.bmp"
