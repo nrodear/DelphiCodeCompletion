@@ -148,6 +148,9 @@
         <DCCReference Include="Source\Common\Index\dpcc.Common.Index.Extractor.Tokens.pas"/>
         <DCCReference Include="Source\Common\Index\dpcc.Common.Index.Extractor.TypeText.pas"/>
         <DCCReference Include="Source\Common\Index\dpcc.Common.Index.SymbolIndex.pas"/>
+        <DCCReference Include="Source\Common\Index\dpcc.Common.Index.SymbolIndex.Entries.pas"/>
+        <DCCReference Include="Source\Common\Index\dpcc.Common.Index.SymbolIndex.RefTables.pas"/>
+        <DCCReference Include="Source\Common\Index\dpcc.Common.Index.SymbolIndex.Store.pas"/>
         <DCCReference Include="Source\Common\Index\dpcc.Common.Index.NameIndex.pas"/>
         <DCCReference Include="Source\Common\Index\dpcc.Common.Index.NameFacts.pas"/>
         <DCCReference Include="Source\Common\Index\dpcc.Common.Index.LibraryUnits.pas"/>
@@ -192,6 +195,10 @@
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.CompletionSameNames.pas"/>
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.CompletionRequest.pas"/>
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.CompletionCollector.pas"/>
+        <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.CompletionCollector.Ranking.pas"/>
+        <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.CompletionCollector.ExpectedType.pas"/>
+        <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.CompletionCollector.Ancestry.pas"/>
+        <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.CompletionCollector.OtherUnits.pas"/>
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.CompletionJson.pas"/>
         <DCCReference Include="Source\Common\Lsp\Internals\dpcc.Common.Lsp.Internals.CompletionSource.pas"/>
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.SignatureHelp.pas"/>

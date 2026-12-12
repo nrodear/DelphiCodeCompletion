@@ -144,6 +144,9 @@
         <DCCReference Include="Source\Core\Settings\dpcc.Core.Settings.FieldNameRoutines.pas"/>
         <DCCReference Include="Source\Core\Settings\dpcc.Core.Settings.CompletionView.pas"/>
         <DCCReference Include="Source\Core\Settings\dpcc.Core.Settings.IdeCheck.pas"/>
+        <DCCReference Include="Source\Core\Settings\dpcc.Core.Settings.IdeCheck.Texts.pas"/>
+        <DCCReference Include="Source\Core\Settings\dpcc.Core.Settings.IdeCheck.Types.pas"/>
+        <DCCReference Include="Source\Core\Settings\dpcc.Core.Settings.IdeCheck.Context.pas"/>
         <DCCReference Include="Source\Core\Settings\dpcc.Core.Settings.MasterSwitch.pas"/>
         <DCCReference Include="Source\Core\Settings\dpcc.Core.Settings.OperatingMode.pas"/>
         <DCCReference Include="Source\Core\Settings\dpcc.Core.Settings.ModeState.pas"/>

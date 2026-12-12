@@ -23,6 +23,10 @@ uses
   Shell.LspServer.StdStreams in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.StdStreams.pas',
   Shell.LspServer.Host in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.Host.pas',
   Shell.LspServer.RadStudio.Dialect in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Dialect.pas',
+  Shell.LspServer.RadStudio.Dialect.Syntax in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Dialect.Syntax.pas',
+  Shell.LspServer.RadStudio.Dialect.Symbols in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Dialect.Symbols.pas',
+  Shell.LspServer.RadStudio.Dialect.Hover in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Dialect.Hover.pas',
+  Shell.LspServer.RadStudio.Dialect.Completion in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Dialect.Completion.pas',
   Shell.LspServer.RadStudio.Settings in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Settings.pas',
   Shell.LspServer.DocumentSymbols in '..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.DocumentSymbols.pas';
 

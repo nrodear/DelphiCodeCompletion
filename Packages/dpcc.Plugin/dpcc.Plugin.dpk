@@ -81,6 +81,8 @@ contains
   dpcc.IDE.CodeInsight.Manager.Crashes in 'Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.Crashes.pas',
   dpcc.IDE.CodeInsight.Manager.Queries in 'Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.Queries.pas',
   dpcc.IDE.CodeInsight.Manager in 'Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.pas',
+  dpcc.IDE.CodeInsight.Manager.Common in 'Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.Common.pas',
+  dpcc.IDE.CodeInsight.Manager.Gotos in 'Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.Gotos.pas',
   dpcc.IDE.Foundation.Settings in 'Source\IDE\Foundation\dpcc.IDE.Foundation.Settings.pas',
   dpcc.IDE.Settings.Options in 'Source\IDE\Settings\dpcc.IDE.Settings.Options.pas',
   dpcc.IDE.Settings.ProviderSync in 'Source\IDE\Settings\dpcc.IDE.Settings.ProviderSync.pas',

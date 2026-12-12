@@ -132,6 +132,8 @@
         <DCCReference Include="Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.Crashes.pas"/>
         <DCCReference Include="Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.Queries.pas"/>
         <DCCReference Include="Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.pas"/>
+        <DCCReference Include="Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.Common.pas"/>
+        <DCCReference Include="Source\IDE\CodeInsight\dpcc.IDE.CodeInsight.Manager.Gotos.pas"/>
         <DCCReference Include="Source\IDE\Foundation\dpcc.IDE.Foundation.Settings.pas"/>
         <DCCReference Include="Source\IDE\Settings\dpcc.IDE.Settings.Options.pas"/>
         <DCCReference Include="Source\IDE\Settings\dpcc.IDE.Settings.ProviderSync.pas"/>

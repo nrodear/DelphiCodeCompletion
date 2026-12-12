@@ -190,6 +190,9 @@
         <DCCReference Include="IDE\dpcc.Core.Settings.CompletionView.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Editor\dpcc.Core.Editor.CodeInsightKeys.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Settings\dpcc.Core.Settings.IdeCheck.pas"/>
+        <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Settings\dpcc.Core.Settings.IdeCheck.Texts.pas"/>
+        <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Settings\dpcc.Core.Settings.IdeCheck.Types.pas"/>
+        <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Settings\dpcc.Core.Settings.IdeCheck.Context.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Settings.IdeCheck.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Settings\dpcc.Core.Settings.OperatingMode.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Settings.OperatingMode.Tests.pas"/>
@@ -308,6 +311,10 @@
         <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.Options.pas"/>
         <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Settings.pas"/>
         <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Dialect.pas"/>
+        <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Dialect.Syntax.pas"/>
+        <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Dialect.Symbols.pas"/>
+        <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Dialect.Hover.pas"/>
+        <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Dialect.Completion.pas"/>
         <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.DocumentSymbols.pas"/>
         <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.Host.pas"/>
         <DCCReference Include="Application\LspServer\Shell.LspServer.Parts.Tests.pas"/>

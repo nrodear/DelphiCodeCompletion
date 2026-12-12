@@ -67,6 +67,10 @@
         <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.StdStreams.pas"/>
         <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.Host.pas"/>
         <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Dialect.pas"/>
+        <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Dialect.Syntax.pas"/>
+        <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Dialect.Symbols.pas"/>
+        <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Dialect.Hover.pas"/>
+        <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Dialect.Completion.pas"/>
         <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.RadStudio.Settings.pas"/>
         <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.DocumentSymbols.pas"/>
         <BuildConfiguration Include="Base">
