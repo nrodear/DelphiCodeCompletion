@@ -133,6 +133,16 @@ begin
   end;
 end;
 
+/// <summary>Sichtbarkeit von Mitgliedern (private, protected, auch strict), auch sichtbarer: Das Plugin zeichnet sie
+/// als Marke am Eintrag. Allein kein Grund für data (wie container und depth).</summary>
+procedure WriteVisibility(const AItem: TCompletionItem; AData: TJSONObject);
+begin
+  if AItem.Visibility <> '' then
+  begin
+    AData.AddPair('visibility', AItem.Visibility);
+  end;
+end;
+
 /// <summary>Kettenvorschlag auf Stufe 2 (K7): Das Plugin zeigt die Kette als eigene Gruppe mit Marke.</summary>
 procedure WriteChain(const AItem: TCompletionItem; AData: TJSONObject);
 begin
@@ -574,13 +584,14 @@ end;
 const
   /// <summary>Reihenfolge der Felder unter data; das Plugin liest nach Namen, die Golden-Tests nach Text.
   /// </summary>
-  cDataWriters: array[0..41] of TItemDataWriter = (WriteSource, WriteExpected, WriteAction, WriteContainer,
+  cDataWriters: array[0..42] of TItemDataWriter = (WriteSource, WriteExpected, WriteAction, WriteContainer,
     WriteDepth, WriteHelper, WriteParameters, WriteCondition, WriteVariant, WriteUnavailable, WriteScope, WriteOrdinal,
     WriteSetOf, WriteLinked, WritePinned, WriteCount, WriteUnknown, WriteBatch, WriteHint, WriteForm, WriteByType,
       WriteSender,
     WriteConversion, WriteAssignments, WriteDataSet, WriteGuard, WriteUnit, WriteHides, WriteOverloads, WriteTypeArg,
     WriteBindings, WriteUses, WriteInherited, WriteSameName, WriteAttribute,
-    WriteMethodRef, WriteWith, WriteException, WriteHidden, WriteCommonType, WriteChain, WriteFieldKind);
+    WriteMethodRef, WriteWith, WriteException, WriteHidden, WriteVisibility, WriteCommonType, WriteChain,
+    WriteFieldKind);
 
 function NeedsData(const AItem: TCompletionItem): Boolean;
 begin

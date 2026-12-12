@@ -6,6 +6,8 @@
 // entsteht. Jede Änderung der Zeile wird mit dem Stand davor verglichen:
 // Einfügungen und Löschungen vor der Klammer verschieben sie; wird sie selbst
 // gelöscht oder ändert sich mehr als ein Zeichen, endet die Verfolgung.
+// Keine Klammern, wenn direkt ein Bezeichner folgt: Beim Übernehmen mitten im Wort bleibt ein Rest stehen, der
+// nicht zum Eintrag passt (TCompletionRest, "Fo|Bar" + Format → "Format|Bar"); "Format(|)Bar" wäre falsch.
 // Setzt dpcc die Klammern (OnCommit), öffnet das Plugin danach den Parameter-Hint auf demselben Weg wie nach
 // getipptem "(" (TDpccEditorSignature.Invoke); ist er für diesen Aufruf schon offen, zieht Invoke nur den Parameter
 // nach.
@@ -76,7 +78,8 @@ type
 
   TDpccParentheses = class
   public
-    /// <summary>Klammern ergänzen? Nur Routinen mit Parametern, nicht wenn schon "(" folgt.</summary>
+    /// <summary>Klammern ergänzen? Nur Routinen mit Parametern, nicht wenn schon "(" oder direkt ein Bezeichner
+    /// folgt (stehen gebliebener Rest beim Übernehmen mitten im Wort).</summary>
     class function Wanted(AIsRoutine, AHasParameters: Boolean; ANextChar: Char): Boolean; static;
     /// <summary>Setzt dpcc beim Übernehmen eines Eintrags "(|)" und öffnet danach den Parameter-Hint (#430)?
     /// AEnabled: Option „Klammern bei Methoden ergänzen“; nicht über ein Commit-Zeichen (es bleibt stehen), nicht
@@ -290,7 +293,8 @@ end;
 
 class function TDpccParentheses.Wanted(AIsRoutine, AHasParameters: Boolean; ANextChar: Char): Boolean;
 begin
-  Result := AIsRoutine and AHasParameters and (ANextChar <> '(');
+  Result := AIsRoutine and AHasParameters and (ANextChar <> '(') and
+    not (CharInSet(ANextChar, ['A'..'Z', 'a'..'z', '0'..'9', '_']) or (Ord(ANextChar) > 127));
 end;
 
 class function TDpccParentheses.OnCommit(AEnabled, AByCommitChar, AOwnCaret, AHasTextEdit, AIsRoutine,

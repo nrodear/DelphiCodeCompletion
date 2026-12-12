@@ -163,6 +163,11 @@ type
     /// ("private", "strict private", "protected", "strict protected"); '' = sichtbar. dpcc zeigt es markiert am
     /// Ende.</summary>
     Hidden: string;
+    /// <summary>Sichtbarkeit eines Mitglieds einer Klasse bzw. eines Records als Wort wie im Quelltext ("private",
+    /// "strict private", "protected", "strict protected"), auch wenn es an der Stelle sichtbar ist; '' bei public,
+    /// published und Symbolen außerhalb eines Typs. dpcc zeichnet daraus die Marke am Eintrag (data.visibility).
+    /// </summary>
+    Visibility: string;
     /// <summary>Gültigkeitsbereich ohne Punkt davor (#488): 1 lokal, 2 Parameter, 3 Mitglied von Self,
     /// 4 eigene Unit, 5 andere Unit, 6 Mitglied eines with-Objekts (#481); 0 = keine Angabe (nach einem Punkt,
     /// Schlüsselwörter …).</summary>

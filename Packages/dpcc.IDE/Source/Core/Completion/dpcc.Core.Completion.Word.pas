@@ -1,9 +1,11 @@
 ﻿unit dpcc.Core.Completion.Word;
 
 // Wortgrenzen in einer Editorzeile für die Vervollständigung: Anfang des
-// Bezeichners vor dem Cursor (Präfix) und sein Ende hinter dem Cursor. Beim
-// Übernehmen mitten im Wort wird das ganze Wort ersetzt, sonst bliebe der Rest
-// stehen ("TStringL|ist" + TStringList → "TStringListist").
+// Bezeichners vor dem Cursor (Präfix) und sein Ende hinter dem Cursor (Look-ahead,
+// Hover). Was das Übernehmen mitten im Wort vom Rest ersetzt, entscheidet seit
+// 12.12.2026 TCompletionRest (dpcc.Common.Lsp.CompletionRest): nur, wenn der Eintrag
+// mit dem Rest endet ("TStringL|ist" + TStringList → "TStringList"), sonst bleibt er
+// stehen ("Fo|Bar" + Format → "Format|Bar").
 
 interface
 

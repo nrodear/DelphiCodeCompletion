@@ -5,6 +5,8 @@
 // Schlicht (S6): Zeilen wie die Code-Insight-Liste der IDE und der Hover-Tooltip (DrawRow): Art als Wort in eigener
 // Spalte, Name fett (getippte Zeichen unterstrichen), Rest der Signatur direkt dahinter bzw. das Detail gedämpft,
 // rechts „+ Unit“ und Warnungen als Text; Auswahl flach über die ganze Zeile.
+// Sichtbarkeit von Mitgliedern (DrawVisibility): Schloss (private) bzw. Schlüssel (protected), strict gefüllt,
+// rechts in der Lücke hinter der Art-Spalte direkt vor dem Namen; Farbe aus TDpccCompletionRowColors.VisibilityColor.
 // Fußzeile auf der Fläche mit Trennlinie, nur Tasten bzw. Hinweise. Badges, Tags als Flächen, Sterne, Chips,
 // Auswahlmarke, Griff und Detailpanel gibt es seit S7a nicht mehr. Seit S8 sind auch Warnleiste (Text in
 // Warnfarbe über einer Trennlinie) und Kästchen im Mengenmodus (1 px, eckig) flach.
@@ -45,6 +47,11 @@ type
     /// liefert das Ende des Namens. ATruncated, wenn er nicht ganz passt.</summary>
     function DrawName(const AName: string; ALeft, ARight: Integer; const ARow: TRect; AColor,
       AMatchColor: TDpccColor; out ATruncated: Boolean): Integer;
+    /// <summary>Marke der Sichtbarkeit von AItem (TDpccItemPresentation.VisibilityMark) ab ALeft in AColor,
+    /// senkrecht mittig in ARow: Schloss für private, Schlüssel für protected, strict gefüllt; ohne Marke nichts.
+    /// </summary>
+    procedure DrawVisibility(const AItem: TDpccCompletionItem; ALeft: Integer; const ARow: TRect;
+      AColor: TDpccColor);
     /// <summary>Marken rechts (TrailerTags) ab ALeft, jede in der Farbe ihrer Art.</summary>
     procedure DrawTrailer(const AItem: TDpccCompletionItem; ALeft: Integer; const ARow: TRect;
       const AColors: TDpccRowColors);
@@ -88,6 +95,10 @@ uses
 
 const
   cTextFlags = DT_LEFT or DT_VCENTER or DT_SINGLELINE or DT_NOPREFIX;
+  /// <summary>Marke der Sichtbarkeit (DrawVisibility): Kantenlänge und Abstand zum Namen in logischen Pixeln; beides
+  /// passt in die Lücke cKindGap hinter der Art-Spalte.</summary>
+  cVisibilityMark = 10;
+  cVisibilityGap = 4;
 
 { TDpccCompletionPopupPainter }
 
@@ -295,6 +306,68 @@ begin
   end;
 end;
 
+procedure TDpccCompletionPopupPainter.DrawVisibility(const AItem: TDpccCompletionItem; ALeft: Integer;
+  const ARow: TRect; AColor: TDpccColor);
+var
+  mMark: TDpccVisibilityMark;
+  mTop: Integer;
+  mShackle: array[0..5] of TPoint;
+  mFace: TRect;
+begin
+  mMark := TDpccItemPresentation.VisibilityMark(AItem);
+  if mMark = TDpccVisibilityMark.None then
+  begin
+    Exit;
+  end;
+  // Quadrat von cVisibilityMark logischen Pixeln, senkrecht mittig in der Zeile; Linien eine Pixelstufe stark.
+  mTop := ARow.Top + (ARow.Height - Scale(cVisibilityMark)) div 2;
+  Canvas.Pen.Color := ToColor(AColor);
+  Canvas.Pen.Width := Max(1, Scale(1));
+  if mMark in [TDpccVisibilityMark.Lock, TDpccVisibilityMark.LockStrict] then
+  begin
+    // Schloss (private): Bügel oben, Körper unten; strict mit gefülltem Körper.
+    mShackle[0] := Point(ALeft + Scale(2), mTop + Scale(5));
+    mShackle[1] := Point(ALeft + Scale(2), mTop + Scale(2));
+    mShackle[2] := Point(ALeft + Scale(3), mTop + Scale(1));
+    mShackle[3] := Point(ALeft + Scale(6), mTop + Scale(1));
+    mShackle[4] := Point(ALeft + Scale(7), mTop + Scale(2));
+    mShackle[5] := Point(ALeft + Scale(7), mTop + Scale(5));
+    Canvas.Polyline(mShackle);
+    mFace := Rect(ALeft + Scale(1), mTop + Scale(5), ALeft + Scale(9), mTop + Scale(10));
+    if mMark = TDpccVisibilityMark.LockStrict then
+    begin
+      FillBox(mFace, AColor);
+    end
+    else
+    begin
+      FrameBox(mFace, AColor);
+    end;
+  end
+  else
+  begin
+    // Schlüssel (protected): Ring links, Schaft mit zwei Zähnen nach rechts; strict mit gefülltem Ring.
+    mFace := Rect(ALeft, mTop + Scale(2), ALeft + Scale(5), mTop + Scale(7));
+    if mMark = TDpccVisibilityMark.KeyStrict then
+    begin
+      Canvas.Brush.Style := bsSolid;
+      Canvas.Brush.Color := ToColor(AColor);
+    end
+    else
+    begin
+      Canvas.Brush.Style := bsClear;
+    end;
+    Canvas.Ellipse(mFace);
+    Canvas.MoveTo(ALeft + Scale(5), mTop + Scale(4));
+    Canvas.LineTo(ALeft + Scale(10), mTop + Scale(4));
+    Canvas.MoveTo(ALeft + Scale(7), mTop + Scale(4));
+    Canvas.LineTo(ALeft + Scale(7), mTop + Scale(7));
+    Canvas.MoveTo(ALeft + Scale(9), mTop + Scale(4));
+    Canvas.LineTo(ALeft + Scale(9), mTop + Scale(6));
+  end;
+  Canvas.Pen.Width := 1;
+  Canvas.Brush.Style := bsSolid;
+end;
+
 procedure TDpccCompletionPopupPainter.DrawTrailer(const AItem: TDpccCompletionItem; ALeft: Integer;
   const ARow: TRect; const AColors: TDpccRowColors);
 var
@@ -379,8 +452,8 @@ var
   mItem: TDpccCompletionItem;
   mPlain: TDpccPlainRow;
   mRow, mPart: TRect;
-  mSelected, mTruncated, mNameCut: Boolean;
-  mLeft, mRight, mX, mWidth: Integer;
+  mSelected, mTruncated, mNameCut, mMarked: Boolean;
+  mLeft, mRight, mX, mWidth, mKindWidth, mKindRight, mMarkLeft: Integer;
   mColors: TDpccRowColors;
   mTailColor: TDpccColor;
   mTail: string;
@@ -411,16 +484,30 @@ begin
   end;
   mLeft := mRow.Left + Scale(cInset);
   mRight := mRow.Right - Scale(cInset);
-  // Art als Wort in eigener Spalte (Breite nach „constructor“ wie im Hover-Tooltip).
+  mKindWidth := KindWidth;
+  // Sichtbarkeit (Vorbild Visual Studio): Marke rechts in der Lücke hinter der Art-Spalte, direkt vor dem Namen.
+  mMarked := TDpccItemPresentation.VisibilityMark(mItem) <> TDpccVisibilityMark.None;
+  mMarkLeft := mLeft + mKindWidth - Scale(cVisibilityGap + cVisibilityMark);
+  // Art als Wort in eigener Spalte (Breite nach „constructor“ wie im Hover-Tooltip); mit Marke endet sie davor.
   if mPlain.Kind <> '' then
   begin
-    mPart := Rect(mLeft, mRow.Top, Max(mLeft, Min(mRight, mLeft + KindWidth - Scale(cInset))), mRow.Bottom);
+    mKindRight := Max(mLeft, Min(mRight, mLeft + mKindWidth - Scale(cInset)));
+    if mMarked then
+    begin
+      mKindRight := Max(mLeft, Min(mKindRight, mMarkLeft - Scale(2)));
+    end;
+    mPart := Rect(mLeft, mRow.Top, mKindRight, mRow.Bottom);
     Canvas.Font := UIFont;
     Canvas.Font.Color := ToColor(mColors.Kind);
     Canvas.Brush.Style := bsClear;
     DrawText(Canvas.Handle, PChar(mPlain.Kind), -1, mPart, cTextFlags or DT_END_ELLIPSIS);
   end;
-  Inc(mLeft, KindWidth);
+  if mMarked and (mMarkLeft >= mLeft) and (mMarkLeft + Scale(cVisibilityMark) <= mRight) then
+  begin
+    DrawVisibility(mItem, mMarkLeft, mRow, TDpccCompletionRowColors.VisibilityColor(Look, mPlain.Kind, mItem.Hidden,
+      mSelected, FDimRow));
+  end;
+  Inc(mLeft, mKindWidth);
   mTruncated := False;
   // Rechts „+ Unit“ und Warnungen, jede Marke in der Farbe ihrer Art, solange dem Namen genug Platz bleibt.
   if mPlain.Trailer <> '' then

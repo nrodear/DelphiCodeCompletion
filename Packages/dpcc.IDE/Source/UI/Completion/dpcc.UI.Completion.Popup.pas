@@ -34,7 +34,8 @@
 // Rest der Liste (#497): Einträge unter der Überschrift „Weitere Einträge“ (TDpccRanking.cRestHeader) sind
 // gedämpft; die Fußzeile nennt „Keine Treffer“, wenn nur der Rest steht.
 // Barrierefreiheit (#447): Die Einträge sind für UI Automation Listeneinträge (IDpccAccessibleItems) mit
-// Zustand aus den Tags.
+// Zustand aus den Tags und der Sichtbarkeit (TDpccItemPresentation.AccessibleStatus); die Ansage nennt die
+// Sichtbarkeit hinter der Art.
 // Unvollständiger Code (#457, IDpccCompletionSyntaxView): Über der Liste steht eine Leiste in Warnfarbe
 // „Ergebnisse möglicherweise unvollständig · Syntaxfehler in Zeile n“ (unbekannt: „Kontext unklar · …“), auch im
 // leeren Zustand, der dann den Fehlertext nennt. Klick auf die unterstrichene Zeilenangabe meldet OnSyntaxLine.
@@ -226,7 +227,7 @@ end;
 
 procedure TDpccCompletionPopup.AnnounceSelected;
 var
-  mKind: string;
+  mKind, mVisibility: string;
 begin
   if (FSelected < 0) or (FSelected > High(FOrder)) or TDpccRanking.IsHeader(FOrder[FSelected]) then
   begin
@@ -241,6 +242,16 @@ begin
       mKind := mKind + ', ';
     end;
     mKind := mKind + TDpccCompletionStrings.Text(TDpccCompletionTextId.AccessFavorite);
+  end;
+  // Sichtbarkeit (Marke vor dem Namen) mit ansagen: „Sichtbarkeit protected“.
+  mVisibility := TDpccItemPresentation.AccessibleVisibility(FItems[FOrder[FSelected]]);
+  if mVisibility <> '' then
+  begin
+    if mKind <> '' then
+    begin
+      mKind := mKind + ', ';
+    end;
+    mKind := mKind + mVisibility;
   end;
   Announce(TDpccItemPresentation.Announcement(FItems[FOrder[FSelected]], mKind,
     TDpccCompletionStrings.Text(TDpccCompletionTextId.AccessPosition), FSelected + 1, Length(FOrder)));
@@ -387,38 +398,21 @@ end;
 
 function TDpccCompletionPopup.AccessibleStatus(APosition: Integer): string;
 var
-  mStatus: string;
-  mTag: TDpccTag;
+  mFavorite: string;
 begin
   Result := '';
   if not ValidPosition(APosition) or TDpccRanking.IsHeader(FOrder[APosition]) then
   begin
     Exit;
   end;
-  // Dieselben Angaben wie die Tags der Zeile; nicht nur Farbe (#447).
-  for mTag in ItemTags(FItems[FOrder[APosition]]) do
-  begin
-    if Result = '' then
-    begin
-      Result := mTag.Text;
-    end
-    else
-    begin
-      Result := Result + ', ' + mTag.Text;
-    end;
-  end;
+  // Dieselben Angaben wie die Tags der Zeile, dazu die Sichtbarkeit (Marke vor dem Namen); nicht nur Farbe (#447).
+  mFavorite := '';
   if FItems[FOrder[APosition]].Favorite then
   begin
-    mStatus := TDpccCompletionStrings.Text(TDpccCompletionTextId.AccessFavorite);
-    if Result <> '' then
-    begin
-      Result := mStatus + ', ' + Result;
-    end
-    else
-    begin
-      Result := mStatus;
-    end;
+    mFavorite := TDpccCompletionStrings.Text(TDpccCompletionTextId.AccessFavorite);
   end;
+  Result := TDpccItemPresentation.AccessibleStatus(FItems[FOrder[APosition]], ItemTags(FItems[FOrder[APosition]]),
+    mFavorite);
 end;
 
 function TDpccCompletionPopup.AccessibleHelp(APosition: Integer): string;

@@ -28,6 +28,11 @@ type
     /// <summary>Die UI-Automation-Liste fragt ihre Quelle nur nach Positionen innerhalb der Liste.</summary>
     [Test]
     procedure ListAsksOnlyValidPositions;
+    /// <summary>Der Zustand eines Eintrags nennt seine Sichtbarkeit (Marke vor dem Namen): „Sichtbarkeit protected“,
+    /// bei nicht sichtbaren Mitgliedern (K5) „private, hier nicht zugänglich“ ohne das Wort doppelt; public ohne.
+    /// </summary>
+    [Test]
+    procedure StatusNamesVisibility;
   end;
 
 implementation
@@ -38,6 +43,7 @@ uses
   System.SysUtils,
   System.Types,
   dpcc.Common.Localization.Texts,
+  dpcc.Core.Localization.Language,
   dpcc.Core.Style.Palette,
   dpcc.Core.Completion.Contract,
   dpcc.Core.Completion.Ranking,
@@ -318,6 +324,34 @@ begin
   // Gewählt ist ein Eintrag bzw. eine Überschrift.
   Assert.IsTrue(HasSelected(3, 1, 0), 'Eintrag');
   Assert.IsFalse(HasSelected(3, 0, 0), 'Überschrift');
+end;
+
+procedure TDpccPopupAccessibilityTests.StatusNamesVisibility;
+var
+  mList: THiddenList;
+  mItems: IDpccAccessibleItems;
+  mEntries: TDpccCompletionItems;
+  mLanguage: TDpccLanguage;
+begin
+  mEntries := [Entry('FArea'), Entry('FSecret'), Entry('Name')];
+  mEntries[0].Visibility := TDpccVisibility.Protected_;
+  mEntries[1].Visibility := TDpccVisibility.Private_;
+  mEntries[1].Hidden := True;
+  mLanguage := TDpccTextLanguage.Current;
+  TDpccTextLanguage.Current := TDpccLanguage.German;
+  mList := NewList;
+  try
+    Assert.IsTrue(Supports(mList, IDpccAccessibleItems, mItems));
+    mList.ShowList(mEntries, [0, 1, 2], 0, '');
+    Assert.AreEqual('Sichtbarkeit protected', mItems.AccessibleStatus(0), 'protected');
+    Assert.AreEqual('private, hier nicht zugänglich', mItems.AccessibleStatus(1), 'nicht sichtbar');
+    Assert.AreEqual('', mItems.AccessibleStatus(2), 'public');
+    Assert.AreEqual('FArea', mItems.AccessibleName(0), 'Name bleibt der Bezeichner');
+  finally
+    mItems := nil;
+    mList.Free;
+    TDpccTextLanguage.Current := mLanguage;
+  end;
 end;
 
 initialization

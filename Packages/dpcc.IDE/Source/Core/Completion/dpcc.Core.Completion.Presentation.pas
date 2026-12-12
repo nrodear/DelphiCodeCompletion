@@ -10,6 +10,9 @@
 //     (#425), "Helper" (#456), "zuletzt"/"häufig" (#418), Anzahl fehlender
 //     Werte bei „Alle Werte einfügen“ (#449), "Vorlage" bei Einträgen mit Platzhaltern (#51),
 //     "Zweig 0" bei Feldern varianter Records (#846, Id VariantBranch, abschaltbar im Popup).
+//   - Sichtbarkeit von Mitgliedern (VisibilityMark, Vorbild Visual Studio): Schlüssel für protected, Schloss für
+//     private, die strict-Formen gefüllt; public und published ohne Marke. Für Screenreader AccessibleVisibility
+//     („Sichtbarkeit protected“, „private, hier nicht zugänglich“) und AccessibleStatus (Zustand für UI Automation).
 //   - Geerbte Member (#419): Detail beginnt mit der deklarierenden Klasse.
 //   - uses-Abschnitt (#469): kein Dateiname; „bereits im interface-Teil“ bzw. „… implementation-Teil“ für Units
 //     aus dem anderen Abschnitt, Marke „Zirkelbezug“ (Fehlerfarbe) für Units, die diese Unit im interface-Teil
@@ -58,6 +61,12 @@ type
     Trailer: string;
   end;
 
+{$SCOPEDENUMS ON}
+  /// <summary>Marke der Sichtbarkeit vor dem Namen (Vorbild Visual Studio): Schlüssel für protected, Schloss für
+  /// private, die strict-Formen gefüllt; None bei public, published und Einträgen ohne Sichtbarkeit.</summary>
+  TDpccVisibilityMark = (None, Key, KeyStrict, Lock, LockStrict);
+{$SCOPEDENUMS OFF}
+
   TDpccItemPresentation = class
   public
     /// <summary>Art des Eintrags als Wort wie in der Code-Insight-Liste der IDE (procedure, function, type, …);
@@ -80,6 +89,19 @@ type
     /// <summary>Texte der Tags durch Komma getrennt („deprecated, Helper“): Zustand für UI Automation (#447).
     /// </summary>
     class function TagText(const AItem: TDpccCompletionItem): string; static;
+    /// <summary>Sichtbarkeit als Wort wie im Quelltext ("strict private", "private", "strict protected",
+    /// "protected"); '' bei public, published und ohne Angabe. Pascal-Wörter, daher ohne Übersetzung.</summary>
+    class function VisibilityWord(AVisibility: TDpccVisibility): string; static;
+    /// <summary>Marke der Sichtbarkeit von AItem vor dem Namen; None ohne Marke.</summary>
+    class function VisibilityMark(const AItem: TDpccCompletionItem): TDpccVisibilityMark; static;
+    /// <summary>Sichtbarkeit für Screenreader (UI Automation, Ansage): „Sichtbarkeit protected“, bei an der Stelle
+    /// nicht sichtbaren Mitgliedern (K5) „private, hier nicht zugänglich“; '' ohne Marke.</summary>
+    class function AccessibleVisibility(const AItem: TDpccCompletionItem): string; static;
+    /// <summary>Zustand eines Eintrags für UI Automation (#447), durch Komma getrennt: AFavorite (angeheftet, ''
+    /// sonst), die Sichtbarkeit (AccessibleVisibility), dann die Texte von ATags. Das Wort der Sichtbarkeit nicht
+    /// sichtbarer Mitglieder steht nur einmal darin.</summary>
+    class function AccessibleStatus(const AItem: TDpccCompletionItem; const ATags: TDpccTags;
+      const AFavorite: string): string; static;
     /// <summary>Unit, die beim Übernehmen in uses ergänzt wird; '' wenn eingebunden.</summary>
     class function MissingUnit(const AItem: TDpccCompletionItem): string; static;
     /// <summary>1-basierte Positionen in AName, die APattern trifft; leer ohne Treffer.</summary>
@@ -120,7 +142,8 @@ uses
 type
   /// <summary>Benutzertexte dieser Unit (#1458).</summary>
   TPresentationText = (NeverReached, Before, CircularReference, Active, SameParameters, Overload, PropertyText,
-    Field, From, Hides, Local, Parameter, Only, Branch, AsText, Recent, Frequent, FormOf, Chain);
+    Field, From, Hides, Local, Parameter, Only, Branch, AsText, Recent, Frequent, FormOf, Chain, VisibilityOf,
+    NotAccessible);
 {$SCOPEDENUMS OFF}
 
 const
@@ -143,7 +166,9 @@ const
      'zuletzt',
      'häufig',
      'Formular ',
-     'Kette'),
+     'Kette',
+     'Sichtbarkeit %s',
+     '%s, hier nicht zugänglich'),
     ('never reached: ',
      ' before',
      'circular reference',
@@ -162,7 +187,9 @@ const
      'recent',
      'frequent',
      'form ',
-     'chain'));
+     'chain',
+     'visibility %s',
+     '%s, not accessible here'));
 
 /// <summary>Text AId in der Sprache der Oberfläche.</summary>
 function UiText(AId: TPresentationText): string;
@@ -523,6 +550,93 @@ begin
   end;
 end;
 
+const
+  /// <summary>Wörter der Sichtbarkeiten mit Marke; public, published und Unknown ohne.</summary>
+  cVisibilityWords: array[TDpccVisibility] of string = ('', 'strict private', 'private', 'strict protected',
+    'protected', '', '');
+
+class function TDpccItemPresentation.VisibilityWord(AVisibility: TDpccVisibility): string;
+begin
+  Result := cVisibilityWords[AVisibility];
+end;
+
+class function TDpccItemPresentation.VisibilityMark(const AItem: TDpccCompletionItem): TDpccVisibilityMark;
+begin
+  case AItem.Visibility of
+    TDpccVisibility.StrictPrivate: Result := TDpccVisibilityMark.LockStrict;
+    TDpccVisibility.Private_: Result := TDpccVisibilityMark.Lock;
+    TDpccVisibility.StrictProtected: Result := TDpccVisibilityMark.KeyStrict;
+    TDpccVisibility.Protected_: Result := TDpccVisibilityMark.Key;
+  else
+    // public, published und ohne Angabe: keine Marke.
+    Result := TDpccVisibilityMark.None;
+  end;
+end;
+
+class function TDpccItemPresentation.AccessibleVisibility(const AItem: TDpccCompletionItem): string;
+var
+  mWord: string;
+begin
+  mWord := VisibilityWord(AItem.Visibility);
+  if mWord = '' then
+  begin
+    Result := '';
+  end
+  else if AItem.Hidden then
+  begin
+    Result := Format(UiText(TPresentationText.NotAccessible), [mWord]);
+  end
+  else
+  begin
+    Result := Format(UiText(TPresentationText.VisibilityOf), [mWord]);
+  end;
+end;
+
+class function TDpccItemPresentation.AccessibleStatus(const AItem: TDpccCompletionItem; const ATags: TDpccTags;
+  const AFavorite: string): string;
+var
+  mParts: TArray<string>;
+  mTag: TDpccTag;
+  mVisibility, mHiddenWord, mPart: string;
+begin
+  mParts := nil;
+  if AFavorite <> '' then
+  begin
+    mParts := mParts + [AFavorite];
+  end;
+  mVisibility := AccessibleVisibility(AItem);
+  if mVisibility <> '' then
+  begin
+    mParts := mParts + [mVisibility];
+  end;
+  // Die Marke „private“ nicht sichtbarer Mitglieder (K5) nennt mVisibility schon.
+  mHiddenWord := '';
+  if AItem.Hidden then
+  begin
+    mHiddenWord := VisibilityWord(AItem.Visibility);
+  end;
+  for mTag in ATags do
+  begin
+    if (mHiddenWord <> '') and (mTag.Kind = TDpccTagKind.Warn) and (mTag.Text = mHiddenWord) then
+    begin
+      Continue;
+    end;
+    mParts := mParts + [mTag.Text];
+  end;
+  Result := '';
+  for mPart in mParts do
+  begin
+    if Result = '' then
+    begin
+      Result := mPart;
+    end
+    else
+    begin
+      Result := Result + ', ' + mPart;
+    end;
+  end;
+end;
+
 /// <summary>Hängt einen Tag an ATags an und liefert seine Stelle.</summary>
 function AddTag(var ATags: TDpccTags; const AText: string; AKind: TDpccTagKind): Integer;
 begin
@@ -741,13 +855,13 @@ end;
 /// <summary>Stufe 2 der Liste (K5): Nicht sichtbares Mitglied mit seiner Sichtbarkeit als Warnung ("private",
 /// "strict protected"); Pascal-Wörter, daher ohne Übersetzung.</summary>
 procedure AddHiddenTag(const AItem: TDpccCompletionItem; var ATags: TDpccTags);
-const
-  cWords: array[TDpccVisibility] of string = ('', 'strict private', 'private', 'strict protected', 'protected', '',
-    '');
+var
+  mWord: string;
 begin
-  if AItem.Hidden and (cWords[AItem.Visibility] <> '') then
+  mWord := TDpccItemPresentation.VisibilityWord(AItem.Visibility);
+  if AItem.Hidden and (mWord <> '') then
   begin
-    AddTag(ATags, cWords[AItem.Visibility], TDpccTagKind.Warn);
+    AddTag(ATags, mWord, TDpccTagKind.Warn);
   end;
 end;
 

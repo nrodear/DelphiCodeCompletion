@@ -251,6 +251,17 @@ Blieb die Liste leer und ist die Liste der IDE erreichbar, geht das zweite Strg+
 [oben](#liste-der-ide-wenn-dpcc-nichts-findet)). Abschaltbar unter „Weiteres Strg+Leertaste zeigt mehr“ (siehe
 [Einstellungen](settings.md)).
 
+### Sichtbarkeit am Eintrag
+
+Mitglieder einer Klasse oder eines Records zeigen ihre Sichtbarkeit als kleine Marke direkt vor dem Namen, nach dem
+Vorbild von Visual Studio: ein Schloss für `private`, ein Schlüssel für `protected`; bei `strict private` und
+`strict protected` ist die Marke gefüllt. `public` und `published` bleiben ohne Marke, damit die übliche Liste ruhig
+bleibt. Die Marke steht in der Farbe der Art-Spalte und folgt damit der Darstellung (Intensiv farbig, Dezent und
+Unscheinbar gedämpft). In der Liste mit allen Einträgen (zweites Strg+Leertaste) steht sie bei Mitgliedern, die an der
+Stelle nicht zugänglich sind, in Warnfarbe (Unscheinbar gedämpft), rechts dazu das Wort der Sichtbarkeit: So ist zu
+sehen, warum der Eintrag eigentlich nicht erreichbar ist. Screenreader hören die Sichtbarkeit mit („Sichtbarkeit
+protected“ bzw. „private, hier nicht zugänglich“).
+
 ### Filtern und Reihenfolge
 
 Beim Weitertippen filtert dpcc die vorhandene Liste selbst, ohne neue Anfrage. Reihenfolge der Treffer:
@@ -827,6 +838,12 @@ Was beim Übernehmen passiert, ist größtenteils einstellbar (Abschnitt „Beim
 - **Schreibweise**: `showmessage` wird zu `ShowMessage` (fest eingeschaltet).
 - **Unit in uses**: siehe „+ Unit“.
 - **Commit-Zeichen**: „(“, „;“ und „.“ übernehmen.
+- **Mitten im Wort**: Steht rechts vom Cursor noch ein Teil des Bezeichners, ersetzt dpcc ihn nur, wenn der gewählte
+  Eintrag mit ihm endet (Groß-/Kleinschreibung egal): `Fo|Bar` und `FooBar` ergibt `FooBar`, `TStringL|ist` und
+  `TStringList` ergibt `TStringList`. Sonst fügt dpcc nur ein, und der Rest bleibt stehen: `Fo|Bar` und `Format`
+  ergibt `Format|Bar`, dann ohne Klammern. Steht hinter dem ersetzten Wort schon „(“, kommt keine zweite dazu. Gilt
+  in den Betriebsarten Plugin und Server, auch für `uses`-Namen, Namensvorschläge und Feldnamen in Strings; keine
+  Einstellung.
 
 ## Anweisung vervollständigen
 

@@ -250,6 +250,16 @@ or a closed list starts with the usual list. If the list stayed empty and the ID
 Ctrl+Space goes to the IDE as before (see [above](#ide-list-when-dpcc-finds-nothing)). Can be switched off with
 “Pressing Ctrl+Space again shows more” (see [Settings](settings.md)).
 
+### Visibility marks
+
+Members of a class or record show their visibility as a small mark right before the name, modelled on Visual Studio:
+a padlock for `private`, a key for `protected`; for `strict private` and `strict protected` the mark is filled.
+`public` and `published` get no mark, so the usual list stays calm. The mark uses the colour of the kind column and so
+follows the look (Intense in colour, Subtle and Plain muted). In the list with all entries (second Ctrl+Space), members
+that are not accessible at that position show it in the warning colour (muted in Plain), with the visibility word on
+the right: you can see why the entry cannot actually be reached. Screen readers announce the visibility as well
+(“visibility protected” or “private, not accessible here”).
+
 ### Filtering and order
 
 While you keep typing, dpcc filters the existing list itself, without a new request. Order of the matches:
@@ -821,6 +831,11 @@ What happens when accepting is mostly configurable (section “When accepting”
 - **Case**: `showmessage` becomes `ShowMessage` (always on).
 - **Unit in uses**: see “+ Unit”.
 - **Commit characters**: “(”, “;” and “.” accept.
+- **Inside a word**: If part of the identifier is still right of the cursor, dpcc replaces it only if the chosen
+  entry ends with it (case does not matter): `Fo|Bar` and `FooBar` gives `FooBar`, `TStringL|ist` and `TStringList`
+  gives `TStringList`. Otherwise dpcc only inserts and the rest stays: `Fo|Bar` and `Format` gives `Format|Bar`, then
+  without parentheses. If a “(” already follows the replaced word, no second one is added. Applies in the Plugin and
+  Server operating modes, also to `uses` names, name suggestions and field names in strings; no setting.
 
 ## Complete statement
 

@@ -15,6 +15,9 @@
 //     in der Flächenfarbe); den Balken davor (Look.MarkBarUsed) zeichnet PopupPainter.
 //   - Gedämpfte Zeilen (geerbt #419, nicht verfügbar #476, Rest #497): jede Farbe zu cDimShare über der Fläche; die
 //     gewählte Zeile nie.
+//   - Marke der Sichtbarkeit vor dem Namen (VisibilityColor): in der Farbe der Art-Spalte und damit je Stufe (Intensiv
+//     farbig, Dezent und Unscheinbar gedämpft); bei an der Stelle nicht sichtbaren Mitgliedern (K5) in Look.TagWarn
+//     wie das Wort der Sichtbarkeit rechts (Unscheinbar gedämpft).
 
 interface
 
@@ -69,6 +72,10 @@ type
     /// <summary>Text der ersten Zeile der leeren Liste („Keine Treffer für …“) auf Look.HeadBack: die Textfarbe
     /// von ALook.Marked.</summary>
     class function EmptyHeadText(const ALook: TDpccLook): TDpccColor; static;
+    /// <summary>Farbe der Marke der Sichtbarkeit vor dem Namen: bei nicht sichtbaren Mitgliedern (AHidden, K5)
+    /// Look.TagWarn, sonst die Farbe der Art-Spalte zu AKindWord; ASelected und ADim wie bei Row.</summary>
+    class function VisibilityColor(const ALook: TDpccLook; const AKindWord: string; AHidden, ASelected,
+      ADim: Boolean): TDpccColor; static;
   end;
 
 implementation
@@ -167,6 +174,31 @@ class function TDpccCompletionRowColors.EmptyHeadText(const ALook: TDpccLook): T
 begin
   // Markierte Fläche wie die gewählte Zeile: Text in der Textfarbe von Marked (in allen Stufen Colors.Text).
   Result := ALook.Marked.Colors.Text;
+end;
+
+class function TDpccCompletionRowColors.VisibilityColor(const ALook: TDpccLook; const AKindWord: string; AHidden,
+  ASelected, ADim: Boolean): TDpccColor;
+var
+  mLook: TDpccLook;
+begin
+  // Wie Row: Die gewählte Zeile in den Farben von Marked und nie gedämpft.
+  if ASelected then
+  begin
+    mLook := ALook.Marked;
+  end
+  else
+  begin
+    mLook := ALook;
+  end;
+  if AHidden then
+  begin
+    Result := mLook.TagWarn;
+  end
+  else
+  begin
+    Result := KindColor(mLook, AKindWord);
+  end;
+  Result := Dim(mLook, Result, ADim and not ASelected);
 end;
 
 end.

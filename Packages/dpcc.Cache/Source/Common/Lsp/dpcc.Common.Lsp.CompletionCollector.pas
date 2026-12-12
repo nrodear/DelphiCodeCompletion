@@ -426,6 +426,12 @@ begin
   end;
 end;
 
+const
+  /// <summary>Sichtbarkeit von Mitgliedern als Wort wie im Quelltext (data.visibility, auf Stufe 2 auch data.hidden);
+  /// '' für public und published.</summary>
+  cMemberVisibilityWords: array[TIndexVisibility] of string = ('', '', 'protected', 'strict protected', 'private',
+    'strict private');
+
 /// <summary>Merkmale und Quelle des Eintrags aus ASymbol: gebundene Typparameter, Bereich, Überladungen.</summary>
 procedure FillFromSymbol(ACollector: TCompletionCollector; const ASymbol: TResolvedSymbol;
   var AItem: TCompletionItem);
@@ -446,6 +452,11 @@ begin
   AItem.Container := ASymbol.Container;
   AItem.Depth := ASymbol.Depth;
   AItem.IsHelper := ASymbol.IsHelper;
+  // Sichtbarkeit von Mitgliedern für die Marke am Eintrag; public und published ohne.
+  if ASymbol.Container <> '' then
+  begin
+    AItem.Visibility := cMemberVisibilityWords[ASymbol.Visibility];
+  end;
   AItem.HasParameters := ASymbol.MaxArgs > 0;
   // Veraltet (deprecated, auch mit Grund): Die Liste markiert den Eintrag (tags [1]).
   AItem.Deprecated := IndexText('deprecated', ASymbol.Directives) >= 0;
@@ -1112,11 +1123,6 @@ begin
   end;
 end;
 
-const
-  /// <summary>Wort der Sichtbarkeit nicht sichtbarer Mitglieder (K5) wie im Quelltext; '' für sichtbare.</summary>
-  cHiddenWords: array[TIndexVisibility] of string = ('', '', 'protected', 'strict protected', 'private',
-    'strict private');
-
 /// <summary>Sichtbarkeit des Mitglieds namens AName aus AMembers als Wort (K5); '' ohne.</summary>
 function HiddenWordOf(const AMembers: TArray<TResolvedSymbol>; const AName: string): string;
 var
@@ -1126,7 +1132,7 @@ begin
   begin
     if SameText(mMember.Name, AName) then
     begin
-      Exit(cHiddenWords[mMember.Visibility]);
+      Exit(cMemberVisibilityWords[mMember.Visibility]);
     end;
   end;
   Result := '';

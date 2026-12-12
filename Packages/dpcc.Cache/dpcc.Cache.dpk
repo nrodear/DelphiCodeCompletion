@@ -152,6 +152,7 @@ contains
   dpcc.Common.Lsp.CompletionExceptions in 'Source\Common\Lsp\dpcc.Common.Lsp.CompletionExceptions.pas',
   dpcc.Common.Lsp.CompletionSyntax in 'Source\Common\Lsp\dpcc.Common.Lsp.CompletionSyntax.pas',
   dpcc.Common.Lsp.CompletionUses in 'Source\Common\Lsp\dpcc.Common.Lsp.CompletionUses.pas',
+  dpcc.Common.Lsp.CompletionRest in 'Source\Common\Lsp\dpcc.Common.Lsp.CompletionRest.pas',
   dpcc.Common.Lsp.CompiledUnits in 'Source\Common\Lsp\dpcc.Common.Lsp.CompiledUnits.pas',
   dpcc.Common.Lsp.CompletionInherited in 'Source\Common\Lsp\dpcc.Common.Lsp.CompletionInherited.pas',
   dpcc.Common.Lsp.CompletionSameNames in 'Source\Common\Lsp\dpcc.Common.Lsp.CompletionSameNames.pas',

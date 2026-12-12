@@ -20,6 +20,12 @@
 // Übernimmt man im Platzhalter eine Routine, gibt es keine verschachtelte Vorbelegung (TDpccArgumentSpot.Check:
 // Platzhalter-Modus läuft schon); "Name(|)" liegt dann im Feld, und die Sitzung läuft weiter, solange alle
 // Änderungen im Feld liegen (TDpccPlaceholderSession.Update), sonst endet sie ohne Zusammenfassen.
+// Einfügen oder Ersetzen (TCompletionRest, Regel wie Zed replace_suffix): Steht rechts vom Cursor noch ein Teil des
+// Bezeichners, ersetzt das Übernehmen ihn nur, wenn der Eintrag mit ihm endet (Name, Einfügetext oder Text des
+// textEdit, Groß-/Kleinschreibung egal: "Fo|Bar" + FooBar → "FooBar"); sonst fügt es nur ein, und der Rest bleibt
+// stehen ("Fo|Bar" + Format → "Format|Bar", ohne Klammern: TDpccParentheses.Wanted). Reicht das textEdit des Servers
+// selbst weiter, gilt sein Bereich (der Server wendet dieselbe Regel an). Bis 12.12.2026 ersetzte es immer das ganze
+// Wort.
 
 interface
 
@@ -91,7 +97,6 @@ uses
   dpcc.Core.Diagnostics.MainThread,
   dpcc.Core.Diagnostics.Guard,
   dpcc.Core.Diagnostics.Hangs,
-  dpcc.Core.Completion.Word,
   dpcc.Core.Completion.Matching,
   dpcc.Core.Completion.Providers.Server,
   dpcc.Core.Completion.Templates,
@@ -102,6 +107,7 @@ uses
   dpcc.IDE.Foundation.EditorBuffer,
   dpcc.IDE.Completion.EditorState,
   dpcc.IDE.Completion.Templates,
+  dpcc.Common.Lsp.CompletionRest,
   dpcc.Text.Lines;
 
 const
@@ -135,7 +141,8 @@ type
     Text: string;
     LineText: string;
     Cursor: TOTAEditPos;
-    /// <summary>Ende des ersetzten Worts (0-basiert).</summary>
+    /// <summary>Ende des ersetzten Bereichs in der Zeile (0-basiert): hinter dem Rest des Bezeichners, wenn der
+    /// Eintrag mit ihm endet (TCompletionRest.ReplaceEnd), sonst der Cursor.</summary>
     Character: Integer;
     NewText: string;
     /// <summary>Stelle des entfernten "$0" in NewText (ab 1); 0 ohne.</summary>
@@ -176,6 +183,17 @@ begin
   Result := A.Start - B.Start;
 end;
 
+/// <summary>Texte, mit denen der Rest rechts vom Cursor verglichen wird (TCompletionRest.ReplaceEnd): Name des
+/// Eintrags, Einfügetext ohne "$0" und Text seines textEdit.</summary>
+function ProposalsOf(const AItem: TDpccCompletionItem): TArray<string>;
+begin
+  Result := [AItem.Name, StringReplace(AItem.InsertText, cCaretMarker, '', [rfReplaceAll])];
+  if AItem.HasTextEdit then
+  begin
+    Result := Result + [AItem.TextEdit.NewText];
+  end;
+end;
+
 /// <summary>Byte-Länge von AText in UTF-8.</summary>
 function Utf8Length(const AText: string): Integer;
 begin
@@ -212,8 +230,9 @@ begin
   end
   else
   begin
-    // Mitten im Wort: bis zu seinem Ende ersetzen, sonst bliebe der Rest stehen.
-    Result.Character := TDpccWord.EndAfter(Result.LineText, Result.Character);
+    // Mitten im Wort: den Rest nur ersetzen, wenn der Eintrag mit ihm endet ("TStringL|ist" + TStringList); sonst
+    // bleibt er stehen ("Fo|Bar" + Format → "Format|Bar").
+    Result.Character := TCompletionRest.ReplaceEnd(Result.LineText, Result.Character, ProposalsOf(AItem));
   end;
 end;
 
@@ -238,8 +257,8 @@ begin
   begin
     NewText := Item.TextEdit.NewText;
   end;
-  // Klammern (#430): Methode mit Parametern, nicht über ein Commit-Zeichen, keine "(" dahinter; dann öffnet Commit
-  // auch den Parameter-Hint (WatchAutoParen).
+  // Klammern (#430): Methode mit Parametern, nicht über ein Commit-Zeichen, keine "(" dahinter und kein stehen
+  // gebliebener Rest des Bezeichners; dann öffnet Commit auch den Parameter-Hint (WatchAutoParen).
   mNextChar := #0;
   if Character < Length(LineText) then
   begin
@@ -265,7 +284,8 @@ end;
 function TCommitRun.WordEdit: TPendingEdit;
 begin
   Result := Default(TPendingEdit);
-  // Das getippte Wort durch den Eintrag ersetzen; mit textEdit ab dessen Anfang (Postfix-Vorlagen, #188).
+  // Das getippte Wort (samt passendem Rest rechts, TCommitRun.Create) durch den Eintrag ersetzen; mit textEdit ab
+  // dessen Anfang (Postfix-Vorlagen, #188).
   if Item.HasTextEdit then
   begin
     Result.Start := TDpccEditorBuffer.ByteOffset(Text, Item.TextEdit.StartLine, Item.TextEdit.StartCharacter);

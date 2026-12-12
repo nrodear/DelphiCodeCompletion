@@ -126,6 +126,7 @@
         <DCCReference Include="IDE\dpcc.Core.Completion.Fallback.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Completion\dpcc.Core.Completion.Levels.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Levels.Tests.pas"/>
+        <DCCReference Include="IDE\dpcc.Core.Completion.Visibility.Tests.pas"/>
         <DCCReference Include="..\Packages\dpcc.IDE\Source\Core\Completion\dpcc.Core.Completion.KindFilter.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.KindFilter.Tests.pas"/>
         <DCCReference Include="IDE\dpcc.Core.Completion.Chains.Tests.pas"/>
@@ -321,12 +322,14 @@
         <DCCReference Include="Application\LspServer\Shell.LspServer.Host.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Postfix.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Names.Tests.pas"/>
+        <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.CompletionRest.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Hooks.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.InheritedCalls.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.MethodHeads.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.TypingSequence.Fixture.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.TypingSequence.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Levels.Tests.pas"/>
+        <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Visibility.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Chains.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.FieldAccessors.Tests.pas"/>
         <DCCReference Include="Common\Editing\dpcc.Common.Editing.SqlSchema.Tests.pas"/>

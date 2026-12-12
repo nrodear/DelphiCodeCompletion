@@ -2,6 +2,8 @@
 
 // Namensvorschläge an der Namensposition einer Deklaration (#452) und das Präfix dafür (Vorgabe des Projekts
 // oder Zählung im Index). Aus dpcc.Common.Lsp.Completion herausgelöst.
+// Steht der Cursor mitten in einem Namen, ersetzt ein Vorschlag den Rest rechts nur, wenn er mit ihm endet
+// (TCompletionRest.FitRange, Regel wie Zed replace_suffix); sonst endet sein textEdit am Cursor.
 
 interface
 
@@ -41,6 +43,7 @@ uses
   dpcc.Common.Semantics.NameResolver,
   dpcc.Common.Editing.NameSuggestions,
   dpcc.Common.Lsp.CompletionCollector,
+  dpcc.Common.Lsp.CompletionRest,
   dpcc.Common.Lsp.Completion.Context;
 
 /// <summary>Der Name, der an der Namensposition ASite schon steht; '' ohne.</summary>
@@ -263,7 +266,8 @@ begin
     mItem.Detail := mSite.TypeText;
     mItem.Fits := True;
     mItem.HasTextEdit := True;
-    mItem.TextEdit := TRuleEdit.Create(mSite.NameRange, mName);
+    mItem.TextEdit := TRuleEdit.Create(TCompletionRest.FitRange(mSite.NameRange, ARequest.Position,
+      ARequest.LineText(ARequest.Position.Line), mName), mName);
     AItems.Items := AItems.Items + [mItem];
   end;
   Result := Length(AItems.Items) > 0;

@@ -987,7 +987,8 @@ end;
 
 procedure TDpccWordTests.FindsEndBehindCursorInsideWord;
 begin
-  // Mitten im Wort: bis zum Punkt ersetzen, nicht nur bis zum Cursor.
+  // Mitten im Wort: Ende des Worts bis zum Punkt (Look-ahead); was das Übernehmen davon ersetzt, entscheidet
+  // TCompletionRest (dpcc.Common.Lsp.CompletionRest.Tests).
   Assert.AreEqual(23, TDpccWord.EndAfter('  myList := TStringList.', 20));
   Assert.AreEqual(6, TDpccWord.EndAfter('Format', 3));
   Assert.AreEqual(5, TDpccWord.EndAfter('Größe(', 2));

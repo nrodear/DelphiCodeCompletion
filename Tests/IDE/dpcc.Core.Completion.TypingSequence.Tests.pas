@@ -331,6 +331,7 @@ uses
   dpcc.Core.Completion.Word,
   dpcc.Core.Completion.Matching,
   dpcc.Core.Completion.Ranking,
+  dpcc.Common.Lsp.CompletionRest,
   dpcc.Core.Completion.Providers.Server,
   dpcc.Core.Completion.Placeholders,
   dpcc.Text.Lines,
@@ -1209,9 +1210,10 @@ type
     function Check(const ALineText: string; AColumn: Integer): TDpccCloseReason;
     /// <summary>Präfix, mit dem die Liste nach dem letzten Abgleich filtert.</summary>
     function Prefix: string;
-    /// <summary>Zeile nach dem Übernehmen von AName: das Wort ab dem Wortanfang ersetzt, der weggefallene Leerraum
-    /// davor. Das Einsetzen selbst (TCommitRun im Plugin) braucht den Editor; hier zählt, dass Wortanfang und
-    /// gemerkter Leerraum zusammen diesen Text ergeben.</summary>
+    /// <summary>Zeile nach dem Übernehmen von AName: das Wort ab dem Wortanfang ersetzt (einen Rest rechts vom
+    /// Cursor nur, wenn AName mit ihm endet, TCompletionRest.ReplaceEnd), der weggefallene Leerraum davor. Das
+    /// Einsetzen selbst (TCommitRun im Plugin) braucht den Editor; hier zählt, dass Wortanfang und gemerkter
+    /// Leerraum zusammen diesen Text ergeben.</summary>
     function Committed(const AName: string): string;
   end;
 
@@ -1243,7 +1245,7 @@ end;
 function TOpenWord.Committed(const AName: string): string;
 begin
   Result := Copy(LineText, 1, WordStart) + Lost + AName +
-    Copy(LineText, TDpccWord.EndAfter(LineText, Character) + 1, MaxInt);
+    Copy(LineText, TCompletionRest.ReplaceEnd(LineText, Character, [AName]) + 1, MaxInt);
 end;
 
 procedure TDpccTypingSequenceTests.ReportedFlickerTheListStaysOpenWhenTheBlankBehindTheAssignmentVanishes;

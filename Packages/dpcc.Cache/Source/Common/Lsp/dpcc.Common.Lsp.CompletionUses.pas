@@ -6,7 +6,9 @@
 //   Bibliotheks-Units); innerhalb der Gruppe nach Treffer, dann alphabetisch.
 // - Das Getippte passt auch ab einem späteren Namensteil: "Gener" findet System.Generics.Collections,
 //   "Classes" findet System.Classes. Teile, die einer der Unit-Namespaces des Projekts sind, gehen vor
-//   anderen Namensteilen. Übernommen wird immer der volle Name (textEdit vom Anfang des getippten Namens).
+//   anderen Namensteilen. Übernommen wird immer der volle Name (textEdit vom Anfang des getippten Namens). Den Rest
+//   rechts vom Cursor ("Sys|Utils") ersetzt er nur, wenn der Unitname mit ihm endet (TCompletionRest.FitRange,
+//   Regel wie Zed replace_suffix); sonst endet das textEdit am Cursor, und der Rest bleibt stehen.
 // - Units der Liste am Cursor fehlen, im implementation-Teil auch die des interface-Teils (S5: eine Unit in beiden
 //   übersetzt nicht). Im interface-Teil tragen die des implementation-Teils den Hinweis „bereits im
 //   implementation-Teil“ (man verschiebt sie gerade nach oben). Welche fehlen, steht für die Fußzeile an jedem
@@ -115,6 +117,7 @@ uses
   dpcc.Common.Editing.UsesClause,
   dpcc.Common.Configuration.CompletionExclusion,
   dpcc.Common.Lsp.FuzzyMatch,
+  dpcc.Common.Lsp.CompletionRest,
   dpcc.Common.Pascal.TokenCursor;
 
 /// <summary>A liegt vor B.</summary>
@@ -656,7 +659,8 @@ type
     Own: string;
     // Zirkelbezüge im interface-Teil; sonst nil.
     Cycles: TDictionary<string, string>;
-    // Ersetzt wird der ganze getippte Name samt Punkten, auch der Rest hinter dem Cursor.
+    // Ersetzt wird der ganze getippte Name samt Punkten, auch der Rest hinter dem Cursor; diesen je Eintrag nur, wenn
+    // der Unitname mit ihm endet (BaseItem, TCompletionRest.FitRange).
     Range: TTextRange;
     // Ausschlussliste der Anfrage (T6), einmal kopiert.
     Exclude: TCompletionExclusion;
@@ -711,7 +715,8 @@ begin
   Result.Kind := cKindModule;
   Result.Detail := TCompletionUses.ShortPath(AFileName);
   Result.HasTextEdit := True;
-  Result.TextEdit := TTextEdit.Create(Range, AUnitName);
+  Result.TextEdit := TTextEdit.Create(TCompletionRest.FitRange(Range, Request.Position,
+    Request.LineText(Request.Position.Line), AUnitName), AUnitName);
   if (Request.Matching = TCompletionMatching.Fuzzy) and not AUnitName.StartsWith(Prefix, True) then
   begin
     Result.FilterText := Prefix;

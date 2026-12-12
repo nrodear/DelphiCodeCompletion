@@ -3,6 +3,9 @@
 // Vervollständigung aus der Formulardatei: Komponenten des Formulars (#455), "Sender." in Ereignisbehandlern
 // (#480) und Feld- bzw. Parameternamen in FieldByName und Verwandten (#461). Dazu der Zugriff auf die
 // Formulare mit und ohne Zwischenspeicher. Aus dpcc.Common.Lsp.Completion herausgelöst.
+// Steht der Cursor mitten in einem Feld- bzw. Parameternamen, ersetzt ein Vorschlag den Rest bis zum Ende des Stücks
+// nur, wenn er mit ihm endet (TCompletionRest.FitRange, Regel wie Zed replace_suffix); sonst endet sein textEdit am
+// Cursor.
 
 interface
 
@@ -91,6 +94,7 @@ uses
   dpcc.Common.Editing.SqlSchema,
   dpcc.Common.Lsp.FuzzyMatch,
   dpcc.Common.Lsp.CompletionCollector,
+  dpcc.Common.Lsp.CompletionRest,
   dpcc.Common.Lsp.Completion.Context,
   dpcc.Common.Lsp.Internals.CompletionSource;
 
@@ -719,7 +723,8 @@ begin
   mRange := TTextRange.Create(ARequest.Position.Line, mCall.ItemStart, ARequest.Position.Line, mCall.ItemEnd);
   for mName in mAnswer.Names do
   begin
-    AItems.Items := AItems.Items + [DataNameItem(mCall, mAnswer.DataSet, mName, mRange, mSource)];
+    AItems.Items := AItems.Items + [DataNameItem(mCall, mAnswer.DataSet, mName, TCompletionRest.FitRange(mRange,
+      ARequest.Position, mLines[ARequest.Position.Line], mName.Name), mSource)];
   end;
 end;
 

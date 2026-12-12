@@ -268,6 +268,18 @@ recommence avec la liste habituelle. Si la liste est restée vide et que la list
 Ctrl+Espace va à l'IDE comme avant (voir [plus haut](#liste-de-lide-quand-dpcc-ne-trouve-rien)). Désactivable avec
 « Pressing Ctrl+Space again shows more » (voir [Réglages](settings.md)).
 
+### Marques de visibilité
+
+Les membres d'une classe ou d'un record affichent leur visibilité par une petite marque juste avant le nom, sur le
+modèle de Visual Studio : un cadenas pour `private`, une clé pour `protected` ; pour `strict private` et
+`strict protected`, la marque est pleine. `public` et `published` n'ont pas de marque, pour que la liste habituelle
+reste calme. La marque prend la couleur de la colonne de sorte et suit donc l'apparence (« Intense » en couleur,
+« Subtle » et « Plain » atténués). Dans la liste de toutes les entrées (deuxième Ctrl+Espace), les membres qui ne sont
+pas accessibles à cet endroit l'affichent dans la couleur d'avertissement (atténuée en « Plain »), avec à droite le mot
+de la visibilité : on voit ainsi pourquoi l'entrée n'est en fait pas accessible. Les lecteurs d'écran annoncent aussi la
+visibilité (« visibility protected » ou « private, not accessible here » ; l'interface existe en allemand et en
+anglais).
+
 ### Filtrage et ordre
 
 Pendant la saisie, dpcc filtre lui-même la liste existante, sans nouvelle requête. Ordre des résultats :
@@ -866,6 +878,12 @@ l'acceptation, voir [Réglages](settings.md#when-accepting)) :
 - **Casse** : `showmessage` devient `ShowMessage` (toujours activé).
 - **Unité dans uses** : voir « + Unit ».
 - **Caractères de validation** : « ( », « ; » et « . » acceptent.
+- **Au milieu d'un mot** : s'il reste une partie de l'identificateur à droite du curseur, dpcc ne la remplace que si
+  l'entrée choisie se termine par elle (sans tenir compte de la casse) : `Fo|Bar` et `FooBar` donnent `FooBar`,
+  `TStringL|ist` et `TStringList` donnent `TStringList`. Sinon dpcc insère seulement et le reste demeure : `Fo|Bar`
+  et `Format` donnent `Format|Bar`, alors sans parenthèses. Si une « ( » suit déjà le mot remplacé, aucune
+  seconde n'est ajoutée. Valable dans les modes Plugin et Server, aussi pour les noms dans `uses`, les suggestions de
+  noms et les noms de champs dans les chaînes ; sans réglage.
 
 ## Compléter l'instruction
 

@@ -300,10 +300,18 @@ begin
   end;
 end;
 
-/// <summary>Sichtbarkeit aus data.hidden (K5); Unknown bei '' und unbekannten Wörtern.</summary>
+/// <summary>Sichtbarkeit aus data.visibility bzw. data.hidden (K5); Unknown bei '' und unbekannten Wörtern.</summary>
 function VisibilityOf(const AWord: string): TDpccVisibility;
 begin
-  if SameText(AWord, 'private') then
+  if SameText(AWord, 'public') then
+  begin
+    Result := TDpccVisibility.Public_;
+  end
+  else if SameText(AWord, 'published') then
+  begin
+    Result := TDpccVisibility.Published_;
+  end
+  else if SameText(AWord, 'private') then
   begin
     Result := TDpccVisibility.Private_;
   end
@@ -328,6 +336,8 @@ end;
 /// <summary>Herkunft, Vererbungstiefe, Helper (#419, #425, #456), andere Unit und verdeckte Deklarationen (#488),
 /// Mitglied eines with-Objekts (#481).</summary>
 procedure ReadOrigin(AData: TJSONObject; var AResult: TDpccCompletionItem);
+var
+  mHidden: TDpccVisibility;
 begin
   AResult.DeclaringClass := AData.GetValue<string>('container', '');
   AResult.Depth := AData.GetValue<Integer>('depth', 0);
@@ -335,9 +345,15 @@ begin
   AResult.Condition := AData.GetValue<string>('condition', '');
   AResult.VariantBranch := AData.GetValue<string>('variant', '');
   AResult.Unavailable := AData.GetValue('unavailable') is TJSONTrue;
-  // Stufe 2 der Liste (K5): an der Stelle nicht sichtbares Mitglied mit seiner Sichtbarkeit.
-  AResult.Visibility := VisibilityOf(AData.GetValue<string>('hidden', ''));
-  AResult.Hidden := AResult.Visibility <> TDpccVisibility.Unknown;
+  // Stufe 2 der Liste (K5): an der Stelle nicht sichtbares Mitglied mit seiner Sichtbarkeit. Dazu die Sichtbarkeit
+  // jedes Mitglieds (data.visibility) für die Marke am Eintrag; ältere Server nennen sie nur in data.hidden.
+  mHidden := VisibilityOf(AData.GetValue<string>('hidden', ''));
+  AResult.Hidden := mHidden <> TDpccVisibility.Unknown;
+  AResult.Visibility := VisibilityOf(AData.GetValue<string>('visibility', ''));
+  if AResult.Visibility = TDpccVisibility.Unknown then
+  begin
+    AResult.Visibility := mHidden;
+  end;
   AResult.Scope := AData.GetValue<Integer>('scope', 0);
   AResult.DeclaringUnit := AData.GetValue<string>('unit', '');
   AResult.Hides := StringsOf(AData.GetValue('hides'));
