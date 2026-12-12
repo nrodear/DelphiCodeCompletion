@@ -55,6 +55,18 @@ type
     procedure FallbackParameterNameOrEmpty;
     [Test]
     procedure OmitsParametersWithDefaults;
+    /// <summary>Nur laut Rückruf passende Kandidaten (Integer für Word) nur bei gleichem Namen, auch mit A, F, L
+    /// oder m davor; sonst der Parametername. Ohne gleichen Namen wird der Rückruf nicht gefragt.</summary>
+    [Test]
+    procedure CallbackMatchNeedsSameName;
+    /// <summary>NameOnly (geerbtes Mitglied aus einer anderen Unit) nur bei gleichem Namen, auch bei exakt gleichem
+    /// Typ.</summary>
+    [Test]
+    procedure NameOnlyNeedsSameName;
+    /// <summary>Lokale Namen, Parameter, eigene Felder und Sonstiges ohne NameOnly gelten bei exakt gleichem Typ
+    /// weiter ohne Namensbezug.</summary>
+    [Test]
+    procedure ExactTypeWithoutNameStaysAllowed;
   end;
 
   /// <summary>TCallArguments.Snippet.</summary>
@@ -109,9 +121,9 @@ begin
 end;
 
 function Candidate(const AName, ATypeName: string; AScope: TArgumentScope;
-  AAssignable: Boolean = True): TArgumentCandidate;
+  AAssignable: Boolean = True; ANameOnly: Boolean = False): TArgumentCandidate;
 begin
-  Result := TArgumentCandidate.Create(AName, ATypeName, AScope, AAssignable);
+  Result := TArgumentCandidate.Create(AName, ATypeName, AScope, AAssignable, ANameOnly);
 end;
 
 /// <summary>Gewählte Texte für AHeader, getrennt durch "|".</summary>
@@ -241,17 +253,22 @@ begin
       mSeen := mSeen + AParamType + '>' + ACandidateType + ' ';
       Result := SameText(AParamType, 'TObject');
     end;
-  // Exakt gleicher Typ (Feld) vor dem lokalen, der nur laut Rückruf passt.
+  // Exakt gleicher Typ (Feld) vor dem lokalen gleichen Namens, der nur laut Rückruf passt.
   Assert.AreEqual('Owner', Texts('procedure Add(AItem: TObject)',
-    [Candidate('List', 'TStringList', TArgumentScope.Local), Candidate('Owner', 'TObject', TArgumentScope.Field)],
+    [Candidate('Item', 'TStringList', TArgumentScope.Local), Candidate('Owner', 'TObject', TArgumentScope.Field)],
     TArgumentOptions.Default, mMatch));
   // Der Rückruf bekommt erst den Typ des Parameters, dann den des Kandidaten.
   Assert.AreEqual('TObject>TStringList ', mSeen);
-  Assert.AreEqual('List', Texts('procedure Add(AItem: TObject)',
+  Assert.AreEqual('Item', Texts('procedure Add(AItem: TObject)',
+    [Candidate('Item', 'TStringList', TArgumentScope.Local)], TArgumentOptions.Default, mMatch));
+  // Nur laut Rückruf passend und ohne Namensbezug: Parametername, der Rückruf wird nicht gefragt.
+  mSeen := '';
+  Assert.AreEqual('AItem', Texts('procedure Add(AItem: TObject)',
     [Candidate('List', 'TStringList', TArgumentScope.Local)], TArgumentOptions.Default, mMatch));
+  Assert.AreEqual('', mSeen);
   // Ohne Rückruf passt TStringList nicht.
   Assert.AreEqual('AItem', Texts('procedure Add(AItem: TObject)',
-    [Candidate('List', 'TStringList', TArgumentScope.Local)], TArgumentOptions.Default));
+    [Candidate('Item', 'TStringList', TArgumentScope.Local)], TArgumentOptions.Default));
 end;
 
 procedure TCallArgumentsChooseTests.LocalBeforeParameterBeforeFieldBeforeOther;
@@ -340,22 +357,23 @@ begin
       mSeen := mSeen + AParamType + '>' + ACandidateType + ' ';
       Result := True;
     end;
-  // Liste ist laut Rückruf ein TObject, aber nicht derselbe Typ: bei var und out kein Kandidat.
+  // Item ist laut Rückruf ein TObject und heißt wie AItem, ist aber nicht derselbe Typ: bei var und out kein
+  // Kandidat.
   Assert.AreEqual('AItem', Texts('procedure Take(var AItem: TObject)',
-    [Candidate('Liste', 'TStringList', TArgumentScope.Local)], TArgumentOptions.Default, mMatch));
+    [Candidate('Item', 'TStringList', TArgumentScope.Local)], TArgumentOptions.Default, mMatch));
   Assert.AreEqual('AItem', Texts('procedure Take(out AItem: TObject)',
-    [Candidate('Liste', 'TStringList', TArgumentScope.Local)], TArgumentOptions.Default, mMatch));
+    [Candidate('Item', 'TStringList', TArgumentScope.Local)], TArgumentOptions.Default, mMatch));
   Assert.AreEqual('', mSeen, 'Rückruf bei var und out gefragt');
   // Exakt gleicher Typ geht auch bei var, Groß/Klein und Leerraum zählen nicht.
   Assert.AreEqual('Owner', Texts('procedure Take(var AItem: TObject)',
-    [Candidate('Liste', 'TStringList', TArgumentScope.Local), Candidate('Owner', 'tobject', TArgumentScope.Field)],
+    [Candidate('Item', 'TStringList', TArgumentScope.Local), Candidate('Owner', 'tobject', TArgumentScope.Field)],
     TArgumentOptions.Default, mMatch));
   Assert.AreEqual('', mSeen, 'Rückruf bei var gefragt');
-  // Als Wertparameter (auch const) passt derselbe Kandidat über den Rückruf.
-  Assert.AreEqual('Liste', Texts('procedure Take(AItem: TObject)',
-    [Candidate('Liste', 'TStringList', TArgumentScope.Local)], TArgumentOptions.Default, mMatch));
-  Assert.AreEqual('Liste', Texts('procedure Take(const AItem: TObject)',
-    [Candidate('Liste', 'TStringList', TArgumentScope.Local)], TArgumentOptions.Default, mMatch));
+  // Als Wertparameter (auch const) passt derselbe Kandidat über den Rückruf, da der Name passt.
+  Assert.AreEqual('Item', Texts('procedure Take(AItem: TObject)',
+    [Candidate('Item', 'TStringList', TArgumentScope.Local)], TArgumentOptions.Default, mMatch));
+  Assert.AreEqual('Item', Texts('procedure Take(const AItem: TObject)',
+    [Candidate('Item', 'TStringList', TArgumentScope.Local)], TArgumentOptions.Default, mMatch));
   Assert.AreEqual('TObject>TStringList TObject>TStringList ', mSeen);
 end;
 
@@ -405,6 +423,73 @@ begin
   Assert.AreEqual('A|B', String.Join('|', TCallArguments.Choose(
     TCallArguments.Parse('procedure Foo(A: Integer = 0; B: Integer; C: Integer = 1)'), nil,
     TArgumentOptions.Default)));
+end;
+
+const
+  cEncodeDate = 'function EncodeDate(Year, Month, Day: Word): TDateTime;';
+
+procedure TCallArgumentsChooseTests.CallbackMatchNeedsSameName;
+var
+  mSeen: string;
+  mMatch: TArgumentTypeMatch;
+begin
+  mSeen := '';
+  mMatch :=
+    function(const AParamType, ACandidateType: string): Boolean
+    begin
+      mSeen := mSeen + ACandidateType + ' ';
+      Result := SameText(AParamType, 'Word') and SameText(ACandidateType, 'Integer');
+    end;
+  // Wie im Formular: geerbte Integer-Werte ohne Namensbezug ergeben die Parameternamen.
+  Assert.AreEqual('Year|Month|Day', Texts(cEncodeDate,
+    [Candidate('FClientWidth', 'Integer', TArgumentScope.Field),
+    Candidate('FClientHeight', 'Integer', TArgumentScope.Field),
+    Candidate('Left', 'Integer', TArgumentScope.Field, False)], TArgumentOptions.Default, mMatch));
+  Assert.AreEqual('', mSeen, 'Rückruf ohne gleichen Namen gefragt');
+  // Mit Namensbezug genügt der Rückruf: AYear für Year.
+  Assert.AreEqual('AYear|Month|Day', Texts(cEncodeDate,
+    [Candidate('Left', 'Integer', TArgumentScope.Field, False),
+    Candidate('AYear', 'Integer', TArgumentScope.Parameter)], TArgumentOptions.Default, mMatch));
+  Assert.AreEqual('Integer ', mSeen);
+  // Die Präfixe A, F, L und m, Groß/Klein egal.
+  Assert.AreEqual('mYear|LMonth|fDay', Texts(cEncodeDate,
+    [Candidate('fDay', 'Integer', TArgumentScope.Field), Candidate('LMonth', 'Integer', TArgumentScope.Local),
+    Candidate('mYear', 'Integer', TArgumentScope.Local)], TArgumentOptions.Default, mMatch));
+end;
+
+procedure TCallArgumentsChooseTests.NameOnlyNeedsSameName;
+var
+  mMatch: TArgumentTypeMatch;
+begin
+  // Geerbtes Word-Feld aus einer anderen Unit ohne Namensbezug: nicht genommen.
+  Assert.AreEqual('Year|Month|Day', Texts(cEncodeDate,
+    [Candidate('FTag', 'Word', TArgumentScope.Field, True, True)], TArgumentOptions.Default));
+  // Mit Namensbezug schon.
+  Assert.AreEqual('FYear|Month|FDay', Texts(cEncodeDate,
+    [Candidate('FTag', 'Word', TArgumentScope.Field, True, True),
+    Candidate('FDay', 'Word', TArgumentScope.Field, True, True),
+    Candidate('FYear', 'Word', TArgumentScope.Field, True, True)], TArgumentOptions.Default));
+  // Auch über den Rückruf nur mit Namensbezug.
+  mMatch :=
+    function(const AParamType, ACandidateType: string): Boolean
+    begin
+      Result := True;
+    end;
+  Assert.AreEqual('Year|AMonth|Day', Texts(cEncodeDate,
+    [Candidate('FClientWidth', 'Integer', TArgumentScope.Field, True, True),
+    Candidate('AMonth', 'Integer', TArgumentScope.Field, True, True)], TArgumentOptions.Default, mMatch));
+end;
+
+procedure TCallArgumentsChooseTests.ExactTypeWithoutNameStaysAllowed;
+begin
+  // Lokale Variable exakt gleichen Typs ohne Namensbezug: weiter genommen, ein NameOnly-Kandidat davor nicht.
+  Assert.AreEqual('Wert|Month|Day', Texts(cEncodeDate,
+    [Candidate('FTag', 'Word', TArgumentScope.Field, True, True), Candidate('Wert', 'Word', TArgumentScope.Local)],
+    TArgumentOptions.Default));
+  // Ebenso Parameter, eigene Felder und Deklarationen der eigenen Unit.
+  Assert.AreEqual('P|F|O', Texts(cEncodeDate,
+    [Candidate('O', 'Word', TArgumentScope.Other), Candidate('F', 'Word', TArgumentScope.Field),
+    Candidate('P', 'Word', TArgumentScope.Parameter)], TArgumentOptions.Default));
 end;
 
 { TCallArgumentsSnippetTests }

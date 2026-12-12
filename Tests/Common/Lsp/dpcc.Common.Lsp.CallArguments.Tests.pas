@@ -3,7 +3,8 @@
 // Argumente vorbelegen (K2, Schritt 2), Server: Anfrage dpcc/callArguments über den Dispatcher mit data des
 // Listeneintrags aus textDocument/completion, wie sie der Client nach completionItem/resolve schickt. Lokale
 // Variable passenden Typs, Rückfall auf den Parameternamen, Überladungen, Vorgabewerte, var-Parameter ohne
-// Konstanten, Felder der eigenen Klasse und Routinen ohne Parameter.
+// Konstanten, Felder der eigenen Klasse und Routinen ohne Parameter. Geerbte Mitglieder aus einer anderen Unit und
+// nur verträgliche Typen (Integer für Word) nur bei passendem Namen (EncodeDate im Formular).
 
 interface
 
@@ -40,8 +41,8 @@ type
     procedure Setup;
     [TearDown]
     procedure TearDown;
-    /// <summary>Lokale Variable passenden Typs, gleicher Name zuerst; Integer passt zu Double, ein Nachfahr zur
-    /// Basisklasse.</summary>
+    /// <summary>Lokale Variable passenden Typs, gleicher Name zuerst; Integer passt zu Double und ein Nachfahr zur
+    /// Basisklasse nur bei passendem Namen, sonst steht der Parametername.</summary>
     [Test]
     procedure ChoosesLocalOfMatchingType;
     /// <summary>Ohne passenden Bezeichner steht der Parametername; Double passt nicht zu Integer.</summary>
@@ -59,6 +60,11 @@ type
     procedure MethodTakesFieldOfOwnClass;
     [Test]
     procedure RoutineWithoutParametersGivesNothing;
+    /// <summary>Wie TfrmOrders.OpenSearchFile: Geerbte Mitglieder aus einer anderen Unit nur bei passendem Namen,
+    /// auch bei exakt gleichem Typ, Integer für Word nur mit Namensbezug; sonst EncodeDate(Year, Month, Day).
+    /// Eigene Felder exakt gleichen Typs gelten ohne Namensbezug.</summary>
+    [Test]
+    procedure InheritedMembersOfOtherUnitNeedSameName;
     /// <summary>Ohne data: Fehler; ohne geöffnetes Dokument: null.</summary>
     [Test]
     procedure MissingDataAndClosedDocument;
@@ -72,11 +78,36 @@ uses
   dpcc.Common.JsonRpc.Contract,
   dpcc.Common.Documents.Uris,
   dpcc.Common.Documents.Providers.DocumentStore,
-  dpcc.Common.Index.SymbolIndex;
+  dpcc.Common.Index.SymbolIndex,
+  dpcc.Common.Index.Extractor;
 
 const
   cHauptFile = 'C:\P\Haupt.pas';
+  cFormenFile = 'C:\P\Formen.pas';
   cVar = 'var'#13#10;
+  /// <summary>Wie die VCL: geschützte Felder und eine Property, die nicht zu EncodeDate passen.</summary>
+  cUnitFormen =
+    'unit Formen;'#13#10 +
+    'interface'#13#10 +
+    'type'#13#10 +
+    '  TControl = class'#13#10 +
+    '  private'#13#10 +
+    '    FLeft: Integer;'#13#10 +
+    '  public'#13#10 +
+    '    property Left: Integer read FLeft;'#13#10 +
+    '  end;'#13#10 +
+    '  TCustomForm = class(TControl)'#13#10 +
+    '  protected'#13#10 +
+    '    FClientWidth: Integer;'#13#10 +
+    '    FClientHeight: Integer;'#13#10 +
+    '    FTag: Word;'#13#10 +
+    '  end;'#13#10 +
+    '  TDatumsForm = class(TCustomForm)'#13#10 +
+    '  protected'#13#10 +
+    '    FMonth: Word;'#13#10 +
+    '  end;'#13#10 +
+    'implementation'#13#10 +
+    'end.';
 
 /// <summary>Unit Haupt mit ADeclarations im implementation-Teil vor der Routine Start(AParameters), deren Rumpf
 /// ABody ist; ALocals steht samt var bzw. const vor ihrem begin ('' ohne).</summary>
@@ -91,6 +122,31 @@ begin
     ALocals +
     'begin'#13#10 +
     ABody + #13#10 +
+    'end;'#13#10 +
+    'end.';
+end;
+
+/// <summary>Unit Haupt mit dem Formular TfrmOrders (Vorfahr AAncestor aus Formen, eigene Felder AFields) und
+/// EncodeDate; die Stelle steht in OpenSearchFile nach "EncodeD".</summary>
+function FormSource(const AAncestor, AFields: string): string;
+begin
+  Result :=
+    'unit Haupt;'#13#10 +
+    'interface'#13#10 +
+    'uses Formen;'#13#10 +
+    'type'#13#10 +
+    '  TfrmOrders = class(' + AAncestor + ')'#13#10 +
+    '  private'#13#10 +
+    AFields +
+    '    procedure OpenSearchFile;'#13#10 +
+    '  end;'#13#10 +
+    'implementation'#13#10 +
+    'function EncodeDate(Year, Month, Day: Word): Double;'#13#10 +
+    'begin'#13#10 +
+    'end;'#13#10 +
+    'procedure TfrmOrders.OpenSearchFile;'#13#10 +
+    'begin'#13#10 +
+    '  EncodeD|'#13#10 +
     'end;'#13#10 +
     'end.';
 end;
@@ -229,6 +285,10 @@ const
     '  Text: string;'#13#10 +
     '  Kunde: TKunde;'#13#10 +
     '  Index: Integer;'#13#10;
+  cNamed =
+    cVars +
+    '  Faktor: Integer;'#13#10 +
+    '  Basis: TKunde;'#13#10;
 var
   mReason: string;
 begin
@@ -236,10 +296,13 @@ begin
   Assert.AreEqual('${1:Kunde}, ${2:Index}, ${3:Text}',
     Arguments(Source(cDeclarations, 'AAnzahl: Integer', cVars, '  Lad|'), 'Laden', mReason));
   Assert.AreEqual('', mReason);
-  // Integer passt zu Double (TypeFits), der lokale vor dem Parameter.
-  Assert.AreEqual('${1:Index}', Arguments(Source(cDeclarations, 'AAnzahl: Integer', cVars, '  Rech|'), 'Rechne'));
-  // Nachfahr der Basisklasse (TypeDescendsFrom).
-  Assert.AreEqual('${1:Kunde}', Arguments(Source(cDeclarations, 'AAnzahl: Integer', cVars, '  Merk|'), 'Merke'));
+  // Integer passt zu Double (TypeFits), aber nur mit Namensbezug: weder Index noch AAnzahl, wohl aber Faktor.
+  Assert.AreEqual('${1:AFaktor}', Arguments(Source(cDeclarations, 'AAnzahl: Integer', cVars, '  Rech|'), 'Rechne'));
+  Assert.AreEqual('${1:Faktor}', Arguments(Source(cDeclarations, 'AAnzahl: Integer', cNamed, '  Rech|'),
+    'Rechne'));
+  // Nachfahr der Basisklasse (TypeDescendsFrom), ebenso nur mit Namensbezug.
+  Assert.AreEqual('${1:ABasis}', Arguments(Source(cDeclarations, 'AAnzahl: Integer', cVars, '  Merk|'), 'Merke'));
+  Assert.AreEqual('${1:Basis}', Arguments(Source(cDeclarations, 'AAnzahl: Integer', cNamed, '  Merk|'), 'Merke'));
 end;
 
 procedure TLspCallArgumentsTests.FallsBackToParameterName;
@@ -357,6 +420,18 @@ begin
   Assert.AreEqual('', Arguments(Source(cDeclarations, '', cVar + '  Zahl: Integer;'#13#10, '  Opti|'), 'Optional',
     mReason));
   Assert.AreEqual(TLspCallArguments.cReasonParameters, mReason);
+end;
+
+procedure TLspCallArgumentsTests.InheritedMembersOfOtherUnitNeedSameName;
+begin
+  FIndex.AddUnit(TIndexExtractor.ExtractText(cUnitFormen, cFormenFile, nil));
+  // FClientWidth, FClientHeight und Left sind Integer ohne Namensbezug, FTag ist ein Word aus einer anderen Unit.
+  Assert.AreEqual('${1:Year}, ${2:Month}, ${3:Day}', Arguments(FormSource('TCustomForm', ''), 'EncodeDate'));
+  // Ein geerbtes Feld aus einer anderen Unit mit passendem Namen gilt.
+  Assert.AreEqual('${1:Year}, ${2:FMonth}, ${3:Day}', Arguments(FormSource('TDatumsForm', ''), 'EncodeDate'));
+  // Eigene Felder: exakt gleicher Typ ohne Namensbezug, Integer für Word mit Namensbezug.
+  Assert.AreEqual('${1:FWert}, ${2:Month}, ${3:FDay}', Arguments(FormSource('TCustomForm',
+    '    FWert: Word;'#13#10'    FDay: Integer;'#13#10), 'EncodeDate'));
 end;
 
 procedure TLspCallArgumentsTests.MissingDataAndClosedDocument;

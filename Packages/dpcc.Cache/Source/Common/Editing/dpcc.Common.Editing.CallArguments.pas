@@ -11,7 +11,16 @@
 // - Choose wählt je Parameter einen Text aus den Kandidaten der Aufrufstelle:
 //   passender Typ nötig; exakt gleicher Typ vor "passt laut Rückruf", dann
 //   lokal vor Parameter vor Feld vor sonstigem, darin gleicher Name als
-//   Vorrang, sonst der frühere Kandidat. Die Parameter werden von links nach
+//   Vorrang, sonst der frühere Kandidat. Gleicher Name heißt gleich bis auf
+//   Groß/Klein, mit IgnoreNamePrefix auch ohne ein führendes A, F, L oder m
+//   vor einem Großbuchstaben (AYear, FYear, LYear, mYear ↔ Year). Ein
+//   Kandidat, der nur laut Rückruf passt (Integer für Word), und einer mit
+//   NameOnly (vom Aufrufer gesetzt, etwa für geerbte Mitglieder aus einer
+//   anderen Unit) gilt nur bei gleichem Namen; ohne ihn bleibt der Rückfall
+//   stehen, im Formular also EncodeDate(Year, Month, Day) statt
+//   EncodeDate(FClientWidth, FClientHeight, Left). Lokale Namen, Parameter,
+//   Felder und Sonstiges ohne NameOnly mit exakt gleichem Typ gelten auch
+//   ohne Namensbezug. Die Parameter werden von links nach
 //   rechts besetzt, jeder Kandidat höchstens einmal; var und out nur mit
 //   zuweisbaren Kandidaten exakt gleichen Typs (Delphi verlangt dort
 //   identische Typen, der Rückruf wird für sie nicht gefragt); untypisierte
@@ -62,8 +71,11 @@ type
     /// <summary>Darf als var- oder out-Argument stehen: Variable, kein const-Parameter, keine Konstante, keine
     /// Property.</summary>
     Assignable: Boolean;
+    /// <summary>Nur bei gleichem Namen wie der Parameter wählen, auch bei exakt gleichem Typ (z. B. geerbtes
+    /// Mitglied, das in einer anderen Unit deklariert ist).</summary>
+    NameOnly: Boolean;
     class function Create(const AName, ATypeName: string; AScope: TArgumentScope;
-      AAssignable: Boolean): TArgumentCandidate; static;
+      AAssignable: Boolean; ANameOnly: Boolean = False): TArgumentCandidate; static;
   end;
 
   /// <summary>Passt ein Wert vom Typ ACandidateType an einen Parameter vom Typ AParamType? Nur für Parameter ohne
@@ -74,10 +86,10 @@ type
     Fallback: TArgumentFallback;
     /// <summary>Nur die Parameter bis zum letzten ohne Vorgabewert.</summary>
     OmitDefaults: Boolean;
-    /// <summary>Beim Namensvergleich ein führendes A bzw. F vor einem Großbuchstaben übergehen
-    /// (AIndex ↔ Index, FIndex).</summary>
+    /// <summary>Beim Namensvergleich ein führendes A, F, L oder m (Groß/Klein egal) vor einem Großbuchstaben
+    /// übergehen (AIndex ↔ Index, FIndex, LIndex, mIndex).</summary>
     IgnoreNamePrefix: Boolean;
-    /// <summary>Parametername als Rückfall, Parameter mit Vorgabewert weglassen, A/F übergehen.</summary>
+    /// <summary>Parametername als Rückfall, Parameter mit Vorgabewert weglassen, A/F/L/m übergehen.</summary>
     class function Default: TArgumentOptions; static;
   end;
 
@@ -95,7 +107,8 @@ type
     /// <summary>Index des gewählten Kandidaten je Parameter, cNoCandidate ohne. Mit AOptions.OmitDefaults nur
     /// bis zum letzten Parameter ohne Vorgabewert. AMatch darf nil sein: Dann passt nur der gleiche Typname. Bei
     /// var- und out-Parametern passt immer nur der gleiche Typname (SameType), AMatch wird für sie nicht gefragt.
-    /// </summary>
+    /// Ein Kandidat, der nur über AMatch passt oder NameOnly trägt, gilt nur bei gleichem Namen; AMatch wird ohne
+    /// gleichen Namen nicht gefragt.</summary>
     class function ChooseCandidates(const AParameters: TCallParameters;
       const ACandidates: TArray<TArgumentCandidate>; const AOptions: TArgumentOptions;
       const AMatch: TArgumentTypeMatch = nil): TArray<Integer>; static;
@@ -166,12 +179,13 @@ end;
 { TArgumentCandidate }
 
 class function TArgumentCandidate.Create(const AName, ATypeName: string; AScope: TArgumentScope;
-  AAssignable: Boolean): TArgumentCandidate;
+  AAssignable: Boolean; ANameOnly: Boolean): TArgumentCandidate;
 begin
   Result.Name := AName;
   Result.TypeName := ATypeName;
   Result.Scope := AScope;
   Result.Assignable := AAssignable;
+  Result.NameOnly := ANameOnly;
 end;
 
 { TArgumentOptions }
@@ -602,7 +616,8 @@ end;
 
 { Wählen }
 
-/// <summary>Name ohne "&amp;", mit AIgnorePrefix auch ohne A bzw. F vor einem Großbuchstaben.</summary>
+/// <summary>Name ohne "&amp;", mit AIgnorePrefix auch ohne A, F, L bzw. m (Groß/Klein egal) vor einem
+/// Großbuchstaben.</summary>
 function NameStem(const AName: string; AIgnorePrefix: Boolean): string;
 begin
   Result := AName;
@@ -610,7 +625,7 @@ begin
   begin
     Delete(Result, 1, 1);
   end;
-  if AIgnorePrefix and (Length(Result) > 1) and CharInSet(Result[1], ['A', 'F']) and
+  if AIgnorePrefix and (Length(Result) > 1) and CharInSet(Result[1], ['A', 'F', 'L', 'M', 'a', 'f', 'l', 'm']) and
     CharInSet(Result[2], ['A'..'Z']) then
   begin
     Delete(Result, 1, 1);
@@ -624,12 +639,14 @@ begin
 end;
 
 /// <summary>Rang von ACandidate für AParameter, kleiner ist besser (Typstufe, Herkunft, Name); -1, wenn er nicht
-/// passt. var und out verlangen in Delphi identische Typen: dort nur Stufe 0 (SameType), ohne AMatch.</summary>
+/// passt. var und out verlangen in Delphi identische Typen: dort nur Stufe 0 (SameType), ohne AMatch. Stufe 1
+/// (nur laut AMatch) und Kandidaten mit NameOnly nur bei gleichem Namen; ohne ihn wird AMatch nicht gefragt.
+/// </summary>
 function RankOf(const AParameter: TCallParameter; const ACandidate: TArgumentCandidate;
   const AOptions: TArgumentOptions; const AMatch: TArgumentTypeMatch): Integer;
 var
   mTier: Integer;
-  mByReference: Boolean;
+  mByReference, mSameName: Boolean;
 begin
   Result := -1;
   mByReference := AParameter.Modifier in [TCallParameterModifier.Var_, TCallParameterModifier.Out_];
@@ -637,11 +654,19 @@ begin
   begin
     Exit;
   end;
+  mSameName := SameName(AParameter.Name, ACandidate.Name, AOptions.IgnoreNamePrefix);
+  // Ohne Namensbezug ergäben fremde Mitglieder und nur verträgliche Typen Werte wie
+  // EncodeDate(FClientWidth, FClientHeight, Left).
+  if ACandidate.NameOnly and not mSameName then
+  begin
+    Exit;
+  end;
   if TCallArguments.SameType(AParameter.TypeName, ACandidate.TypeName) then
   begin
     mTier := 0;
   end
-  else if not mByReference and Assigned(AMatch) and AMatch(AParameter.TypeName, ACandidate.TypeName) then
+  else if not mByReference and mSameName and Assigned(AMatch) and
+    AMatch(AParameter.TypeName, ACandidate.TypeName) then
   begin
     mTier := 1;
   end
@@ -650,7 +675,7 @@ begin
     Exit;
   end;
   Result := mTier * 8 + Ord(ACandidate.Scope) * 2;
-  if not SameName(AParameter.Name, ACandidate.Name, AOptions.IgnoreNamePrefix) then
+  if not mSameName then
   begin
     Inc(Result);
   end;

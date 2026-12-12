@@ -21,6 +21,15 @@
 // bzw. constref; Konstanten, Inline-Konstanten, Properties und Self nicht. Der Typvergleich ist der der Liste für
 // die Gruppe „passt zum erwarteten Typ“ (#417): TypeFits, bei Klassen die Abstammung über TypeDescendsFrom wie in
 // TCompletionCollector.MemberFits.
+//
+// Ohne Namensbezug wählt Choose nur sichere Kandidaten: Lokale Namen, Parameter der umgebenden Routinen und
+// Deklarationen der aktuellen Datei (eigene Felder und Mitglieder, auch geerbte aus derselben Datei, und die der
+// eigenen Unit) gelten bei exakt gleichem Typ wie bisher. Ein Kandidat, dessen Typ nur laut TypeFits bzw.
+// Abstammung passt (Integer für Word), und jedes Mitglied, dessen Deklaration in einer anderen Datei steht als der
+// aktuellen (geerbte Mitglieder etwa aus der VCL, Mitglieder von with-Objekten fremder Typen;
+// TArgumentCandidate.NameOnly), kommt nur in Frage, wenn sein Name zum Parameter passt (AYear, FYear, mYear oder
+// Year für Year). Sonst bleibt der Parametername: In einem Formular ergibt EncodeDate also
+// "${1:Year}, ${2:Month}, ${3:Day}" statt FClientWidth, FClientHeight und Left.
 
 interface
 
@@ -211,7 +220,16 @@ begin
   end;
 end;
 
-/// <summary>Werte des eigenen Bereichs an AOffset als Kandidaten, in der Reihenfolge des Resolvers.</summary>
+/// <summary>Deklaration von ASymbol in einer anderen Datei als AFileName (geerbtes Mitglied aus einer anderen
+/// Unit, Mitglied eines with-Objekts fremden Typs)? Lokale Namen und Symbole ohne Datei nie.</summary>
+function IsForeign(const ASymbol: TResolvedSymbol; const AFileName: string): Boolean;
+begin
+  Result := (ASymbol.Kind <> TResolvedKind.Local) and (ASymbol.FileName <> '') and
+    not SameText(ASymbol.FileName, AFileName);
+end;
+
+/// <summary>Werte des eigenen Bereichs an AOffset als Kandidaten, in der Reihenfolge des Resolvers; die aus anderen
+/// Dateien nur bei passendem Namen (NameOnly).</summary>
 function ScopeCandidates(AResolver: TNameResolver; ATree: TSyntaxTree; const ADocument: ITextDocument;
   const AFileName: string; AOffset: Integer): TArray<TArgumentCandidate>;
 var
@@ -232,7 +250,7 @@ begin
       mTypeName := TResolverText.FullType(mTypeName, mSymbol.TypeArgs);
     end;
     Result := Result + [TArgumentCandidate.Create(mSymbol.Name, mTypeName, ArgumentScopeOf(mSymbol),
-      IsAssignable(ATree, ADocument, mSymbol))];
+      IsAssignable(ATree, ADocument, mSymbol), IsForeign(mSymbol, AFileName))];
   end;
 end;
 
