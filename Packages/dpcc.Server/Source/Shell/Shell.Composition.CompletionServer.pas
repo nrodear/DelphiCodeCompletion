@@ -11,6 +11,9 @@
 // keine Absturzfälle (Rückbau R3).
 // Vorladen beim Öffnen und Aktivieren (dpcc/prewarm, Shell.Composition.Prewarm): Baum und Units der uses im eigenen
 // Thread; Destroy hält es vor allem anderen an.
+// Client-Profil (E1, dpcc.Common.Lsp.ClientProfile, gehalten im Lebenszyklus): Capabilities je Profil, Fortschritt
+// der Arbeitsbereiche über TLspProgressGate nur an Clients, die ihn annehmen, und dpcc/noTarget sowie
+// dpcc/ideMembersWanted nur an das Plugin, RAD Studio und fremde Clients mit Opt-in (NotifyOwn).
 //
 // Der Transport kommt von außen (Create bzw. CreateForStreams); diese Unit liegt im Package dpcc.Server. Seit S1 ist
 // der In-Process-Betrieb (Shell.Composition.InProcess, Konzept Abschnitt 4.5) der einzige: kein eigener
@@ -61,6 +64,9 @@ type
     procedure ReleaseLater;
     function ReadText(const AFileName: string; out AText: string): Boolean;
     function BuildCapabilities: TJSONObject;
+    /// <summary>Eigene Meldung (dpcc/noTarget, dpcc/ideMembersWanted) nur, wenn das Client-Profil sie erlaubt
+    /// (E1.4); sonst wird AParams freigegeben.</summary>
+    procedure NotifyOwn(const AMethod: string; AParams: TJSONObject);
     function CoreServices: TShellCoreBaseServices;
     function IndexServices: TShellIndexAreaServices;
     function SessionServices: TShellSessionServices;
@@ -168,6 +174,9 @@ uses
   dpcc.Common.Lsp.WatchedFiles,
   dpcc.Common.Lsp.Completion,
   dpcc.Common.Lsp.Completion.Names,
+  dpcc.Common.Lsp.Lifecycle,
+  dpcc.Common.Lsp.ClientProfile,
+  dpcc.Common.Lsp.WorkDoneProgress,
   dpcc.Common.Rules.Contract,
   System.IOUtils,
   Shell.Platform,
@@ -385,6 +394,17 @@ begin
   end;
 end;
 
+procedure TShellCompletionServerParts.NotifyOwn(const AMethod: string; AParams: TJSONObject);
+begin
+  if (Protocol <> nil) and not Protocol.Lifecycle.ClientCaps.OwnMessagesAllowed then
+  begin
+    AParams.Free;
+    Channel.Logger.Debug(AMethod + ' nicht gesendet: Client ohne ' + TClientCaps.cExtensionsOption);
+    Exit;
+  end;
+  NotifyClient(AMethod, AParams);
+end;
+
 function TShellCompletionServerParts.Index: ISymbolIndex;
 begin
   Result := nil;
@@ -403,9 +423,10 @@ function TShellCompletionServerParts.BuildCapabilities: TJSONObject;
 begin
   // Aus dem Verteiler: gemeldet wird nur, was angemeldet ist. Eigen-Benachrichtigungen kennt der Verteiler nicht
   // als Liste; es sind die von Vervollständigung, Index und IDE-Nachrichten.
+  // Je Client-Profil (E1.2, E1.4); der Lebenszyklus hat es vor diesem Aufruf gelesen.
   Result := TShellCompletionCapabilities.Build(Protocol.Dispatcher.Methods,
     [TLspCompletion.cPostfixTemplatesMethod, TIdeUnits.cMethod, TLspIdeTypes.cMethod, TLspIdeProject.cMethod,
-     TLspDefinition.cNoTargetMethod, TShellPrewarm.cMethod]);
+     TLspDefinition.cNoTargetMethod, TShellPrewarm.cMethod], Protocol.Lifecycle.ClientCaps);
 end;
 
 procedure TShellCompletionServerParts.CreateDocuments;
@@ -427,10 +448,26 @@ begin
 end;
 
 function TShellCompletionServerParts.CoreServices: TShellCoreBaseServices;
+var
+  mLifecycle: TLspLifecycle;
+  mLogger: ILogger;
 begin
   Result := Default(TShellCoreBaseServices);
   Result.Logger := Channel.Logger;
-  Result.Transport := Channel.Transport;
+  // E1.3: Den Fortschritt der Arbeitsbereiche (window/workDoneProgress/create, $/progress) bekommt nur ein Client,
+  // der ihn annimmt (window.workDoneProgress, Plugin, RAD Studio); sonst steht er im Protokoll. Gefragt wird beim
+  // ersten Aufbau, also nach initialize.
+  mLifecycle := Protocol.Lifecycle;
+  mLogger := Channel.Logger;
+  Result.Transport := TLspProgressGate.Create(Channel.Transport,
+    function: Boolean
+    begin
+      Result := mLifecycle.ClientCaps.ProgressAllowed;
+    end,
+    procedure(AText: string)
+    begin
+      mLogger.Info(AText);
+    end);
   Result.Documents := Documents;
   Result.Index :=
     function: ISymbolIndex
@@ -616,7 +653,8 @@ begin
   Result.Workspaces := Core.Workspaces;
   Result.IdeUnits := IndexArea.IdeUnits;
   Result.Index := Index;
-  Result.Notify := NotifyClient;
+  // dpcc/ideMembersWanted nur nach Client-Profil (E1.4).
+  Result.Notify := NotifyOwn;
 end;
 
 function TShellCompletionServerParts.FileChangesServices: TShellFileChangesServices;
@@ -891,8 +929,9 @@ begin
   // Namensauflösung über EnsureUnit nach (nur die gesuchte), ReadText für Sprünge aus Formulardateien.
   Definition := TLspDefinition.Create(Documents, IndexArea.EditorIndex, mCore.Folders.EnsureUnitFunc());
   Definition.ReadText := ReadText;
-  // Kein Ziel: dpcc/noTarget mit Grund vor der leeren Antwort, im Thread der Anfrage über denselben Transport.
-  Definition.Notify := NotifyClient;
+  // Kein Ziel: dpcc/noTarget mit Grund vor der leeren Antwort, im Thread der Anfrage über denselben Transport; nur
+  // nach Client-Profil (E1.4).
+  Definition.Notify := NotifyOwn;
   Definition.Indexing :=
     function: Boolean
     begin

@@ -459,6 +459,8 @@ begin
   mParams := TJSONObject.Create;
   mParams.AddPair('processId', TJSONNull.Create);
   mParams.AddPair('rootUri', TJSONNull.Create);
+  // Wie das Plugin (Profil DpccPlugin): dpcc/noTarget bekommen nur das Plugin und Clients mit Opt-in (E1.4).
+  mParams.AddPair('clientInfo', TJSONObject.Create(TJSONPair.Create('name', 'dpcc')));
   mParams.AddPair('capabilities', TJSONObject.Create);
   mParams.AddPair('workspaceFolders', ProjectFolders(AProjects));
   Send(RpcMessage('initialize', 1, mParams));

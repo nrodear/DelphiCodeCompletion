@@ -9,6 +9,8 @@
 // unbekannte Methoden (-32601), Anfrage-IDs negativ und groß, shutdown und exit als Anfrage mit id. Dazu ein Client
 // ohne Dialekt (Standard-LSP), der Client "dpcc" (das Plugin als Elternprozess der EXE: Installationen getrennt,
 // Nachrichten des Servers kommen an), das harte Ende (Eingabe zu ohne shutdown) und exit als Benachrichtigung.
+// Client-Profil (E1): Ein fremder Client (Generic) bekommt positionEncoding und nur, was er meldet (kein Fortschritt
+// ohne window.workDoneProgress, kein dpcc/noTarget und kein experimental.dpcc ohne Opt-in dpccExtensions).
 // Projekt, Caches, Diagnoselog und globale Einstellungen liegen für die Dauer eines Tests in einem eigenen
 // Temp-Ordner (DPCC_CACHE_ROOT und APPDATA nur im Testprozess), nie im Profil des Benutzers. dpcc.json schließt
 // Such- und Bibliothekspfade aus: Der Test braucht nur die eigene Unit und liest so die RTL nicht ein.
@@ -64,6 +66,12 @@ type
     function WaitResponse(const AId: string; ATimeoutMs: Cardinal = 20000): TJSONObject;
     function Call(const AId, AMethod: string; AParams: TJSONValue): TJSONObject;
     function InitializeParams(const AClientName: string): TJSONObject;
+    /// <summary>initialize eines fremden Clients "Testclient" mit ACapabilities und AOptions (JSON).</summary>
+    function GenericParams(const ACapabilities, AOptions: string): TJSONObject;
+    /// <summary>Ein Arbeitsbereich ist da und sein Index fertig (höchstens cIndexWaitMs).</summary>
+    function WaitIndexed: Boolean;
+    /// <summary>Der Server schrieb eine Nachricht mit der Methode AMethod.</summary>
+    function LogHas(const AMethod: string): Boolean;
     function Settings: TJSONObject;
     function DocumentParams(const APosition: string): TJSONObject;
     procedure OpenUnit(const AText: string);
@@ -84,10 +92,18 @@ type
     /// <summary>Negative und große IDs kommen unverändert zurück, unbekannte Methoden mit -32601.</summary>
     [Test]
     procedure IdsAndUnknownMethods;
-    /// <summary>Anderer Client: Standard-LSP (Capabilities des Servers plus documentSymbolProvider, Markdown).
-    /// </summary>
+    /// <summary>Anderer Client: Standard-LSP (Capabilities des Servers plus documentSymbolProvider, Markdown); als
+    /// Profil Generic mit positionEncoding und ohne experimental.dpcc (E1).</summary>
     [Test]
     procedure StandardClientKeepsLsp;
+    /// <summary>Fremder Client ohne Fähigkeiten (Profil Generic): kein window/workDoneProgress/create, kein
+    /// $/progress und kein dpcc/noTarget vor der leeren Antwort auf definition.</summary>
+    [Test]
+    procedure GenericClientGetsOnlyWhatItReports;
+    /// <summary>Fremder Client mit window.workDoneProgress und dem Opt-in dpccExtensions: Fortschritt,
+    /// experimental.dpcc und dpcc/noTarget kommen an.</summary>
+    [Test]
+    procedure GenericClientWithOptIn;
     /// <summary>Client "dpcc" (das Plugin startet die EXE als Kindprozess): kein Dialekt, Installationen anderer
     /// Delphi-Versionen getrennt wie beim eingebauten Server, und Nachrichten des Servers mit "method" kommen an
     /// (im Dialekt der IDE würden sie verworfen).</summary>
@@ -162,6 +178,8 @@ uses
   dpcc.Common.Index.SymbolIndex,
   dpcc.Common.Index.Service,
   dpcc.Common.Memory.Phase1.Tests,
+  dpcc.Common.Lsp.ClientProfile,
+  Shell.Composition.Workspaces,
   Shell.Composition.CompletionServer;
 
 const
@@ -612,6 +630,56 @@ begin
     '"returnHoverModel":true,"storeProjectSettings":false},"capabilities":%s}', [AClientName, mCapabilities]));
 end;
 
+function TLspServerHostTests.GenericParams(const ACapabilities, AOptions: string): TJSONObject;
+begin
+  Result := Parse(Format('{"processId":0,"rootUri":"file:///","clientInfo":{"name":"Testclient"},' +
+    '"initializationOptions":%s,"capabilities":%s}', [AOptions, ACapabilities]));
+end;
+
+function TLspServerHostTests.WaitIndexed: Boolean;
+var
+  mStarted: UInt64;
+  mRegistry: TShellWorkspaceRegistry;
+  mCount: Integer;
+begin
+  mRegistry := FHost.Root.Parts.Core.Workspaces;
+  mStarted := TThread.GetTickCount64;
+  repeat
+    System.TMonitor.Enter(mRegistry.Lock);
+    try
+      mCount := mRegistry.Items.Count;
+    finally
+      System.TMonitor.Exit(mRegistry.Lock);
+    end;
+    if (mCount > 0) and IndexIdle then
+    begin
+      Exit(True);
+    end;
+    TThread.Sleep(50);
+  until TThread.GetTickCount64 - mStarted > cIndexWaitMs;
+  Result := False;
+end;
+
+function TLspServerHostTests.LogHas(const AMethod: string): Boolean;
+var
+  mItem: string;
+  mMessage: TJSONObject;
+begin
+  Result := False;
+  for mItem in FLog.Snapshot do
+  begin
+    mMessage := Parse(mItem);
+    try
+      if mMessage.GetValue<string>('method', '') = AMethod then
+      begin
+        Exit(True);
+      end;
+    finally
+      mMessage.Free;
+    end;
+  end;
+end;
+
 function TLspServerHostTests.Settings: TJSONObject;
 var
   mFiles, mBrowsing: TJSONArray;
@@ -952,7 +1020,10 @@ begin
   mResponse := Call('1', 'initialize', InitializeParams('Testclient'));
   try
     Assert.IsTrue(mResponse.GetValue<Boolean>('result.capabilities.documentSymbolProvider'), 'documentSymbol dazu');
-    Assert.IsNotNull(mResponse.FindValue('result.capabilities.experimental.dpcc'), 'Capabilities des Servers');
+    // E1: Profil Generic; experimental.dpcc nur mit Opt-in, positionEncoding ausdrücklich.
+    Assert.IsNull(mResponse.FindValue('result.capabilities.experimental'), 'kein experimental.dpcc ohne Opt-in');
+    Assert.AreEqual('utf-16', mResponse.GetValue<string>('result.capabilities.positionEncoding'), 'positionEncoding');
+    Assert.IsTrue(FHost.Dialect.Profile = TClientProfile.Generic, 'Profil Generic');
     Assert.IsFalse(FHost.Dialect.Active, 'kein Dialekt');
     Assert.IsFalse(FHost.Root.Parts.Ide.Project.SeparateInstallations, 'fremder Client: Vorgabe der Wurzel');
   finally
@@ -968,6 +1039,86 @@ begin
   finally
     mResponse.Free;
   end;
+  mResponse := Call('3', 'shutdown', nil);
+  mResponse.Free;
+  Notify('exit', TJSONObject.Create);
+  Assert.IsTrue(StopServer(10000), 'Run endet nach exit');
+  Assert.AreEqual(0, FExitCode);
+end;
+
+procedure TLspServerHostTests.GenericClientGetsOnlyWhatItReports;
+var
+  mResponse: TJSONObject;
+begin
+  WriteProject;
+  StartServer;
+  mResponse := Call('1', 'initialize', GenericParams('{}', '{}'));
+  try
+    Assert.AreEqual('utf-16', mResponse.GetValue<string>('result.capabilities.positionEncoding'), 'positionEncoding');
+    Assert.IsNull(mResponse.FindValue('result.capabilities.experimental'), 'kein experimental.dpcc');
+    Assert.IsTrue(FHost.Dialect.Profile = TClientProfile.Generic, 'Profil im Dialekt');
+    Assert.IsTrue(FHost.Root.Parts.Protocol.Lifecycle.ClientCaps.Profile = TClientProfile.Generic,
+      'Profil im Lebenszyklus');
+    Assert.IsFalse(FHost.Root.Parts.Protocol.Lifecycle.ClientCaps.ProgressAllowed, 'kein Fortschritt');
+  finally
+    mResponse.Free;
+  end;
+  Notify('initialized', TJSONObject.Create);
+  OpenUnit(Format(cUnit, ['  Unbekannt;'#10]));
+  Assert.IsTrue(WaitIndexed, 'Arbeitsbereich mit fertigem Index');
+  mResponse := Call('2', 'textDocument/definition', DocumentParams(Format('{"line":%d,"character":4}',
+    [cInsertLine])));
+  try
+    Assert.IsNull(mResponse.FindValue('error'), 'leere Antwort, kein Fehler');
+  finally
+    mResponse.Free;
+  end;
+  mResponse := Call('3', 'shutdown', nil);
+  mResponse.Free;
+  // Alles, was der Server vor der Antwort auf shutdown schrieb, steht im Protokoll.
+  Assert.IsFalse(LogHas('window/workDoneProgress/create'), 'kein create');
+  Assert.IsFalse(LogHas('$/progress'), 'kein $/progress');
+  Assert.IsFalse(LogHas('dpcc/noTarget'), 'kein dpcc/noTarget');
+  Notify('exit', TJSONObject.Create);
+  Assert.IsTrue(StopServer(10000), 'Run endet nach exit');
+  Assert.AreEqual(0, FExitCode);
+end;
+
+procedure TLspServerHostTests.GenericClientWithOptIn;
+var
+  mResponse: TJSONObject;
+  mStarted: UInt64;
+begin
+  WriteProject;
+  StartServer;
+  mResponse := Call('1', 'initialize', GenericParams('{"window":{"workDoneProgress":true}}',
+    '{"dpccExtensions":true}'));
+  try
+    Assert.AreEqual('utf-16', mResponse.GetValue<string>('result.capabilities.positionEncoding'), 'positionEncoding');
+    Assert.IsNotNull(mResponse.FindValue('result.capabilities.experimental.dpcc'), 'experimental.dpcc mit Opt-in');
+    Assert.IsTrue(FHost.Root.Parts.Protocol.Lifecycle.ClientCaps.Profile = TClientProfile.Generic, 'Profil');
+  finally
+    mResponse.Free;
+  end;
+  Notify('initialized', TJSONObject.Create);
+  OpenUnit(Format(cUnit, ['  Unbekannt;'#10]));
+  // Der Arbeitsbereich entsteht aus der geöffneten Datei; sein Index meldet den Fortschritt.
+  mStarted := TThread.GetTickCount64;
+  while not LogHas('window/workDoneProgress/create') and (TThread.GetTickCount64 - mStarted < 20000) do
+  begin
+    TThread.Sleep(20);
+  end;
+  Assert.IsTrue(LogHas('window/workDoneProgress/create'), 'create mit window.workDoneProgress');
+  Assert.IsTrue(WaitIndexed, 'Arbeitsbereich mit fertigem Index');
+  mResponse := Call('2', 'textDocument/definition', DocumentParams(Format('{"line":%d,"character":4}',
+    [cInsertLine])));
+  try
+    Assert.IsNull(mResponse.FindValue('error'), 'leere Antwort, kein Fehler');
+  finally
+    mResponse.Free;
+  end;
+  // Der Grund kommt im Thread der Anfrage vor ihrer Antwort.
+  Assert.IsTrue(LogHas('dpcc/noTarget'), 'dpcc/noTarget mit Opt-in');
   mResponse := Call('3', 'shutdown', nil);
   mResponse.Free;
   Notify('exit', TJSONObject.Create);

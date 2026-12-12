@@ -1,0 +1,5 @@
+{
+  "name": "dpcc-lsp",
+  "version": "0.1.0",
+  "description": "Delphi/Object Pascal code intelligence for Claude Code via the local dpcc language server (definition, hover, document symbols)."
+}

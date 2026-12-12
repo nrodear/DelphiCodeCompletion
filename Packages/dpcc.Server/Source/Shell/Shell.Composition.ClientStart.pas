@@ -6,6 +6,8 @@
 // alte Wurzel (Shell.Composition) und die Wurzel der Completion (Shell.Composition.CompletionServer). Die gemeldeten
 // Projekte legt es zusammen an (TShellFolders.AddAll), damit requires-Packages unabhängig von der Reihenfolge
 // gefunden werden.
+// Client-Profil (E1.1): Das Profil liest der Lebenszyklus schon bei initialize (TLspLifecycle.ClientCaps); hier
+// kommt es ins Protokoll, samt Warnung, wenn ein Client utf-16 nicht anbietet (dpcc zählt trotzdem in UTF-16, E1.2).
 
 interface
 
@@ -51,6 +53,7 @@ implementation
 uses
   dpcc.Common.Lsp.WorkspaceFolders,
   dpcc.Common.Lsp.Configuration,
+  dpcc.Common.Lsp.ClientProfile,
   dpcc.Common.Lsp.Completion.Details;
 
 class procedure TShellClientStart.Initialized(const AParts: TShellClientStartParts);
@@ -89,11 +92,20 @@ begin
 end;
 
 class procedure TShellClientStart.ApplyClientInfo(const AParts: TShellClientStartParts; const AParams: TJSONObject);
+var
+  mCaps: TClientCaps;
 begin
   if AParams <> nil then
   begin
     // Name des Clients für die Anmeldung am Index-Cache (#62); vor dem Anlegen der Arbeitsbereiche.
     AParts.Session.ClientName := AParams.GetValue<string>('clientInfo.name', '');
+  end;
+  mCaps := AParts.Lifecycle.ClientCaps;
+  AParts.Logger.Info('Client-Profil: ' + mCaps.Describe);
+  if not mCaps.OffersUtf16 then
+  begin
+    AParts.Logger.Warning('Der Client bietet utf-16 nicht an; dpcc meldet positionEncoding utf-16 (Pflicht nach LSP ' +
+      '3.17) und zählt Positionen in UTF-16');
   end;
   // Sprache des Clients (#1458) vor SetEditorSettings, das die Sprache der Texte wählt.
   AParts.Core.Settings.SetClientLocale(TLspClientLocale.FromInitialize(AParams));

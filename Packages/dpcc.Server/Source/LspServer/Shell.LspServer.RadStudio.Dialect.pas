@@ -1,9 +1,10 @@
 ﻿unit Shell.LspServer.RadStudio.Dialect;
 
 // Host-Rolle Shell, nur in dpcc.LspServer.exe: Übersetzer zwischen dem Server und dem LSP-Dialekt der RAD-Studio-IDE
-// als Transport um den eigentlichen Transport (stdin/stdout). Er liest initialize mit; meldet sich der Client als
-// "RAD Studio" (clientInfo.name), gilt bis zum Ende der Verbindung der Dialekt, für alle anderen Clients bleibt alles
-// Standard-LSP (nur documentSymbolProvider kommt in den Capabilities dazu).
+// als Transport um den eigentlichen Transport (stdin/stdout). Er liest initialize mit und bestimmt das Client-Profil
+// (TClientCaps, E1.1); hat der Client das Profil RadStudio (clientInfo.name "RAD Studio"), gilt bis zum Ende der
+// Verbindung der Dialekt, für alle anderen Clients bleibt alles Standard-LSP (nur documentSymbolProvider kommt in
+// den Capabilities dazu). Der Dialekt ist eingefroren: Sein Verhalten hängt nur am Profil, nicht mehr am Namen.
 // Dialekt (Capabilities gemessen am 26.11.2026 an DelphiLSP in Delphi 12 und 13; die Form der Antworten gemessen am
 // 27.11.2026 über Stellvertreter in der IDE, Delphi 12 und 13 antworten gleich):
 // - initialize: Capabilities wie DelphiLSP (textDocumentSync 1 = ganzer Text, completion mit resolve und den
@@ -74,6 +75,7 @@ uses
   System.Generics.Collections,
   dpcc.Common.JsonRpc.Contract,
   dpcc.Common.Index.Contract,
+  dpcc.Common.Lsp.ClientProfile,
   Shell.LspServer.RadStudio.Dialect.Syntax,
   Shell.LspServer.RadStudio.Dialect.Completion;
 
@@ -112,7 +114,7 @@ type
 
   TRadStudioDialect = class(TInterfacedObject, IJsonRpcTransport)
   public const
-    cClientName = 'RAD Studio';
+    cClientName = TClientCaps.cRadStudioName;
     /// <summary>kibitzkind: Mitglieder nach "X.", Bezeichner ohne Punkt, Units in der uses-Klausel.</summary>
     cKibitzMember = 2;
     cKibitzScope = 7;
@@ -121,6 +123,7 @@ type
     FInner: IJsonRpcTransport;
     FLock: TCriticalSection;
     FActive: Boolean;
+    FProfile: TClientProfile;
     FDecided: Boolean;
     /// <summary>Offene Anfragen des Clients (id als JSON-Text).</summary>
     FPending: TDictionary<string, TRadPendingRequest>;
@@ -140,6 +143,7 @@ type
     /// <summary>enableKeyWordCompletion aus workspace/didChangeConfiguration.</summary>
     FKeywords: Boolean;
     function GetActive: Boolean;
+    function GetProfile: TClientProfile;
     function GetKeywords: Boolean;
     procedure NoteInitialize(AMessage: TJSONObject);
     procedure NoteDocument(const AMethod: string; AMessage: TJSONObject);
@@ -206,8 +210,10 @@ type
     class function DccFlagsOf(const ASymbol: TIndexSymbol; out AFlags: Int64): Boolean; static;
     /// <summary>Markdown grob als Klartext (Backticks, Sternchen, Rauten am Zeilenanfang, Trennlinien).</summary>
     class function PlainOf(const AMarkdown: string): string; static;
-    /// <summary>Der Client ist RAD Studio (nach initialize).</summary>
+    /// <summary>Der Client ist RAD Studio (Profil RadStudio, nach initialize).</summary>
     property Active: Boolean read GetActive;
+    /// <summary>Profil des Clients aus initialize (E1.1); vorher Generic.</summary>
+    property Profile: TClientProfile read GetProfile;
     /// <summary>Die IDE will Schlüsselwörter in der Bezeichnerliste (enableKeyWordCompletion).</summary>
     property Keywords: Boolean read GetKeywords;
     /// <summary>Verworfene Nachrichten des Servers an die IDE.</summary>
@@ -306,6 +312,16 @@ begin
   end;
 end;
 
+function TRadStudioDialect.GetProfile: TClientProfile;
+begin
+  FLock.Enter;
+  try
+    Result := FProfile;
+  finally
+    FLock.Leave;
+  end;
+end;
+
 function TRadStudioDialect.GetKeywords: Boolean;
 begin
   FLock.Enter;
@@ -322,14 +338,18 @@ var
   mName: string;
   mProcessId: Int64;
   mValue: TJSONValue;
+  mProfile: TClientProfile;
 begin
   mName := '';
   mProcessId := 0;
   mParams := nil;
+  mProfile := TClientProfile.Generic;
   if AMessage.GetValue('params') is TJSONObject then
   begin
     mParams := TJSONObject(AMessage.GetValue('params'));
     mName := mParams.GetValue<string>('clientInfo.name', '');
+    // Dieselbe Bestimmung wie im Lebenszyklus des Servers (TLspLifecycle.ClientCaps).
+    mProfile := TClientCaps.FromInitialize(mParams).Profile;
     mValue := mParams.GetValue('processId');
     if mValue is TJSONNumber then
     begin
@@ -341,7 +361,8 @@ begin
     if not FDecided then
     begin
       FDecided := True;
-      FActive := SameText(Trim(mName), cClientName);
+      FProfile := mProfile;
+      FActive := FProfile = TClientProfile.RadStudio;
     end;
   finally
     FLock.Leave;

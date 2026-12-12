@@ -133,6 +133,13 @@ type
   TJsonRpcRequestFailedEvent = reference to procedure(const AMethod: string; const AParams: TJSONValue;
     const AError: Exception);
 
+  /// <summary>Leere Antwort statt eines Abbruchs, den der Client nicht verlangt hat (E1.5, E1.6): ACode ist
+  /// cRequestCancelled (nur Zeitlimit, nie $/cancelRequest) oder cContentModified; AParams sind die Parameter der
+  /// Anfrage (nil, wenn sie fehlen). Liefert das Ergebnis, das statt des Fehlers gesendet wird (geht an den
+  /// Aufrufer über), oder nil: dann bleibt der Fehler. Aus Worker-Threads und dem Thread des Watchdogs.</summary>
+  TJsonRpcEmptyAnswer = reference to function(const AMethod: string; ACode: Integer;
+    const AParams: TJSONValue): TJSONValue;
+
 implementation
 
 { EJsonRpcError }

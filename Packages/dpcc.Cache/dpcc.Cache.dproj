@@ -113,6 +113,7 @@
         <DCCReference Include="Source\Common\JsonRpc\dpcc.Common.JsonRpc.Dispatcher.pas"/>
         <DCCReference Include="Source\Common\JsonRpc\dpcc.Common.JsonRpc.Connection.pas"/>
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.Contract.pas"/>
+        <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.ClientProfile.pas"/>
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.Lifecycle.pas"/>
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.Adapters.LogMessageSink.pas"/>
         <DCCReference Include="Source\Common\Documents\dpcc.Common.Documents.Contract.pas"/>

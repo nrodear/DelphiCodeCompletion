@@ -5,11 +5,15 @@
 // Sprungziele (definition, declaration, typeDefinition; Auftrag NAV); dazu unter experimental.dpcc die Eigenmethoden
 // (dpcc/…), die der Server versteht. Kein executeCommand, keine Diagnosen,
 // keine Code-Aktionen. Die Capabilities der alten Wurzel stehen weiter in Shell.Composition.Capabilities.
+// Client-Profil (E1.2, E1.4): Fremde Clients (Generic) bekommen positionEncoding "utf-16" ausdrücklich und
+// experimental.dpcc nur mit dem Opt-in initializationOptions.dpccExtensions; das Plugin (DpccPlugin) und RAD Studio
+// bekommen die Capabilities wie bisher.
 
 interface
 
 uses
-  System.JSON;
+  System.JSON,
+  dpcc.Common.Lsp.ClientProfile;
 
 type
   /// <summary>Baut die Capabilities für initialize aus den angemeldeten Anfragen.</summary>
@@ -17,7 +21,11 @@ type
   public
     /// <summary>Neue Capabilities; der Aufrufer gibt sie frei. ARequests: die Anfragen am Verteiler
     /// (TJsonRpcDispatcher.Methods); ANotifications: die angemeldeten Eigen-Benachrichtigungen (dpcc/…).</summary>
-    class function Build(const ARequests, ANotifications: TArray<string>): TJSONObject; static;
+    class function Build(const ARequests, ANotifications: TArray<string>): TJSONObject; overload; static;
+    /// <summary>Wie oben für den Client ACaps (Profil und Opt-in aus initialize); ohne ACaps gelten die
+    /// Capabilities des Plugins.</summary>
+    class function Build(const ARequests, ANotifications: TArray<string>; const ACaps: TClientCaps): TJSONObject;
+      overload; static;
     /// <summary>Vervollständigung ohne das Auslösezeichen "/" der Schnellbefehle (#293), die hier fehlen.</summary>
     class function CompletionCapability: TJSONObject; static;
   end;
@@ -73,10 +81,21 @@ begin
 end;
 
 class function TShellCompletionCapabilities.Build(const ARequests, ANotifications: TArray<string>): TJSONObject;
+begin
+  Result := Build(ARequests, ANotifications, TClientCaps.ForProfile(TClientProfile.DpccPlugin));
+end;
+
+class function TShellCompletionCapabilities.Build(const ARequests, ANotifications: TArray<string>;
+  const ACaps: TClientCaps): TJSONObject;
 var
   mExperimental: TJSONObject;
 begin
   Result := TJSONObject.Create;
+  // LSP 3.17: Ohne Angabe gilt utf-16; ausdrücklich schützt es Clients, die mehrere Kodierungen anbieten.
+  if ACaps.ReportsPositionEncoding then
+  begin
+    Result.AddPair('positionEncoding', ACaps.PositionEncoding);
+  end;
   Result.AddPair('textDocumentSync', TLspTextDocumentSync.Capability);
   if MatchText(TLspCompletion.cMethod, ARequests) then
   begin
@@ -104,7 +123,11 @@ begin
     Result.AddPair('typeDefinitionProvider', TJSONBool.Create(True));
   end;
   Result.AddPair('workspace', TLspWorkspaceFolders.Capability);
-  // Eigenmethoden für das IDE-Plugin; Clients ohne dpcc übergehen experimental.
+  // Eigenmethoden für das IDE-Plugin (und fremde Clients mit Opt-in, E1.4).
+  if not ACaps.OwnMessagesAllowed then
+  begin
+    Exit;
+  end;
   mExperimental := TJSONObject.Create;
   mExperimental.AddPair('requests', DpccMethods(ARequests));
   mExperimental.AddPair('notifications', DpccMethods(ANotifications));

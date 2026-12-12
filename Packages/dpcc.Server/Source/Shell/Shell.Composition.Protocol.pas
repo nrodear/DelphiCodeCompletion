@@ -4,6 +4,8 @@
 // Lebenszyklus (initialize/shutdown). Die Komposition reicht Logger, Transport, Zeitlimit und die Fähigkeiten für
 // initialize herein. Absturzfälle samt Sicherheitsnetz (#1355, dpcc/crashCase, dpcc/crashSkip) gibt es seit
 // Rückbau R3 (Frage 14) nicht mehr; fehlgeschlagene Anfragen stehen nur im Log.
+// Zeitlimit und geändertes Dokument (E1.5, E1.6): Verteiler und Watchdog fragen das Client-Profil aus dem
+// Lebenszyklus (TClientCaps.EmptyAnswer), ob statt RequestCancelled bzw. ContentModified eine leere Antwort geht.
 
 interface
 
@@ -40,6 +42,8 @@ type
     procedure RequestTimedOut(const AMethod: string; ATimeoutMs: Cardinal; AAnswered: Boolean);
     /// <summary>Protokolliert eine fehlgeschlagene Anfrage.</summary>
     procedure RequestFailed(const AMethod: string; const AParams: TJSONValue; const AError: Exception);
+    /// <summary>Leere Antwort nach dem Client-Profil (E1.5, E1.6); nil: der Fehler bleibt.</summary>
+    function EmptyAnswer(const AMethod: string; ACode: Integer; const AParams: TJSONValue): TJSONValue;
   public
     /// <summary>Verteiler mit Watchdog und Fehlerprotokoll, Lebenszyklus am Verteiler.</summary>
     constructor Create(const AServices: TShellProtocolServices);
@@ -54,6 +58,7 @@ implementation
 
 uses
   dpcc.Common.JsonRpc.Watchdog,
+  dpcc.Common.Lsp.ClientProfile,
   dpcc.Common.Product.Version,
   Shell.Platform,
   dpcc.Text.LogMarks;
@@ -74,6 +79,9 @@ begin
   FDispatcher.OnRequestFailed := RequestFailed;
   FLifecycle := TLspLifecycle.Create(TProductVersion.cName, TProductVersion.cVersion, FServices.Capabilities);
   FLifecycle.Attach(FDispatcher);
+  // Nach dem Lebenszyklus, der das Profil hält; vor der ersten Anfrage.
+  FDispatcher.EmptyAnswer := EmptyAnswer;
+  mWatchdog.EmptyAnswer := EmptyAnswer;
   // Ändert der Client ein Dokument, sind laufende Anfragen dazu überholt (#283).
   FDispatcher.PendingRequests.AddContentChangeMethod('textDocument/didChange');
 end;
@@ -90,13 +98,23 @@ begin
   // Nebenläufige Anfragen beantwortet der Watchdog selbst, die übrigen brechen nur ab.
   if AAnswered then
   begin
-    FServices.Logger.Warning(Format('Anfrage %s nach %d ms mit RequestCancelled beantwortet (Zeitlimit)',
-      [AMethod, ATimeoutMs]));
+    // Je nach Client-Profil mit RequestCancelled oder einer leeren Antwort (E1.5).
+    FServices.Logger.Warning(Format('Anfrage %s nach %d ms beantwortet (Zeitlimit)', [AMethod, ATimeoutMs]));
   end
   else
   begin
     FServices.Logger.Warning(Format('Anfrage %s hat das Zeitlimit von %d ms überschritten; Abbruch angefordert',
       [AMethod, ATimeoutMs]));
+  end;
+end;
+
+function TShellProtocol.EmptyAnswer(const AMethod: string; ACode: Integer; const AParams: TJSONValue): TJSONValue;
+begin
+  Result := nil;
+  // Beim Beenden ist der Lebenszyklus vor dem Verteiler fort.
+  if FLifecycle <> nil then
+  begin
+    Result := FLifecycle.ClientCaps.EmptyAnswer(AMethod, ACode, AParams);
   end;
 end;
 

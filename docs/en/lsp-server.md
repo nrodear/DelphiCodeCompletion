@@ -368,6 +368,27 @@ Server modes).
 Not re-checked in the IDE: whether its LSP client requests the list inside a directive and inside a string at all,
 and whether it adds parentheses of its own after `DoIt(A, B)`.
 
+## Client profiles
+
+At `initialize` the server assigns every client to one of three profiles, by `clientInfo.name` (surrounding blanks
+and case do not matter). Whatever a foreign client does not report explicitly counts as not supported.
+
+| Profile | Client | What it gets |
+|---|---|---|
+| RadStudio | `RAD Studio` | the form of DelphiLSP (frozen, see above), no notifications of its own; `-32800` on the time limit, `-32801` when the document changed |
+| DpccPlugin | `dpcc` (the plugin) | everything as before: progress (`window/workDoneProgress/create`, `$/progress`), `dpcc/noTarget`, `dpcc/ideMembersWanted`, `experimental.dpcc` in the capabilities; `-32800` on the time limit, `-32801` when the document changed |
+| Generic | any other (VS Code, Neovim, Helix …) | standard LSP according to the reported capabilities: `positionEncoding: "utf-16"` in the capabilities (dpcc does not offer UTF-8); progress only with `window.workDoneProgress: true`, otherwise it goes to the log; on the time limit an empty answer instead of an error (completion `{"isIncomplete": true, "items": []}`, `completionItem/resolve` the item unchanged, otherwise `null`); `-32801` only for methods listed in `general.staleRequestSupport.retryOnContentModified`, otherwise the same empty answer |
+
+A foreign client turns on the messages of its own with an opt-in in `initializationOptions`:
+
+```json
+"initializationOptions": { "dpccExtensions": true }
+```
+
+Then a client of the profile Generic also gets `dpcc/noTarget` (the reason before an empty answer to `definition` or
+`declaration`), `dpcc/ideMembersWanted` and the own methods under `experimental.dpcc`. Only the boolean `true`
+counts. The profile is written to the log (`Client-Profil: …`); dpcc sends none of it to third parties.
+
 ## See also
 
 - [Settings › Operating mode](settings.md#operating-mode)

@@ -3,6 +3,8 @@
 // Lebenszyklus eines Language Servers: initialize, initialized, shutdown, exit.
 // Hängt sich als Guard und mit eigenen Handlern an einen JSON-RPC-Dispatcher
 // und weist Nachrichten ab, die im aktuellen Zustand nicht erlaubt sind.
+// Bei initialize liest er Profil und Fähigkeiten des Clients (ClientCaps, E1.1), noch vor den Capabilities der
+// Antwort; Host, Komposition und Common-Teile fragen sie hier ab.
 
 interface
 
@@ -10,7 +12,8 @@ uses
   System.SysUtils,
   System.JSON,
   dpcc.Common.JsonRpc.Dispatcher,
-  dpcc.Common.Lsp.Contract;
+  dpcc.Common.Lsp.Contract,
+  dpcc.Common.Lsp.ClientProfile;
 
 type
   TLspLifecycle = class
@@ -21,6 +24,7 @@ type
     FState: TLspServerState;
     FShutdownReceived: Boolean;
     FInitializeParams: TJSONObject;
+    FClientCaps: TClientCaps;
     FOnExit: TProc;
     FOnInitialized: TProc;
     function HandleInitialize(const AParams: TJSONValue): TJSONValue;
@@ -38,6 +42,9 @@ type
     property State: TLspServerState read FState;
     /// <summary>Parameter von initialize (Kopie), vorher nil.</summary>
     property InitializeParams: TJSONObject read FInitializeParams;
+    /// <summary>Profil und Fähigkeiten des Clients aus initialize (E1.1); vorher Generic ohne Fähigkeiten. Gesetzt
+    /// im Thread der Nachrichtenschleife, bevor andere Anfragen laufen; danach nur gelesen.</summary>
+    property ClientCaps: TClientCaps read FClientCaps;
     /// <summary>0, wenn vor dem Beenden shutdown kam, sonst 1 (LSP-Spezifikation zu exit).</summary>
     property ExitCode: Integer read GetExitCode;
     /// <summary>Wird bei exit aufgerufen, z. B. um die Nachrichtenschleife zu beenden.</summary>
@@ -145,6 +152,8 @@ begin
   begin
     FInitializeParams := TJSONObject(AParams.Clone);
   end;
+  // Vor den Capabilities: Sie hängen vom Profil ab (positionEncoding, experimental.dpcc).
+  FClientCaps := TClientCaps.FromInitialize(FInitializeParams);
 
   mCapabilities := nil;
   if Assigned(FCapabilities) then

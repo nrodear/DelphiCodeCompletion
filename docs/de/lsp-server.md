@@ -372,6 +372,27 @@ braucht, gibt es nur in den Fenstern von dpcc (Betriebsarten Plugin und Server).
 Nicht in der IDE nachgeprüft: ob ihr LSP-Client die Liste in einer Direktive und in einer Zeichenkette überhaupt
 anfragt und ob er hinter `DoIt(A, B)` noch eigene Klammern setzt.
 
+## Client-Profile
+
+Der Server ordnet jeden Client bei `initialize` einem von drei Profilen zu, nach `clientInfo.name` (ohne Leerraum am
+Rand, Groß- und Kleinschreibung egal). Was ein fremder Client nicht ausdrücklich meldet, gilt als nicht unterstützt.
+
+| Profil | Client | Was er bekommt |
+|---|---|---|
+| RadStudio | `RAD Studio` | die Form von DelphiLSP (eingefroren, siehe oben), keine eigenen Benachrichtigungen; beim Zeitlimit `-32800`, bei geändertem Dokument `-32801` |
+| DpccPlugin | `dpcc` (das Plugin) | alles wie bisher: Fortschritt (`window/workDoneProgress/create`, `$/progress`), `dpcc/noTarget`, `dpcc/ideMembersWanted`, `experimental.dpcc` in den Capabilities; beim Zeitlimit `-32800`, bei geändertem Dokument `-32801` |
+| Generic | jeder andere (VS Code, Neovim, Helix …) | Standard-LSP nach den gemeldeten Fähigkeiten: `positionEncoding: "utf-16"` in den Capabilities (UTF-8 bietet dpcc nicht an); Fortschritt nur mit `window.workDoneProgress: true`, sonst steht er im Protokoll; beim Zeitlimit eine leere Antwort statt eines Fehlers (completion `{"isIncomplete": true, "items": []}`, `completionItem/resolve` der Eintrag unverändert, sonst `null`); `-32801` nur für Methoden aus `general.staleRequestSupport.retryOnContentModified`, sonst dieselbe leere Antwort |
+
+Die eigenen Meldungen schaltet ein fremder Client mit einem Opt-in in `initializationOptions` frei:
+
+```json
+"initializationOptions": { "dpccExtensions": true }
+```
+
+Dann bekommt auch ein Client des Profils Generic `dpcc/noTarget` (der Grund vor einer leeren Antwort auf `definition`
+oder `declaration`), `dpcc/ideMembersWanted` und die Eigenmethoden unter `experimental.dpcc`. Nur der Wahrheitswert
+`true` zählt. Das Profil steht im Protokoll (`Client-Profil: …`); dpcc schickt davon nichts an Dritte.
+
 ## Siehe auch
 
 - [Einstellungen › Betriebsart](settings.md#betriebsart)

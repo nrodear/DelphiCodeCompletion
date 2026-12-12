@@ -1,0 +1,13 @@
+{
+  "dpcc": {
+    "command": "${CLAUDE_PLUGIN_ROOT}/bin/dpcc.LspServer.exe",
+    "args": ["--cache-root", "${CLAUDE_PLUGIN_DATA}/cache"],
+    "extensionToLanguage": {
+      ".pas": "pascal",
+      ".dpr": "pascal",
+      ".dpk": "pascal",
+      ".inc": "pascal"
+    },
+    "diagnostics": false
+  }
+}

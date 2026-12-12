@@ -8,6 +8,9 @@
 // Schlüsselwörter mit enableKeyWordCompletion, resolve mit dem Eintrag der Liste, Sprungziele als ein Location-Objekt
 // in der Schreibweise der IDE (Bibliotheks-Routinen zum Rumpf). Alle Daten synthetisch nach dem am 27.11.2026
 // gemessenen Format (Stellvertreter in der IDE, DelphiLSP in Delphi 12 und 13).
+// Client-Profil (E1, TLspClientProfileTests): Erkennung aus initialize, Capabilities je Profil, Fortschritt nur mit
+// window.workDoneProgress, leere Antwort beim Zeitlimit (im Handler und über den Watchdog) und ContentModified nur
+// für Methoden aus retryOnContentModified; Plugin und RAD Studio behalten die Fehler.
 
 interface
 
@@ -140,6 +143,40 @@ type
     procedure DocumentSymbolOfProgram;
   end;
 
+  /// <summary>Client-Profil (E1): RadStudio, DpccPlugin, Generic aus initialize und was jedes bekommt.</summary>
+  [TestFixture]
+  TLspClientProfileTests = class
+  public
+    /// <summary>clientInfo.name und Fähigkeiten führen zum Profil; was der Client nicht ausdrücklich meldet (auch
+    /// "true" als Zeichenkette), gilt als nicht unterstützt.</summary>
+    [Test]
+    procedure ProfileFromInitialize;
+    /// <summary>Der Dialekt bestimmt dasselbe Profil und ist nur bei RadStudio aktiv.</summary>
+    [Test]
+    procedure DialectFollowsProfile;
+    /// <summary>Schnappschuss je Profil: Generic mit positionEncoding utf-16 und ohne experimental.dpcc (mit Opt-in
+    /// mit), DpccPlugin wie bisher (gleich der Fassung ohne Profil), RadStudio im Kern wie das Plugin und beim
+    /// Client wie DelphiLSP.</summary>
+    [Test]
+    procedure CapabilitiesPerProfile;
+    /// <summary>Ohne window.workDoneProgress weder create noch $/progress, Anfang und Ende im Protokoll;
+    /// Teilergebnisse (Token des Clients) gehen durch; mit Erlaubnis create, begin und end.</summary>
+    [Test]
+    procedure ProgressOnlyWhenReported;
+    /// <summary>Zeitlimit im Handler: Generic bekommt eine leere Antwort (completion mit isIncomplete, resolve den
+    /// Eintrag, sonst null), Plugin und RAD Studio -32800; ein Abbruch des Clients bleibt -32800.</summary>
+    [Test]
+    procedure TimeoutAnswerPerProfile;
+    /// <summary>Zeitlimit einer nebenläufigen Anfrage, beantwortet vom Watchdog: Generic leere Antwort, Plugin
+    /// -32800.</summary>
+    [Test]
+    procedure WatchdogAnswerPerProfile;
+    /// <summary>ContentModified (-32801) nur für Methoden aus retryOnContentModified, sonst leere Antwort; das
+    /// Plugin immer -32801.</summary>
+    [Test]
+    procedure ContentModifiedPerRetry;
+  end;
+
 implementation
 
 uses
@@ -157,7 +194,18 @@ uses
   Shell.LspServer.Options,
   Shell.LspServer.RadStudio.Settings,
   Shell.LspServer.RadStudio.Dialect,
-  Shell.LspServer.DocumentSymbols;
+  Shell.LspServer.DocumentSymbols,
+  System.Classes,
+  System.SyncObjs,
+  dpcc.Common.Logging.Providers.Logger,
+  dpcc.Common.JsonRpc.PendingRequests,
+  dpcc.Common.Lsp.ClientProfile,
+  dpcc.Common.Lsp.WorkDoneProgress,
+  dpcc.Common.Lsp.Completion,
+  dpcc.Common.Lsp.Hover,
+  dpcc.Common.Lsp.Definition,
+  Shell.Composition.Protocol,
+  Shell.Composition.CompletionCapabilities;
 
 const
   cProbeFile = 'C:\Projekt\uMain.pas';
@@ -2084,7 +2132,472 @@ begin
   end;
 end;
 
+{ TLspClientProfileTests }
+
+const
+  cInitializeOf = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"processId":null,' +
+    '"clientInfo":{"name":"%s"},"capabilities":%s}}';
+
+/// <summary>Protokoll wie in der Wurzel des Servers, nach initialize mit AClientName und ACapabilities (JSON);
+/// ATimeoutMs 0 ohne Watchdog-Thread.</summary>
+function StartedProtocol(const AClientName, ACapabilities: string; ATimeoutMs: Cardinal): TShellProtocol;
+var
+  mServices: TShellProtocolServices;
+  mMessage: TJSONObject;
+begin
+  mServices := Default(TShellProtocolServices);
+  mServices.Logger := TLogger.Create;
+  mServices.TimeoutMs := ATimeoutMs;
+  Result := TShellProtocol.Create(mServices);
+  mMessage := ParseObject(Format(cInitializeOf, [AClientName, ACapabilities]));
+  try
+    Result.Dispatcher.DispatchMessage(mMessage).Free;
+  finally
+    mMessage.Free;
+  end;
+end;
+
+/// <summary>Anfrage AMethod über einen nebenläufigen Handler im Thread des Aufrufers, der sein Signal auslöst (AAction
+/// 0: Zeitlimit, 1: Dokument geändert, 2: Abbruch des Clients) und dann prüft; die Antwort.</summary>
+function SignalledAnswer(AProtocol: TShellProtocol; const AMethod: string; AAction: Integer): TJSONObject;
+var
+  mAction: Integer;
+  mMessage: TJSONObject;
+begin
+  mAction := AAction;
+  AProtocol.Dispatcher.RegisterConcurrentRequest(AMethod,
+    function(const AParams: TJSONValue; const AToken: IJsonRpcCancellationToken): TJSONValue
+    var
+      mSource: IJsonRpcCancellationSource;
+    begin
+      if Supports(AToken, IJsonRpcCancellationSource, mSource) then
+      begin
+        case mAction of
+          0:
+            mSource.Expire;
+          1:
+            mSource.CancelModified;
+        else
+          mSource.Cancel;
+        end;
+      end;
+      AToken.ThrowIfCancellationRequested;
+      Result := TJSONString.Create('nicht abgebrochen');
+    end);
+  mMessage := ParseObject(Format('{"jsonrpc":"2.0","id":7,"method":"%s","params":{"textDocument":' +
+    '{"uri":"file:///C:/Projekt/uMain.pas"},"label":"Eintrag"}}', [AMethod]));
+  try
+    Result := AProtocol.Dispatcher.DispatchMessage(mMessage);
+  finally
+    mMessage.Free;
+  end;
+  Assert.IsNotNull(Result, 'Antwort auf ' + AMethod);
+end;
+
+/// <summary>Fehlercode der Antwort AResponse (0 ohne Fehler); gibt sie frei.</summary>
+function ErrorCodeOf(AResponse: TJSONObject): Integer;
+begin
+  try
+    Result := AResponse.GetValue<Integer>('error.code', 0);
+  finally
+    AResponse.Free;
+  end;
+end;
+
+/// <summary>Ergebnis der Antwort AResponse als JSON ('' mit Fehler); gibt sie frei.</summary>
+function ResultOf(AResponse: TJSONObject): string;
+begin
+  try
+    Result := '';
+    if (AResponse.GetValue('error') = nil) and (AResponse.GetValue('result') <> nil) then
+    begin
+      Result := AResponse.GetValue('result').ToJSON;
+    end;
+  finally
+    AResponse.Free;
+  end;
+end;
+
+/// <summary>Namen der Paare von AObject, durch Komma getrennt.</summary>
+function KeysOf(AObject: TJSONObject): string;
+var
+  mPair: TJSONPair;
+begin
+  Result := '';
+  for mPair in AObject do
+  begin
+    if Result <> '' then
+    begin
+      Result := Result + ',';
+    end;
+    Result := Result + mPair.JsonString.Value;
+  end;
+end;
+
+procedure TLspClientProfileTests.ProfileFromInitialize;
+var
+  mParams: TJSONObject;
+  mCaps: TClientCaps;
+begin
+  Assert.IsTrue(TClientCaps.ProfileOf('RAD Studio') = TClientProfile.RadStudio, 'RAD Studio');
+  Assert.IsTrue(TClientCaps.ProfileOf(' rad studio ') = TClientProfile.RadStudio, 'Rand und Schreibweise egal');
+  Assert.IsTrue(TClientCaps.ProfileOf('dpcc') = TClientProfile.DpccPlugin, 'Plugin');
+  Assert.IsTrue(TClientCaps.ProfileOf('Visual Studio Code') = TClientProfile.Generic, 'VS Code');
+  Assert.IsTrue(TClientCaps.ProfileOf('') = TClientProfile.Generic, 'ohne Namen');
+  // Vor initialize: Generic ohne jede Fähigkeit.
+  mCaps := TClientCaps.FromInitialize(nil);
+  Assert.IsTrue(mCaps.Profile = TClientProfile.Generic, 'Vorgabe');
+  Assert.IsFalse(mCaps.ProgressAllowed, 'Vorgabe ohne Fortschritt');
+  Assert.IsFalse(mCaps.OwnMessagesAllowed, 'Vorgabe ohne eigene Meldungen');
+  // Wie Neovim: mehrere Kodierungen, Fortschritt, Wiederholung bei semanticTokens; dazu das Opt-in.
+  mParams := ParseObject('{"clientInfo":{"name":"Neovim"},"capabilities":{"window":{"workDoneProgress":true},' +
+    '"general":{"positionEncodings":["utf-8","utf-16","utf-32"],"staleRequestSupport":{"cancel":true,' +
+    '"retryOnContentModified":["textDocument/semanticTokens/full"]}}},' +
+    '"initializationOptions":{"dpccExtensions":true}}');
+  try
+    mCaps := TClientCaps.FromInitialize(mParams);
+  finally
+    mParams.Free;
+  end;
+  Assert.IsTrue(mCaps.Profile = TClientProfile.Generic, 'Neovim: Generic');
+  Assert.AreEqual('Neovim', mCaps.ClientName);
+  Assert.IsTrue(mCaps.WorkDoneProgress, 'window.workDoneProgress');
+  Assert.IsTrue(mCaps.ProgressAllowed, 'Fortschritt erlaubt');
+  Assert.IsTrue(mCaps.ExtensionsOptIn, 'Opt-in');
+  Assert.IsTrue(mCaps.OwnMessagesAllowed, 'eigene Meldungen mit Opt-in');
+  Assert.AreEqual(3, Length(mCaps.PositionEncodings), 'positionEncodings gelesen');
+  Assert.IsTrue(mCaps.OffersUtf16, 'utf-16 angeboten');
+  Assert.IsTrue(mCaps.ReportsPositionEncoding, 'Generic meldet positionEncoding');
+  Assert.AreEqual('utf-16', mCaps.PositionEncoding, 'nie utf-8');
+  Assert.IsTrue(mCaps.RetriesOnContentModified('textDocument/semanticTokens/full'), 'Wiederholung');
+  Assert.IsFalse(mCaps.RetriesOnContentModified('textDocument/hover'), 'keine Wiederholung');
+  // Nicht ausdrücklich gemeldet: Zeichenketten statt Wahrheitswerten zählen nicht.
+  mParams := ParseObject('{"clientInfo":{"name":"Helix"},"capabilities":{"window":{"workDoneProgress":"true"},' +
+    '"general":{"positionEncodings":["utf-8"]}},"initializationOptions":{"dpccExtensions":"true"}}');
+  try
+    mCaps := TClientCaps.FromInitialize(mParams);
+  finally
+    mParams.Free;
+  end;
+  Assert.IsFalse(mCaps.ProgressAllowed, 'workDoneProgress als Zeichenkette');
+  Assert.IsFalse(mCaps.OwnMessagesAllowed, 'Opt-in als Zeichenkette');
+  Assert.IsFalse(mCaps.OffersUtf16, 'nur utf-8 angeboten');
+  Assert.AreEqual('utf-16', mCaps.PositionEncoding, 'trotzdem utf-16');
+  // Das Plugin meldet window.workDoneProgress nicht und bekommt trotzdem alles wie bisher.
+  mParams := ParseObject('{"clientInfo":{"name":"dpcc"},"capabilities":{"textDocument":{}}}');
+  try
+    mCaps := TClientCaps.FromInitialize(mParams);
+  finally
+    mParams.Free;
+  end;
+  Assert.IsTrue(mCaps.Profile = TClientProfile.DpccPlugin, 'Plugin');
+  Assert.IsTrue(mCaps.ProgressAllowed, 'Plugin: Fortschritt');
+  Assert.IsTrue(mCaps.OwnMessagesAllowed, 'Plugin: eigene Meldungen');
+  Assert.IsFalse(mCaps.ReportsPositionEncoding, 'Plugin: Capabilities wie bisher');
+  mParams := ParseObject('{"clientInfo":{"name":"RAD Studio"},"capabilities":{}}');
+  try
+    mCaps := TClientCaps.FromInitialize(mParams);
+  finally
+    mParams.Free;
+  end;
+  Assert.IsTrue(mCaps.Profile = TClientProfile.RadStudio, 'RAD Studio');
+  Assert.IsTrue(mCaps.Legacy, 'RAD Studio eingefroren');
+  Assert.IsFalse(mCaps.ReportsPositionEncoding, 'RAD Studio: Capabilities wie bisher');
+end;
+
+procedure TLspClientProfileTests.DialectFollowsProfile;
+var
+  mSession: TDialectSession;
+begin
+  mSession := TDialectSession.Create('RAD Studio');
+  try
+    Assert.IsTrue(mSession.Dialect.Profile = TClientProfile.RadStudio, 'RadStudio');
+    Assert.IsTrue(mSession.Dialect.Active, 'Dialekt aktiv');
+  finally
+    mSession.Free;
+  end;
+  mSession := TDialectSession.Create('dpcc');
+  try
+    Assert.IsTrue(mSession.Dialect.Profile = TClientProfile.DpccPlugin, 'DpccPlugin');
+    Assert.IsFalse(mSession.Dialect.Active, 'kein Dialekt');
+  finally
+    mSession.Free;
+  end;
+  mSession := TDialectSession.Create('Neovim');
+  try
+    Assert.IsTrue(mSession.Dialect.Profile = TClientProfile.Generic, 'Generic');
+    Assert.IsFalse(mSession.Dialect.Active, 'kein Dialekt');
+  finally
+    mSession.Free;
+  end;
+end;
+
+procedure TLspClientProfileTests.CapabilitiesPerProfile;
+const
+  cPluginKeys = 'textDocumentSync,completionProvider,hoverProvider,definitionProvider,workspace,experimental';
+  cGenericKeys = 'positionEncoding,textDocumentSync,completionProvider,hoverProvider,definitionProvider,workspace';
+var
+  mRequests, mNotifications: TArray<string>;
+  mLegacy, mPlugin, mRad, mRadClient, mGeneric, mOptIn: TJSONObject;
+  mCaps: TClientCaps;
+begin
+  mRequests := [TLspCompletion.cMethod, TLspHover.cMethod, TLspDefinition.cDefinitionMethod, 'dpcc/prewarm'];
+  mNotifications := [TLspDefinition.cNoTargetMethod];
+  mCaps := Default(TClientCaps);
+  mCaps.ExtensionsOptIn := True;
+  mLegacy := TShellCompletionCapabilities.Build(mRequests, mNotifications);
+  mPlugin := TShellCompletionCapabilities.Build(mRequests, mNotifications,
+    TClientCaps.ForProfile(TClientProfile.DpccPlugin));
+  mRad := TShellCompletionCapabilities.Build(mRequests, mNotifications,
+    TClientCaps.ForProfile(TClientProfile.RadStudio));
+  mGeneric := TShellCompletionCapabilities.Build(mRequests, mNotifications, Default(TClientCaps));
+  mOptIn := TShellCompletionCapabilities.Build(mRequests, mNotifications, mCaps);
+  mRadClient := TRadStudioDialect.RadCapabilities(mRad);
+  try
+    // Plugin: wie bisher, gleich der Fassung ohne Profil.
+    Assert.AreEqual(cPluginKeys, KeysOf(mPlugin), 'Plugin: Schlüssel wie bisher');
+    Assert.AreEqual(mLegacy.ToJSON, mPlugin.ToJSON, 'Plugin: unverändert');
+    Assert.AreEqual('dpcc/prewarm', mPlugin.GetValue<TJSONArray>('experimental.dpcc.requests').Items[0].Value);
+    Assert.AreEqual(TLspDefinition.cNoTargetMethod,
+      mPlugin.GetValue<TJSONArray>('experimental.dpcc.notifications').Items[0].Value);
+    // RAD Studio: Der Kern liefert dasselbe wie dem Plugin; der Dialekt macht daraus die Form von DelphiLSP.
+    Assert.AreEqual(mPlugin.ToJSON, mRad.ToJSON, 'RAD Studio: Kern unverändert');
+    Assert.IsNull(mRadClient.GetValue('positionEncoding'), 'RAD Studio: kein positionEncoding');
+    Assert.IsNull(mRadClient.GetValue('experimental'), 'RAD Studio: kein experimental');
+    Assert.IsTrue(mRadClient.GetValue<Boolean>('documentSymbolProvider'), 'RAD Studio: documentSymbol');
+    // Generic: positionEncoding ausdrücklich, experimental.dpcc nur mit Opt-in.
+    Assert.AreEqual(cGenericKeys, KeysOf(mGeneric), 'Generic: Schlüssel');
+    Assert.AreEqual('utf-16', mGeneric.GetValue<string>('positionEncoding'));
+    Assert.AreEqual(cGenericKeys + ',experimental', KeysOf(mOptIn), 'Generic mit Opt-in');
+    Assert.AreEqual(mPlugin.GetValue('experimental').ToJSON, mOptIn.GetValue('experimental').ToJSON,
+      'Opt-in: dieselben Eigenmethoden');
+  finally
+    mRadClient.Free;
+    mOptIn.Free;
+    mGeneric.Free;
+    mRad.Free;
+    mPlugin.Free;
+    mLegacy.Free;
+  end;
+end;
+
+procedure TLspClientProfileTests.ProgressOnlyWhenReported;
+var
+  mFake: TFakeTransport;
+  mInner, mGate: IJsonRpcTransport;
+  mProgress: TLspWorkDoneProgress;
+  mLog: TList<string>;
+  mAllowed: Boolean;
+  mMessage: TJSONObject;
+begin
+  mLog := TList<string>.Create;
+  try
+    mAllowed := False;
+    mFake := TFakeTransport.Create;
+    mInner := mFake;
+    mGate := TLspProgressGate.Create(mInner,
+      function: Boolean
+      begin
+        Result := mAllowed;
+      end,
+      procedure(AText: string)
+      begin
+        mLog.Add(AText);
+      end);
+    mProgress := TLspWorkDoneProgress.Create(mGate, 'dpcc-index-1');
+    try
+      mProgress.Start('Index');
+      mProgress.Report('uMain.pas', 50);
+      mProgress.Finish('fertig');
+    finally
+      mProgress.Free;
+    end;
+    Assert.AreEqual(0, mFake.Output.Count, 'weder create noch $/progress');
+    Assert.AreEqual(2, mLog.Count, 'Anfang und Ende im Protokoll');
+    Assert.IsTrue(ContainsText(mLog[0], 'Index'), 'Titel im Protokoll');
+    // Teilergebnis zu einem Token des Clients (ohne create): geht durch.
+    mMessage := ParseObject('{"jsonrpc":"2.0","method":"$/progress","params":{"token":"p1","value":[]}}');
+    try
+      mGate.WriteMessage(mMessage);
+    finally
+      mMessage.Free;
+    end;
+    Assert.AreEqual(1, mFake.Output.Count, 'Teilergebnis durch');
+    // Mit window.workDoneProgress (bzw. Plugin): create, begin, end wie bisher.
+    mAllowed := True;
+    mProgress := TLspWorkDoneProgress.Create(mGate, 'dpcc-index-2');
+    try
+      mProgress.Start('Index');
+      mProgress.Finish('fertig');
+    finally
+      mProgress.Free;
+    end;
+    Assert.AreEqual(4, mFake.Output.Count, 'create, begin, end');
+    Assert.IsTrue(ContainsText(mFake.Output[1], TLspWorkDoneProgress.cCreateMethod), 'create');
+    Assert.AreEqual(2, mLog.Count, 'nichts weiter im Protokoll');
+  finally
+    mGate := nil;
+    mInner := nil;
+    mLog.Free;
+  end;
+end;
+
+procedure TLspClientProfileTests.TimeoutAnswerPerProfile;
+var
+  mProtocol: TShellProtocol;
+  mResult: string;
+begin
+  mProtocol := StartedProtocol('Visual Studio Code', '{}', 0);
+  try
+    mResult := ResultOf(SignalledAnswer(mProtocol, TLspCompletion.cMethod, 0));
+    Assert.AreEqual('{"isIncomplete":true,"items":[]}', mResult, 'completion: leere, unvollständige Liste');
+    Assert.AreEqual('null', ResultOf(SignalledAnswer(mProtocol, TLspHover.cMethod, 0)), 'hover: null');
+    mResult := ResultOf(SignalledAnswer(mProtocol, TClientCaps.cResolveMethod, 0));
+    Assert.IsTrue(ContainsText(mResult, '"label":"Eintrag"'), 'resolve: der Eintrag zurück: ' + mResult);
+    Assert.AreEqual(TJsonRpcErrorCode.cRequestCancelled, ErrorCodeOf(SignalledAnswer(mProtocol, TLspHover.cMethod,
+      2)), 'Abbruch des Clients bleibt -32800');
+  finally
+    mProtocol.Free;
+  end;
+  mProtocol := StartedProtocol(TClientCaps.cPluginName, '{}', 0);
+  try
+    Assert.AreEqual(TJsonRpcErrorCode.cRequestCancelled, ErrorCodeOf(SignalledAnswer(mProtocol,
+      TLspCompletion.cMethod, 0)), 'Plugin: -32800 wie bisher');
+  finally
+    mProtocol.Free;
+  end;
+  mProtocol := StartedProtocol(TClientCaps.cRadStudioName, '{}', 0);
+  try
+    Assert.AreEqual(TJsonRpcErrorCode.cRequestCancelled, ErrorCodeOf(SignalledAnswer(mProtocol, TLspHover.cMethod,
+      0)), 'RAD Studio: -32800 wie bisher');
+  finally
+    mProtocol.Free;
+  end;
+end;
+
+/// <summary>Nebenläufige Anfrage AMethod an AProtocol (Zeitlimit kurz), deren Handler erst nach dem Abbruch endet;
+/// die Antwort, die der Watchdog schickt.</summary>
+function WatchdogAnswer(AProtocol: TShellProtocol; const AMethod: string): TJSONObject;
+var
+  mDone: TEvent;
+  mAnswer: string;
+  mWorker: TThread;
+  mMessage: TJSONObject;
+begin
+  mAnswer := '';
+  mWorker := nil;
+  mDone := TEvent.Create(nil, True, False, '');
+  try
+    AProtocol.Dispatcher.Scheduler :=
+      procedure(const AWork: TProc)
+      begin
+        mWorker := TThread.CreateAnonymousThread(
+          procedure
+          begin
+            AWork();
+          end);
+        mWorker.FreeOnTerminate := False;
+        mWorker.Start;
+      end;
+    AProtocol.Dispatcher.Responder :=
+      procedure(const AResponse: TJSONObject)
+      begin
+        try
+          mAnswer := AResponse.ToJSON;
+        finally
+          AResponse.Free;
+        end;
+        mDone.SetEvent;
+      end;
+    AProtocol.Dispatcher.RegisterConcurrentRequest(AMethod,
+      function(const AParams: TJSONValue; const AToken: IJsonRpcCancellationToken): TJSONValue
+      var
+        mStarted: UInt64;
+      begin
+        mStarted := TThread.GetTickCount64;
+        while not AToken.IsCancellationRequested and (TThread.GetTickCount64 - mStarted < 5000) do
+        begin
+          TThread.Sleep(5);
+        end;
+        Result := TJSONString.Create('zu spät');
+      end);
+    mMessage := ParseObject(Format('{"jsonrpc":"2.0","id":9,"method":"%s","params":{"textDocument":' +
+      '{"uri":"file:///C:/Projekt/uMain.pas"}}}', [AMethod]));
+    try
+      Assert.IsNull(AProtocol.Dispatcher.DispatchMessage(mMessage), 'Antwort kommt über den Responder');
+    finally
+      mMessage.Free;
+    end;
+    Assert.IsTrue(mDone.WaitFor(5000) = wrSignaled, 'Antwort des Watchdogs');
+    // Der Worker endet; seine späte Antwort verwirft er.
+    Assert.IsTrue(AProtocol.Dispatcher.PendingRequests.WaitForWork(5000), 'Worker fertig');
+  finally
+    if mWorker <> nil then
+    begin
+      mWorker.WaitFor;
+      mWorker.Free;
+    end;
+    AProtocol.Dispatcher.Scheduler := nil;
+    AProtocol.Dispatcher.Responder := nil;
+    mDone.Free;
+  end;
+  Result := ParseObject(mAnswer);
+end;
+
+procedure TLspClientProfileTests.WatchdogAnswerPerProfile;
+var
+  mProtocol: TShellProtocol;
+begin
+  mProtocol := StartedProtocol('Visual Studio Code', '{}', 100);
+  try
+    Assert.AreEqual('{"isIncomplete":true,"items":[]}', ResultOf(WatchdogAnswer(mProtocol, TLspCompletion.cMethod)),
+      'Generic: leere Liste vom Watchdog');
+  finally
+    mProtocol.Free;
+  end;
+  mProtocol := StartedProtocol(TClientCaps.cPluginName, '{}', 100);
+  try
+    Assert.AreEqual(TJsonRpcErrorCode.cRequestCancelled, ErrorCodeOf(WatchdogAnswer(mProtocol,
+      TLspCompletion.cMethod)), 'Plugin: -32800 vom Watchdog wie bisher');
+  finally
+    mProtocol.Free;
+  end;
+end;
+
+procedure TLspClientProfileTests.ContentModifiedPerRetry;
+var
+  mProtocol: TShellProtocol;
+begin
+  mProtocol := StartedProtocol('Neovim', '{"general":{"staleRequestSupport":{"cancel":true,' +
+    '"retryOnContentModified":["textDocument/hover"]}}}', 0);
+  try
+    Assert.AreEqual(TJsonRpcErrorCode.cContentModified, ErrorCodeOf(SignalledAnswer(mProtocol, TLspHover.cMethod,
+      1)), 'hover steht in retryOnContentModified');
+    Assert.AreEqual('null', ResultOf(SignalledAnswer(mProtocol, TLspDefinition.cDefinitionMethod, 1)),
+      'definition: leere Antwort');
+    Assert.AreEqual('{"isIncomplete":true,"items":[]}', ResultOf(SignalledAnswer(mProtocol,
+      TLspCompletion.cMethod, 1)), 'completion: leere, unvollständige Liste');
+  finally
+    mProtocol.Free;
+  end;
+  mProtocol := StartedProtocol('Helix', '{}', 0);
+  try
+    Assert.AreEqual('null', ResultOf(SignalledAnswer(mProtocol, TLspHover.cMethod, 1)),
+      'ohne staleRequestSupport: leere Antwort');
+  finally
+    mProtocol.Free;
+  end;
+  mProtocol := StartedProtocol(TClientCaps.cPluginName, '{}', 0);
+  try
+    Assert.AreEqual(TJsonRpcErrorCode.cContentModified, ErrorCodeOf(SignalledAnswer(mProtocol,
+      TLspDefinition.cDefinitionMethod, 1)), 'Plugin: -32801 wie bisher');
+  finally
+    mProtocol.Free;
+  end;
+end;
+
 initialization
   TDUnitX.RegisterTestFixture(TLspServerPartsTests);
+  TDUnitX.RegisterTestFixture(TLspClientProfileTests);
 
 end.

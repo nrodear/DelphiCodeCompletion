@@ -386,6 +386,28 @@ n’existe que dans les fenêtres de dpcc (modes Plugin et Server).
 Pas revérifié dans l’IDE : si son client LSP demande la liste dans une directive et dans une chaîne, et si elle
 ajoute ses propres parenthèses après `DoIt(A, B)`.
 
+## Profils de client
+
+À `initialize`, le serveur classe chaque client dans l’un de trois profils, d’après `clientInfo.name` (sans les
+espaces en bordure, majuscules et minuscules indifférentes). Ce qu’un client tiers ne déclare pas explicitement est
+considéré comme non pris en charge.
+
+| Profil | Client | Ce qu’il reçoit |
+|---|---|---|
+| RadStudio | `RAD Studio` | la forme de DelphiLSP (figée, voir plus haut), aucune notification propre ; `-32800` à la limite de temps, `-32801` quand le document a changé |
+| DpccPlugin | `dpcc` (le plugin) | tout comme avant : progression (`window/workDoneProgress/create`, `$/progress`), `dpcc/noTarget`, `dpcc/ideMembersWanted`, `experimental.dpcc` dans les capabilities ; `-32800` à la limite de temps, `-32801` quand le document a changé |
+| Generic | tout autre (VS Code, Neovim, Helix …) | du LSP standard selon les capacités déclarées : `positionEncoding: "utf-16"` dans les capabilities (dpcc ne propose pas UTF-8) ; progression seulement avec `window.workDoneProgress: true`, sinon elle va au journal ; à la limite de temps une réponse vide au lieu d’une erreur (completion `{"isIncomplete": true, "items": []}`, `completionItem/resolve` l’élément inchangé, sinon `null`) ; `-32801` seulement pour les méthodes de `general.staleRequestSupport.retryOnContentModified`, sinon la même réponse vide |
+
+Un client tiers active les messages propres par un opt-in dans `initializationOptions` :
+
+```json
+"initializationOptions": { "dpccExtensions": true }
+```
+
+Un client du profil Generic reçoit alors aussi `dpcc/noTarget` (la raison avant une réponse vide à `definition` ou
+`declaration`), `dpcc/ideMembersWanted` et les méthodes propres sous `experimental.dpcc`. Seul le booléen `true`
+compte. Le profil figure au journal (`Client-Profil: …`) ; dpcc n’en envoie rien à des tiers.
+
 ## Voir aussi
 
 - [Réglages › Mode de fonctionnement](settings.md#mode-de-fonctionnement)

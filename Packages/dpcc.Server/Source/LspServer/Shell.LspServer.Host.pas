@@ -16,10 +16,13 @@
 //   Namen (Bits für Klassen-, Record-, Interface- und Prozedurtypen). textDocument/implementation beantwortet der
 //   Übersetzer selbst über definition (nur im Dialekt; definition läuft nebenläufig, eine Weitergabe aus einem
 //   Handler käme über den Responder mit der falschen id zurück).
-// - Client "dpcc" (das Plugin startet die EXE als Kindprozess und spricht Standard-LSP mit ihr): Installationen
-//   anderer Delphi-Versionen bleiben wie beim eingebauten Server des Plugins getrennt
-//   (TShellInProcessServer.PrepareForIde); Nachrichten des Servers (dpcc/ideMembersWanted, $/progress …) gehen
-//   unverändert an ihn, verworfen werden sie nur im Dialekt der RAD-Studio-IDE.
+// - Client-Profil (E1.1, TClientCaps): Die Weichen hängen am Profil, das der Dialekt beim Mitlesen von initialize
+//   bestimmt (dieselbe Bestimmung hält der Lebenszyklus der Wurzel als ClientCaps). Profil RadStudio: Dialekt,
+//   Version der IDE, ganze Listen. Profil DpccPlugin (das Plugin startet die EXE als Kindprozess und spricht
+//   Standard-LSP mit ihr): Installationen anderer Delphi-Versionen bleiben wie beim eingebauten Server des Plugins
+//   getrennt (TShellInProcessServer.PrepareForIde); Nachrichten des Servers (dpcc/ideMembersWanted, $/progress …)
+//   gehen unverändert an ihn, verworfen werden sie nur im Dialekt der RAD-Studio-IDE. Profil Generic (fremde
+//   Clients): Standard-LSP nach den gemeldeten Fähigkeiten (Shell.Composition.CompletionServer).
 // Der Server antwortet auf initialize sofort; Projekte und Index laden im Hintergrund (wie im Plugin). Was er nicht
 // kann, beantwortet der Verteiler mit -32601 (Methode nicht gefunden); unbekannte Benachrichtigungen verwirft er.
 // ReleaseProcessState gibt nach dem Ende die prozessweiten Merker frei (wie TShellInProcessServer.Release); im
@@ -34,6 +37,7 @@ uses
   System.Generics.Collections,
   dpcc.Common.Logging.Contract,
   dpcc.Common.JsonRpc.Contract,
+  dpcc.Common.Lsp.ClientProfile,
   Shell.Composition.CompletionServer,
   Shell.LspServer.RadStudio.Dialect,
   Shell.LspServer.RadStudio.Settings,
@@ -45,7 +49,7 @@ type
     cExitMethod = 'exit';
     cProjectContextMethod = 'dpcc/projectContext';
     /// <summary>clientInfo.name des Plugins in initialize.</summary>
-    cPluginClientName = 'dpcc';
+    cPluginClientName = TClientCaps.cPluginName;
   private
     FLogger: ILogger;
     FDialect: TRadStudioDialect;
@@ -129,12 +133,16 @@ begin
     procedure(const AClientName: string; AProcessId: Cardinal)
     var
       mVersion: string;
+      mProfile: TClientProfile;
     begin
-      FLogger.Info(Format('initialize von %s (Prozess %d), Dialekt RAD Studio: %s', [TLogMarks.Name(AClientName),
-        AProcessId, BoolToStr(SameText(AClientName, TRadStudioDialect.cClientName), True)]));
+      // Das Profil hat der Dialekt vor diesem Aufruf bestimmt.
+      mProfile := FDialect.Profile;
+      FLogger.Info(Format('initialize von %s (Prozess %d), Profil %s, Dialekt RAD Studio: %s',
+        [TLogMarks.Name(AClientName), AProcessId, TClientCaps.ProfileName(mProfile),
+        BoolToStr(mProfile = TClientProfile.RadStudio, True)]));
       // Die IDE schickt ihre Projektdaten erst nach den ersten Dateien: Ihre Version schon jetzt festlegen, sonst
       // begänne der Index nach der ProjectVersion der .dproj mit einer anderen Installation (Stufe 4).
-      if SameText(AClientName, TRadStudioDialect.cClientName) and (FRoot <> nil) then
+      if (mProfile = TClientProfile.RadStudio) and (FRoot <> nil) then
       begin
         mVersion := '';
         if AProcessId <> 0 then
@@ -150,7 +158,7 @@ begin
         // Wie DelphiLSP die Schlüsselwörter auch ohne Eingabe; der Übersetzer stellt sie hinter die Namen.
         CompletionKeywordsWithoutPrefix := True;
       end
-      else if SameText(Trim(AClientName), cPluginClientName) and (FRoot <> nil) then
+      else if (mProfile = TClientProfile.DpccPlugin) and (FRoot <> nil) then
       begin
         // Das Plugin als Elternprozess: wie sein eingebauter Server keine Units aus der Installation einer anderen
         // Delphi-Version. Die Version selbst nennt das Plugin mit dpcc/projectContext.

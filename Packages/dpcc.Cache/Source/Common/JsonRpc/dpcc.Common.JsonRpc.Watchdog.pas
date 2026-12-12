@@ -17,6 +17,12 @@
 // eigene Frist kürzer ist) oder deren Dokument sich geändert hat, meldet
 // OnExpired nicht: Auf sie wartet niemand mehr, ein Absturzfall wäre ein
 // Fehlalarm. OnTimeout meldet sie weiter (Protokoll, Statistik).
+//
+// EmptyAnswer (E1.5, Client-Profil): Liefert die Funktion für die Methode ein
+// Ergebnis, antwortet der Watchdog damit statt mit RequestCancelled (fremde
+// Clients bekommen beim Zeitlimit eine leere Antwort, das Plugin und RAD Studio
+// den Fehler wie bisher). Dafür hält er eine Kopie der Parameter, aber nur,
+// wenn EmptyAnswer gesetzt ist.
 
 interface
 
@@ -46,6 +52,10 @@ type
     /// sofern der Handler noch nicht geantwortet hat (IJsonRpcPendingRequests.TryAnswer).</summary>
     function Watch(const AId: TJSONValue; const AMethod: string; const AToken: IJsonRpcCancellationToken;
       const AResponder: TJsonRpcResponder): Int64; overload;
+    /// <summary>Wie oben mit den Parametern der Anfrage (AParams, darf nil sein) für eine leere Antwort beim
+    /// Ablauf (EmptyAnswer).</summary>
+    function Watch(const AId: TJSONValue; const AMethod: string; const AParams: TJSONValue;
+      const AToken: IJsonRpcCancellationToken; const AResponder: TJsonRpcResponder): Int64; overload;
     procedure Unwatch(ATicket: Int64);
     /// <summary>Neues Zeitlimit für künftige Anfragen (#283, Einstellung "requestTimeoutMs").
     /// Wirkt nur, wenn die Überwachung mit einem Limit &gt; 0 gestartet wurde.</summary>
@@ -61,12 +71,15 @@ type
       /// <summary>nil: beim Ablauf nur abbrechen.</summary>
       Token: IJsonRpcCancellationToken;
       Responder: TJsonRpcResponder;
+      /// <summary>Kopie der Parameter für EmptyAnswer; nil ohne EmptyAnswer oder ohne Parameter.</summary>
+      Params: TJSONValue;
     end;
   private
     FPending: IJsonRpcPendingRequests;
     FTimeout: Cardinal;
     FOnTimeout: TJsonRpcTimeoutEvent;
     FOnExpired: TJsonRpcExpiredEvent;
+    FEmptyAnswer: TJsonRpcEmptyAnswer;
     FEntries: TDictionary<Int64, TEntry>;
     FNextTicket: Int64;
     FStopping: Boolean;
@@ -78,6 +91,10 @@ type
     function TakeExpired(AExpired: TList<TEntry>): Boolean;
     procedure Execute;
     procedure Expire(const AEntry: TEntry);
+    /// <summary>Antwort beim Ablauf: das Ergebnis aus EmptyAnswer, sonst RequestCancelled.</summary>
+    function TimeoutResponse(const AEntry: TEntry; ALimit: Cardinal): TJSONObject;
+    /// <summary>Gibt die Kopien eines Eintrags frei.</summary>
+    class procedure FreeEntry(const AEntry: TEntry); static;
   public
     /// <summary>ATimeoutMs = 0 schaltet die Überwachung ab.</summary>
     constructor Create(const APending: IJsonRpcPendingRequests; ATimeoutMs: Cardinal;
@@ -86,11 +103,16 @@ type
     function Watch(const AId: TJSONValue; const AMethod: string): Int64; overload;
     function Watch(const AId: TJSONValue; const AMethod: string; const AToken: IJsonRpcCancellationToken;
       const AResponder: TJsonRpcResponder): Int64; overload;
+    function Watch(const AId: TJSONValue; const AMethod: string; const AParams: TJSONValue;
+      const AToken: IJsonRpcCancellationToken; const AResponder: TJsonRpcResponder): Int64; overload;
     procedure Unwatch(ATicket: Int64);
     procedure SetTimeout(ATimeoutMs: Cardinal);
     function Timeout: Cardinal;
     /// <summary>Optional, vor der ersten Anfrage setzen (#1355).</summary>
     property OnExpired: TJsonRpcExpiredEvent read FOnExpired write FOnExpired;
+    /// <summary>Optional, vor der ersten Anfrage setzen (E1.5): leere Antwort statt RequestCancelled beim Ablauf
+    /// nebenläufiger Anfragen.</summary>
+    property EmptyAnswer: TJsonRpcEmptyAnswer read FEmptyAnswer write FEmptyAnswer;
   end;
 
 implementation
@@ -150,7 +172,7 @@ begin
   end;
   for mEntry in FEntries.Values do
   begin
-    mEntry.Id.Free;
+    FreeEntry(mEntry);
   end;
   FEntries.Free;
   inherited;
@@ -163,12 +185,25 @@ end;
 
 function TJsonRpcWatchdog.Watch(const AId: TJSONValue; const AMethod: string;
   const AToken: IJsonRpcCancellationToken; const AResponder: TJsonRpcResponder): Int64;
+begin
+  Result := Watch(AId, AMethod, nil, AToken, AResponder);
+end;
+
+function TJsonRpcWatchdog.Watch(const AId: TJSONValue; const AMethod: string; const AParams: TJSONValue;
+  const AToken: IJsonRpcCancellationToken; const AResponder: TJsonRpcResponder): Int64;
 var
   mEntry: TEntry;
 begin
   if FThread = nil then
   begin
     Exit(0);
+  end;
+  mEntry.Params := nil;
+  // Die Kopie nur, wenn sie jemand braucht: Der Worker gibt seine Parameter nach dem Handler frei, der Ablauf kann
+  // aber gleichzeitig kommen.
+  if Assigned(FEmptyAnswer) and (AParams <> nil) and (AToken <> nil) and Assigned(AResponder) then
+  begin
+    mEntry.Params := TJSONValue(AParams.Clone);
   end;
   mEntry.Id := TJSONValue(AId.Clone);
   mEntry.Method := AMethod;
@@ -204,7 +239,33 @@ begin
   finally
     TMonitor.Exit(FEntries);
   end;
-  mEntry.Id.Free;
+  FreeEntry(mEntry);
+end;
+
+class procedure TJsonRpcWatchdog.FreeEntry(const AEntry: TEntry);
+begin
+  AEntry.Params.Free;
+  AEntry.Id.Free;
+end;
+
+function TJsonRpcWatchdog.TimeoutResponse(const AEntry: TEntry; ALimit: Cardinal): TJSONObject;
+var
+  mValue: TJSONValue;
+begin
+  mValue := nil;
+  if Assigned(FEmptyAnswer) then
+  begin
+    mValue := FEmptyAnswer(AEntry.Method, TJsonRpcErrorCode.cRequestCancelled, AEntry.Params);
+  end;
+  if mValue <> nil then
+  begin
+    Result := TJsonRpcMessages.Response(AEntry.Id, mValue);
+  end
+  else
+  begin
+    Result := TJsonRpcMessages.Error(AEntry.Id, TJsonRpcErrorCode.cRequestCancelled,
+      cTexts[TWatchdogText.TimeLimitOfMsExceeded].Fmt([ALimit]));
+  end;
 end;
 
 procedure TJsonRpcWatchdog.SetTimeout(ATimeoutMs: Cardinal);
@@ -253,8 +314,7 @@ begin
         mAnswered := FPending.Expire(AEntry.Token);
         if mAnswered then
         begin
-          AEntry.Responder(TJsonRpcMessages.Error(AEntry.Id, TJsonRpcErrorCode.cRequestCancelled,
-            cTexts[TWatchdogText.TimeLimitOfMsExceeded].Fmt([mLimit])));
+          AEntry.Responder(TimeoutResponse(AEntry, mLimit));
         end;
       finally
         FPending.EndWork;
@@ -273,7 +333,7 @@ begin
       FOnExpired(AEntry.Id.ToJSON, AEntry.Method, mLimit);
     end;
   finally
-    AEntry.Id.Free;
+    FreeEntry(AEntry);
   end;
 end;
 

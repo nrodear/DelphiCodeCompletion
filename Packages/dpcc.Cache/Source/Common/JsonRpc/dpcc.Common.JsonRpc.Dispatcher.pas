@@ -19,6 +19,11 @@
 // den Client, #397) gehen an den mit ExpectResponse gemeldeten Handler; ohne
 // Handler werden sie verworfen.
 //
+// EmptyAnswer (E1.5, E1.6, Client-Profil): Endet eine Anfrage nur wegen des
+// Zeitlimits (RequestCancelled ohne $/cancelRequest) oder wegen eines
+// geänderten Dokuments (ContentModified), darf die Funktion ein Ergebnis
+// liefern, das statt des Fehlers gesendet wird; nil lässt den Fehler stehen.
+//
 // Absturzfälle (#1355): Recent bekommt jede eingehende Nachricht, damit ein
 // Fall die letzten Nachrichten nennt; RequestGuard kann eine Anfrage anhand
 // ihrer Parameter abweisen (Überspringen nach Absturz). Fängt ein Handler
@@ -76,6 +81,7 @@ type
     FOnRequestFailed: TJsonRpcRequestFailedEvent;
     FStatistics: IJsonRpcStatistics;
     FObserver: IJsonRpcRequestObserver;
+    FEmptyAnswer: TJsonRpcEmptyAnswer;
     FLastMessage: string;
     FExpected: TDictionary<string, TJsonRpcResponseHandler>;
     function DispatchRequest(const AId: TJSONValue; const AMethod: string; const AParams: TJSONValue;
@@ -141,6 +147,10 @@ type
     property Statistics: IJsonRpcStatistics read FStatistics write FStatistics;
     /// <summary>Optional: sieht jede Anfrage mit Ergebnis und Wartezeit (#647).</summary>
     property Observer: IJsonRpcRequestObserver read FObserver write FObserver;
+    /// <summary>Optional, vor der ersten Anfrage setzen (E1.5, E1.6): leere Antwort statt RequestCancelled nach dem
+    /// Zeitlimit bzw. statt ContentModified; gilt auch für den Watchdog nebenläufiger Anfragen nur, wenn er sie
+    /// selbst bekommt (TJsonRpcWatchdog.EmptyAnswer).</summary>
+    property EmptyAnswer: TJsonRpcEmptyAnswer read FEmptyAnswer write FEmptyAnswer;
   end;
 
 implementation
@@ -210,6 +220,8 @@ type
     OnFailed: TJsonRpcRequestFailedEvent;
     Statistics: IJsonRpcStatistics;
     Observer: IJsonRpcRequestObserver;
+    /// <summary>Leere Antwort statt Zeitlimit bzw. ContentModified (E1.5, E1.6); nil: Fehler.</summary>
+    EmptyAnswer: TJsonRpcEmptyAnswer;
     /// <summary>Wartezeit vor dem Start.</summary>
     QueueMs: Int64;
   end;
@@ -236,6 +248,38 @@ begin
   end;
 end;
 
+/// <summary>Leere Antwort statt AError (E1.5, E1.6), wenn die Anfrage nur am Zeitlimit oder an einem geänderten
+/// Dokument scheiterte und ARun.EmptyAnswer ein Ergebnis liefert; sonst nil.</summary>
+function EmptyResponse(const ARun: TRequestRun; const AError: Exception): TJSONObject;
+var
+  mCode: Integer;
+  mValue: TJSONValue;
+begin
+  Result := nil;
+  if not Assigned(ARun.EmptyAnswer) then
+  begin
+    Exit;
+  end;
+  if AError is EJsonRpcContentModified then
+  begin
+    mCode := TJsonRpcErrorCode.cContentModified;
+  end
+  else if (AError is EJsonRpcRequestCancelled) and TJsonRpcPastTimeout.OnlyExpired(ARun.Token) then
+  begin
+    // Nur das Zeitlimit: Ein Abbruch des Clients ($/cancelRequest) bleibt RequestCancelled.
+    mCode := TJsonRpcErrorCode.cRequestCancelled;
+  end
+  else
+  begin
+    Exit;
+  end;
+  mValue := ARun.EmptyAnswer(ARun.Method, mCode, ARun.Params);
+  if mValue <> nil then
+  begin
+    Result := TJsonRpcMessages.Response(ARun.Id, mValue);
+  end;
+end;
+
 /// <summary>Fehlerantwort zu AError; mit AMeasured auch Ende und Laufzeit des Handlers.</summary>
 function FailedResponse(const ARun: TRequestRun; const AError: Exception; AMeasured: Boolean;
   AElapsedMs: Int64): TJSONObject;
@@ -251,7 +295,11 @@ begin
     ARun.Statistics.Add(ARun.Method, AElapsedMs, True);
   end;
   NotifyFailed(ARun.OnFailed, ARun.Method, ARun.Params, AError);
-  Result := ErrorResponse(ARun.Id, AError);
+  Result := EmptyResponse(ARun, AError);
+  if Result = nil then
+  begin
+    Result := ErrorResponse(ARun.Id, AError);
+  end;
 end;
 
 function RunConcurrent(const ARun: TRequestRun; const AHandler: TJsonRpcConcurrentRequestHandler): TJSONObject;
@@ -319,10 +367,10 @@ begin
   mRun := ARun;
   mRun.QueueMs := ARun.QueueMs + AQueuedMs;
   mTicket := 0;
-  // Beim Ablauf antwortet der Watchdog selbst mit RequestCancelled.
+  // Beim Ablauf antwortet der Watchdog selbst mit RequestCancelled (bzw. seiner leeren Antwort, E1.5).
   if AWatchdog <> nil then
   begin
-    mTicket := AWatchdog.Watch(mRun.Id, mRun.Method, mRun.Token, AResponder);
+    mTicket := AWatchdog.Watch(mRun.Id, mRun.Method, mRun.Params, mRun.Token, AResponder);
   end;
   try
     mResponse := RunConcurrent(mRun, AHandler);
@@ -509,6 +557,7 @@ begin
   Result.OnFailed := ADispatcher.OnRequestFailed;
   Result.Statistics := ADispatcher.Statistics;
   Result.Observer := ADispatcher.Observer;
+  Result.EmptyAnswer := ADispatcher.EmptyAnswer;
   Result.QueueMs := AQueueMs;
 end;
 
