@@ -44,20 +44,37 @@ type
   /// <summary>Stände von Ordnern außerhalb der beobachteten Wurzeln (L2): Suchpfade in anderen Repositories,
   /// Fremdquellen der Bibliothek, Zusatzordner und $(BDS) melden keine Ereignisse. Je Ordner merkt sich die Klasse
   /// einen Fingerabdruck aus Namen, Zeit und Größe der .pas-Dateien; ändert er sich, vergleicht Changes die Dateien
-  /// mit dem Index. Nicht threadsicher (ein Prüflauf zur Zeit).</summary>
+  /// mit dem Index. Auch der erste Blick vergleicht: Zwischen Aufbau und erstem Prüflauf meldet niemand Änderungen.
+  /// Ein Stand gilt erst nach Commit; ein Ordner mit Lesefehler bleibt offen und wird beim nächsten Lauf wieder
+  /// verglichen. Nicht threadsicher (ein Prüflauf zur Zeit).</summary>
   TShellFolderStamps = class
   private
     FPrints: TDictionary<string, string>;
+    /// <summary>Stände des letzten Changes, die Commit übernimmt.</summary>
+    FSeen: TDictionary<string, string>;
+    /// <summary>Beginn der Beobachtung (UTC): Am ersten Blick gilt nur als neu, was danach entstanden ist.</summary>
+    FStartedUtc: TDateTime;
+    /// <summary>Vergleicht die .pas-Dateien von AFolder mit AIndex; False bei Lesefehler oder Abbruch.</summary>
+    function CompareFolder(const AFolder: string; AFirst: Boolean; const AIndex: ISymbolIndex;
+      const AFileSystem: IIndexFileSystem; const ACancelled: TFunc<Boolean>; AList: TList<TFileChange>): Boolean;
+    /// <summary>Datei nach Beginn der Beobachtung angelegt oder geschrieben?</summary>
+    function IsFresh(const AFileName: string): Boolean;
   public
     constructor Create;
     destructor Destroy; override;
     /// <summary>Fingerabdruck von AFolder ('' wenn er fehlt).</summary>
     class function PrintOf(const AFolder: string): string; static;
-    /// <summary>Änderungen in AFolders seit dem letzten Aufruf gegen AIndex: neue, geänderte (anderer Stand, wie
-    /// TIndexBuilder.SourceStampOf über AFileSystem) und gelöschte .pas-Dateien. Beim ersten Mal je Ordner nur der
-    /// Fingerabdruck.</summary>
+    /// <summary>Änderungen in AFolders gegen AIndex: neue, geänderte (anderer Stand, wie
+    /// TIndexBuilder.SourceStampOf über AFileSystem) und gelöschte .pas-Dateien. Verglichen wird ein Ordner beim
+    /// ersten Blick und wenn sich sein Fingerabdruck geändert hat. Am ersten Blick gilt eine dem Index unbekannte
+    /// Datei nur als neu, wenn sie seit dem Anlegen dieses Objekts entstanden ist: Ältere hat der Aufbau gesehen
+    /// (ausgeschlossen, noch nicht eingelesen), sie alle zu melden hieße die Bibliothek einzulesen. ACancelled
+    /// bricht ab (Ergebnis leer, nichts gilt). Die gesehenen Stände übernimmt erst Commit.</summary>
     function Changes(const AFolders: TArray<string>; const AIndex: ISymbolIndex;
-      const AFileSystem: IIndexFileSystem): TArray<TFileChange>;
+      const AFileSystem: IIndexFileSystem; const ACancelled: TFunc<Boolean> = nil): TArray<TFileChange>;
+    /// <summary>Die Stände des letzten Changes gelten: Seine Änderungen sind weitergegeben (oder es gab keine).
+    /// Ohne Commit vergleicht der nächste Lauf dieselben Ordner noch einmal.</summary>
+    procedure Commit;
     /// <summary>Gemerkte Ordner (Tests).</summary>
     function Count: Integer;
   end;
@@ -85,6 +102,7 @@ implementation
 
 uses
   System.IOUtils,
+  System.DateUtils,
   System.Hash,
   dpcc.Common.Index.Builder,
   dpcc.Common.Documents.FileEncoding;
@@ -95,12 +113,71 @@ constructor TShellFolderStamps.Create;
 begin
   inherited Create;
   FPrints := TDictionary<string, string>.Create;
+  FSeen := TDictionary<string, string>.Create;
+  FStartedUtc := TTimeZone.Local.ToUniversalTime(Now);
 end;
 
 destructor TShellFolderStamps.Destroy;
 begin
+  FSeen.Free;
   FPrints.Free;
   inherited;
+end;
+
+procedure TShellFolderStamps.Commit;
+var
+  mPair: TPair<string, string>;
+begin
+  for mPair in FSeen do
+  begin
+    FPrints.AddOrSetValue(mPair.Key, mPair.Value);
+  end;
+  FSeen.Clear;
+end;
+
+function TShellFolderStamps.IsFresh(const AFileName: string): Boolean;
+begin
+  try
+    // Auch die Anlagezeit: Eine hineinkopierte Datei behält ihre alte Schreibzeit.
+    Result := (TFile.GetCreationTimeUtc(AFileName) >= FStartedUtc) or
+      (TFile.GetLastWriteTimeUtc(AFileName) >= FStartedUtc);
+  except
+    on Exception do
+      Result := False;
+  end;
+end;
+
+function TShellFolderStamps.CompareFolder(const AFolder: string; AFirst: Boolean; const AIndex: ISymbolIndex;
+  const AFileSystem: IIndexFileSystem; const ACancelled: TFunc<Boolean>; AList: TList<TFileChange>): Boolean;
+var
+  mFileName: string;
+  mStamp: Int64;
+  mUnit: TUnitIndex;
+begin
+  Result := True;
+  for mFileName in TShellFileAccess.PasFiles(AFolder) do
+  begin
+    if Assigned(ACancelled) and ACancelled() then
+    begin
+      Exit(False);
+    end;
+    if not AIndex.FindHeader(mFileName, mUnit) then
+    begin
+      if not AFirst or IsFresh(mFileName) then
+      begin
+        AList.Add(TFileChange.Create(mFileName, TFileChangeKind.Created));
+      end;
+    end
+    else if not TIndexBuilder.SourceStampOf(AFileSystem, mFileName, mStamp) then
+    begin
+      // Nicht lesbar (gesperrt, gerade ersetzt): Der Ordner bleibt offen, der nächste Lauf vergleicht ihn wieder.
+      Result := False;
+    end
+    else if mStamp <> mUnit.Stamp then
+    begin
+      AList.Add(TFileChange.Create(mFileName, TFileChangeKind.Changed));
+    end;
+  end;
 end;
 
 function TShellFolderStamps.Count: Integer;
@@ -138,65 +215,75 @@ begin
 end;
 
 function TShellFolderStamps.Changes(const AFolders: TArray<string>; const AIndex: ISymbolIndex;
-  const AFileSystem: IIndexFileSystem): TArray<TFileChange>;
+  const AFileSystem: IIndexFileSystem; const ACancelled: TFunc<Boolean>): TArray<TFileChange>;
 var
-  mFolder, mKey, mPrint, mKnown, mFileName: string;
-  mStamp: Int64;
-  mUnit: TUnitIndex;
+  mFolder, mKey, mPrint, mKnown: string;
+  mFirst, mCancelled: Boolean;
   mCatalog: TCatalogUnit;
-  mChanged: TList<string>;
+  mCompared: TList<string>;
   mList: TList<TFileChange>;
 begin
-  mChanged := TList<string>.Create;
+  Result := nil;
+  FSeen.Clear;
+  mCancelled := False;
+  mCompared := TList<string>.Create;
   mList := TList<TFileChange>.Create;
   try
     for mFolder in AFolders do
     begin
+      mCancelled := Assigned(ACancelled) and ACancelled();
+      if mCancelled then
+      begin
+        Break;
+      end;
       mKey := AnsiUpperCase(ExcludeTrailingPathDelimiter(mFolder));
-      if mChanged.Contains(mKey) then
+      if mCompared.Contains(mKey) then
       begin
         Continue;
       end;
       mPrint := PrintOf(mFolder);
-      if not FPrints.TryGetValue(mKey, mKnown) then
-      begin
-        // Erster Blick: nur merken. Was vor dem Aufbau geändert war, hat der Aufbau gelesen.
-        FPrints.Add(mKey, mPrint);
-        Continue;
-      end;
-      if mKnown = mPrint then
+      mFirst := not FPrints.TryGetValue(mKey, mKnown);
+      if not mFirst and (mKnown = mPrint) then
       begin
         Continue;
       end;
-      FPrints[mKey] := mPrint;
-      mChanged.Add(mKey);
-      for mFileName in TShellFileAccess.PasFiles(ExcludeTrailingPathDelimiter(mFolder)) do
+      if mFirst and (mPrint = '') then
       begin
-        if not AIndex.FindHeader(mFileName, mUnit) then
-        begin
-          mList.Add(TFileChange.Create(mFileName, TFileChangeKind.Created));
-        end
-        else if TIndexBuilder.SourceStampOf(AFileSystem, mFileName, mStamp) and (mStamp <> mUnit.Stamp) then
-        begin
-          mList.Add(TFileChange.Create(mFileName, TFileChangeKind.Changed));
-        end;
+        // Am ersten Blick leer, fehlend oder nicht erreichbar (Netzlaufwerk): nur merken, sonst verlöre der Index
+        // die Units eines Ordners, der gerade nicht da ist.
+        FSeen.AddOrSetValue(mKey, mPrint);
+        Continue;
+      end;
+      mCompared.Add(mKey);
+      if CompareFolder(ExcludeTrailingPathDelimiter(mFolder), mFirst, AIndex, AFileSystem, ACancelled, mList) then
+      begin
+        FSeen.AddOrSetValue(mKey, mPrint);
       end;
     end;
-    // Gelöschte: Units des Index in einem geänderten Ordner, deren Datei fehlt.
-    if mChanged.Count > 0 then
+    // Gelöschte: Units des Index in einem verglichenen Ordner, deren Datei fehlt.
+    if not mCancelled and (mCompared.Count > 0) then
     begin
       for mCatalog in AIndex.CatalogUnits do
       begin
-        if mChanged.Contains(AnsiUpperCase(ExtractFileDir(mCatalog.FileName))) and not FileExists(mCatalog.FileName) then
+        if mCompared.Contains(AnsiUpperCase(ExtractFileDir(mCatalog.FileName))) and not FileExists(mCatalog.FileName) then
         begin
           mList.Add(TFileChange.Create(mCatalog.FileName, TFileChangeKind.Deleted));
         end;
       end;
     end;
-    Result := mList.ToArray;
+    mCancelled := mCancelled or (Assigned(ACancelled) and ACancelled());
+    if mCancelled then
+    begin
+      // Abgebrochen: Nichts gilt, auch die schon verglichenen Ordner nicht.
+      FSeen.Clear;
+    end
+    else
+    begin
+      Result := mList.ToArray;
+    end;
   finally
     mList.Free;
-    mChanged.Free;
+    mCompared.Free;
   end;
 end;
 

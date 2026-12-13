@@ -33,6 +33,10 @@ type
     procedure AssignTargetFollowsTheOtherFittingEntries;
     [Test]
     procedure ServerGroupHeaderAndActionLast;
+    /// <summary>„var Year: Word anlegen“ am Argument eines Aufrufs (preselect und filterText vom Server): ganz
+    /// oben, solange das Getippte der Anfang des Namens ist; passt es nicht mehr, fällt der Eintrag weg.</summary>
+    [Test]
+    procedure PreselectedActionLeadsByItsFilterText;
     /// <summary>Code-Vorlagen der IDE (T3): bei gleichem Namensanfang hinter Schlüsselwörtern und Symbolen ohne
     /// Zutun, vor Einträgen aus nicht eingebundenen Units; ein genauer Treffer steht oben; bei gleichem Namen wie
     /// ein Schlüsselwort das Schlüsselwort zuerst.</summary>
@@ -604,6 +608,51 @@ begin
   Assert.AreEqual('#,Capacity,Clear,#,Count', Names(Items, TDpccRanking.Order(Items, 'C', Options)));
   Assert.AreEqual('#,Count', Names(Items, TDpccRanking.Order(Items, 'Cou', Options)));
 end;
+
+procedure TDpccRankingTests.PreselectedActionLeadsByItsFilterText;
+const
+  cEntry = 'var Year: Word anlegen';
+var
+  Response: TJSONValue;
+  Items: TDpccCompletionItems;
+  Options: TDpccRankOptions;
+begin
+  // EncodeDate(Year|, Month, Day): der Eintrag kommt in der Endantwort, also mit dem höchsten Rang.
+  Response := TJSONObject.ParseJSONValue(
+    '{"isIncomplete":false,"items":[{"label":"CurrentYear","kind":3,"data":{"expected":"Word","fits":true}},' +
+    '{"label":"YearOf","kind":3,"data":{"expected":"Word"}},' +
+    '{"label":"Neue Methode","kind":2,"data":{"action":"create"}},' +
+    '{"label":"' + cEntry + '","kind":6,"filterText":"Year","preselect":true,' +
+    '"data":{"action":"declareLocal","pinned":true,"fits":true}}]}');
+  try
+    Items := TDpccServerCompletionProvider.ItemsFromLsp(Response);
+  finally
+    Response.Free;
+  end;
+  Assert.AreEqual(4, Integer(Length(Items)));
+  Assert.AreEqual('Year', Items[3].FilterText);
+  Assert.AreEqual('', Items[2].FilterText, 'andere Aktionen filtern nicht');
+  Options := TDpccRankOptions.Defaults;
+  // Der Platzhalter Year ist markiert: Das Getippte ist der ganze Name.
+  Assert.IsTrue(Names(Items, TDpccRanking.Order(Items, 'Year', Options)).StartsWith(cEntry + ',#,CurrentYear,'),
+    Names(Items, TDpccRanking.Order(Items, 'Year', Options)));
+  Assert.IsTrue(Names(Items, TDpccRanking.Order(Items, 'y', Options)).StartsWith(cEntry + ','),
+    Names(Items, TDpccRanking.Order(Items, 'y', Options)));
+  Assert.IsTrue(Names(Items, TDpccRanking.Order(Items, '', Options)).StartsWith(cEntry + ','),
+    Names(Items, TDpccRanking.Order(Items, '', Options)));
+  // Die übrige Aktion bleibt zuletzt.
+  Assert.IsTrue(Names(Items, TDpccRanking.Order(Items, 'Year', Options)).EndsWith(',Neue Methode'),
+    Names(Items, TDpccRanking.Order(Items, 'Year', Options)));
+  // Ein anderes Wort: Der Eintrag gehört nicht mehr in die Liste.
+  Assert.AreEqual(0, Pos(cEntry, Names(Items, TDpccRanking.Order(Items, 'Cur', Options))),
+    Names(Items, TDpccRanking.Order(Items, 'Cur', Options)));
+  // Ohne preselect (Strg+Leer hinter "Name := Ausdruck;") steht der Eintrag wie bisher am Ende.
+  Items[3].Preselect := False;
+  Assert.IsTrue(Names(Items, TDpccRanking.Order(Items, 'Year', Options)).EndsWith(cEntry) or
+    Names(Items, TDpccRanking.Order(Items, 'Year', Options)).EndsWith(cEntry + ',Neue Methode'),
+    Names(Items, TDpccRanking.Order(Items, 'Year', Options)));
+end;
+
 /// <summary>Komponente AName des Formulars frmOrders (#455): Feld der eigenen Klasse mit der Marke Form.</summary>
 function Component(const AName: string; ARank: Integer): TDpccCompletionItem;
 begin

@@ -2,7 +2,7 @@
 
 # dpcc – Delphi Pascal Code Completion
 
-Version 0.1.0 · [Notes de version](docs/releases/v0.1.0_fr.md) · [Release sur GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
+Version 0.2.0 · [Notes de version](docs/releases/v0.2.0_fr.md) · [Release sur GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
 
 dpcc est un plugin (paquet de conception) pour l'IDE Delphi. Il apporte sa propre complétion de code, qui construit
 son propre index du projet, des chemins de recherche et de la bibliothèque : dans le processus de l'IDE ou, dans le
@@ -35,7 +35,8 @@ Documentation détaillée : [docs/fr/index.md](docs/fr/index.md).
   propres routines utilitaires, avec le SQL du code source, les colonnes de fichiers de schéma pour `select *` et la
   propriété `As…` présélectionnée selon le type de champ ; sans connexion à une base de données.
 
-Tous les détails : [Utilisation](docs/fr/usage.md). Ce que contient la première version et où sont ses limites :
+Tous les détails : [Utilisation](docs/fr/usage.md). Ce qui est nouveau dans la 0.2.0 :
+[Notes de version 0.2.0](docs/releases/v0.2.0_fr.md). Ce que dpcc contient dans l'ensemble et où sont ses limites :
 [Notes de version 0.1.0](docs/releases/v0.1.0_fr.md).
 
 dpcc fonctionne, pour chaque version de Delphi, dans l'un de trois modes (**Tools › Options › Third Party › Code Completion - dpcc**).
@@ -61,9 +62,9 @@ Détails : [Utilisation](docs/fr/usage.md#interaction-avec-delphilsp),
 ## Installation
 
 On compile dpcc soi-même et on l'inscrit à la main dans l'IDE. La
-[release GitHub v0.1.0](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) contient
-`dpcc.LspServer-0.1.0.zip` avec `dpcc.LspServer.exe` en 32 et 64 bits (pour le mode Server, aussi comme serveur LSP
-autonome pour d'autres éditeurs). Voir [Serveur LSP](docs/fr/installation.md#serveur-lsp).
+[release GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) ne contient que le code source, pas de
+fichiers exécutables. `dpcc.LspServer.exe` (pour le mode Server, aussi comme serveur LSP autonome pour d'autres
+éditeurs) provient lui aussi de votre propre compilation. Voir [Serveur LSP](docs/fr/installation.md#serveur-lsp).
 
 ### Compiler et inscrire
 

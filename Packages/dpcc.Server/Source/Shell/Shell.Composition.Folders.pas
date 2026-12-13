@@ -475,6 +475,12 @@ begin
   begin
     mWorkspace.Stop;
   end;
+  // Erst wenn keine Übernahme (Tipp-Pause, EnsureUnit) die entfernten mehr nutzt: Eine laufende schriebe ihre Unit
+  // sonst nach dem Aufräumen wieder in den gemeinsamen Index.
+  for mWorkspace in mRemoved do
+  begin
+    FServices.Workspaces.WaitUnused(mWorkspace);
+  end;
   RemoveOwnedUnits(mRemoved, mRemaining);
   for mWorkspace in mRemoved do
   begin
@@ -641,13 +647,7 @@ begin
   // Anfrage-Threads: jeder Ordner versucht es mit seinen Suchpfaden. Das Parsen läuft außerhalb der Sperre
   // (#647): Sonst warteten alle Anfragen, die nur kurz einen Arbeitsbereich suchen (Defines, Einstellungen,
   // Diagnoselog), auf das Parsen einer Unit, und Hover dauerte Minuten.
-  System.TMonitor.Enter(FServices.Workspaces.Lock);
-  try
-    mTargets := FServices.Workspaces.Items.ToArray;
-    FServices.Workspaces.Hold(mTargets);
-  finally
-    System.TMonitor.Exit(FServices.Workspaces.Lock);
-  end;
+  mTargets := FServices.Workspaces.HoldAll;
   try
     Result := False;
     for mWorkspace in mTargets do

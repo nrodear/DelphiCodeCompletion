@@ -201,7 +201,9 @@ type
     /// vorhandener Bezeichner gilt ("v" vor dem Rumpf meint var). Beginnt sein Name mit dem Getippten, steht es
     /// vor allen anderen Treffern und ist damit vorgewählt.</summary>
     Preselect: Boolean;
-    /// <summary>Eintrag erzeugt Code („Neue Methode …“, #444): in Akzentfarbe, immer zuletzt.</summary>
+    /// <summary>Eintrag erzeugt Code („Neue Methode …“, #444): in Akzentfarbe, zuletzt. Ausnahme: mit Preselect und
+    /// FilterText („var Year: Word anlegen“ am Argument eines Aufrufs) steht er ganz oben, solange das Getippte der
+    /// Anfang von FilterText ist.</summary>
     IsAction: Boolean;
     /// <summary>Postfix-Vorlage des Servers (#188): steht hinter allen Mitgliedern, Marke „Postfix“; gefiltert wird
     /// über FilterText (Kürzel).</summary>

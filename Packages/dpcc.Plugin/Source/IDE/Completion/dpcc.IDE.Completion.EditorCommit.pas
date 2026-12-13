@@ -74,7 +74,14 @@ type
     /// <summary>Antwort im Hauptthread: einsetzen, wenn sich seit dem Übernehmen nichts geändert hat, sonst
     /// verwerfen.</summary>
     procedure ArgumentsArrived(const AView: IOTAEditView; const ABefore: string; const ASpot: TDpccArgumentSpot;
-      const ASnippet: string);
+      const ASnippet: string; const ADeclarable: TArray<Integer>);
+    /// <summary>Ein Platzhalter vorbelegter Argumente wurde markiert (TDpccEditorPlaceholders.OnSelected): Lässt sich
+    /// sein Parametername als lokale Variable anlegen (FDeclarable), öffnet gleich danach die Liste, in der ganz oben
+    /// „var Name: Typ anlegen“ steht; je Platzhalter einmal.</summary>
+    procedure PlaceholderSelected(ANumber: Integer);
+    /// <summary>Zusatzänderungen von AItem, die Commit schreibt, als Zeichen-Offsets in AText (aufsteigend); für
+    /// den Platzhalter-Modus, wenn ein Eintrag in einem Platzhalter übernommen wird.</summary>
+    function OutsideEdits(const AItem: TDpccCompletionItem; const AText: string): TDpccPlaceholderEdits;
     /// <summary>Nach dem Einsetzen der Argumente (K2, Schritt 4b): den Parameter-Hint gleich danach erneut anfordern,
     /// damit er offen ist und den Parameter des ersten Platzhalters zeigt.</summary>
     procedure ReopenSignature;
@@ -512,6 +519,8 @@ procedure TDpccEditorCompletionCommit.Commit(const AItem: TDpccCompletionItem);
 var
   mRun: TCommitRun;
   mActivity: IInterface;
+  mOutside: TDpccPlaceholderEdits;
+  mInPlaceholders: Boolean;
 begin
   mActivity := TDpccActivity.Scope('Eintrag übernehmen');
   if (FOpen.View = nil) or (FOpen.View.Buffer = nil) then
@@ -548,10 +557,35 @@ begin
     Exit;
   end;
   mRun.PrepareText;
-  mRun.Write;
+  // Im Platzhalter-Modus (vorbelegte Argumente): Zusatzänderungen vor den Platzhaltern beenden ihn nicht, etwa die
+  // Deklaration aus „var Name: Typ anlegen“; die Platzhalter rücken mit.
+  mOutside := nil;
+  mInPlaceholders := PlaceholdersActive;
+  if mInPlaceholders then
+  begin
+    mOutside := OutsideEdits(AItem, mRun.Text);
+    mInPlaceholders := Length(mOutside) > 0;
+  end;
+  if mInPlaceholders then
+  begin
+    FPlaceholders.BeginOwnEdit;
+  end;
+  try
+    mRun.Write;
+  finally
+    if mInPlaceholders then
+    begin
+      FPlaceholders.EndOwnEdit(mRun.View, mOutside);
+    end;
+  end;
   if mRun.CursorByte >= 0 then
   begin
     mRun.PlaceCursor;
+    // Die Zeile des Aufrufs ist nach unten gerückt: Der Parameter-Hint setzt sich neu an die Schreibmarke.
+    if mInPlaceholders and PlaceholdersActive then
+    begin
+      ReopenSignature;
+    end;
     if mRun.AutoParen then
     begin
       WatchAutoParen(mRun.View);
@@ -838,14 +872,14 @@ begin
     mAliveRef := FArgumentsAliveRef;
     // Ohne Anfrage (keine Sitzung, Eintrag ohne Fundort) kommt der Rückruf sofort mit ''.
     mArguments.CallArguments(AItem, mFileName, mSpot.Line - 1, mSpot.Inside,
-      procedure(const ASnippet: string)
+      procedure(const ASnippet: string; const ADeclarable: TArray<Integer>)
       begin
         if not mAlive.Alive or (mAliveRef = nil) then
         begin
           Exit;
         end;
         try
-          mOwner.ArgumentsArrived(mView, mBefore, mSpot, ASnippet);
+          mOwner.ArgumentsArrived(mView, mBefore, mSpot, ASnippet, ADeclarable);
         except
           on E: Exception do
           begin
@@ -867,7 +901,7 @@ begin
 end;
 
 procedure TDpccEditorCompletionCommit.ArgumentsArrived(const AView: IOTAEditView; const ABefore: string;
-  const ASpot: TDpccArgumentSpot; const ASnippet: string);
+  const ASpot: TDpccArgumentSpot; const ASnippet: string; const ADeclarable: TArray<Integer>);
 var
   mEditors: IOTAEditorServices;
   mSameView: Boolean;
@@ -910,6 +944,13 @@ begin
   mWriter.DeleteTo(mStop + 1);
   mWriter.Insert(PAnsiChar(UTF8Encode(mExpansion.Text)));
   mWriter := nil;
+  // Platzhalter, deren Parametername sich als lokale Variable anlegen ließe: Dort öffnet PlaceholderSelected die
+  // Liste mit dem Eintrag „var Name: Typ anlegen“. Angelegt wird erst, wenn der Nutzer ihn übernimmt.
+  FDeclarable := ADeclarable;
+  if FPlaceholders <> nil then
+  begin
+    FPlaceholders.OnSelected := PlaceholderSelected;
+  end;
   // Platzhalter-Modus wie bei Einträgen mit Platzhaltern, erster Platzhalter markiert. ABefore ist der Stand vor dem
   // Übernehmen; der Modus nutzt ihn nicht mehr, sein Ende fasst die Undo-Schritte nicht zusammen.
   // Art Arguments (Schritt 4b): Tippen im Platzhalter öffnet die Liste, Esc im Hint beendet den Modus mit.
@@ -931,7 +972,85 @@ begin
       Inc(mCount);
     end;
   end;
-  Log(Format('Argumente vorbelegt: %d Platzhalter', [mCount]));
+  Log(Format('Argumente vorbelegt: %d Platzhalter, %d mit anlegbarem Namen', [mCount,
+    Integer(Length(ADeclarable))]));
+end;
+
+procedure TDpccEditorCompletionCommit.PlaceholderSelected(ANumber: Integer);
+var
+  mIndex, mFound: Integer;
+  mOwner: TDpccEditorCompletionCommit;
+  mAlive: TDpccAliveToken;
+  mAliveRef: IInterface;
+begin
+  mFound := -1;
+  for mIndex := 0 to High(FDeclarable) do
+  begin
+    if FDeclarable[mIndex] = ANumber then
+    begin
+      mFound := mIndex;
+    end;
+  end;
+  if (mFound < 0) or (FArgumentsAlive = nil) then
+  begin
+    Exit;
+  end;
+  // Je Platzhalter einmal: Wer zurückspringt, bekommt die Liste nicht noch einmal aufgedrängt.
+  Delete(FDeclarable, mFound, 1);
+  mOwner := Self;
+  mAlive := FArgumentsAlive;
+  mAliveRef := FArgumentsAliveRef;
+  // Gleich danach: Der Aufruf kommt aus dem Markieren (Start bzw. Tab im Tastatur-Hook).
+  TDpccMainThread.ForceQueue(TDpccFeature.Completion,
+    procedure
+    var
+      mEditors: IOTAEditorServices;
+    begin
+      if not mAlive.Alive or (mAliveRef = nil) or not mOwner.PlaceholdersActive or
+        not Supports(BorlandIDEServices, IOTAEditorServices, mEditors) or (mEditors.TopView = nil) then
+      begin
+        Exit;
+      end;
+      // Wie Strg+Leertaste an der Schreibmarke hinter dem markierten Namen; Schalter DeclareLocal aus: Der Eintrag
+      // fällt aus der Antwort (TDpccServerCompletionProvider.DeclareLocalAllowed), es bleibt die übliche Liste.
+      mOwner.Invoke(mEditors.TopView);
+    end);
+end;
+
+function TDpccEditorCompletionCommit.OutsideEdits(const AItem: TDpccCompletionItem;
+  const AText: string): TDpccPlaceholderEdits;
+var
+  mTextEdit: TDpccTextEdit;
+  mEdit: TDpccPlaceholderEdit;
+  mIndex, mInner: Integer;
+begin
+  Result := nil;
+  // Wie TCommitRun.AddEdits.
+  if not (TDpccIdeSettings.Current.AutoUses or AItem.IsAction) then
+  begin
+    Exit;
+  end;
+  for mTextEdit in AItem.AdditionalEdits do
+  begin
+    mEdit.Start := TDpccEditorBuffer.CharOffset(AText, mTextEdit.StartLine, mTextEdit.StartCharacter);
+    mEdit.Stop := TDpccEditorBuffer.CharOffset(AText, mTextEdit.EndLine, mTextEdit.EndCharacter);
+    mEdit.Text := mTextEdit.NewText;
+    // "$0" im neuen Text (#472) steht nicht im Puffer.
+    mEdit.Text := StringReplace(mEdit.Text, cCaretMarker, '', []);
+    Result := Result + [mEdit];
+  end;
+  for mIndex := 1 to High(Result) do
+  begin
+    for mInner := mIndex downto 1 do
+    begin
+      if Result[mInner].Start < Result[mInner - 1].Start then
+      begin
+        mEdit := Result[mInner];
+        Result[mInner] := Result[mInner - 1];
+        Result[mInner - 1] := mEdit;
+      end;
+    end;
+  end;
 end;
 
 procedure TDpccEditorCompletionCommit.StartPlaceholders(const AView: IOTAEditView; const ABefore: string;

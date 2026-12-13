@@ -23,6 +23,16 @@
 //     tiefer. Die Stufe ist der Abstand der ersten Anweisung des Rumpfs zu begin; ohne sie ein Tab, wenn begin mit
 //     Tabs eingerückt ist, sonst zwei Leerzeichen. begin muss das erste Code-Token seiner Zeile sein.
 //   - Kein Inline-var. Zeilenende wie in der Datei: CRLF, wenn sie eines enthält, sonst LF.
+//   - NameEdit (Argument eines Aufrufs, Listeneintrag „var Name: Typ anlegen“ von
+//     dpcc.Common.Lsp.Completion.DeclareLocal): Hat die letzte Deklaration des var-Abschnitts denselben Typ und besteht
+//     sie nur aus Namen und einem Typnamen, kommt der neue Name hinter ihren letzten ("Year: Word;" wird
+//     "Year, Month: Word;"), solange die Zeile nicht länger als cMaxDeclarationLine wird; sonst eine neue Zeile wie
+//     oben. RoutineAt sucht die Routine zu einer Stelle im Rumpf nach denselben Regeln wie SiteAt (kein with, keine
+//     anonyme Methode dazwischen).
+//
+// Konstante (ConstEdit, Listeneintrag „const Name = Wert anlegen“ am Argument eines Aufrufs): "Name = Wert;" als neue
+// Zeile am Ende des letzten const-Abschnitts der Routine vor begin (resourcestring zählt nicht), sonst als neuer
+// const-Abschnitt vor der Zeile mit begin; Einrückung und Zeilenende wie beim var-Abschnitt.
 //
 // Typtexte (IsDeclarableType): ein Name, auch mit Punkten, wahlweise mit Typargumenten aus solchen Namen
 // (TList<TKunde>, TDictionary<string, Integer>); keine Typbeschreibungen wie array of, set of, ^T, procedure,
@@ -56,6 +66,9 @@ type
   end;
 
   TDeclareLocal = class
+  public const
+    /// <summary>Längste Zeile, die NameEdit durch einen weiteren Namen entstehen lässt.</summary>
+    cMaxDeclarationLine = 120;
   public
     /// <summary>Zuweisung an einen Namen an APosition (0-basiert, UTF-16) nach den Regeln von AMode; False, wenn die
     /// Stelle nicht sicher passt.</summary>
@@ -65,11 +78,29 @@ type
     /// var-Abschnitt vor begin. False ohne sichere Einfügestelle.</summary>
     class function DeclarationEdit(ATree: TSyntaxTree; const AText: string; const ASite: TDeclareLocalSite;
       const ATypeText: string; out AEdit: TTextEdit): Boolean; static;
+    /// <summary>Wie DeclarationEdit für die Zeilen ADeclarations ("A, B: Word;") in der Routine ARoutine
+    /// (RoutineDecl mit Rumpf); False ohne Zeilen oder ohne sichere Einfügestelle.</summary>
+    class function DeclarationsEdit(ATree: TSyntaxTree; const AText: string; ARoutine: TSyntaxNode;
+      const ADeclarations: TArray<string>; out AEdit: TTextEdit): Boolean; static;
+    /// <summary>Routine (RoutineDecl), in deren Rumpf zwischen begin und end AOffset liegt; nil außerhalb einer
+    /// Routine (initialization, Hauptprogramm) und wenn dazwischen with oder eine anonyme Methode steht.</summary>
+    class function RoutineAt(ATree: TSyntaxTree; AOffset: Integer): TSyntaxNode; static;
+    /// <summary>Einfügung des Namens AName vom Typ ATypeText in die Routine ARoutine (RoutineDecl mit Rumpf): hinter
+    /// den letzten Namen der letzten var-Deklaration, wenn sie denselben Typ hat ("Year: Word;" wird
+    /// "Year, Month: Word;"), sonst als neue Zeile wie DeclarationsEdit. False ohne sichere Einfügestelle.</summary>
+    class function NameEdit(ATree: TSyntaxTree; const AText: string; ARoutine: TSyntaxNode;
+      const AName, ATypeText: string; out AEdit: TTextEdit): Boolean; static;
+    /// <summary>Einfügung der Konstante "AName = AValue;" in die Routine ARoutine (RoutineDecl mit Rumpf): am Ende
+    /// ihres const-Abschnitts bzw. als neuer const-Abschnitt vor begin. False ohne sichere Einfügestelle.</summary>
+    class function ConstEdit(ATree: TSyntaxTree; const AText: string; ARoutine: TSyntaxNode;
+      const AName, AValue: string; out AEdit: TTextEdit): Boolean; static;
     /// <summary>Ist ATypeText ein Typname, den eine Deklaration so übernehmen kann (Name, auch qualifiziert, wahlweise
     /// mit Typargumenten)?</summary>
     class function IsDeclarableType(const ATypeText: string): Boolean; static;
     /// <summary>"AName: ATypeText;"</summary>
     class function Declaration(const AName, ATypeText: string): string; static;
+    /// <summary>"AName = AValue;"</summary>
+    class function ConstDeclaration(const AName, AValue: string): string; static;
   end;
 
 implementation
@@ -288,38 +319,49 @@ end;
 
 class function TDeclareLocal.DeclarationEdit(ATree: TSyntaxTree; const AText: string;
   const ASite: TDeclareLocalSite; const ATypeText: string; out AEdit: TTextEdit): Boolean;
+begin
+  AEdit := Default(TTextEdit);
+  Result := (ASite.Routine <> nil) and IsDeclarableType(ATypeText) and
+    DeclarationsEdit(ATree, AText, ASite.Routine, [Declaration(ASite.Name, ATypeText)], AEdit);
+end;
+
+/// <summary>Einfügung der Zeilen ADeclarations in den Abschnitt AKeyword ("var", "const") der Routine ARoutine: hinter
+/// die letzte Deklaration (ADeclKind) des letzten solchen Abschnitts (ASectionKind) vor begin, sonst als neuer
+/// Abschnitt vor der Zeile mit begin. False ohne Zeilen oder ohne sichere Einfügestelle.</summary>
+function SectionEdit(ATree: TSyntaxTree; const AText: string; ARoutine: TSyntaxNode; const AKeyword: string;
+  ASectionKind, ADeclKind: TSyntaxKind; const ADeclarations: TArray<string>; out AEdit: TTextEdit): Boolean;
 var
   mTokens: TArray<TPascalToken>;
   mLines: TLineTable;
-  mBreak, mIndent, mStep, mFirstIndent: string;
+  mBreak, mIndent, mStep, mFirstIndent, mDeclaration: string;
   mBlock, mSection, mChild, mFirst, mLast, mStatement: TSyntaxNode;
   mIndex, mLine, mToken: Integer;
   mBegin: TTextPosition;
 begin
   AEdit := Default(TTextEdit);
   Result := False;
-  if (ASite.Routine = nil) or not IsDeclarableType(ATypeText) then
+  if (ATree = nil) or (ARoutine = nil) or (Length(ADeclarations) = 0) then
   begin
     Exit;
   end;
   mTokens := ATree.Tokens;
   mLines := TLineTable.Build(AText);
   mBreak := TTextLines.LineBreakOf(AText);
-  mBlock := ASite.Routine.FindChild(TSyntaxKind.Block);
+  mBlock := ARoutine.FindChild(TSyntaxKind.Block);
   if mBlock = nil then
   begin
     Exit;
   end;
-  // Letzter var-Abschnitt der Routine vor begin (threadvar zählt nicht).
+  // Letzter Abschnitt AKeyword der Routine vor begin (threadvar und resourcestring zählen nicht).
   mSection := nil;
-  for mIndex := 0 to ASite.Routine.ChildCount - 1 do
+  for mIndex := 0 to ARoutine.ChildCount - 1 do
   begin
-    mChild := ASite.Routine.Children[mIndex];
+    mChild := ARoutine.Children[mIndex];
     if mChild = mBlock then
     begin
       Break;
     end;
-    if (mChild.Kind = TSyntaxKind.VarSection) and SameText(mChild.Name, 'var') then
+    if (mChild.Kind = ASectionKind) and SameText(mChild.Name, AKeyword) then
     begin
       mSection := mChild;
     end;
@@ -330,7 +372,7 @@ begin
     mLast := nil;
     for mIndex := 0 to mSection.ChildCount - 1 do
     begin
-      if mSection.Children[mIndex].Kind = TSyntaxKind.VarDecl then
+      if mSection.Children[mIndex].Kind = ADeclKind then
       begin
         if mFirst = nil then
         begin
@@ -362,10 +404,14 @@ begin
     mIndent := IndentBefore(LineOf(mLines, AText, mFirst.StartPos.Line), mFirst.StartPos.Character);
     AEdit.Range := TTextRange.Create(mLine, Length(LineOf(mLines, AText, mLine)), mLine,
       Length(LineOf(mLines, AText, mLine)));
-    AEdit.NewText := mBreak + mIndent + Declaration(ASite.Name, ATypeText);
+    AEdit.NewText := '';
+    for mDeclaration in ADeclarations do
+    begin
+      AEdit.NewText := AEdit.NewText + mBreak + mIndent + mDeclaration;
+    end;
     Exit(True);
   end;
-  // Ohne var-Abschnitt: "var" vor der Zeile mit begin.
+  // Ohne Abschnitt: AKeyword vor der Zeile mit begin.
   mBegin := mBlock.StartPos;
   mIndent := Copy(LineOf(mLines, AText, mBegin.Line), 1, mBegin.Character);
   if Trim(mIndent) <> '' then
@@ -399,8 +445,184 @@ begin
     end;
   end;
   AEdit.Range := TTextRange.Create(mBegin.Line, 0, mBegin.Line, 0);
-  AEdit.NewText := mIndent + 'var' + mBreak + mIndent + mStep + Declaration(ASite.Name, ATypeText) + mBreak;
+  AEdit.NewText := mIndent + AKeyword + mBreak;
+  for mDeclaration in ADeclarations do
+  begin
+    AEdit.NewText := AEdit.NewText + mIndent + mStep + mDeclaration + mBreak;
+  end;
   Result := True;
+end;
+
+class function TDeclareLocal.DeclarationsEdit(ATree: TSyntaxTree; const AText: string; ARoutine: TSyntaxNode;
+  const ADeclarations: TArray<string>; out AEdit: TTextEdit): Boolean;
+begin
+  Result := SectionEdit(ATree, AText, ARoutine, 'var', TSyntaxKind.VarSection, TSyntaxKind.VarDecl, ADeclarations,
+    AEdit);
+end;
+
+class function TDeclareLocal.ConstEdit(ATree: TSyntaxTree; const AText: string; ARoutine: TSyntaxNode;
+  const AName, AValue: string; out AEdit: TTextEdit): Boolean;
+begin
+  AEdit := Default(TTextEdit);
+  Result := (AName <> '') and (AValue <> '') and SectionEdit(ATree, AText, ARoutine, 'const',
+    TSyntaxKind.ConstSection, TSyntaxKind.ConstDecl, [ConstDeclaration(AName, AValue)], AEdit);
+end;
+
+class function TDeclareLocal.RoutineAt(ATree: TSyntaxTree; AOffset: Integer): TSyntaxNode;
+var
+  mNode, mChild, mBlock: TSyntaxNode;
+  mIndex: Integer;
+  mDeeper: Boolean;
+begin
+  Result := nil;
+  if (ATree = nil) or (ATree.Root = nil) or (AOffset < 0) then
+  begin
+    Exit;
+  end;
+  // Innerster Knoten, der AOffset enthält.
+  mNode := ATree.Root;
+  repeat
+    mDeeper := False;
+    for mIndex := 0 to mNode.ChildCount - 1 do
+    begin
+      mChild := mNode.Children[mIndex];
+      if (mChild.StartOffset <= AOffset) and (AOffset < mChild.EndOffset) then
+      begin
+        mNode := mChild;
+        mDeeper := True;
+        Break;
+      end;
+    end;
+  until not mDeeper;
+  // Nach außen bis zur Routine; with und anonyme Methoden dazwischen schließen aus.
+  while (mNode <> nil) and (mNode.Kind <> TSyntaxKind.RoutineDecl) do
+  begin
+    if mNode.Kind in [TSyntaxKind.WithStatement, TSyntaxKind.AnonymousMethod] then
+    begin
+      Exit;
+    end;
+    mNode := mNode.Parent;
+  end;
+  if mNode = nil then
+  begin
+    Exit;
+  end;
+  // Nur im Rumpf: hinter dem Anfang von begin, vor dem Ende von end.
+  mBlock := mNode.FindChild(TSyntaxKind.Block);
+  if (mBlock <> nil) and (mBlock.StartOffset < AOffset) and (AOffset < mBlock.EndOffset) then
+  begin
+    Result := mNode;
+  end;
+end;
+
+/// <summary>Vergleichsschlüssel eines Typtexts: klein, ohne Leerraum.</summary>
+function TypeKey(const ATypeText: string): string;
+var
+  mChar: Char;
+begin
+  Result := '';
+  for mChar in LowerCase(ATypeText) do
+  begin
+    if not CharInSet(mChar, [' ', #9, #10, #13]) then
+    begin
+      Result := Result + mChar;
+    end;
+  end;
+end;
+
+class function TDeclareLocal.NameEdit(ATree: TSyntaxTree; const AText: string; ARoutine: TSyntaxNode;
+  const AName, ATypeText: string; out AEdit: TTextEdit): Boolean;
+var
+  mTokens: TArray<TPascalToken>;
+  mLines: TLineTable;
+  mBlock, mChild, mSection, mLast: TSyntaxNode;
+  mIndex, mToken, mColon, mLastName: Integer;
+  mType: string;
+  mSimple: Boolean;
+  mEnd: TTextPosition;
+begin
+  AEdit := Default(TTextEdit);
+  Result := False;
+  if (ATree = nil) or (ARoutine = nil) or (AName = '') or not IsDeclarableType(ATypeText) then
+  begin
+    Exit;
+  end;
+  // Letzte Deklaration des letzten var-Abschnitts vor begin, wie in DeclarationsEdit.
+  mBlock := ARoutine.FindChild(TSyntaxKind.Block);
+  mSection := nil;
+  for mIndex := 0 to ARoutine.ChildCount - 1 do
+  begin
+    mChild := ARoutine.Children[mIndex];
+    if mChild = mBlock then
+    begin
+      Break;
+    end;
+    if (mChild.Kind = TSyntaxKind.VarSection) and SameText(mChild.Name, 'var') then
+    begin
+      mSection := mChild;
+    end;
+  end;
+  mLast := nil;
+  if mSection <> nil then
+  begin
+    for mIndex := 0 to mSection.ChildCount - 1 do
+    begin
+      if mSection.Children[mIndex].Kind = TSyntaxKind.VarDecl then
+      begin
+        mLast := mSection.Children[mIndex];
+      end;
+    end;
+  end;
+  if mLast <> nil then
+  begin
+    // "A, B: Typ" und sonst nichts: Namen und Kommas, ein Doppelpunkt, dahinter der Typ bis zum ";".
+    mTokens := ATree.Tokens;
+    mColon := -1;
+    mLastName := -1;
+    mSimple := True;
+    mType := '';
+    mToken := ATree.FirstTokenFrom(mLast.StartOffset);
+    while mSimple and (mToken < Length(mTokens)) and (mTokens[mToken].Offset < mLast.EndOffset) do
+    begin
+      if not IsCode(mTokens[mToken]) then
+      begin
+        mSimple := False;
+      end
+      else if mColon < 0 then
+      begin
+        if mTokens[mToken].IsSymbol(':') then
+        begin
+          mColon := mToken;
+        end
+        else if mTokens[mToken].Kind = TPascalTokenKind.Identifier then
+        begin
+          mLastName := mToken;
+        end
+        else if not mTokens[mToken].IsSymbol(',') then
+        begin
+          mSimple := False;
+        end;
+      end
+      else if not mTokens[mToken].IsSymbol(';') then
+      begin
+        mType := mType + ' ' + mTokens[mToken].Text;
+      end;
+      Inc(mToken);
+    end;
+    if mSimple and (mColon >= 0) and (mLastName >= 0) and IsDeclarableType(Trim(mType)) and
+      (TypeKey(mType) = TypeKey(ATypeText)) then
+    begin
+      mEnd := mTokens[mLastName].EndPos;
+      mLines := TLineTable.Build(AText);
+      if Length(LineOf(mLines, AText, mEnd.Line)) + Length(AName) + 2 <= cMaxDeclarationLine then
+      begin
+        AEdit.Range := TTextRange.Create(mEnd.Line, mEnd.Character, mEnd.Line, mEnd.Character);
+        AEdit.NewText := ', ' + AName;
+        Exit(True);
+      end;
+    end;
+  end;
+  Result := DeclarationsEdit(ATree, AText, ARoutine, [Declaration(AName, ATypeText)], AEdit);
 end;
 
 /// <summary>Liest ab AIndex einen Typnamen samt Typargumenten (Leerraum dazwischen erlaubt); AIndex steht danach
@@ -490,6 +712,11 @@ end;
 class function TDeclareLocal.Declaration(const AName, ATypeText: string): string;
 begin
   Result := AName + ': ' + ATypeText + ';';
+end;
+
+class function TDeclareLocal.ConstDeclaration(const AName, AValue: string): string;
+begin
+  Result := AName + ' = ' + AValue + ';';
 end;
 
 end.

@@ -25,10 +25,11 @@ type
     FArguments: IDpccCompletionArguments;
     FCalls: Integer;
     FSnippet: string;
+    FDeclarable: TArray<Integer>;
     /// <summary>Sitzung am Testserver mit ACapabilities ('' = initialize ohne capabilities) und Serverquelle.
     /// </summary>
     procedure Start(const ACapabilities: string);
-    /// <summary>Rückruf, der FCalls zählt und FSnippet setzt.</summary>
+    /// <summary>Rückruf, der FCalls zählt und FSnippet und FDeclarable setzt.</summary>
     function Callback: TDpccCallArgumentsCallback;
     /// <summary>Hauptthread-Einträge ausführen, bis FCalls ACalls erreicht; False nach 5 s.</summary>
     function WaitCalls(ACalls: Integer): Boolean;
@@ -61,6 +62,10 @@ type
     /// <summary>Zwei Anfragen hintereinander: Nur die jüngere erreicht ihren Rückruf.</summary>
     [Test]
     procedure NewerRequestDropsOlder;
+    /// <summary>declarable der Antwort (Platzhalter mit anlegbarem Parameternamen) kommt im Rückruf an; mit
+    /// abgeschaltetem Schalter DeclareLocal nicht.</summary>
+    [Test]
+    procedure DeclarableArrivesUnlessSwitchedOff;
     /// <summary>Echter Server im eigenen Prozess: data aus textDocument/completion, Platzhalter für Laden.</summary>
     [Test]
     procedure RealServerFillsArguments;
@@ -137,6 +142,7 @@ begin
   FArguments := nil;
   FCalls := 0;
   FSnippet := 'ungesetzt';
+  FDeclarable := nil;
 end;
 
 procedure TDpccCompletionArgumentsTests.TearDown;
@@ -153,6 +159,7 @@ begin
   FreeAndNil(FServer);
   // Der Text aus dem Rückruf ist eine eigene Zeichenkette; sie lebte sonst über den Test hinaus (Leck-Monitor).
   FSnippet := '';
+  FDeclarable := nil;
 end;
 
 procedure TDpccCompletionArgumentsTests.Start(const ACapabilities: string);
@@ -171,10 +178,11 @@ end;
 function TDpccCompletionArgumentsTests.Callback: TDpccCallArgumentsCallback;
 begin
   Result :=
-    procedure(const ASnippet: string)
+    procedure(const ASnippet: string; const ADeclarable: TArray<Integer>)
     begin
       Inc(FCalls);
       FSnippet := ASnippet;
+      FDeclarable := ADeclarable;
     end;
 end;
 
@@ -324,12 +332,12 @@ begin
   mFirst := 0;
   mSecond := 0;
   Assert.IsTrue(FArguments.CallArguments(Item(cData), cFile, 12, 5,
-    procedure(const ASnippet: string)
+    procedure(const ASnippet: string; const ADeclarable: TArray<Integer>)
     begin
       Inc(mFirst);
     end), 'erste Anfrage');
   Assert.IsTrue(FArguments.CallArguments(Item(cData), cFile, 12, 5,
-    procedure(const ASnippet: string)
+    procedure(const ASnippet: string; const ADeclarable: TArray<Integer>)
     begin
       Inc(mSecond);
       FSnippet := ASnippet;
@@ -340,6 +348,41 @@ begin
   Assert.AreEqual(0, mFirst, 'überholte Antwort erreichte ihren Rückruf');
   Assert.AreEqual(1, mSecond);
   Assert.AreEqual('${1:Kunde}', FSnippet);
+end;
+
+procedure TDpccCompletionArgumentsTests.DeclarableArrivesUnlessSwitchedOff;
+const
+  cAnswer = '{"snippet":"${1:Year}, ${2:Monat}, ${3:Day}","declarable":[1,3]}';
+var
+  mAnswer: TJSONValue;
+begin
+  mAnswer := TJSONObject.ParseJSONValue('{"snippet":"x","declarable":[1,"zwei"]}');
+  try
+    Assert.AreEqual(0, Integer(Length(TDpccServerCompletionProvider.DeclarableFromLsp(mAnswer))), 'unlesbar');
+  finally
+    mAnswer.Free;
+  end;
+  Start(cOffers);
+  FServer.Replies.AddOrSetValue(TLspSession.cCallArgumentsMethod, cAnswer);
+  Assert.IsTrue(FArguments.CallArguments(Item(cData), cFile, 12, 5, Callback()), 'Anfrage gestellt');
+  Assert.IsTrue(WaitCalls(1), 'Rückruf kam nicht');
+  Assert.AreEqual(2, Integer(Length(FDeclarable)), 'zwei Platzhalter');
+  Assert.AreEqual(1, FDeclarable[0]);
+  Assert.AreEqual(3, FDeclarable[1]);
+  // Schalter aus: Die Anfrage bittet nicht darum, und declarable einer Antwort zählt nicht.
+  TDpccServerCompletionProvider.DeclareLocalAllowed :=
+    function: Boolean
+    begin
+      Result := False;
+    end;
+  try
+    Assert.IsTrue(FArguments.CallArguments(Item(cData), cFile, 12, 5, Callback()), 'zweite Anfrage');
+    Assert.IsTrue(WaitCalls(2), 'zweiter Rückruf kam nicht');
+    Assert.AreEqual('${1:Year}, ${2:Monat}, ${3:Day}', FSnippet);
+    Assert.AreEqual(0, Integer(Length(FDeclarable)), 'Schalter aus');
+  finally
+    TDpccServerCompletionProvider.DeclareLocalAllowed := nil;
+  end;
 end;
 
 procedure TDpccCompletionArgumentsTests.RealServerFillsArguments;

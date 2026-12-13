@@ -84,6 +84,9 @@ type
     /// <summary>Stufe der Liste in den Parametern von textDocument/completion (K5): 2 = zweites Strg+Leertaste,
     /// mehr Einträge. Fehlt das Feld oder steht 1 darin, antwortet der Server wie bisher.</summary>
     cLevelParam = 'dpccLevel';
+    /// <summary>Nur das Plugin: Eintrag „var Name: Typ anlegen“ an der Stelle eines Arguments
+    /// (TCompletionRequest.DeclareArguments).</summary>
+    cDeclareArgumentsParam = 'dpccDeclareArguments';
     /// <summary>Höchstzahl der Vorschläge auf Stufe 2.</summary>
     cMaxItemsMore = cCompletionMaxItemsMore;
   private
@@ -432,6 +435,9 @@ begin
       AParams.TryGetValue<string>('context.triggerCharacter', mTrigger);
       // Stufe der Liste (K5): nur das Plugin schickt "dpccLevel"; ohne das Feld antwortet der Server wie bisher.
       AParams.TryGetValue<Integer>(cLevelParam, mLevel);
+      // Nur das Plugin schickt das Feld; ohne es bleibt die Liste, wie sie war.
+      mRequest.DeclareArguments := (AParams.GetValue(cDeclareArgumentsParam) is TJSONBool) and
+        TJSONBool(AParams.GetValue(cDeclareArgumentsParam)).AsBoolean;
     end;
     mRequest.Trigger := mTrigger;
     mRequest.More := mLevel >= 2;

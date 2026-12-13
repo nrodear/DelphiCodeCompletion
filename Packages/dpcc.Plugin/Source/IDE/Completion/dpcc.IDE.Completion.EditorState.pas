@@ -133,6 +133,9 @@ type
     FCommitChar: TDpccEditorCommitChar;
     FGuard: TDpccEditorGuard;
     FCall: TDpccEditorCall;
+    // Vorbelegte Argumente: Nummern der Platzhalter, an denen die Liste „var Name: Typ anlegen“ böte und noch nicht
+    // von selbst geöffnet wurde (TDpccEditorCompletionCommit.PlaceholderSelected).
+    FDeclarable: TArray<Integer>;
     // Zweites Strg+Leertaste nach leerem Ergebnis öffnet die Liste der IDE (L3).
     FFallback: TDpccCompletionFallback;
     // Gestufte Liste (K5): weiteres Strg+Leertaste an der Stelle der offenen Liste wechselt die Stufe.

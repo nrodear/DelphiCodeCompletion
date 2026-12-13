@@ -34,7 +34,7 @@ l'ordre.
 | `dpcc.LspServer.exe` (64 bits, étape à part, voir plus bas) | `Output\Win64\Debug\Bin` |
 
 `dpcc.LspServer.exe` et les quatre BPL portent des informations de version sous Win32 et Win64 (Propriétés › Détails) :
-version du fichier et du produit 0.1.0.0, nom du produit « dpcc - Delphi Pascal Code Completion ». Le numéro se trouve
+version du fichier et du produit 0.2.0.0, nom du produit « dpcc - Delphi Pascal Code Completion ». Le numéro se trouve
 dans les `.dproj` (VerInfo) et doit correspondre à `cVersion` dans `dpcc.Text.Product.Version.pas`.
 
 **Serveur LSP en 64 bits :** l'EXE Win64 n'est pas produite par la compilation du groupe. Étape à part dans
@@ -88,7 +88,7 @@ Les sorties de compilation n'ont pas leur place dans le dépôt (`.gitignore` :
 
 ### ZIP du serveur LSP
 
-`Tools\Build-Setup.ps1` construit à partir des fichiers compilés le ZIP pour la release GitHub,
+`Tools\Build-Setup.ps1` construit à partir des fichiers compilés un ZIP à transmettre (il ne fait pas partie de la release GitHub),
 `installer\Output\dpcc.LspServer-<x.y.z>.zip` avec `win32\dpcc.LspServer.exe`, `win64\dpcc.LspServer.exe` et
 `LIESMICH.txt` (source `installer\LspServer-LIESMICH.txt`). Il vérifie au préalable les BPL des deux versions et les
 deux EXE : `Output\Win32\Debug\Bin` avec PE-Machine `014C`, `Output\Win64\Debug\Bin` avec `8664`, chacune pas plus

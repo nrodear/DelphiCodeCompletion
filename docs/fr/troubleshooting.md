@@ -40,8 +40,8 @@ Autres causes :
 
 ## dpcc est-il chargé ?
 
-- L'écran de démarrage et la boîte À propos mentionnent « dpcc 0.1.0 ».
-- **Tools › Options › Third Party** affiche le nœud **dpcc**.
+- L'écran de démarrage et la boîte À propos mentionnent « dpcc 0.2.0 ».
+- **Tools › Options › Third Party** affiche le nœud **Code Completion - dpcc**.
 - Le journal contient « dpcc angemeldet (Code Completion) » (dpcc enregistré).
 
 ## Ctrl+Espace affiche la liste de l'IDE au lieu de celle de dpcc

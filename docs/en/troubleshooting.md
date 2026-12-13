@@ -38,8 +38,8 @@ Other causes:
 
 ## Is dpcc loaded?
 
-- The splash screen and the About box show “dpcc 0.1.0”.
-- **Tools › Options › Third Party** shows the **dpcc** node.
+- The splash screen and the About box show “dpcc 0.2.0”.
+- **Tools › Options › Third Party** shows the **Code Completion - dpcc** node.
 - The log contains “dpcc angemeldet (Code Completion)” (dpcc registered).
 
 ## Ctrl+Space shows the IDE's list instead of the dpcc list

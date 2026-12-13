@@ -135,6 +135,11 @@ type
     /// <summary>Text geändert. False, wenn die Änderung nicht in einem Platzhalter der aktuellen Nummer
     /// liegt.</summary>
     function Update(const ADocument: string): Boolean;
+    /// <summary>dpcc hat außerhalb der Platzhalter geschrieben (Zusatzänderung eines Listeneintrags, etwa die
+    /// Deklaration einer lokalen Variable): AEdit.Start bis AEdit.Stop (Offsets im bisherigen Text) sind durch
+    /// AEdit.Text ersetzt. True, wenn der Bereich vor allen Platzhaltern und der Endposition endet; sie rücken dann
+    /// mit, Text folgt. Sonst False und nichts geändert.</summary>
+    function ReplacedBefore(const AEdit: TDpccPlaceholderEdit): Boolean;
     /// <summary>Änderungen, die die verknüpften Platzhalter an den aktuellen angleichen; aufsteigend.</summary>
     function MirrorEdits: TDpccPlaceholderEdits;
     /// <summary>Die Änderungen aus MirrorEdits sind geschrieben.</summary>
@@ -803,6 +808,23 @@ begin
   Inc(FFields[FPrimary].Length, mChange.Delta);
   FText := ADocument;
   Result := True;
+end;
+
+function TDpccPlaceholderSession.ReplacedBefore(const AEdit: TDpccPlaceholderEdit): Boolean;
+var
+  mIndex: Integer;
+begin
+  Result := (AEdit.Start >= 0) and (AEdit.Start <= AEdit.Stop) and (AEdit.Stop <= System.Length(FText));
+  for mIndex := 0 to High(FFields) do
+  begin
+    Result := Result and (AEdit.Stop <= FFields[mIndex].Start);
+  end;
+  if not Result then
+  begin
+    Exit;
+  end;
+  FText := Copy(FText, 1, AEdit.Start) + AEdit.Text + Copy(FText, AEdit.Stop + 1, MaxInt);
+  Shift(AEdit.Stop, System.Length(AEdit.Text) - (AEdit.Stop - AEdit.Start), -1);
 end;
 
 function TDpccPlaceholderSession.MirrorEdits: TDpccPlaceholderEdits;

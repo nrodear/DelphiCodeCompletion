@@ -163,6 +163,44 @@ type
     procedure PollutedCacheIsRewrittenClean;
   end;
 
+  /// <summary>Dateiänderungen des Servers unter Nebenläufigkeit (Review der Packages vom 13.12.2026): Lebensdauer
+  /// der Arbeitsbereiche während der Übernahme nach der Tipp-Pause, Ende des Prüflaufs der Ordner vor dem Abbau,
+  /// verworfene Editor-Stände nach dem Schließen. Die Tests halten die Threads an festen Stellen an.</summary>
+  [TestFixture]
+  TShellFileChangesTests = class
+  public
+    /// <summary>Ein als Nutzer angemeldeter Arbeitsbereich (HoldAll) wird beim Entfernen erst nach Release
+    /// freigegeben.</summary>
+    [Test]
+    procedure HeldWorkspaceIsFreedOnlyAfterRelease;
+    /// <summary>Die Übernahme hält an, nachdem sie die Liste kopiert hat; parallel werden beide Ordner entfernt.
+    /// Freigegeben wird erst nach der Übernahme, auch wenn sie im zweiten Projekt mit einer Ausnahme endet.
+    /// </summary>
+    [Test]
+    procedure TypedTextHoldsWorkspacesEvenOnException;
+    /// <summary>Der Prüflauf hält vor dem Zugriff auf das Register; Stop wartet auf ihn, danach reiht er nichts
+    /// ein, ein zweites Stop schadet nicht und kein neuer Lauf beginnt.</summary>
+    [Test]
+    procedure StopWaitsForRunningScan;
+    /// <summary>Der Prüflauf hält beim Einreihen seines Ergebnisses; Stop wartet. Das eingereihte Ergebnis läuft
+    /// nach Stop und fasst nichts mehr an.</summary>
+    [Test]
+    procedure QueuedScanResultDoesNothingAfterStop;
+    /// <summary>Schließen während einer laufenden Übernahme: Der Stand der Platte kommt danach, nicht davor.
+    /// </summary>
+    [Test]
+    procedure ClosedWaitsForRunningApply;
+    /// <summary>Eine vom Timer schon entnommene Übernahme, deren Datei inzwischen geschlossen ist, wird verworfen;
+    /// nach erneutem Ändern gilt die Datei wieder.</summary>
+    [Test]
+    procedure TakenApplyOfClosedFileIsDiscarded;
+    /// <summary>Messung zu den Array-Kopien bei 1.000, 5.000 und 10.000 Änderungen: Anhängen an Arrays gegen Liste
+    /// und SetLength. Schreibt dpcc-filechanges-bench.txt in den Temp-Ordner.</summary>
+    [Test]
+    [Category('Benchmark')]
+    procedure CollectingChangesScales;
+  end;
+
 implementation
 
 uses
@@ -179,6 +217,13 @@ uses
   dpcc.Common.Index.Service,
   dpcc.Common.Memory.Phase1.Tests,
   dpcc.Common.Lsp.ClientProfile,
+  System.Diagnostics,
+  dpcc.Common.Documents.Contract,
+  dpcc.Common.Documents.Providers.DocumentStore,
+  dpcc.Common.Lsp.IndexRefresh,
+  Shell.Workspace,
+  Shell.Workspace.Setup,
+  Shell.Composition.FileChanges,
   Shell.Composition.Workspaces,
   Shell.Composition.CompletionServer;
 
@@ -1584,8 +1629,534 @@ begin
   Assert.IsFalse(CacheHolds37, 'bereinigter Cache ohne 37.0');
 end;
 
+{ TShellFileChangesTests }
+
+const
+  cPauseMs = 300;
+  cLongMs = 10000;
+
+type
+  /// <summary>TShellFileChanges mit Haltepunkten: in der Übernahme je Arbeitsbereich und im Prüflauf vor dem
+  /// Zugriff auf das Register.</summary>
+  TPausedFileChanges = class(TShellFileChanges)
+  protected
+    function ScanTargets(out AFolders: TArray<string>; out AIndex: ISymbolIndex): Boolean; override;
+    function ApplyTextTo(AWorkspace: TShellWorkspace; const AFileName, AText: string): Boolean; override;
+  public
+    ApplyEntered, ApplyContinue, ScanEntered, ScanContinue: TEvent;
+    /// <summary>Aufrufe von ApplyTextTo; der erste hält an, jeder weitere löst eine Ausnahme aus.</summary>
+    ApplyCalls: Integer;
+    BlockScan: Boolean;
+    ScanFolder: string;
+    ScanIndex: ISymbolIndex;
+    constructor Create(const AServices: TShellFileChangesServices);
+    destructor Destroy; override;
+  end;
+
+constructor TPausedFileChanges.Create(const AServices: TShellFileChangesServices);
+begin
+  ApplyEntered := TEvent.Create(nil, True, False, '');
+  ApplyContinue := TEvent.Create(nil, True, False, '');
+  ScanEntered := TEvent.Create(nil, True, False, '');
+  ScanContinue := TEvent.Create(nil, True, False, '');
+  inherited Create(AServices);
+end;
+
+destructor TPausedFileChanges.Destroy;
+begin
+  // Erst die Threads beenden (inherited), dann ihre Ereignisse freigeben.
+  ApplyContinue.SetEvent;
+  ScanContinue.SetEvent;
+  inherited Destroy;
+  ApplyEntered.Free;
+  ApplyContinue.Free;
+  ScanEntered.Free;
+  ScanContinue.Free;
+end;
+
+function TPausedFileChanges.ScanTargets(out AFolders: TArray<string>; out AIndex: ISymbolIndex): Boolean;
+begin
+  ScanEntered.SetEvent;
+  if BlockScan then
+  begin
+    ScanContinue.WaitFor(cLongMs);
+  end;
+  AFolders := [ScanFolder];
+  AIndex := ScanIndex;
+  Result := True;
+end;
+
+function TPausedFileChanges.ApplyTextTo(AWorkspace: TShellWorkspace; const AFileName, AText: string): Boolean;
+begin
+  Inc(ApplyCalls);
+  if ApplyCalls > 1 then
+  begin
+    raise Exception.Create('Testfehler in der Übernahme');
+  end;
+  ApplyEntered.SetEvent;
+  ApplyContinue.WaitFor(cLongMs);
+  Result := False;
+end;
+
+function NewTestRegistry: TShellWorkspaceRegistry;
+var
+  mServices: TShellWorkspaceRegistryServices;
+begin
+  mServices.Logger := TLogger.Create;
+  mServices.SelectedProject :=
+    function(const AOrigin: string): string
+    begin
+      Result := '';
+    end;
+  mServices.ActiveProject :=
+    function: string
+    begin
+      Result := '';
+    end;
+  Result := TShellWorkspaceRegistry.Create(mServices);
+end;
+
+/// <summary>Arbeitsbereich ohne Projekt und ohne Aufbau, nur für Liste und Lebensdauer.</summary>
+function NewTestWorkspace(const AOrigin: string): TShellWorkspace;
+var
+  mStore: IDocumentStore;
+  mIndex: ISymbolIndex;
+  mLogger: ILogger;
+begin
+  mStore := TDocumentStore.Create;
+  mIndex := TSymbolIndex.Create;
+  mLogger := TLogger.Create;
+  Result := TShellWorkspace.Create('', AOrigin, TShellWorkspaceServices.Create(mStore, nil, mLogger, mIndex, 'test'));
+  Result.Setup.Origin := AOrigin;
+end;
+
+function TestFileChangesServices(ARegistry: TShellWorkspaceRegistry;
+  const AQueue: TFunc<TProc, Boolean>): TShellFileChangesServices;
+begin
+  Result := Default(TShellFileChangesServices);
+  Result.Logger := TLogger.Create;
+  Result.Workspaces := ARegistry;
+  Result.RefreshLater :=
+    procedure
+    begin
+    end;
+  Result.Typed :=
+    procedure
+    begin
+    end;
+  Result.Affected :=
+    procedure(const AFiles: TArray<string>)
+    begin
+    end;
+  Result.Queue := AQueue;
+end;
+
+/// <summary>Entfernt wie TShellFolders.Remove die Arbeitsbereiche der Ursprünge in einem eigenen Thread; ADone
+/// meldet das Ende.</summary>
+function RemoveInThread(ARegistry: TShellWorkspaceRegistry; const AOrigins: TArray<string>; ADone: TEvent): TThread;
+var
+  mOrigins: TArray<string>;
+begin
+  mOrigins := AOrigins;
+  Result := TThread.CreateAnonymousThread(
+    procedure
+    var
+      mOrigin: string;
+      mRemoved, mRemaining: TArray<TShellWorkspace>;
+      mWorkspace: TShellWorkspace;
+    begin
+      for mOrigin in mOrigins do
+      begin
+        mRemoved := ARegistry.Extract(mOrigin, mRemaining);
+        for mWorkspace in mRemoved do
+        begin
+          ARegistry.FreeWhenUnused(mWorkspace);
+        end;
+      end;
+      ADone.SetEvent;
+    end);
+  Result.FreeOnTerminate := False;
+  Result.Start;
+end;
+
+/// <summary>Ruft AWork in einem eigenen Thread; ADone meldet das Ende.</summary>
+function RunInThread(const AWork: TProc; ADone: TEvent): TThread;
+var
+  mWork: TProc;
+begin
+  mWork := AWork;
+  Result := TThread.CreateAnonymousThread(
+    procedure
+    begin
+      mWork();
+      ADone.SetEvent;
+    end);
+  Result.FreeOnTerminate := False;
+  Result.Start;
+end;
+
+/// <summary>Wartet auf das Ende des Threads, wenn ADone es gemeldet hat, und gibt ihn frei; ein hängender bleibt
+/// stehen, der Test ist dann ohnehin rot.</summary>
+function Finished(var AThread: TThread; ADone: TEvent): Boolean;
+begin
+  Result := ADone.WaitFor(cLongMs) = wrSignaled;
+  if Result then
+  begin
+    AThread.WaitFor;
+    FreeAndNil(AThread);
+  end;
+end;
+
+procedure TShellFileChangesTests.HeldWorkspaceIsFreedOnlyAfterRelease;
+var
+  mRegistry: TShellWorkspaceRegistry;
+  mHeld: TArray<TShellWorkspace>;
+  mDone: TEvent;
+  mThread: TThread;
+  mBlocked, mFreed: Boolean;
+begin
+  mRegistry := NewTestRegistry;
+  mDone := TEvent.Create(nil, True, False, '');
+  try
+    mRegistry.Add(NewTestWorkspace('A'));
+    mRegistry.Add(NewTestWorkspace('B'));
+    mHeld := mRegistry.HoldAll;
+    Assert.AreEqual(2, Integer(Length(mHeld)), 'beide angemeldet');
+    mThread := RemoveInThread(mRegistry, ['A'], mDone);
+    mBlocked := mDone.WaitFor(cPauseMs) = wrTimeout;
+    mRegistry.Release(mHeld);
+    mFreed := Finished(mThread, mDone);
+    Assert.IsTrue(mBlocked, 'angemeldet: Entfernen wartet');
+    Assert.IsTrue(mFreed, 'nach Release freigegeben');
+    mHeld := mRegistry.HoldAll;
+    mRegistry.Release(mHeld);
+    Assert.AreEqual(1, Integer(Length(mHeld)), 'B bleibt');
+  finally
+    mDone.Free;
+    mRegistry.Free;
+  end;
+end;
+
+procedure TShellFileChangesTests.TypedTextHoldsWorkspacesEvenOnException;
+var
+  mRegistry: TShellWorkspaceRegistry;
+  mChanges: TPausedFileChanges;
+  mDone: TEvent;
+  mThread: TThread;
+  mBlocked, mFreed: Boolean;
+begin
+  mRegistry := NewTestRegistry;
+  mDone := TEvent.Create(nil, True, False, '');
+  mChanges := TPausedFileChanges.Create(TestFileChangesServices(mRegistry, nil));
+  try
+    mRegistry.Add(NewTestWorkspace('A'));
+    mRegistry.Add(NewTestWorkspace('B'));
+    mChanges.DocumentEvent(TDocumentEventKind.Changed, 'C:\T\uTipp.pas', 'unit uTipp;');
+    Assert.IsTrue(mChanges.ApplyEntered.WaitFor(cLongMs) = wrSignaled, 'Übernahme läuft, die Liste ist kopiert');
+    mThread := RemoveInThread(mRegistry, ['A', 'B'], mDone);
+    mBlocked := mDone.WaitFor(cPauseMs) = wrTimeout;
+    mChanges.ApplyContinue.SetEvent;
+    mFreed := Finished(mThread, mDone);
+    Assert.IsTrue(mBlocked, 'während der Übernahme wird nichts freigegeben');
+    Assert.IsTrue(mFreed, 'nach der Übernahme freigegeben, trotz Ausnahme im zweiten Projekt');
+    Assert.AreEqual(2, mChanges.ApplyCalls, 'beide Projekte erreicht');
+  finally
+    mChanges.Free;
+    mDone.Free;
+    mRegistry.Free;
+  end;
+end;
+
+procedure TShellFileChangesTests.StopWaitsForRunningScan;
+var
+  mRegistry: TShellWorkspaceRegistry;
+  mChanges: TPausedFileChanges;
+  mStopped: TEvent;
+  mThread: TThread;
+  mFolder: string;
+  mQueued: Integer;
+  mBlocked, mDone: Boolean;
+begin
+  mFolder := TPath.Combine(TPath.GetTempPath, 'dpcc-scan-stop-' + IntToStr(GetCurrentThreadId));
+  ForceDirectories(mFolder);
+  mRegistry := NewTestRegistry;
+  mStopped := TEvent.Create(nil, True, False, '');
+  mQueued := 0;
+  mChanges := TPausedFileChanges.Create(TestFileChangesServices(mRegistry,
+    function(AWork: TProc): Boolean
+    begin
+      Inc(mQueued);
+      Result := True;
+    end));
+  try
+    mChanges.BlockScan := True;
+    mChanges.ScanFolder := mFolder;
+    mChanges.ScanIndex := TSymbolIndex.Create;
+    // Nach Beginn der Beobachtung angelegt: Ohne Stop meldete der Prüflauf die Datei als neu.
+    Sleep(60);
+    TFile.WriteAllText(TPath.Combine(mFolder, 'Frisch.pas'), 'unit Frisch;');
+    mChanges.DocumentEvent(TDocumentEventKind.Changed, 'C:\T\notiz.txt', '');
+    Assert.IsTrue(mChanges.ScanEntered.WaitFor(cLongMs) = wrSignaled, 'Prüflauf steht vor dem Register');
+    mThread := RunInThread(
+      procedure
+      begin
+        mChanges.Stop;
+      end, mStopped);
+    mBlocked := mStopped.WaitFor(cPauseMs) = wrTimeout;
+    mChanges.ScanContinue.SetEvent;
+    mDone := Finished(mThread, mStopped);
+    Assert.IsTrue(mBlocked, 'Stop wartet auf den laufenden Prüflauf');
+    Assert.IsTrue(mDone, 'Stop endet, sobald der Prüflauf weiterläuft');
+    Assert.AreEqual(0, mQueued, 'nach Stop reiht der Prüflauf nichts ein');
+    mChanges.Stop;
+    mChanges.ScanEntered.ResetEvent;
+    mChanges.DocumentEvent(TDocumentEventKind.Changed, 'C:\T\notiz.txt', '');
+    Assert.IsTrue(mChanges.ScanEntered.WaitFor(cPauseMs) = wrTimeout, 'nach Stop beginnt kein Prüflauf');
+  finally
+    mChanges.Free;
+    mStopped.Free;
+    mRegistry.Free;
+    TDirectory.Delete(mFolder, True);
+  end;
+end;
+
+procedure TShellFileChangesTests.QueuedScanResultDoesNothingAfterStop;
+var
+  mRegistry: TShellWorkspaceRegistry;
+  mChanges: TPausedFileChanges;
+  mServices: TShellFileChangesServices;
+  mStopped, mQueueEntered, mQueueContinue: TEvent;
+  mThread: TThread;
+  mFolder: string;
+  mWork: TProc;
+  mAffected: Integer;
+  mBlocked, mDone: Boolean;
+begin
+  mFolder := TPath.Combine(TPath.GetTempPath, 'dpcc-scan-queue-' + IntToStr(GetCurrentThreadId));
+  ForceDirectories(mFolder);
+  mRegistry := NewTestRegistry;
+  mStopped := TEvent.Create(nil, True, False, '');
+  mQueueEntered := TEvent.Create(nil, True, False, '');
+  mQueueContinue := TEvent.Create(nil, True, False, '');
+  mAffected := 0;
+  mWork := nil;
+  mServices := TestFileChangesServices(mRegistry,
+    function(AWork: TProc): Boolean
+    begin
+      mWork := AWork;
+      mQueueEntered.SetEvent;
+      mQueueContinue.WaitFor(cLongMs);
+      Result := True;
+    end);
+  mServices.Affected :=
+    procedure(const AFiles: TArray<string>)
+    begin
+      Inc(mAffected);
+    end;
+  mChanges := TPausedFileChanges.Create(mServices);
+  try
+    mChanges.ScanFolder := mFolder;
+    mChanges.ScanIndex := TSymbolIndex.Create;
+    Sleep(60);
+    TFile.WriteAllText(TPath.Combine(mFolder, 'Frisch.pas'), 'unit Frisch;');
+    mChanges.DocumentEvent(TDocumentEventKind.Changed, 'C:\T\notiz.txt', '');
+    Assert.IsTrue(mQueueEntered.WaitFor(cLongMs) = wrSignaled, 'Prüflauf reiht sein Ergebnis ein');
+    mThread := RunInThread(
+      procedure
+      begin
+        mChanges.Stop;
+      end, mStopped);
+    mBlocked := mStopped.WaitFor(cPauseMs) = wrTimeout;
+    mQueueContinue.SetEvent;
+    mDone := Finished(mThread, mStopped);
+    Assert.IsTrue(mBlocked, 'Stop wartet auf den Prüflauf beim Einreihen');
+    Assert.IsTrue(mDone, 'Stop endet');
+    Assert.IsTrue(Assigned(mWork), 'Ergebnis eingereiht');
+    // Die Nachrichtenschleife arbeitet es nach Stop ab: ohne Einstellungen, Ordner oder Index anzufassen.
+    mWork();
+    Assert.AreEqual(0, mAffected, 'nach Stop wird nichts übernommen');
+  finally
+    mQueueContinue.SetEvent;
+    mChanges.Free;
+    mWork := nil;
+    mStopped.Free;
+    mQueueEntered.Free;
+    mQueueContinue.Free;
+    mRegistry.Free;
+    TDirectory.Delete(mFolder, True);
+  end;
+end;
+
+procedure TShellFileChangesTests.ClosedWaitsForRunningApply;
+var
+  mRefresh: TLspIndexRefresh;
+  mLog: TLspTestLog;
+  mEntered, mContinue, mClosed: TEvent;
+  mThread: TThread;
+  mBlocked, mDone: Boolean;
+begin
+  mLog := TLspTestLog.Create;
+  mEntered := TEvent.Create(nil, True, False, '');
+  mContinue := TEvent.Create(nil, True, False, '');
+  mClosed := TEvent.Create(nil, True, False, '');
+  mRefresh := TLspIndexRefresh.Create(20,
+    procedure(const AFileName, AText: string)
+    begin
+      mLog.Add('apply:' + AText);
+      mEntered.SetEvent;
+      mContinue.WaitFor(cLongMs);
+    end);
+  try
+    mRefresh.Changed('C:\T\a.pas', 'alt');
+    Assert.IsTrue(mEntered.WaitFor(cLongMs) = wrSignaled, 'Übernahme läuft');
+    mThread := RunInThread(
+      procedure
+      begin
+        mRefresh.Closed('C:\T\a.pas',
+          procedure
+          begin
+            mLog.Add('restore');
+          end);
+      end, mClosed);
+    mBlocked := mClosed.WaitFor(cPauseMs) = wrTimeout;
+    mContinue.SetEvent;
+    mDone := Finished(mThread, mClosed);
+    Assert.IsTrue(mBlocked, 'Schließen wartet auf die laufende Übernahme');
+    Assert.IsTrue(mDone, 'Schließen endet');
+    Assert.AreEqual('apply:alt|restore', string.Join('|', mLog.Snapshot), 'der Stand der Platte kommt zuletzt');
+  finally
+    mContinue.SetEvent;
+    mRefresh.Free;
+    mClosed.Free;
+    mContinue.Free;
+    mEntered.Free;
+    mLog.Free;
+  end;
+end;
+
+procedure TShellFileChangesTests.TakenApplyOfClosedFileIsDiscarded;
+var
+  mRefresh: TLspIndexRefresh;
+  mLog: TLspTestLog;
+  mEntered, mContinue, mClosed, mApplied: TEvent;
+  mThread: TThread;
+  mDone: Boolean;
+begin
+  mLog := TLspTestLog.Create;
+  mEntered := TEvent.Create(nil, True, False, '');
+  mContinue := TEvent.Create(nil, True, False, '');
+  mClosed := TEvent.Create(nil, True, False, '');
+  mApplied := TEvent.Create(nil, True, False, '');
+  mRefresh := TLspIndexRefresh.Create(20,
+    procedure(const AFileName, AText: string)
+    begin
+      mLog.Add('apply:' + AText);
+      mApplied.SetEvent;
+    end);
+  try
+    // Ein Wiederherstellen hält die Sperre: Der Timer entnimmt die fällige Übernahme von b und wartet davor.
+    mThread := RunInThread(
+      procedure
+      begin
+        mRefresh.Closed('C:\T\x.pas',
+          procedure
+          begin
+            mEntered.SetEvent;
+            mContinue.WaitFor(cLongMs);
+          end);
+      end, mClosed);
+    Assert.IsTrue(mEntered.WaitFor(cLongMs) = wrSignaled, 'Wiederherstellen läuft');
+    mRefresh.Changed('C:\T\b.pas', 'b1');
+    Sleep(cPauseMs);
+    // Geschlossen, ohne Wiederherstellen: Cancel erreicht die entnommene Aktion nicht mehr, ihre Nummer gilt nicht.
+    mRefresh.Closed('C:\T\b.pas');
+    mContinue.SetEvent;
+    mDone := Finished(mThread, mClosed);
+    Assert.IsTrue(mDone, 'Wiederherstellen endet');
+    Assert.IsTrue(mApplied.WaitFor(cPauseMs) = wrTimeout, 'Stand der geschlossenen Datei verworfen');
+    mRefresh.Changed('C:\T\b.pas', 'b2');
+    Assert.IsTrue(mApplied.WaitFor(cLongMs) = wrSignaled, 'neu geändert: gilt wieder');
+    Assert.AreEqual('apply:b2', string.Join('|', mLog.Snapshot), 'nur der neue Stand');
+  finally
+    mContinue.SetEvent;
+    mRefresh.Free;
+    mApplied.Free;
+    mClosed.Free;
+    mContinue.Free;
+    mEntered.Free;
+    mLog.Free;
+  end;
+end;
+
+procedure TShellFileChangesTests.CollectingChangesScales;
+const
+  cSizes: array[0..2] of Integer = (1000, 5000, 10000);
+  cRepeats = 20;
+var
+  mSize, mIndex, mRepeat: Integer;
+  mChanges, mAppended: TArray<TFileChange>;
+  mChange: TFileChange;
+  mNames: TArray<string>;
+  mList: TList<TFileChange>;
+  mWatch: TStopwatch;
+  mAppendMs, mListMs: Double;
+  mReport: string;
+begin
+  mReport := '';
+  for mSize in cSizes do
+  begin
+    SetLength(mChanges, mSize);
+    for mIndex := 0 to mSize - 1 do
+    begin
+      mChanges[mIndex] := TFileChange.Create(Format('C:\Repo\Quellen\Unit%d.pas', [mIndex]), TFileChangeKind.Changed);
+    end;
+    // Bisher: Quelltexte und Namen je Änderung an ein Array angehängt.
+    mWatch := TStopwatch.StartNew;
+    for mRepeat := 1 to cRepeats do
+    begin
+      mAppended := nil;
+      mNames := nil;
+      for mChange in mChanges do
+      begin
+        mAppended := mAppended + [mChange];
+      end;
+      for mChange in mAppended do
+      begin
+        mNames := mNames + [mChange.FileName];
+      end;
+    end;
+    mAppendMs := mWatch.Elapsed.TotalMilliseconds / cRepeats;
+    // Jetzt: Liste mit Kapazität, Namen mit SetLength.
+    mWatch := TStopwatch.StartNew;
+    for mRepeat := 1 to cRepeats do
+    begin
+      mList := TList<TFileChange>.Create;
+      try
+        mList.Capacity := Length(mChanges);
+        for mChange in mChanges do
+        begin
+          mList.Add(mChange);
+        end;
+        mAppended := mList.ToArray;
+      finally
+        mList.Free;
+      end;
+      SetLength(mNames, Length(mAppended));
+      for mIndex := 0 to High(mAppended) do
+      begin
+        mNames[mIndex] := mAppended[mIndex].FileName;
+      end;
+    end;
+    mListMs := mWatch.Elapsed.TotalMilliseconds / cRepeats;
+    Assert.AreEqual(mSize, Integer(Length(mNames)), 'gleiche Menge');
+    mReport := mReport + Format('%d Aenderungen: Anhaengen %.3f ms, Liste %.3f ms'#13#10, [mSize, mAppendMs, mListMs]);
+  end;
+  TFile.WriteAllText(TPath.Combine(TPath.GetTempPath, 'dpcc-filechanges-bench.txt'), mReport);
+end;
+
 initialization
   TDUnitX.RegisterTestFixture(TLspServerHostTests);
   TDUnitX.RegisterTestFixture(TLspServerVersionTests);
+  TDUnitX.RegisterTestFixture(TShellFileChangesTests);
 
 end.

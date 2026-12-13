@@ -792,6 +792,20 @@ ajoutées un espace réservé par paramètre, par exemple `Enregistrer(Client, I
 
 - La valeur proposée est une variable locale adaptée, sinon le nom du paramètre. Pour les paramètres `var` et `out`,
   dpcc ne prend qu'une variable du même type.
+- Si l'espace réservé contient le nom du paramètre et que ce nom ne désigne encore rien à cet endroit, dpcc ouvre la
+  liste sur l'espace réservé sélectionné ; la première entrée est « Create var Year: Word ». Ce n'est qu'en
+  l'acceptant que la variable est créée dans la section var de la routine ; le mode des espaces réservés reste actif,
+  Tab passe au suivant. Le nom suivant du même type va sur la même ligne : `Year: Word;` devient
+  `Year, Month: Word;`. Échap ferme la liste sans déclaration. Point d'insertion et limites comme pour
+  [Déclarer une variable locale à partir d'une affectation](#déclarer-une-variable-locale-à-partir-dune-affectation) ;
+  pas pour les tableaux ouverts, les paramètres non typés et les surcharges, ni si le type exigeait d'abord une
+  entrée uses à cet endroit. Ctrl+Espace montre aussi l'entrée sur un argument qui porte exactement le nom du
+  paramètre. Désactivable avec la valeur de registre `DeclareLocal`.
+- Juste en dessous vient « Create const Year = 0 » : cette entrée crée le nom comme constante dans la section const
+  de la routine, chaque suivante sur sa propre ligne. La valeur est une valeur de départ neutre que vous renseignez
+  ensuite : `0` pour les entiers, `0.0` pour les types à virgule flottante et de date, `''` pour les chaînes, `#0`
+  pour les caractères, `False` pour Boolean. Pour les autres types et pour les paramètres `var` et `out`, il n'y a
+  que l'entrée var.
 - Les paramètres avec valeur par défaut sont omis.
 - Seulement pour les routines sans surcharges ; sinon on en reste à `Nom()` avec le curseur entre les parenthèses. De
   même si l'on a continué à taper avant l'arrivée des espaces réservés.

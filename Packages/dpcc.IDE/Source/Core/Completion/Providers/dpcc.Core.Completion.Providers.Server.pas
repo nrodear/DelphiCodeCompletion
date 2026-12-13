@@ -64,8 +64,10 @@ type
   end;
 
   /// <summary>Platzhaltertext für das Innere der Klammer ("${1:Kunde}, ${2:Index}", ohne $0 und ohne Klammern);
-  /// '' ohne Vorbelegung.</summary>
-  TDpccCallArgumentsCallback = reference to procedure(const ASnippet: string);
+  /// '' ohne Vorbelegung. ADeclarable: Nummern der Platzhalter, deren Parametername an der Stelle noch nichts
+  /// bezeichnet und sich als lokale Variable anlegen ließe (die Liste bietet dort „var Name: Typ anlegen“); leer ohne
+  /// und bei abgeschaltetem Schalter DeclareLocal.</summary>
+  TDpccCallArgumentsCallback = reference to procedure(const ASnippet: string; const ADeclarable: TArray<Integer>);
 
   /// <summary>Argumente vorbelegen (K2): Platzhalter je Parameter, wenn eine Routine aus der Liste übernommen wird.
   /// </summary>
@@ -87,7 +89,7 @@ type
   public
     /// <summary>Schalter für den Eintrag „var Name: Typ anlegen“ (data.action declareLocal,
     /// dpcc.Core.Editor.DeclareLocal): liefert er False, fällt der Eintrag aus der Antwort; ohne Zuweisung bleibt er.
-    /// </summary>
+    /// Derselbe Schalter gilt für den Eintrag an vorbelegten Argumenten (CallArguments, ADeclarable).</summary>
     class var DeclareLocalAllowed: TFunc<Boolean>;
   public
     /// <summary>Name der Quelle für die Sicherung (#493) und ihre Meldungen, in der Sprache der Oberfläche.
@@ -134,6 +136,9 @@ type
       const ACallback: TDpccDescribeCallback): Boolean;
     /// <summary>snippet aus der Antwort auf dpcc/callArguments; '' bei null, ohne snippet oder mit reason.</summary>
     class function SnippetFromLsp(AResponse: TJSONValue): string; static;
+    /// <summary>declarable aus der Antwort auf dpcc/callArguments: Nummern ab 1; nil ohne oder bei einem Eintrag, der
+    /// keine solche Zahl ist.</summary>
+    class function DeclarableFromLsp(AResponse: TJSONValue): TArray<Integer>; static;
     { IDpccCompletionArguments }
     function CallArguments(const AItem: TDpccCompletionItem; const AFileName: string; ALine, ACharacter: Integer;
       const ACallback: TDpccCallArgumentsCallback): Boolean;
@@ -376,6 +381,12 @@ begin
   // Code und stehen am Ende; ihre Zusatzänderungen gelten auch ohne automatische uses-Einträge.
   AResult.IsAction := MatchText(AData.GetValue<string>('action', ''),
     ['create', 'declare', 'docParams', 'declareLocal']);
+  // „var Name: Typ anlegen“ am Argument eines Aufrufs (preselect vom Server): Der Eintrag heißt nicht wie der Name,
+  // also filtert er über filterText (den Namen des Parameters); die Rangfolge stellt ihn dann ganz nach oben.
+  if AResult.IsAction and AResult.Preselect then
+  begin
+    AResult.FilterText := AItem.GetValue<string>('filterText', '');
+  end;
   // Postfix-Vorlagen (#188): Der Server filtert über "Ausdruck.Kürzel"; getippt ist hier nur das Wort hinter
   // dem Punkt, also gilt der Teil nach dem letzten Punkt.
   AResult.Postfix := AData.GetValue<string>('action', '') = 'postfix';
@@ -1155,6 +1166,26 @@ begin
   end;
 end;
 
+class function TDpccServerCompletionProvider.DeclarableFromLsp(AResponse: TJSONValue): TArray<Integer>;
+var
+  mItem: TJSONValue;
+  mNumber: Integer;
+begin
+  Result := nil;
+  if not (AResponse is TJSONObject) or not (TJSONObject(AResponse).GetValue('declarable') is TJSONArray) then
+  begin
+    Exit;
+  end;
+  for mItem in TJSONArray(TJSONObject(AResponse).GetValue('declarable')) do
+  begin
+    if not (mItem is TJSONNumber) or not TryStrToInt(mItem.Value, mNumber) or (mNumber < 1) then
+    begin
+      Exit(nil);
+    end;
+    Result := Result + [mNumber];
+  end;
+end;
+
 function TDpccServerCompletionProvider.CallArguments(const AItem: TDpccCompletionItem; const AFileName: string;
   ALine, ACharacter: Integer; const ACallback: TDpccCallArgumentsCallback): Boolean;
 var
@@ -1166,6 +1197,7 @@ var
   mAliveRef: IInterface;
   mProvider: TDpccServerCompletionProvider;
   mCallback: TDpccCallArgumentsCallback;
+  mDeclare: Boolean;
 begin
   Result := False;
   // Auch ohne Anfrage gilt eine ältere, noch laufende nicht mehr.
@@ -1180,7 +1212,7 @@ begin
   begin
     if Assigned(ACallback) then
     begin
-      ACallback('');
+      ACallback('', nil);
     end;
     Exit;
   end;
@@ -1188,6 +1220,8 @@ begin
   mLine := ALine;
   mCharacter := ACharacter;
   mData := AItem.ResolveData;
+  // Schalter DeclareLocal im Hauptthread lesen.
+  mDeclare := not Assigned(DeclareLocalAllowed) or DeclareLocalAllowed();
   mTimeoutMs := FTimeoutMs;
   mAliveToken := Token;
   mAliveRef := TokenRef;
@@ -1198,15 +1232,21 @@ begin
     var
       mResponse: TJSONValue;
       mSnippet: string;
+      mDeclarable: TArray<Integer>;
     begin
       mSnippet := '';
+      mDeclarable := nil;
       try
         try
           // CallArguments übernimmt data.
           mResponse := mSession.CallArguments(mFileName, mLine, mCharacter, TJSONObject.ParseJSONValue(mData),
-            mTimeoutMs);
+            mDeclare, mTimeoutMs);
           try
             mSnippet := SnippetFromLsp(mResponse);
+            if mDeclare and (mSnippet <> '') then
+            begin
+              mDeclarable := DeclarableFromLsp(mResponse);
+            end;
           finally
             mResponse.Free;
           end;
@@ -1215,6 +1255,7 @@ begin
           on E: Exception do
           begin
             mSnippet := '';
+            mDeclarable := nil;
             if mProvider.IsFailure(E) then
             begin
               raise;
@@ -1229,7 +1270,7 @@ begin
             if mAliveToken.Alive and (mAliveRef <> nil) and Assigned(mCallback) and
               (TInterlocked.CompareExchange(mProvider.FArgumentsGeneration, 0, 0) = mGeneration) then
             begin
-              mCallback(mSnippet);
+              mCallback(mSnippet, mDeclarable);
             end;
           end);
       end;

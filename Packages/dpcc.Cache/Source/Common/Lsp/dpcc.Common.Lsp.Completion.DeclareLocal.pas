@@ -17,6 +17,18 @@
 // Routine, Typ, Unit) oder wenn die Klasse der Routine einen unbekannten Vorfahren hat (der Name kann geerbt sein).
 // Liegt der Typ in einer Unit, die an der Stelle nicht eingebunden ist, gibt es den Eintrag nur mit uses-Eintrag
 // derselben Art wie „+ Unit“ der Liste: bei eingeschaltetem completion.autoUses und nicht ausgeschlossener Unit.
+//
+// Argument eines Aufrufs (ArgumentItem, nur für das Plugin: TCompletionRequest.DeclareArguments): Ist das Argument an
+// der Schreibmarke genau ein Bezeichner, der wie der Parameter an dieser Stelle heißt und noch nichts bezeichnet
+// (so belegt „Argumente vorbelegen“ die Platzhalter ohne passenden Bezeichner: EncodeDate(Year, Month, Day)), steht
+// ganz oben „var Year: Word anlegen“. Der Typ ist der Typtext des Parameters aus dem Kopf; er muss an der Stelle ohne
+// neuen uses-Eintrag gültig sein. Nur bei genau einer Überladung. Die Deklaration kommt über TDeclareLocal.NameEdit:
+// "Year: Word;" wird beim nächsten Namen gleichen Typs zu "Year, Month: Word;". PlanName prüft Name, Typ und
+// Einfügestelle; dpcc/callArguments nennt damit die Platzhalter, für die es den Eintrag gäbe (declarable).
+// Direkt darunter „const Year = 0 anlegen“ (PlanConst), wenn der Parameter weder var noch out ist und sein Typ einen
+// neutralen Wert hat (ConstValue): Ganzzahl 0, Gleitkomma und Datum 0.0, Zeichenkette '', Zeichen #0, Boolean False.
+// Die Konstante ist untypisiert und kommt über TDeclareLocal.ConstEdit in den const-Abschnitt der Routine. Beide
+// Einträge tragen preselect; der var-Eintrag steht zuerst und ist damit vorgewählt.
 
 interface
 
@@ -69,6 +81,29 @@ type
     /// <summary>Angehefteter Listeneintrag „var Name: Typ anlegen“ (nur mit Strg+Leer, ohne Auslösezeichen): Die
     /// Zeile bleibt, wie sie ist; die Deklaration kommt als Zusatzänderung.</summary>
     class function Item(ARequest: TCompletionRequest; out AItem: TCompletionItem): Boolean; static;
+    /// <summary>Ist der Typtext ATypeText (auch generisch) an AOffset ohne neuen uses-Eintrag gültig? Braucht von
+    /// AInput nur Resolver, Tree und FileName.</summary>
+    class function TypeVisibleAt(const AInput: TDeclareLocalInput; const ATypeText: string; AOffset: Integer): Boolean;
+      static;
+    /// <summary>Plant die Deklaration von AName mit dem Typtext ATypeText für die Stelle AOffset im Rumpf einer
+    /// Routine (Argument eines Aufrufs). False, solange der Index lädt, außerhalb einer Routine, wenn AName schon
+    /// etwas bezeichnet (auch bei unbekanntem Vorfahren der Klasse), wenn der Typ keine Deklaration tragen kann oder
+    /// an der Stelle nicht gilt, und ohne sichere Einfügestelle. Braucht von AInput Resolver, Tree, Text, FileName
+    /// und IndexLoading.</summary>
+    class function PlanName(const AInput: TDeclareLocalInput; const AName, ATypeText: string; AOffset: Integer;
+      out AEdit: TTextEdit): Boolean; static;
+    /// <summary>Neutraler Wert für eine Konstante vom Typ ATypeText (auch "System.Word"): 0, 0.0, '', #0 oder False;
+    /// False bei allen anderen Typen.</summary>
+    class function ConstValue(const ATypeText: string; out AValue: string): Boolean; static;
+    /// <summary>Wie PlanName für die Konstante "AName = AValue;" mit dem neutralen Wert des Typs ATypeText
+    /// (ConstValue). Der Typ selbst steht nicht in der Deklaration.</summary>
+    class function PlanConst(const AInput: TDeclareLocalInput; const AName, ATypeText: string; AOffset: Integer;
+      out AValue: string; out AEdit: TTextEdit): Boolean; static;
+    /// <summary>Angeheftete Listeneinträge am Argument eines Aufrufs, das genau der noch nicht bekannte Name des
+    /// Parameters ist: „var Name: Typ anlegen“ und, wenn der Parameter weder var noch out ist und sein Typ einen
+    /// neutralen Wert hat, „const Name = Wert anlegen“. Nur mit ARequest.DeclareArguments und ohne Auslösezeichen;
+    /// der Name bleibt stehen, die Deklaration kommt als Zusatzänderung.</summary>
+    class function ArgumentItems(ARequest: TCompletionRequest): TArray<TCompletionItem>; static;
   end;
 
 implementation
@@ -82,17 +117,22 @@ uses
   dpcc.Common.Rules.Contract,
   dpcc.Common.Semantics.NameResolver.Symbols,
   dpcc.Common.Editing.UsesClause,
+  dpcc.Common.Editing.CallArguments,
+  dpcc.Common.Editing.InterfaceStubs,
   dpcc.Common.Lsp.SignatureHelp,
   dpcc.Common.Lsp.CompletionCollector,
   dpcc.Common.Localization.Texts;
 
 type
-  TDeclareLocalText = (Title, WithUnit);
+  TDeclareLocalText = (Title, WithUnit, ConstTitle);
 
 const
   cTexts: array[TDeclareLocalText] of TDpccText = (
     (De: 'var %s: %s anlegen'; En: 'Create var %s: %s'),
-    (De: '%s + uses %s'; En: '%s + uses %s'));
+    (De: '%s + uses %s'; En: '%s + uses %s'),
+    (De: 'const %s = %s anlegen'; En: 'Create const %s = %s'));
+  /// <summary>Datumstypen der RTL: Gleitkommazahlen, neutraler Wert 0.0.</summary>
+  cDateTypes: array[0..2] of string = ('TDateTime', 'TDate', 'TTime');
   /// <summary>Literaltypen, die eine Deklaration übernimmt.</summary>
   cLiteralTypes: array[0..4] of string = ('Integer', 'Double', 'string', 'Char', 'Boolean');
 
@@ -297,6 +337,12 @@ begin
   end;
 end;
 
+class function TCompletionDeclareLocal.TypeVisibleAt(const AInput: TDeclareLocalInput; const ATypeText: string;
+  AOffset: Integer): Boolean;
+begin
+  Result := TypeVisible(AInput, ATypeText, AOffset, 0);
+end;
+
 class function TCompletionDeclareLocal.Plan(const AInput: TDeclareLocalInput; out APlan: TDeclareLocalPlan): Boolean;
 var
   mOffset: Integer;
@@ -385,6 +431,206 @@ begin
     Copy(ARequest.LineText(mStart.Line), mStart.Character + 1, ARequest.Position.Character - mStart.Character));
   AItem.AdditionalEdits := mPlan.Edits;
   Result := True;
+end;
+
+/// <summary>Routine, in deren Rumpf AOffset liegt, wenn AName dort noch nichts bezeichnet; nil, solange der Index
+/// lädt, außerhalb einer Routine und wenn der Name schon gilt (bei unbekanntem Vorfahren kann er geerbt sein).
+/// </summary>
+function FreeNameRoutine(const AInput: TDeclareLocalInput; const AName: string; AOffset: Integer): TSyntaxNode;
+begin
+  Result := nil;
+  if AInput.IndexLoading or (AInput.Resolver = nil) or (AInput.Tree = nil) or not IsValidIdent(AName) then
+  begin
+    Exit;
+  end;
+  Result := TDeclareLocal.RoutineAt(AInput.Tree, AOffset);
+  if Result = nil then
+  begin
+    Exit;
+  end;
+  if AInput.Resolver.ResolveChain(AInput.Tree, AInput.FileName, [AName], AOffset).Found or
+    AInput.Resolver.IsUnitPrefix(AName) or AInput.Resolver.HasUnknownAncestor then
+  begin
+    Result := nil;
+  end;
+end;
+
+class function TCompletionDeclareLocal.PlanName(const AInput: TDeclareLocalInput; const AName, ATypeText: string;
+  AOffset: Integer; out AEdit: TTextEdit): Boolean;
+var
+  mRoutine: TSyntaxNode;
+begin
+  AEdit := Default(TTextEdit);
+  Result := False;
+  if not TDeclareLocal.IsDeclarableType(ATypeText) then
+  begin
+    Exit;
+  end;
+  mRoutine := FreeNameRoutine(AInput, AName, AOffset);
+  if (mRoutine = nil) or not TypeVisible(AInput, ATypeText, AOffset, 0) then
+  begin
+    Exit;
+  end;
+  Result := TDeclareLocal.NameEdit(AInput.Tree, AInput.Text, mRoutine, AName, ATypeText, AEdit);
+end;
+
+class function TCompletionDeclareLocal.ConstValue(const ATypeText: string; out AValue: string): Boolean;
+const
+  cSystem = 'System.';
+var
+  mName: string;
+begin
+  AValue := '';
+  mName := Trim(ATypeText);
+  if StartsText(cSystem, mName) then
+  begin
+    mName := Copy(mName, Length(cSystem) + 1, MaxInt);
+  end;
+  if TResolverText.IsIntegerName(mName) then
+  begin
+    AValue := '0';
+  end
+  else if TResolverText.IsFloatName(mName) or MatchText(mName, cDateTypes) then
+  begin
+    AValue := '0.0';
+  end
+  else if TResolverText.IsStringName(mName) then
+  begin
+    AValue := '''''';
+  end
+  else if TResolverText.IsCharName(mName) then
+  begin
+    AValue := '#0';
+  end
+  else if SameText(mName, 'Boolean') then
+  begin
+    AValue := 'False';
+  end;
+  Result := AValue <> '';
+end;
+
+class function TCompletionDeclareLocal.PlanConst(const AInput: TDeclareLocalInput; const AName, ATypeText: string;
+  AOffset: Integer; out AValue: string; out AEdit: TTextEdit): Boolean;
+var
+  mRoutine: TSyntaxNode;
+begin
+  AEdit := Default(TTextEdit);
+  Result := False;
+  if not ConstValue(ATypeText, AValue) then
+  begin
+    Exit;
+  end;
+  mRoutine := FreeNameRoutine(AInput, AName, AOffset);
+  Result := (mRoutine <> nil) and TDeclareLocal.ConstEdit(AInput.Tree, AInput.Text, mRoutine, AName, AValue, AEdit);
+end;
+
+/// <summary>Argument an der Schreibmarke, das genau der Name des Parameters an dieser Stelle ist: AToken ist der
+/// Bezeichner, AParameter der Parameter der einzigen Überladung. False ohne ARequest.DeclareArguments, mit
+/// Auslösezeichen und an jeder anderen Stelle.</summary>
+function ArgumentSite(ARequest: TCompletionRequest; out AToken: TPascalToken;
+  out AParameter: TCallParameter): Boolean;
+var
+  mSite: TCallSite;
+  mFirst: Integer;
+  mCallees: TArray<TResolvedSymbol>;
+  mParameters: TCallParameters;
+begin
+  AToken := Default(TPascalToken);
+  AParameter := Default(TCallParameter);
+  Result := False;
+  if not ARequest.DeclareArguments or (ARequest.Trigger <> '') or (ARequest.Resolver = nil) or
+    (ARequest.Tree = nil) then
+  begin
+    Exit;
+  end;
+  mSite := TLspSignatureHelp.CallSiteAt(ARequest.Tree, ARequest.Position);
+  if not mSite.Found or (mSite.ActiveParameter < 0) or (mSite.ActiveParameter > High(mSite.ArgumentFirst)) or
+    (mSite.ActiveParameter > High(mSite.ArgumentLast)) then
+  begin
+    Exit;
+  end;
+  // Das Argument ist genau ein Bezeichner, die Schreibmarke steht in ihm oder an seinem Ende.
+  mFirst := mSite.ArgumentFirst[mSite.ActiveParameter];
+  if (mFirst <> mSite.ArgumentLast[mSite.ActiveParameter]) or (mFirst < 0) or
+    (mFirst > High(ARequest.Tree.Tokens)) then
+  begin
+    Exit;
+  end;
+  AToken := ARequest.Tree.Tokens[mFirst];
+  if (AToken.Kind <> TPascalTokenKind.Identifier) or (AToken.StartPos.Line <> ARequest.Position.Line) or
+    (AToken.EndPos.Line <> ARequest.Position.Line) or (ARequest.Position.Character < AToken.StartPos.Character) or
+    (ARequest.Position.Character > AToken.EndPos.Character) then
+  begin
+    Exit;
+  end;
+  // Genau eine Überladung, und ihr Parameter an dieser Stelle heißt wie das Argument.
+  mCallees := ARequest.Resolver.ResolveAll(ARequest.Tree, ARequest.FileName, mSite.NamePosition);
+  if (Length(mCallees) <> 1) or not mCallees[0].Found or (mCallees[0].Signature = '') then
+  begin
+    Exit;
+  end;
+  if not TCallArguments.TryParse(TInterfaceStubs.SubstituteWords(mCallees[0].Signature, mCallees[0].Bindings),
+    mParameters) or (mSite.ActiveParameter > High(mParameters)) then
+  begin
+    Exit;
+  end;
+  AParameter := mParameters[mSite.ActiveParameter];
+  Result := SameText(AParameter.Name, AToken.Text);
+end;
+
+/// <summary>Eintrag ATitle mit der Deklaration ADetail für den Bezeichner AToken: Der Name bleibt stehen, wie ihn der
+/// Kopf schreibt (AName), AEdit kommt als Zusatzänderung.</summary>
+function ArgumentEntry(const ATitle, ADetail, AName: string; AKind: Integer; const AToken: TPascalToken;
+  const AEdit: TTextEdit): TCompletionItem;
+begin
+  Result := Default(TCompletionItem);
+  Result.Name := ATitle;
+  Result.FilterText := AName;
+  Result.Kind := AKind;
+  Result.Detail := ADetail;
+  Result.Fits := True;
+  Result.Pinned := True;
+  // Der Name steht als Platzhalter schon da und ist die beste Wahl: Das Plugin stellt den Eintrag ganz nach oben
+  // und wählt ihn vor (preselect), solange das Getippte der Anfang des Namens ist.
+  Result.Preselect := True;
+  Result.Action := TCompletionDeclareLocal.cAction;
+  Result.HasTextEdit := True;
+  Result.TextEdit := TRuleEdit.Create(TTextRange.Create(AToken.StartPos, AToken.EndPos), AName);
+  Result.AdditionalEdits := [AEdit];
+end;
+
+class function TCompletionDeclareLocal.ArgumentItems(ARequest: TCompletionRequest): TArray<TCompletionItem>;
+var
+  mToken: TPascalToken;
+  mParameter: TCallParameter;
+  mInput: TDeclareLocalInput;
+  mEdit: TTextEdit;
+  mValue: string;
+begin
+  Result := nil;
+  if not ArgumentSite(ARequest, mToken, mParameter) then
+  begin
+    Exit;
+  end;
+  mInput := Default(TDeclareLocalInput);
+  mInput.Resolver := ARequest.Resolver;
+  mInput.Tree := ARequest.Tree;
+  mInput.Text := ARequest.Text;
+  mInput.FileName := ARequest.FileName;
+  mInput.IndexLoading := ARequest.IndexLoading;
+  if PlanName(mInput, mParameter.Name, mParameter.TypeName, mToken.Offset, mEdit) then
+  begin
+    Result := Result + [ArgumentEntry(cTexts[TDeclareLocalText.Title].Fmt([mParameter.Name, mParameter.TypeName]),
+      TDeclareLocal.Declaration(mParameter.Name, mParameter.TypeName), mParameter.Name, cKindVariable, mToken,
+      mEdit)];
+  end;
+  // Eine Konstante kann kein var- oder out-Argument sein.
+  if not (mParameter.Modifier in [TCallParameterModifier.Var_, TCallParameterModifier.Out_]) and
+    PlanConst(mInput, mParameter.Name, mParameter.TypeName, mToken.Offset, mValue, mEdit) then
+  begin
+    Result := Result + [ArgumentEntry(cTexts[TDeclareLocalText.ConstTitle].Fmt([mParameter.Name, mValue]),
+      TDeclareLocal.ConstDeclaration(mParameter.Name, mValue), mParameter.Name, cKindConstant, mToken, mEdit)];
+  end;
 end;
 
 initialization

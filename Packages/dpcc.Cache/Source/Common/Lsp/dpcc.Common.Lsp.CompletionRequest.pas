@@ -356,6 +356,7 @@ type
     FIdeTypes: TArray<TIdeTypeEntry>;
     FIndexLoading: Boolean;
     FMore: Boolean;
+    FDeclareArguments: Boolean;
     FCompiledUnitsFor: TCompletionCompiledUnitsFunc;
     FListFiles: TCompletionListFiles;
     FCancellation: IPascalCancellation;
@@ -410,6 +411,9 @@ type
     /// Ende, Units des Index ohne Mindestlänge des Anfangs und eine großzügigere Grenze. Vorgabe aus: wie bisher.
     /// </summary>
     property More: Boolean read FMore write FMore;
+    /// <summary>Der Client will an der Stelle eines Arguments den Eintrag „var Name: Typ anlegen“ für den noch nicht
+    /// bekannten Parameternamen ("dpccDeclareArguments": true, nur das Plugin). Vorgabe aus: wie bisher.</summary>
+    property DeclareArguments: Boolean read FDeclareArguments write FDeclareArguments;
     /// <summary>Units nur als .dcu für die uses-Klausel (S3); nicht gesetzt: keine.</summary>
     property CompiledUnitsFor: TCompletionCompiledUnitsFunc read FCompiledUnitsFor write FCompiledUnitsFor;
     /// <summary>Dateien eines Ordners für Dateinamen in Direktiven (K6); nicht gesetzt: von der Platte. Tests

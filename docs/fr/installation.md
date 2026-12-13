@@ -12,7 +12,8 @@
   (`bin64\bds.exe`) n'est pas prise en charge.
 - Le code source de dpcc. On compile dpcc soi-même et on l'inscrit à la main ; les BPL se compilent à partir du
   groupe de projets. La [release GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) ne
-  contient que le serveur LSP sous forme de ZIP, voir [Serveur LSP](#serveur-lsp).
+  contient que le code source, pas de fichiers exécutables ; `dpcc.LspServer.exe` provient lui aussi de votre propre
+  compilation, voir [Serveur LSP](#serveur-lsp).
 
 ## Compilation
 
@@ -141,19 +142,17 @@ Code de sortie de `Status` et `Check` :
 ## Serveur LSP
 
 `dpcc.LspServer.exe` n'est nécessaire que pour le mode Server : le plugin y lance lui-même l'EXE comme processus
-séparé (voir [Serveur LSP](lsp-server.md)). Si elle manque, c'est le serveur de langage intégré qui travaille. Il y a
-deux façons d'obtenir l'EXE :
+séparé (voir [Serveur LSP](lsp-server.md)). Si elle manque, c'est le serveur de langage intégré qui travaille. L'EXE
+provient de votre propre compilation ; la release GitHub ne la contient pas :
 
-- **ZIP** : `dpcc.LspServer-<version>.zip` de la
-  [release GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) contient
-  `win32\dpcc.LspServer.exe`, `win64\dpcc.LspServer.exe` et `LIESMICH.txt`. Placer l'une des deux EXE à côté du
-  plugin (dans le dossier de `dpcc.Plugin290.bpl` ou `dpcc.Plugin370.bpl`). Sous Windows 64 bits, prendre l'EXE
-  64 bits ; le plugin la lance dans l'IDE 32 bits.
-- **Compilation propre** : l'EXE 32 bits est produite par la compilation du groupe `dpcc_d13.groupproj` (projet
-  `Application\dpcc.LspServer.dproj`, Win32, Debug, sortie `Output\Win32\Debug\Bin`). L'EXE 64 bits se compile dans
-  une étape à part dans Delphi 13 : ouvrir `Application\dpcc.LspServer.dproj`, plateforme cible **Windows 64-bit**,
-  configuration Debug, **Make**. La sortie se trouve sous `Output\Win64\Debug\Bin`. Le plugin l'y trouve de
-  lui-même.
+- **32 bits** : l'EXE 32 bits est produite par la compilation du groupe `dpcc_d13.groupproj` (projet
+  `Application\dpcc.LspServer.dproj`, Win32, Debug, sortie `Output\Win32\Debug\Bin`).
+- **64 bits** : l'EXE 64 bits se compile dans une étape à part dans Delphi 13 : ouvrir `Application\dpcc.LspServer.dproj`, plateforme cible **Windows 64-bit**,
+  configuration Debug, **Make**. La sortie se trouve sous `Output\Win64\Debug\Bin`. Sous Windows 64 bits, le plugin dans
+  l'IDE 32 bits peut aussi lancer l'EXE 64 bits.
+
+Le plugin trouve l'EXE de lui-même dans les deux dossiers de sortie. Si elle se trouve ailleurs, la placer à côté du
+plugin (dans le dossier de `dpcc.Plugin290.bpl` ou `dpcc.Plugin370.bpl`).
 
 Où le plugin cherche l'EXE est décrit sous [Serveur LSP](lsp-server.md#où-dpcc-cherche-lexe). La page dpcc montre
 si elle est trouvée : sans EXE, « Server » est grisé. Installer le plugin et l'EXE depuis la même compilation ; si
@@ -162,8 +161,8 @@ travaille quand même.
 
 ## Vérifier que dpcc est chargé
 
-- L'écran de démarrage et la boîte À propos de l'IDE mentionnent « dpcc 0.1.0 » (texte seul, sans image).
-- Sous **Tools › Options › Third Party** figure le nœud **dpcc**.
+- L'écran de démarrage et la boîte À propos de l'IDE mentionnent « dpcc 0.2.0 » (texte seul, sans image).
+- Sous **Tools › Options › Third Party** figure le nœud **Code Completion - dpcc**.
 - Le journal `%LOCALAPPDATA%\dpcc\Logs\dpcc.log` contient la ligne « dpcc angemeldet (Code Completion) » (dpcc
   enregistré).
 - Dans les modes Plugin et Server, Ctrl+Espace ouvre la liste de dpcc dans un fichier `.pas`. Elle affiche sur chaque

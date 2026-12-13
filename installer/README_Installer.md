@@ -6,8 +6,8 @@ bündelt die in der IDE gebauten BPLs und, als abwählbare Komponente, den LSP-S
 64 Bit.
 
 Das Setup wird nicht mehr veröffentlicht: dpcc wird selbst gebaut und von Hand eingetragen
-([Installation](../docs/de/installation.md)), das GitHub-Release enthält nur das ZIP mit dem LSP-Server.
-`Tools\Build-Setup.ps1` erzeugt das Setup weiter, weil im selben Lauf dieses ZIP entsteht.
+([Installation](../docs/de/installation.md)), das GitHub-Release enthält nur den Quelltext.
+`Tools\Build-Setup.ps1` erzeugt das Setup weiter, weil im selben Lauf das ZIP mit dem LSP-Server entsteht.
 
 ## 0. Unterstützte Delphi-Versionen
 

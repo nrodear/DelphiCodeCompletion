@@ -76,6 +76,9 @@ type
     function Extract(const AOrigin: string; out ARemaining: TArray<TShellWorkspace>): TArray<TShellWorkspace>;
     /// <summary>Gibt einen herausgenommenen Arbeitsbereich frei, sobald keine Anfrage ihn mehr nutzt.</summary>
     procedure FreeWhenUnused(AWorkspace: TShellWorkspace);
+    /// <summary>Wartet, bis kein Nutzer außerhalb der Sperre (Hold, HoldAll) einen herausgenommenen Arbeitsbereich
+    /// mehr hält.</summary>
+    procedure WaitUnused(AWorkspace: TShellWorkspace);
     /// <summary>Arbeitsbereich, zu dem die Datei gehört, oder nil.</summary>
     function WorkspaceOf(const AFileName: string): TShellWorkspace;
     /// <summary>Arbeitsbereich zur Datei, ohne passenden der einzige.</summary>
@@ -86,6 +89,10 @@ type
     /// <summary>Meldet Nutzer außerhalb der Sperre an; Release meldet sie (unter der Sperre) ab.</summary>
     procedure Hold(const AWorkspaces: TArray<TShellWorkspace>);
     procedure Release(const AWorkspaces: TArray<TShellWorkspace>);
+    /// <summary>Alle Arbeitsbereiche, je als Nutzer angemeldet: Kopie und Anmeldung in einem Schritt unter der
+    /// Sperre, für Arbeit außerhalb der Sperre in jedem Thread. Bis Release gibt FreeWhenUnused keinen davon frei.
+    /// Leer nach FreeWorkspaces.</summary>
+    function HoldAll: TArray<TShellWorkspace>;
     /// <summary>Höchster Ladefortschritt aller Indexe, -1 ohne Aufbau.</summary>
     function IndexLoading: Integer;
     /// <summary>Ein Projekt wird noch indiziert.</summary>
@@ -262,18 +269,7 @@ var
   mTargets: TArray<TShellWorkspace>;
   mWorkspace: TShellWorkspace;
 begin
-  System.TMonitor.Enter(FLock);
-  try
-    // Nach FreeWorkspaces (Beenden) gibt es nichts mehr zu vergessen.
-    if FItems = nil then
-    begin
-      Exit;
-    end;
-    mTargets := FItems.ToArray;
-    Hold(mTargets);
-  finally
-    System.TMonitor.Exit(FLock);
-  end;
+  mTargets := HoldAll;
   try
     for mWorkspace in mTargets do
     begin
@@ -307,7 +303,13 @@ end;
 
 procedure TShellWorkspaceRegistry.FreeWhenUnused(AWorkspace: TShellWorkspace);
 begin
-  // Erst freigeben, wenn keine Anfrage ihn mehr außerhalb der Sperre nutzt (EnsureUnit). Neue Anfragen
+  WaitUnused(AWorkspace);
+  AWorkspace.Free;
+end;
+
+procedure TShellWorkspaceRegistry.WaitUnused(AWorkspace: TShellWorkspace);
+begin
+  // Bis keine Anfrage ihn mehr außerhalb der Sperre nutzt (EnsureUnit, Übernahme nach der Tipp-Pause). Neue
   // sehen ihn nicht mehr, das Warten endet also.
   System.TMonitor.Enter(FLock);
   try
@@ -318,7 +320,6 @@ begin
   finally
     System.TMonitor.Exit(FLock);
   end;
-  AWorkspace.Free;
 end;
 
 /// <summary>Arbeitsbereich mit der Projektdatei AFileName oder nil.</summary>
@@ -494,6 +495,22 @@ begin
     begin
       FUsers.Add(mWorkspace, 1);
     end;
+  end;
+end;
+
+function TShellWorkspaceRegistry.HoldAll: TArray<TShellWorkspace>;
+begin
+  Result := nil;
+  System.TMonitor.Enter(FLock);
+  try
+    // Nach FreeWorkspaces (Beenden) gibt es keine mehr.
+    if FItems <> nil then
+    begin
+      Result := FItems.ToArray;
+      Hold(Result);
+    end;
+  finally
+    System.TMonitor.Exit(FLock);
   end;
 end;
 

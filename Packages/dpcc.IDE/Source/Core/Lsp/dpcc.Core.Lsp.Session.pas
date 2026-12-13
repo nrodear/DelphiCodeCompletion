@@ -76,9 +76,10 @@ type
     /// <summary>dpcc/callArguments (K2): Platzhaltertext für die Klammer, wenn an ALine/ACharacter (0-basiert) von
     /// AFileName die Routine des Listeneintrags mit AData (data wie bei completionItem/resolve) aufgerufen wird;
     /// übernimmt AData (nil wird null). Antwort {"snippet": …} bzw. mit "reason", null ohne geöffnetes Dokument.
-    /// Ohne Abgleich: Sync vorher. Threadsicher wie Completion; gehört dem Aufrufer.</summary>
+    /// Mit ADeclare ("declare": true) dazu "declarable": Nummern der Platzhalter, deren Parametername an der Stelle
+    /// noch nichts bezeichnet und sich als lokale Variable anlegen ließe. Ohne Abgleich: Sync vorher. Threadsicher wie Completion; gehört dem Aufrufer.</summary>
     function CallArguments(const AFileName: string; ALine, ACharacter: Integer; AData: TJSONValue;
-      ATimeoutMs: Cardinal): TJSONValue;
+      ADeclare: Boolean; ATimeoutMs: Cardinal): TJSONValue;
     /// <summary>dpcc/declareLocal: Deklaration "Name: Typ;" für die Zuweisung in Zeile ALine (0-basiert) von
     /// AFileName, Antwort {"name", "type", "edits"} bzw. null. Ohne Abgleich: Sync vorher. Threadsicher wie
     /// Completion; gehört dem Aufrufer.</summary>
@@ -142,7 +143,7 @@ begin
 end;
 
 function TLspSession.CallArguments(const AFileName: string; ALine, ACharacter: Integer; AData: TJSONValue;
-  ATimeoutMs: Cardinal): TJSONValue;
+  ADeclare: Boolean; ATimeoutMs: Cardinal): TJSONValue;
 var
   mParams: TJSONObject;
 begin
@@ -152,6 +153,10 @@ begin
   end;
   mParams := PositionParams(AFileName, ALine, ACharacter);
   mParams.AddPair('data', AData);
+  if ADeclare then
+  begin
+    mParams.AddPair('declare', TJSONBool.Create(True));
+  end;
   Result := FClient.Request(cCallArgumentsMethod, mParams, ATimeoutMs);
 end;
 

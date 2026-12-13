@@ -35,8 +35,8 @@ Weitere Ursachen:
 
 ## Ist dpcc geladen?
 
-- Startbildschirm und Info-Dialog nennen „dpcc 0.1.0“.
-- **Tools › Optionen › Drittanbieter** zeigt den Knoten **dpcc**.
+- Startbildschirm und Info-Dialog nennen „dpcc 0.2.0“.
+- **Tools › Optionen › Drittanbieter** zeigt den Knoten **Code Completion - dpcc**.
 - Im Protokoll steht „dpcc angemeldet (Code Completion)“.
 
 ## Strg+Leertaste zeigt die Liste der IDE statt der von dpcc

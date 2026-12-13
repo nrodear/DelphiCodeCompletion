@@ -116,6 +116,10 @@ type
     /// </summary>
     class function Choose(const AParameters: TCallParameters; const ACandidates: TArray<TArgumentCandidate>;
       const AOptions: TArgumentOptions; const AMatch: TArgumentTypeMatch = nil): TArray<string>; static;
+    /// <summary>Text je Parameter zu AChosen (Ergebnis von ChooseCandidates): Name des Kandidaten, sonst laut
+    /// AOptions.Fallback.</summary>
+    class function TextsOf(const AParameters: TCallParameters; const ACandidates: TArray<TArgumentCandidate>;
+      const AChosen: TArray<Integer>; const AOptions: TArgumentOptions): TArray<string>; static;
     /// <summary>"${1:a}, ${2:b}" aus ATexts; '' ohne Texte. Leere Texte und solche mit "}" oder Zeilenumbruch
     /// werden zu "${n}".</summary>
     class function Snippet(const ATexts: TArray<string>): string; static;
@@ -795,17 +799,22 @@ end;
 class function TCallArguments.Choose(const AParameters: TCallParameters;
   const ACandidates: TArray<TArgumentCandidate>; const AOptions: TArgumentOptions;
   const AMatch: TArgumentTypeMatch): TArray<string>;
+begin
+  Result := TextsOf(AParameters, ACandidates, ChooseCandidates(AParameters, ACandidates, AOptions, AMatch), AOptions);
+end;
+
+class function TCallArguments.TextsOf(const AParameters: TCallParameters;
+  const ACandidates: TArray<TArgumentCandidate>; const AChosen: TArray<Integer>;
+  const AOptions: TArgumentOptions): TArray<string>;
 var
-  mChosen: TArray<Integer>;
   mIndex: Integer;
 begin
-  mChosen := ChooseCandidates(AParameters, ACandidates, AOptions, AMatch);
-  SetLength(Result, Length(mChosen));
-  for mIndex := 0 to High(mChosen) do
+  SetLength(Result, Length(AChosen));
+  for mIndex := 0 to High(AChosen) do
   begin
-    if mChosen[mIndex] <> cNoCandidate then
+    if AChosen[mIndex] <> cNoCandidate then
     begin
-      Result[mIndex] := ACandidates[mChosen[mIndex]].Name;
+      Result[mIndex] := ACandidates[AChosen[mIndex]].Name;
     end
     else if AOptions.Fallback = TArgumentFallback.ParameterName then
     begin

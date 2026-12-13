@@ -2,7 +2,7 @@
 
 # dpcc – Delphi Pascal Code Completion
 
-Version 0.1.0 · [Release notes](docs/releases/v0.1.0.md) · [Release on GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
+Version 0.2.0 · [Release notes](docs/releases/v0.2.0.md) · [Release on GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
 
 dpcc is a plugin (design-time package) for the Delphi IDE. It provides its own code completion, which builds its
 own index of the project, search paths and library: inside the IDE process or, in the Server mode, in a separate
@@ -34,7 +34,8 @@ Full documentation: [docs/en/index.md](docs/en/index.md).
   SQL from the source code, columns from schema files for `select *` and the `As…` property preselected by field
   type; no database connection needed.
 
-All the details: [Usage](docs/en/usage.md). What the first release contains and where its limits are:
+All the details: [Usage](docs/en/usage.md). What is new in 0.2.0:
+[Release notes 0.2.0](docs/releases/v0.2.0.md). What dpcc contains as a whole and where its limits are:
 [Release notes 0.1.0](docs/releases/v0.1.0.md).
 
 dpcc runs per Delphi version in one of three modes (**Tools › Options › Third Party › Code Completion - dpcc**). In the Plugin mode
@@ -58,9 +59,9 @@ restarting Delphi 12. Details: [Usage](docs/en/usage.md#interaction-with-delphil
 ## Installing
 
 You build dpcc yourself and register it in the IDE by hand. The
-[GitHub release v0.1.0](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) has
-`dpcc.LspServer-0.1.0.zip` with `dpcc.LspServer.exe` in 32 and 64 bit (for the Server mode, also as a standalone LSP
-server for other editors). See [LSP server](docs/en/installation.md#lsp-server).
+[GitHub release](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) contains only the source code, no
+binaries. `dpcc.LspServer.exe` (for the Server mode, also as a standalone LSP server for other editors) also comes
+from your own build. See [LSP server](docs/en/installation.md#lsp-server).
 
 ### Building and registering
 

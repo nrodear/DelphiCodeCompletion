@@ -67,8 +67,9 @@ type
     /// der Builder ab ihrem Ordner.</summary>
     [Test]
     procedure InPathsAndFromDirectory;
-    /// <summary>Punkt 5: Ordner außerhalb der beobachteten Wurzeln: erster Blick nur merken, dann neue, geänderte
-    /// und gelöschte Dateien gegen den Index.</summary>
+    /// <summary>Punkt 5: Ordner außerhalb der beobachteten Wurzeln: Schon der erste Blick vergleicht geänderte und
+    /// gelöschte Dateien mit dem Index (neu nur, was seit Beginn entstand), danach auch alle unbekannten. Stände
+    /// gelten erst nach Commit; Abbruch und Lesefehler lassen den Ordner offen.</summary>
     [Test]
     procedure FolderStampsReportChanges;
     /// <summary>Punkte 5, 6, 8: Browsing Path und Registry-Schlüssel gehören zum Kontext; nicht auflösbare Pfade
@@ -775,41 +776,103 @@ begin
   Assert.Contains(mAsked, 'V@C:\Q\Sub;', 'mit dem Ordner der nennenden Unit gesucht');
 end;
 
+/// <summary>Änderungen als sortierte Liste: "+Neu.pas ~Alt.pas -Weg.pas" (neu, geändert, gelöscht).</summary>
+function ChangeList(const AChanges: TArray<TFileChange>): string;
+const
+  cMarks: array[TFileChangeKind] of string = ('+', '~', '-');
+var
+  mItems: TArray<string>;
+  mIndex: Integer;
+begin
+  SetLength(mItems, Length(AChanges));
+  for mIndex := 0 to High(AChanges) do
+  begin
+    mItems[mIndex] := ExtractFileName(AChanges[mIndex].FileName) + cMarks[AChanges[mIndex].Kind];
+  end;
+  TArray.Sort<string>(mItems);
+  Result := string.Join(' ', mItems);
+end;
+
 procedure TDpccSourcesTests.FolderStampsReportChanges;
 var
-  mFolder: string;
+  mFolder, mLater: string;
   mStamps: TShellFolderStamps;
   mIndex: ISymbolIndex;
   mChanges: TArray<TFileChange>;
   mFiles: TCountingIndexFileSystem;
   mFileSystem: IIndexFileSystem;
   mKnown: TUnitIndex;
+  mCalls: Integer;
 begin
   mFolder := TPath.Combine(TPath.GetTempPath, 'dpcc-l2-scan-' + IntToStr(MainThreadID));
+  mLater := mFolder + '-spaeter';
   ForceDirectories(mFolder);
+  ForceDirectories(mLater);
   mFiles := TCountingIndexFileSystem.Create;
   mFileSystem := mFiles;
+  // Vor Beginn der Beobachtung vorhanden: Alt und Weg kennt der Index, Fremd nicht (ausgeschlossen, nie gelesen).
+  TFile.WriteAllText(TPath.Combine(mFolder, 'Alt.pas'), 'unit Alt;');
+  TFile.WriteAllText(TPath.Combine(mFolder, 'Weg.pas'), 'unit Weg;');
+  TFile.WriteAllText(TPath.Combine(mFolder, 'Fremd.pas'), 'unit Fremd;');
+  Sleep(60);
   mStamps := TShellFolderStamps.Create;
   try
-    TFile.WriteAllText(TPath.Combine(mFolder, 'Alt.pas'), 'unit Alt;');
-    TFile.WriteAllText(TPath.Combine(mFolder, 'Weg.pas'), 'unit Weg;');
     mIndex := TSymbolIndex.Create;
     mKnown := UnitAt('Alt', TPath.Combine(mFolder, 'Alt.pas'), True);
     mKnown.Stamp := 5;
     mIndex.AddUnit(mKnown);
     mIndex.AddUnit(UnitAt('Weg', TPath.Combine(mFolder, 'Weg.pas'), True));
     mFiles.Put(TPath.Combine(mFolder, 'Alt.pas'), 'unit Alt;', 5);
+    mFiles.Put(TPath.Combine(mFolder, 'Weg.pas'), 'unit Weg;', 0);
     mChanges := mStamps.Changes([mFolder], mIndex, mFileSystem);
-    Assert.AreEqual(0, Integer(Length(mChanges)), 'erster Blick: nur merken');
-    TFile.WriteAllText(TPath.Combine(mFolder, 'Neu.pas'), 'unit Neu;');
-    TFile.Delete(TPath.Combine(mFolder, 'Weg.pas'));
+    Assert.AreEqual('', ChangeList(mChanges), 'erster Blick, Index auf dem Stand der Platte; Fremd ist älter');
+    // Ohne Commit gilt nichts: Der nächste Lauf ist wieder ein erster Blick und sieht, was inzwischen geschah.
     mFiles.Put(TPath.Combine(mFolder, 'Alt.pas'), 'unit Alt;', 6);
+    TFile.Delete(TPath.Combine(mFolder, 'Weg.pas'));
     mChanges := mStamps.Changes([mFolder], mIndex, mFileSystem);
-    Assert.AreEqual(3, Integer(Length(mChanges)), 'neu, geändert, gelöscht');
-    Assert.AreEqual(0, Integer(Length(mStamps.Changes([mFolder], mIndex, mFileSystem))), 'unverändert: nichts');
+    Assert.AreEqual('Alt.pas~ Weg.pas-', ChangeList(mChanges), 'erster Blick vergleicht: geändert und gelöscht');
+    // Abgebrochen: leer, und nichts gilt.
+    mCalls := 0;
+    mChanges := mStamps.Changes([mFolder], mIndex, mFileSystem,
+      function: Boolean
+      begin
+        Inc(mCalls);
+        Result := mCalls > 1;
+      end);
+    Assert.AreEqual('', ChangeList(mChanges), 'abgebrochen');
+    mStamps.Commit;
+    Assert.AreEqual(0, mStamps.Count, 'nach Abbruch merkt Commit nichts');
+    Assert.AreEqual('Alt.pas~ Weg.pas-', ChangeList(mStamps.Changes([mFolder], mIndex, mFileSystem)), 'noch einmal');
+    mStamps.Commit;
+    Assert.AreEqual('', ChangeList(mStamps.Changes([mFolder], mIndex, mFileSystem)), 'Stand gilt, Ordner unverändert');
+    // Der Index übernimmt, was gemeldet war.
+    mKnown.Stamp := 6;
+    mIndex.AddUnit(mKnown);
+    mIndex.RemoveFile(TPath.Combine(mFolder, 'Weg.pas'));
+    // Nach dem ersten Blick: Jede dem Index unbekannte Datei eines geänderten Ordners gilt als neu.
+    TFile.WriteAllText(TPath.Combine(mFolder, 'Neu.pas'), 'unit Neu;');
+    mChanges := mStamps.Changes([mFolder], mIndex, mFileSystem);
+    Assert.AreEqual('Fremd.pas+ Neu.pas+', ChangeList(mChanges), 'geänderter Ordner');
+    mStamps.Commit;
+    // Lesefehler: Stumm steht im Index, sein Stand ist nicht lesbar. Der Ordner bleibt offen.
+    TFile.WriteAllText(TPath.Combine(mFolder, 'Stumm.pas'), 'unit Stumm;');
+    mIndex.AddUnit(UnitAt('Stumm', TPath.Combine(mFolder, 'Stumm.pas'), True));
+    mChanges := mStamps.Changes([mFolder], mIndex, mFileSystem);
+    mStamps.Commit;
+    Assert.AreEqual('Fremd.pas+ Neu.pas+', ChangeList(mStamps.Changes([mFolder], mIndex, mFileSystem)),
+      'nach Lesefehler vergleicht der nächste Lauf wieder');
+    mFiles.Put(TPath.Combine(mFolder, 'Stumm.pas'), 'unit Stumm;', 0);
+    mChanges := mStamps.Changes([mFolder], mIndex, mFileSystem);
+    mStamps.Commit;
+    Assert.AreEqual('', ChangeList(mStamps.Changes([mFolder], mIndex, mFileSystem)), 'lesbar: Stand gilt');
+    // Erster Blick auf einen anderen Ordner: Nach Beginn der Beobachtung entstanden gilt als neu.
+    Sleep(60);
+    TFile.WriteAllText(TPath.Combine(mLater, 'Frisch.pas'), 'unit Frisch;');
+    Assert.AreEqual('Frisch.pas+', ChangeList(mStamps.Changes([mLater], mIndex, mFileSystem)), 'frisch am ersten Blick');
   finally
     mStamps.Free;
     TDirectory.Delete(mFolder, True);
+    TDirectory.Delete(mLater, True);
   end;
 end;
 

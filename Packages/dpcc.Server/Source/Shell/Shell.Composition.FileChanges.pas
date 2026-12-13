@@ -7,6 +7,10 @@
 // L2: Ordner außerhalb der beobachteten Wurzeln (Suchpfade anderer Repositories, Fremdquellen der Bibliothek,
 // Zusatzordner, $(BDS)) prüft der Server selbst: bei Ereignissen aus dem Editor höchstens alle 10 s, in einem
 // eigenen Thread (TShellFolderStamps). Was sich dort geändert hat, geht wie eine Meldung des Beobachters durch Handle.
+// Lebensdauer: Die Übernahme nach der Tipp-Pause meldet sich an jedem Arbeitsbereich als Nutzer an (HoldAll), ein
+// entfernter wird erst danach freigegeben. Stop beendet Tipp-Pause und Prüflauf, bevor Verbindung und Ordner
+// abgebaut werden; eingereihte Ergebnisse eines Prüflaufs tun danach nichts mehr. Beim Schließen einer Datei gilt
+// ihr Stand der Platte erst, wenn keine Übernahme ihres Editor-Stands mehr läuft (TLspIndexRefresh.Closed).
 
 interface
 
@@ -48,6 +52,13 @@ type
     Queue: TFunc<TProc, Boolean>;
   end;
 
+  /// <summary>Endezeichen, das Prüf-Thread und eingereihte Arbeit teilen; es überlebt TShellFileChanges.</summary>
+  IShellStopFlag = interface
+    ['{5B0E7C32-9A41-4E86-B7D3-1F6A28C4E950}']
+    function Stopped: Boolean;
+    procedure Stop;
+  end;
+
   /// <summary>Dateiänderungen von außen und aus dem Editor für Index, Ordner und Einstellungen.</summary>
   TShellFileChanges = class
   private
@@ -56,10 +67,13 @@ type
     FIndexRefresh: TLspIndexRefresh;
     FUsesChanges: TLspUsesChanges;
     /// <summary>L2: Stände der Ordner außerhalb der beobachteten Wurzeln, ihr Prüf-Thread und wann er wieder darf.
-    /// FStamps nutzt nur der Prüf-Thread; FScanThread und FNextScan nur die Nachrichtenschleife.</summary>
+    /// FStamps nutzt nur der Prüf-Thread; FScanThread und FNextScan stehen unter FScanLock (Stop kann aus einem
+    /// anderen Thread kommen als die Ereignisse des Editors).</summary>
     FStamps: TShellFolderStamps;
+    FScanLock: TObject;
     FScanThread: TThread;
     FNextScan: UInt64;
+    FStop: IShellStopFlag;
     /// <summary>Startet die Prüfung der Ordner, wenn sie fällig ist und keine läuft.</summary>
     procedure ScanLater;
     /// <summary>Rumpf des Prüf-Threads: Ordner aller Arbeitsbereiche gegen den Index.</summary>
@@ -72,12 +86,20 @@ type
     procedure RefreshFailed(E: Exception);
     /// <summary>Ordnet eine Änderung ein: Einstellungen, Projektdatei (AReload) oder Quelltext (ASources).
     /// </summary>
-    procedure Classify(const AChange: TFileChange; AReload: TList<TShellWorkspace>;
-      var ASources: TArray<TFileChange>);
+    procedure Classify(const AChange: TFileChange; AReload: TList<TShellWorkspace>; ASources: TList<TFileChange>);
     /// <summary>Lädt die Ordner mit geänderter Projektdatei neu.</summary>
     procedure ReloadWorkspaces(AReload: TList<TShellWorkspace>);
     /// <summary>Geänderte Quelltexte in den Index und in die Projektprüfung.</summary>
     procedure ApplySources(const ASources: TArray<TFileChange>);
+    /// <summary>Beendet die Tipp-Pause und wartet auf eine laufende Übernahme.</summary>
+    procedure StopRefresh;
+  protected
+    /// <summary>Ordner und Index für einen Prüflauf, unter der Sperre des Registers gelesen; False ohne beides.
+    /// Virtuell, damit Tests den Prüflauf an dieser Stelle anhalten können.</summary>
+    function ScanTargets(out AFolders: TArray<string>; out AIndex: ISymbolIndex): Boolean; virtual;
+    /// <summary>Ungespeicherten Text in einen Arbeitsbereich; läuft außerhalb der Sperre des Registers, der
+    /// Arbeitsbereich ist als Nutzer angemeldet. Virtuell für Tests.</summary>
+    function ApplyTextTo(AWorkspace: TShellWorkspace; const AFileName, AText: string): Boolean; virtual;
   public
     constructor Create(const AServices: TShellFileChangesServices);
     destructor Destroy; override;
@@ -85,9 +107,10 @@ type
     procedure Attach(ADispatcher: TJsonRpcDispatcher);
     /// <summary>Meldet die Beobachtung beim Client an, sofern er sie kann.</summary>
     procedure RegisterWatchers(const AInitializeParams: TJSONObject);
-    /// <summary>Beendet die Tipp-Pause; zuerst beim Beenden, weil eine laufende Übernahme die Ordner nutzt.
-    /// </summary>
-    procedure StopRefresh;
+    /// <summary>Beendet Tipp-Pause und Prüflauf und wartet auf beide; zuerst beim Beenden, vor Verbindung und
+    /// Ordnern, die beide nutzen. Danach startet kein Prüflauf mehr, und schon eingereihte Ergebnisse tun nichts.
+    /// Mehrfach aufrufbar; nicht unter der Sperre des Registers aufrufen (der Prüflauf nimmt sie).</summary>
+    procedure Stop;
     /// <summary>Dateiänderungen von außen: Projektdateien laden neu, Quelltexte aktualisieren den Index.</summary>
     procedure Handle(const AChanges: TArray<TFileChange>);
     /// <summary>Dokument im Editor geöffnet, geändert oder geschlossen: Tipp-Pause bzw. Stand der Platte (#492).
@@ -102,16 +125,38 @@ implementation
 
 uses
   System.StrUtils,
+  System.SyncObjs,
   dpcc.Common.Index.Adapters.DiskFileSystem,
   dpcc.Common.Index.Cache,
   dpcc.Common.Configuration.Contract,
   dpcc.Common.Pascal.TreeCache,
   dpcc.Text.LogMarks;
 
+type
+  TShellStopFlag = class(TInterfacedObject, IShellStopFlag)
+  private
+    FStopped: Integer;
+  public
+    function Stopped: Boolean;
+    procedure Stop;
+  end;
+
+function TShellStopFlag.Stopped: Boolean;
+begin
+  Result := TInterlocked.CompareExchange(FStopped, 0, 0) <> 0;
+end;
+
+procedure TShellStopFlag.Stop;
+begin
+  TInterlocked.Exchange(FStopped, 1);
+end;
+
 constructor TShellFileChanges.Create(const AServices: TShellFileChangesServices);
 begin
   inherited Create;
   FServices := AServices;
+  FScanLock := TObject.Create;
+  FStop := TShellStopFlag.Create;
   FWatchedFiles := TLspWatchedFiles.Create(FServices.Transport);
   FWatchedFiles.OnChanged := Handle;
   FUsesChanges := TLspUsesChanges.Create;
@@ -122,78 +167,142 @@ end;
 
 destructor TShellFileChanges.Destroy;
 begin
-  StopRefresh;
-  // Ein laufender Prüflauf endet vor dem Abbau (er nutzt die Arbeitsbereiche und FStamps).
-  if FScanThread <> nil then
-  begin
-    FScanThread.WaitFor;
-    FreeAndNil(FScanThread);
-  end;
+  // Derselbe Weg wie beim Beenden: Übernahme und Prüflauf enden, bevor ihre Teile freigegeben werden.
+  Stop;
   FreeAndNil(FStamps);
   FreeAndNil(FWatchedFiles);
+  FreeAndNil(FScanLock);
   inherited Destroy;
+end;
+
+procedure TShellFileChanges.Stop;
+var
+  mThread: TThread;
+begin
+  // Zuerst das Zeichen: Kein neuer Prüflauf, der laufende endet am nächsten Ordner, Eingereihtes tut nichts.
+  if FStop <> nil then
+  begin
+    FStop.Stop;
+  end;
+  StopRefresh;
+  if FScanLock = nil then
+  begin
+    Exit;
+  end;
+  System.TMonitor.Enter(FScanLock);
+  try
+    mThread := FScanThread;
+    FScanThread := nil;
+  finally
+    System.TMonitor.Exit(FScanLock);
+  end;
+  // Außerhalb aller Sperren warten: Der Prüflauf nimmt die Sperre des Registers.
+  if mThread <> nil then
+  begin
+    mThread.WaitFor;
+    mThread.Free;
+  end;
 end;
 
 procedure TShellFileChanges.ScanLater;
 begin
-  if not Assigned(FServices.Queue) or (TThread.GetTickCount64 < FNextScan) then
+  if not Assigned(FServices.Queue) then
   begin
     Exit;
   end;
-  if FScanThread <> nil then
-  begin
-    if not FScanThread.Finished then
+  System.TMonitor.Enter(FScanLock);
+  try
+    if FStop.Stopped or (TThread.GetTickCount64 < FNextScan) then
     begin
       Exit;
     end;
-    FreeAndNil(FScanThread);
+    if FScanThread <> nil then
+    begin
+      if not FScanThread.Finished then
+      begin
+        Exit;
+      end;
+      FreeAndNil(FScanThread);
+    end;
+    FNextScan := TThread.GetTickCount64 + cScanIntervalMs;
+    FScanThread := TThread.CreateAnonymousThread(ScanFolders);
+    FScanThread.FreeOnTerminate := False;
+    FScanThread.Start;
+  finally
+    System.TMonitor.Exit(FScanLock);
   end;
-  FNextScan := TThread.GetTickCount64 + cScanIntervalMs;
-  FScanThread := TThread.CreateAnonymousThread(ScanFolders);
-  FScanThread.FreeOnTerminate := False;
-  FScanThread.Start;
+end;
+
+function TShellFileChanges.ScanTargets(out AFolders: TArray<string>; out AIndex: ISymbolIndex): Boolean;
+var
+  mWorkspace: TShellWorkspace;
+begin
+  AFolders := nil;
+  AIndex := nil;
+  System.TMonitor.Enter(FServices.Workspaces.Lock);
+  try
+    // Nach FreeWorkspaces (Beenden) gibt es nichts mehr zu prüfen.
+    if FServices.Workspaces.Items <> nil then
+    begin
+      for mWorkspace in FServices.Workspaces.Items do
+      begin
+        AFolders := AFolders + mWorkspace.ScanFolders;
+        if AIndex = nil then
+        begin
+          AIndex := mWorkspace.IndexStatusIndex;
+        end;
+      end;
+    end;
+  finally
+    System.TMonitor.Exit(FServices.Workspaces.Lock);
+  end;
+  Result := (AIndex <> nil) and (Length(AFolders) > 0);
 end;
 
 procedure TShellFileChanges.ScanFolders;
 var
-  mWorkspace: TShellWorkspace;
   mFolders: TArray<string>;
   mIndex: ISymbolIndex;
   mChanges: TArray<TFileChange>;
+  mStop: IShellStopFlag;
 begin
+  // Das Zeichen selbst halten: Die eingereihte Arbeit prüft es, auch wenn dieses Objekt schon abgebaut wäre.
+  mStop := FStop;
   try
-    mFolders := nil;
-    mIndex := nil;
-    System.TMonitor.Enter(FServices.Workspaces.Lock);
-    try
-      for mWorkspace in FServices.Workspaces.Items do
-      begin
-        mFolders := mFolders + mWorkspace.ScanFolders;
-        if mIndex = nil then
-        begin
-          mIndex := mWorkspace.IndexStatusIndex;
-        end;
-      end;
-    finally
-      System.TMonitor.Exit(FServices.Workspaces.Lock);
-    end;
-    if (mIndex = nil) or (Length(mFolders) = 0) then
+    if mStop.Stopped or not ScanTargets(mFolders, mIndex) or mStop.Stopped then
     begin
       Exit;
     end;
-    mChanges := FStamps.Changes(mFolders, mIndex, TDiskIndexFileSystem.Shared);
+    mChanges := FStamps.Changes(mFolders, mIndex, TDiskIndexFileSystem.Shared,
+      function: Boolean
+      begin
+        Result := mStop.Stopped;
+      end);
+    if mStop.Stopped then
+    begin
+      Exit;
+    end;
     if Length(mChanges) = 0 then
     begin
+      FStamps.Commit;
       Exit;
     end;
-    // Übernehmen wie eine Meldung des Beobachters, in der Nachrichtenschleife.
-    FServices.Queue(
+    // Übernehmen wie eine Meldung des Beobachters, in der Nachrichtenschleife. Die Stände gelten erst, wenn die
+    // Arbeit eingereiht ist; ohne Verbindung meldet der nächste Lauf dieselben Änderungen noch einmal.
+    if FServices.Queue(
       procedure
       begin
+        if mStop.Stopped then
+        begin
+          Exit;
+        end;
         FServices.Logger.Info(Format('%d Dateiänderungen in Ordnern außerhalb der beobachteten Wurzeln',
           [Length(mChanges)]));
         Handle(mChanges);
-      end);
+      end) then
+    begin
+      FStamps.Commit;
+    end;
   except
     // Ein Prüflauf darf den Server nicht beenden; der nächste versucht es wieder.
     on E: Exception do
@@ -224,18 +333,19 @@ var
   mUpdated: Boolean;
 begin
   mUpdated := False;
-  System.TMonitor.Enter(FServices.Workspaces.Lock);
+  // Läuft im Thread der Tipp-Pause, während die Nachrichtenschleife Ordner entfernen kann: Jeder Arbeitsbereich ist
+  // bis Release als Nutzer angemeldet, FreeWhenUnused wartet so lange. Das Einlesen läuft außerhalb der Sperre.
+  mTargets := FServices.Workspaces.HoldAll;
   try
-    mTargets := FServices.Workspaces.Items.ToArray;
-  finally
-    System.TMonitor.Exit(FServices.Workspaces.Lock);
-  end;
-  for mWorkspace in mTargets do
-  begin
-    if mWorkspace.ApplyText(AFileName, AText) then
+    for mWorkspace in mTargets do
     begin
-      mUpdated := True;
+      if ApplyTextTo(mWorkspace, AFileName, AText) then
+      begin
+        mUpdated := True;
+      end;
     end;
+  finally
+    FServices.Workspaces.Release(mTargets);
   end;
   if mUpdated then
   begin
@@ -248,6 +358,11 @@ begin
   begin
     FServices.RefreshLater();
   end;
+end;
+
+function TShellFileChanges.ApplyTextTo(AWorkspace: TShellWorkspace; const AFileName, AText: string): Boolean;
+begin
+  Result := AWorkspace.ApplyText(AFileName, AText);
 end;
 
 function TShellFileChanges.DiffersFromIndex(const AFileName, AText: string): Boolean;
@@ -299,6 +414,11 @@ begin
       if DiffersFromIndex(AFileName, AText) then
       begin
         FIndexRefresh.Changed(AFileName, AText);
+      end
+      else
+      begin
+        // Neu geöffnet mit dem Stand des Index: Eine ältere Übernahme derselben Datei gilt nicht mehr.
+        FIndexRefresh.Invalidate(AFileName);
       end;
     TDocumentEventKind.Changed:
       begin
@@ -308,9 +428,14 @@ begin
     TDocumentEventKind.Closed:
       if TLspIndexRefresh.Applies(AFileName) then
       begin
-        FIndexRefresh.Closed(AFileName);
-        FUsesChanges.Forget(AFileName);
-        Handle(TArray<TFileChange>.Create(TFileChange.Create(AFileName, TFileChangeKind.Changed)));
+        // Erst die Übernahmen der Datei entwerten, dann – sobald keine mehr läuft – den Stand der Platte: Eine
+        // schon laufende schriebe ihren Editor-Stand sonst danach über ihn, und ihre uses kämen nach Forget zurück.
+        FIndexRefresh.Closed(AFileName,
+          procedure
+          begin
+            FUsesChanges.Forget(AFileName);
+            Handle(TArray<TFileChange>.Create(TFileChange.Create(AFileName, TFileChangeKind.Changed)));
+          end);
       end;
   else
     // Übrige Werte bewusst ohne Wirkung.
@@ -321,17 +446,22 @@ procedure TShellFileChanges.Handle(const AChanges: TArray<TFileChange>);
 var
   mChange: TFileChange;
   mSources: TArray<TFileChange>;
+  mCollected: TList<TFileChange>;
   mReload: TList<TShellWorkspace>;
 begin
-  mSources := nil;
   mReload := TList<TShellWorkspace>.Create;
+  // Liste statt Anhängen an ein Array: Ein Prüflauf oder ein Branch-Wechsel meldet Tausende Dateien auf einmal.
+  mCollected := TList<TFileChange>.Create;
   try
+    mCollected.Capacity := Length(AChanges);
     for mChange in AChanges do
     begin
-      Classify(mChange, mReload, mSources);
+      Classify(mChange, mReload, mCollected);
     end;
+    mSources := mCollected.ToArray;
     ReloadWorkspaces(mReload);
   finally
+    mCollected.Free;
     mReload.Free;
   end;
   if Length(mSources) > 0 then
@@ -341,7 +471,7 @@ begin
 end;
 
 procedure TShellFileChanges.Classify(const AChange: TFileChange; AReload: TList<TShellWorkspace>;
-  var ASources: TArray<TFileChange>);
+  ASources: TList<TFileChange>);
 var
   mWorkspace: TShellWorkspace;
 begin
@@ -370,7 +500,7 @@ begin
   // .inc (#264): der Index liest die einbindenden Units neu ein.
   else if MatchText(ExtractFileExt(AChange.FileName), ['.pas', '.dpr', '.inc']) then
   begin
-    ASources := ASources + [AChange];
+    ASources.Add(AChange);
     // Editor-Bäume mit $I neu lesen (#860): Die Symbole der .inc wählen ihre Zweige.
     if SameText(ExtractFileExt(AChange.FileName), '.inc') then
     begin
@@ -396,8 +526,7 @@ end;
 procedure TShellFileChanges.ApplySources(const ASources: TArray<TFileChange>);
 var
   mWorkspace: TShellWorkspace;
-  mChange: TFileChange;
-  mUpdated: Integer;
+  mUpdated, mIndex: Integer;
   mNames: TArray<string>;
 begin
   // Jeder Ordner aktualisiert die Units, die sein Aufbau kennt.
@@ -408,10 +537,10 @@ begin
   end;
   FServices.Logger.Debug(Format('%d Dateiänderungen von außen, %d Units im Index aktualisiert',
     [Length(ASources), mUpdated]));
-  mNames := nil;
-  for mChange in ASources do
+  SetLength(mNames, Length(ASources));
+  for mIndex := 0 to High(ASources) do
   begin
-    mNames := mNames + [mChange.FileName];
+    mNames[mIndex] := ASources[mIndex].FileName;
   end;
   FServices.Affected(mNames);
 end;

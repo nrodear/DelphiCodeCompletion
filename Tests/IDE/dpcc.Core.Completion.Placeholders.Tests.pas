@@ -37,6 +37,10 @@ type
     procedure TypingAfterPlaceholderMovesFollowingOnes;
     [Test]
     procedure EditOutsideEndsSession;
+    /// <summary>ReplacedBefore: Eine eigene Änderung vor allen Platzhaltern (Deklaration einer lokalen Variable)
+    /// verschiebt sie und lässt die Sitzung leben; eine dahinter oder dazwischen nicht.</summary>
+    [Test]
+    procedure OwnEditBeforeShiftsPlaceholders;
     [Test]
     procedure WithoutEndMarkerEndsBehindText;
     [Test]
@@ -296,6 +300,39 @@ begin
   Session := Start('', TryFinally, '', Document);
   try
     Assert.IsFalse(Session.Update(Replace(Document, 9, 9, 'X')));
+  finally
+    Session.Free;
+  end;
+end;
+
+procedure TDpccPlaceholderSessionTests.OwnEditBeforeShiftsPlaceholders;
+var
+  Session: TDpccPlaceholderSession;
+  Document, Before: string;
+  Edit: TDpccPlaceholderEdit;
+  Start1, Final: Integer;
+begin
+  Session := Start('begin'#10, TryFinally, '', Document);
+  try
+    Start1 := Session.Current.Start;
+    Final := Session.FinalOffset;
+    Before := Session.FieldText(Session.Current);
+    Edit.Start := 0;
+    Edit.Stop := 0;
+    Edit.Text := 'var'#10'  X: Word;'#10;
+    Assert.IsTrue(Session.ReplacedBefore(Edit), 'davor');
+    Assert.AreEqual(Start1 + Length(Edit.Text), Session.Current.Start);
+    Assert.AreEqual(Final + Length(Edit.Text), Session.FinalOffset);
+    Assert.AreEqual(Before, Session.FieldText(Session.Current));
+    Assert.AreEqual(Edit.Text + Document, Session.Text);
+    // Der Puffer sieht jetzt genauso aus: kein Ende.
+    Assert.IsTrue(Session.Update(Edit.Text + Document));
+    // Hinter dem ersten Platzhalter: abgelehnt, nichts geändert.
+    Edit.Start := Session.Current.Stop;
+    Edit.Stop := Edit.Start;
+    Edit.Text := 'X';
+    Assert.IsFalse(Session.ReplacedBefore(Edit), 'dahinter');
+    Assert.AreEqual(Start1 + Length('var'#10'  X: Word;'#10), Session.Current.Start);
   finally
     Session.Free;
   end;

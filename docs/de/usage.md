@@ -758,6 +758,19 @@ Platzhalter, etwa `Speichern(Kunde, Index)`:
 
 - Vorbelegt ist eine passende lokale Variable, sonst der Name des Parameters. Für `var`- und `out`-Parameter nimmt
   dpcc nur eine Variable desselben Typs.
+- Steht der Name des Parameters im Platzhalter und bezeichnet er an der Stelle noch nichts, öffnet dpcc am markierten
+  Platzhalter die Liste; ganz oben steht „var Year: Word anlegen“. Erst das Übernehmen legt die Variable im
+  var-Abschnitt der Routine an, der Platzhalter-Modus bleibt, Tab springt weiter. Der nächste Name gleichen Typs
+  kommt in dieselbe Zeile: Aus `Year: Word;` wird `Year, Month: Word;`. Esc schließt die Liste ohne Deklaration.
+  Einfügestelle und Grenzen wie bei
+  [Lokale Variable aus Zuweisung deklarieren](#lokale-variable-aus-zuweisung-deklarieren); nicht bei offenen Arrays,
+  untypisierten Parametern und Überladungen und nicht, wenn der Typ an der Stelle erst einen uses-Eintrag bräuchte.
+  Den Eintrag zeigt auch Strg+Leertaste an einem Argument, das genau so heißt wie der Parameter. Abschaltbar mit dem
+  Registry-Wert `DeclareLocal`.
+- Direkt darunter steht „const Year = 0 anlegen“: Der Eintrag legt den Namen als Konstante im const-Abschnitt der
+  Routine an, jede weitere in einer eigenen Zeile. Der Wert ist ein neutraler Anfangswert, den du danach einträgst:
+  `0` für Ganzzahlen, `0.0` für Gleitkomma- und Datumstypen, `''` für Zeichenketten, `#0` für Zeichen, `False` für
+  Boolean. Bei anderen Typen und bei `var`- und `out`-Parametern gibt es nur den var-Eintrag.
 - Parameter mit Vorgabewert bleiben weg.
 - Nur bei Routinen ohne Überladungen; sonst bleibt es bei `Name()` mit dem Cursor in der Klammer. Ebenso, wenn man
   schon weitergetippt hat, bevor die Platzhalter da sind.

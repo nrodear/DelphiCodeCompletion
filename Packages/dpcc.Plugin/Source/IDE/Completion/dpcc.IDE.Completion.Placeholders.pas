@@ -29,6 +29,10 @@
 //     Argumente sind. Nur dann öffnet Tippen im Platzhalter die Liste (ListOnTyping) und EndArguments beendet die
 //     Sitzung regulär, wenn ein Esc den Parameter-Hint schließt. Vorlagen und alle übrigen Sitzungen bleiben, wie
 //     sie waren.
+//   - Eigene Änderung davor (BeginOwnEdit/EndOwnEdit): Übernimmt der Nutzer im Platzhalter einen Listeneintrag mit
+//     Zusatzänderungen vor den Platzhaltern (Deklaration einer lokalen Variable, uses), bleibt der Modus; die
+//     Platzhalter rücken mit. OnSelected meldet bei vorbelegten Argumenten jeden markierten Platzhalter (die
+//     Vervollständigung öffnet dort bei Bedarf die Liste).
 
 interface
 
@@ -73,6 +77,7 @@ type
     FMirrorQueued: Boolean;
     // Art der laufenden Sitzung (K2); ohne Sitzung Template.
     FKind: TDpccPlaceholderKind;
+    FOnSelected: TProc<Integer>;
     procedure SelectCurrent;
     /// <summary>Rahmen und Fußzeile neu zeichnen lassen.</summary>
     procedure Invalidate;
@@ -111,6 +116,16 @@ type
     function EndArguments: Boolean;
     /// <summary>Aus EditorViewModified.</summary>
     procedure EditorModified(const AView: IOTAEditView);
+    /// <summary>dpcc schreibt gleich selbst in den Puffer (Listeneintrag im Platzhalter): Benachrichtigungen bis
+    /// EndOwnEdit übergehen. Ohne Sitzung ohne Wirkung.</summary>
+    procedure BeginOwnEdit;
+    /// <summary>Das Schreiben ist vorbei. ABefore: geschriebene Zusatzänderungen außerhalb der Platzhalter mit
+    /// Zeichen-Offsets im Text vor dem Schreiben, aufsteigend. Liegen sie vor allen Platzhaltern, rücken diese mit,
+    /// und die Sitzung gleicht sich mit dem Puffer von AView ab; sonst endet sie.</summary>
+    procedure EndOwnEdit(const AView: IOTAEditView; const ABefore: TDpccPlaceholderEdits);
+    /// <summary>Nur bei vorbelegten Argumenten: Ein Platzhalter wurde markiert (Start, Tab, Umschalt+Tab); Nummer des
+    /// Platzhalters. Im Hauptthread, gleich nach dem Markieren.</summary>
+    property OnSelected: TProc<Integer> read FOnSelected write FOnSelected;
   end;
 
 implementation
@@ -380,6 +395,10 @@ begin
     FView.MoveViewToCursor;
     FView.Paint;
   end;
+  if (FKind = TDpccPlaceholderKind.Arguments) and Assigned(FOnSelected) and (FSession.CurrentNumber > 0) then
+  begin
+    FOnSelected(FSession.CurrentNumber);
+  end;
 end;
 
 procedure TDpccEditorPlaceholders.Finish(AToEnd: Boolean; const AReason: string);
@@ -483,6 +502,40 @@ begin
           end;
         end;
       end);
+  end;
+end;
+
+procedure TDpccEditorPlaceholders.BeginOwnEdit;
+begin
+  if Active then
+  begin
+    FApplying := True;
+  end;
+end;
+
+procedure TDpccEditorPlaceholders.EndOwnEdit(const AView: IOTAEditView; const ABefore: TDpccPlaceholderEdits);
+var
+  mIndex: Integer;
+begin
+  FApplying := False;
+  if not Active then
+  begin
+    Exit;
+  end;
+  // Rückwärts, damit die Offsets der früheren Änderungen gelten.
+  for mIndex := High(ABefore) downto 0 do
+  begin
+    if not FSession.ReplacedBefore(ABefore[mIndex]) then
+    begin
+      Stop;
+      Exit;
+    end;
+  end;
+  // Der Rest der Änderung liegt im aktuellen Platzhalter, sonst endet der Modus wie bisher.
+  EditorModified(AView);
+  if Active then
+  begin
+    Invalidate;
   end;
 end;
 

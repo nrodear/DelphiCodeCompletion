@@ -33,6 +33,9 @@ type
     procedure RejectsUnreadableJson;
     [Test]
     procedure CountsLineShift;
+    /// <summary>OrderedBefore: aufsteigend, ohne Überschneidung, alles vor der Zeile.</summary>
+    [Test]
+    procedure ChecksOrderBeforeLine;
     /// <summary>DeclareLocal ist nur ein Registry-Wert: weder gespeichert (OK) noch nur gelesen (Load).</summary>
     [Test]
     procedure SwitchIsNotStoredByOptionsPage;
@@ -174,6 +177,15 @@ begin
   Assert.AreEqual(1, TDpccDeclareLocal.LineShift([Edit(2, 9, 2, 9, #10'  W: T;')]), 'LF');
   Assert.AreEqual(0, TDpccDeclareLocal.LineShift([Edit(1, 4, 1, 4, ', Basis')]), 'in der Zeile');
   Assert.AreEqual(-2, TDpccDeclareLocal.LineShift([Edit(1, 0, 3, 0, '')]), 'entfernt');
+end;
+
+procedure TDpccDeclareLocalTests.ChecksOrderBeforeLine;
+begin
+  Assert.IsTrue(TDpccDeclareLocal.OrderedBefore([VarBefore(4)], 5), 'davor');
+  Assert.IsTrue(TDpccDeclareLocal.OrderedBefore([Edit(1, 4, 1, 4, ', Basis'), VarBefore(4)], 5), 'zwei aufsteigend');
+  Assert.IsFalse(TDpccDeclareLocal.OrderedBefore([VarBefore(5)], 5), 'in der Zeile');
+  Assert.IsFalse(TDpccDeclareLocal.OrderedBefore([VarBefore(4), Edit(1, 4, 1, 4, ', Basis')], 5), 'absteigend');
+  Assert.IsFalse(TDpccDeclareLocal.OrderedBefore([Edit(3, 2, 2, 0, '')], 5), 'Ende vor Anfang');
 end;
 
 procedure TDpccDeclareLocalTests.SwitchIsNotStoredByOptionsPage;

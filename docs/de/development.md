@@ -34,7 +34,7 @@ die Reihenfolge fest.
 | `dpcc.LspServer.exe` (64 Bit, eigener Schritt, siehe unten) | `Output\Win64\Debug\Bin` |
 
 `dpcc.LspServer.exe` und die vier BPLs tragen unter Win32 und Win64 Versionsangaben (Eigenschaften › Details):
-Dateiversion und Produktversion 0.1.0.0, Produktname „dpcc - Delphi Pascal Code Completion“. Die Nummer steht in den
+Dateiversion und Produktversion 0.2.0.0, Produktname „dpcc - Delphi Pascal Code Completion“. Die Nummer steht in den
 `.dproj` (VerInfo) und muss zu `cVersion` in `dpcc.Text.Product.Version.pas` passen.
 
 **LSP-Server für 64 Bit:** Die Win64-EXE entsteht nicht im Gruppenbau. Eigener Schritt in Delphi 13:
@@ -84,7 +84,7 @@ Build-Ausgaben gehören nicht ins Repository (`.gitignore`: `Output/`, `*.dcu`, 
 
 ### ZIP mit dem LSP-Server
 
-`Tools\Build-Setup.ps1` baut aus den fertigen Dateien das ZIP für das GitHub-Release,
+`Tools\Build-Setup.ps1` baut aus den fertigen Dateien ein ZIP zum Weitergeben (im GitHub-Release liegt es nicht),
 `installer\Output\dpcc.LspServer-<x.y.z>.zip` mit `win32\dpcc.LspServer.exe`, `win64\dpcc.LspServer.exe` und
 `LIESMICH.txt` (Quelle `installer\LspServer-LIESMICH.txt`). Es prüft vorher die BPLs beider Versionen und beide EXEs:
 `Output\Win32\Debug\Bin` mit PE-Machine `014C`, `Output\Win64\Debug\Bin` mit `8664`, jede nicht älter als ihre

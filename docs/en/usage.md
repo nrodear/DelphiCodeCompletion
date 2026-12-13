@@ -752,6 +752,19 @@ with parameters puts a placeholder for each parameter between the added parenthe
 
 - The prefill is a matching local variable, otherwise the name of the parameter. For `var` and `out` parameters dpcc
   only takes a variable of the same type.
+- If the placeholder holds the name of the parameter and that name does not denote anything at that place yet, dpcc
+  opens the list at the selected placeholder; the top entry is “Create var Year: Word”. Only accepting it creates the
+  variable in the var section of the routine; the placeholder mode stays, Tab moves on. The next name of the same
+  type goes into the same line: `Year: Word;` becomes `Year, Month: Word;`. Esc closes the list without a
+  declaration. Insertion point and limits as in
+  [Declare a local variable from an assignment](#declare-a-local-variable-from-an-assignment); not for open arrays,
+  untyped parameters and overloads, and not if the type would first need a uses entry at that place. Ctrl+Space also
+  shows the entry at an argument that is named exactly like the parameter. Can be switched off with the registry
+  value `DeclareLocal`.
+- Directly below it comes “Create const Year = 0”: this entry creates the name as a constant in the const section of
+  the routine, each further one on its own line. The value is a neutral starting value that you fill in afterwards:
+  `0` for integers, `0.0` for floating-point and date types, `''` for strings, `#0` for characters, `False` for
+  Boolean. For other types and for `var` and `out` parameters there is only the var entry.
 - Parameters with a default value are left out.
 - Only for routines without overloads; otherwise it stays at `Name()` with the cursor between the parentheses. The
   same applies if you have typed on before the placeholders arrive.

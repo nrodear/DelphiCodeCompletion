@@ -125,7 +125,8 @@ type
     /// <summary>Wie oben, gestaffelt (#616): AOnPartial bekommt Teilergebnisse (CompletionItem[]) im
     /// Lese-Thread, bevor die Antwort den Rest bringt. ATrigger: Zeichen, nach dem automatisch geöffnet wurde
     /// (context.triggerCharacter, #448); '' bei Strg+Leer. AMore: zweite Stufe der Liste (K5), schickt
-    /// "dpccLevel": 2 mit; False fragt wie bisher ohne das Feld.</summary>
+    /// "dpccLevel": 2 mit; False fragt wie bisher ohne das Feld. Schickt immer "dpccDeclareArguments": true.
+    /// </summary>
     function Completion(const AFileName: string; ALine, ACharacter: Integer; ATimeoutMs: Cardinal;
       const ATrigger: string; AMore: Boolean; const AOnPartial: TLspPartialProc): TJSONValue; overload;
     /// <summary>textDocument/signatureHelp ohne Abgleich, wie Completion.</summary>
@@ -820,6 +821,9 @@ begin
   begin
     mParams.AddPair('dpccLevel', TJSONNumber.Create(2));
   end;
+  // Eintrag „var Name: Typ anlegen“ am Argument eines Aufrufs (noch nicht bekannter Parametername); fremde Server
+  // übergehen das Feld.
+  mParams.AddPair('dpccDeclareArguments', TJSONBool.Create(True));
   Result := FClient.Request('textDocument/completion', mParams, ATimeoutMs, AOnPartial);
 end;
 

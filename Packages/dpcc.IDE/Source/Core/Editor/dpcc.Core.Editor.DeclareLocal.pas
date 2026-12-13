@@ -35,6 +35,9 @@ type
       ALine, ACharacter: Integer): TDpccStatementCompletion; static;
     /// <summary>Zeilen, um die AEdits den Text danach verschieben (Umbrüche im neuen Text minus ersetzte).</summary>
     class function LineShift(const AEdits: TArray<TDpccTextEdit>): Integer; static;
+    /// <summary>Sind AEdits aufsteigend, ohne Überschneidung und enden alle vor Zeile ALine (0-basiert)? Auch für
+    /// die Deklarationen aus dpcc/callArguments (nicht bekannte Parameternamen als lokale Variablen).</summary>
+    class function OrderedBefore(const AEdits: TArray<TDpccTextEdit>; ALine: Integer): Boolean; static;
   end;
 
 implementation
@@ -113,17 +116,11 @@ begin
   end;
 end;
 
-class function TDpccDeclareLocal.Merge(const ACompletion: TDpccStatementCompletion;
-  const AEdits: TArray<TDpccTextEdit>; ALine, ACharacter: Integer): TDpccStatementCompletion;
+class function TDpccDeclareLocal.OrderedBefore(const AEdits: TArray<TDpccTextEdit>; ALine: Integer): Boolean;
 var
-  mIndex, mShift: Integer;
+  mIndex: Integer;
 begin
-  Result := ACompletion;
-  if Length(AEdits) = 0 then
-  begin
-    Exit;
-  end;
-  // Aufsteigend, ohne Überschneidung, alle vor der Zeile der Schreibmarke.
+  Result := False;
   for mIndex := 0 to High(AEdits) do
   begin
     if not Before(AEdits[mIndex].StartLine, AEdits[mIndex].StartCharacter, AEdits[mIndex].EndLine,
@@ -133,6 +130,20 @@ begin
     begin
       Exit;
     end;
+  end;
+  Result := True;
+end;
+
+class function TDpccDeclareLocal.Merge(const ACompletion: TDpccStatementCompletion;
+  const AEdits: TArray<TDpccTextEdit>; ALine, ACharacter: Integer): TDpccStatementCompletion;
+var
+  mShift: Integer;
+begin
+  Result := ACompletion;
+  // Aufsteigend, ohne Überschneidung, alle vor der Zeile der Schreibmarke.
+  if (Length(AEdits) = 0) or not OrderedBefore(AEdits, ALine) then
+  begin
+    Exit;
   end;
   // Die Änderungen von „Anweisung vervollständigen“ beginnen hinter der Deklaration.
   if (Length(ACompletion.Edits) > 0) and not (ACompletion.Edits[0].StartLine > AEdits[High(AEdits)].EndLine) then

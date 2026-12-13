@@ -2,7 +2,7 @@ Deutsch | [English](README.en.md) | [Français](README.fr.md)
 
 # dpcc – Delphi Pascal Code Completion
 
-Version 0.1.0 · [Versionshinweise](docs/releases/v0.1.0_de.md) · [Release auf GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
+Version 0.2.0 · [Versionshinweise](docs/releases/v0.2.0_de.md) · [Release auf GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
 
 dpcc ist ein Plugin (Design-Time-Package) für die Delphi-IDE. Es bringt eine eigene Code-Vervollständigung
 mit, die einen eigenen Index über Projekt, Suchpfade und Bibliothek aufbaut: im IDE-Prozess oder, in der Betriebsart
@@ -34,7 +34,8 @@ Ausführliche Dokumentation: [docs/de/index.md](docs/de/index.md).
   Hilfsroutinen, mit SQL aus dem Quelltext, Spalten aus Schema-Dateien bei `select *` und vorgewählter
   `As…`-Eigenschaft zur Feldart; ohne Datenbankverbindung.
 
-Alles im Einzelnen: [Bedienung](docs/de/usage.md). Was das erste Release enthält und wo seine Grenzen liegen:
+Alles im Einzelnen: [Bedienung](docs/de/usage.md). Was in 0.2.0 neu ist:
+[Versionshinweise 0.2.0](docs/releases/v0.2.0_de.md). Was dpcc insgesamt enthält und wo seine Grenzen liegen:
 [Versionshinweise 0.1.0](docs/releases/v0.1.0_de.md).
 
 dpcc läuft je Delphi-Version in einer von drei Betriebsarten (**Tools › Optionen › Drittanbieter › Code Completion - dpcc**). In der
@@ -58,10 +59,10 @@ Wechsel der Betriebsart gilt erst nach dem Neustart von Delphi 12. Details:
 
 ## Installieren
 
-dpcc wird selbst gebaut und von Hand in der IDE eingetragen. Im
-[GitHub-Release v0.1.0](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) liegt
-`dpcc.LspServer-0.1.0.zip` mit `dpcc.LspServer.exe` in 32 und 64 Bit (für die Betriebsart Server, auch als
-eigenständiger LSP-Server für andere Editoren). Siehe [LSP-Server](docs/de/installation.md#lsp-server).
+dpcc wird selbst gebaut und von Hand in der IDE eingetragen. Das
+[GitHub-Release](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) enthält nur den Quelltext, keine
+Programmdateien. Auch `dpcc.LspServer.exe` (für die Betriebsart Server, auch als eigenständiger LSP-Server für
+andere Editoren) entsteht im eigenen Bau. Siehe [LSP-Server](docs/de/installation.md#lsp-server).
 
 ### Bauen und eintragen
 

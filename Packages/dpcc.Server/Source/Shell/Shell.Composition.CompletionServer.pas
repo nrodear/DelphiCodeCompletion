@@ -203,10 +203,11 @@ begin
   begin
     IndexArea.ReleaseDeclaredProvider;
   end;
-  // Zuerst: Eine laufende Übernahme greift auf die Ordner zu.
+  // Zuerst: Eine laufende Übernahme und der Prüflauf der Ordner greifen auf Ordner und Verbindung zu. Stop wartet
+  // auf beide, auch wenn die Objekte erst später freigegeben werden (ReleaseLater).
   if FileChanges <> nil then
   begin
-    FileChanges.StopRefresh;
+    FileChanges.Stop;
   end;
   // Ebenso früh: Das Vorladen nutzt Ordner, Index und Diagnoselog; Stop bricht ab und wartet auf seinen Thread.
   if Prewarm <> nil then

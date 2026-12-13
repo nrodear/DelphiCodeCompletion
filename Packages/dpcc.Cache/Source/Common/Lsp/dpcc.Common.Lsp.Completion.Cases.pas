@@ -491,7 +491,9 @@ begin
 end;
 
 /// <summary>Lokale Variable aus Zuweisung deklarieren: Mit Strg+Leer am Ende von "Name := Ausdruck;" oder direkt
-/// hinter dem unbekannten Namen ganz oben „var Name: Typ anlegen“ (TCompletionDeclareLocal).</summary>
+/// hinter dem unbekannten Namen ganz oben „var Name: Typ anlegen“ (TCompletionDeclareLocal). Für das Plugin
+/// (TCompletionRequest.DeclareArguments) ebenso am Argument eines Aufrufs, das genau der noch nicht bekannte Name des
+/// Parameters ist, dort auch „const Name = Wert anlegen“ (ArgumentItems).</summary>
 function DeclareLocalCase(ARequest: TCompletionRequest; AAnswer: TCompletionAnswer): TCompletionOutcome;
 var
   mItem: TCompletionItem;
@@ -500,6 +502,10 @@ begin
   if TCompletionDeclareLocal.Item(ARequest, mItem) then
   begin
     AAnswer.Hints := AAnswer.Hints + [mItem];
+  end
+  else
+  begin
+    AAnswer.Hints := AAnswer.Hints + TCompletionDeclareLocal.ArgumentItems(ARequest);
   end;
 end;
 

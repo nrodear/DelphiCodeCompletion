@@ -7,10 +7,10 @@ aide aux paramètres et une infobulle sur les identificateurs. Pour cela, il con
 chemins de recherche et de la bibliothèque : dans le processus de l'IDE ou, dans le mode Server, dans un processus
 séparé (`dpcc.LspServer.exe`).
 
-Version 0.1.0, pour Delphi 13 (RAD Studio 37.0) et Delphi 12 (RAD Studio 23.0), chaque fois l'IDE 32 bits. On
+Version 0.2.0, pour Delphi 13 (RAD Studio 37.0) et Delphi 12 (RAD Studio 23.0), chaque fois l'IDE 32 bits. On
 compile dpcc soi-même et on l'inscrit à la main, voir [Installation](installation.md). La
-[release GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) contient le serveur LSP sous forme
-de ZIP. Pour une compilation personnelle sous Delphi 12, il existe un groupe de projets distinct sans tests, voir
+[release GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) ne contient que le code source.
+Pour une compilation personnelle sous Delphi 12, il existe un groupe de projets distinct sans tests, voir
 [Compiler pour Delphi 12](installation.md#compiler-pour-delphi-12).
 
 L'interface de dpcc n'existe qu'en allemand et en anglais : dpcc affiche ses textes en allemand dans une IDE
@@ -22,6 +22,7 @@ parenthèses.
 
 | Page | Contenu |
 |---|---|
+| [Notes de version 0.2.0](../releases/v0.2.0_fr.md) | Ce qui est nouveau depuis la 0.1.0, mise à jour depuis la 0.1.0, limites connues |
 | [Notes de version 0.1.0](../releases/v0.1.0_fr.md) | Ce que contient la première version, installation, versions prises en charge, limites connues |
 | [Installation](installation.md) | Prérequis, compilation, installation, PATH de l'IDE, mise à jour, désinstallation |
 | [Utilisation](usage.md) | Touches, la liste, ce qu'elle propose, survol, aide aux paramètres, espaces réservés, mode ensemble, favoris |

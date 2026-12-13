@@ -31,6 +31,10 @@
 //     sein Name mit dem Getippten, steht es vor allen anderen Treffern, auch vor den Gruppen des erwarteten Typs, und
 //     ist damit vorgewählt ("v" vor dem Rumpf wählt var, "b" und "be" wählen begin), auch vor einem Eintrag, der
 //     genau so heißt wie das Getippte. Passt es nur unscharf, gilt das nicht.
+//   - Vorzuwählende Aktion mit eigenem Filtertext (IsLeadAction: „var Year: Word anlegen“ am Argument eines
+//     Aufrufs, dessen Platzhalter Year schon dasteht): zählt wie ein Treffer auf ihren Filtertext. Ist das Getippte
+//     der Anfang des Namens, steht sie wie das Schlüsselwort der Stelle vor allen anderen Treffern und ist
+//     vorgewählt; ohne Getipptes steht sie als angehefteter Eintrag oben; passt das Getippte nicht, fällt sie weg.
 //   - Angeheftete Einträge („Alle Werte einfügen“, #449) passen immer. Ohne
 //     Präfix stehen sie ganz oben; mit Präfix hinter den Treffern, damit Enter
 //     nach "skC" den Wert übernimmt und nicht alle Zweige.
@@ -354,6 +358,14 @@ begin
   Result := Order(AItems, APattern, AOptions, mRestStart);
 end;
 
+/// <summary>Vorzuwählende Aktion mit eigenem Filtertext: „var Year: Word anlegen“ am Argument eines Aufrufs, dessen
+/// Platzhalter Year schon dasteht. Sie zählt wie ein Treffer auf ihren Filtertext und nicht als Aktion am Ende.
+/// </summary>
+function IsLeadAction(const AItem: TDpccCompletionItem): Boolean;
+begin
+  Result := AItem.IsAction and AItem.Preselect and (AItem.FilterText <> '');
+end;
+
 /// <summary>Weder Hinweis noch angeheftet noch Deklaration eines unbekannten Namens.</summary>
 function IsPlainItem(const AItem: TDpccCompletionItem): Boolean;
 begin
@@ -555,7 +567,12 @@ end;
 
 function TRanker.ScoreOf(AIndex: Integer; const APattern: string): Integer;
 begin
-  if FItems[AIndex].IsAction or FItems[AIndex].Pinned or FItems[AIndex].Hint or FItems[AIndex].ByType then
+  if IsLeadAction(FItems[AIndex]) then
+  begin
+    // Vor „angeheftet“: Passt das Getippte nicht mehr zum Namen, fällt der Eintrag weg.
+    Result := TDpccCompletionMatcher.Score(APattern, FItems[AIndex].FilterText);
+  end
+  else if FItems[AIndex].IsAction or FItems[AIndex].Pinned or FItems[AIndex].Hint or FItems[AIndex].ByType then
   begin
     Result := 0;
   end
@@ -615,9 +632,11 @@ begin
   begin
     Result := Ord(FItems[B].Pinned and FNoPattern) - Ord(FItems[A].Pinned and FNoPattern);
   end;
+  // Aktionen zuletzt; die vorzuwählende mit eigenem Filtertext (IsLeadAction) ordnet LeadRank.
   if Result = 0 then
   begin
-    Result := Ord(FItems[A].IsAction) - Ord(FItems[B].IsAction);
+    Result := Ord(FItems[A].IsAction and not IsLeadAction(FItems[A])) -
+      Ord(FItems[B].IsAction and not IsLeadAction(FItems[B]));
   end;
   // Echte Mitglieder immer vor Postfix-Vorlagen (#188).
   if Result = 0 then
