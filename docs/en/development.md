@@ -82,14 +82,16 @@ If dpcc is installed in the same IDE, the IDE unloads the plugin while building.
 
 Build output does not belong in the repository (`.gitignore`: `Output/`, `*.dcu`, `*.bpl`, `*.exe` …).
 
-### ZIP with the LSP server
+### Setup and ZIPs for the release
 
-`Tools\Build-Setup.ps1` builds a ZIP for passing on from the finished files (it is not part of the GitHub release),
+`Tools\Build-Setup.ps1` builds the three files of the GitHub release from the finished files: the setup
+`installer\Output\dpccSetup-<x.y.z>.0.exe`, the ZIP of the prebuilt packages `dpcc.Packages-<x.y.z>.zip` (`d12\`,
+`d13\`, `server\win32`, `server\win64`, `LIESMICH.txt` from `installer\Packages-LIESMICH.txt`) and
 `installer\Output\dpcc.LspServer-<x.y.z>.zip` with `win32\dpcc.LspServer.exe`, `win64\dpcc.LspServer.exe` and
 `LIESMICH.txt` (source `installer\LspServer-LIESMICH.txt`). Beforehand it checks the BPLs of both versions and both
 EXEs: `Output\Win32\Debug\Bin` with PE machine `014C`, `Output\Win64\Debug\Bin` with `8664`, each not older than its
 sources. Other folders via `-LspServerDirWin32` and `-LspServerDirWin64`. The script needs Inno Setup 6
-(`ISCC.exe`) because it also creates the former installer next to it; that installer is no longer published. Details
+(`ISCC.exe`) for the setup; the build instructions for it are in `installer\README_Installer.md` (German). Details
 are in the header of the script (German).
 
 ## Testing

@@ -5,9 +5,9 @@ ohne Administratorrechte. Technik: Inno Setup 6, Skript `installer\dpccSetup.iss
 bündelt die in der IDE gebauten BPLs und, als abwählbare Komponente, den LSP-Server `dpcc.LspServer.exe` in 32 und
 64 Bit.
 
-Das Setup wird nicht mehr veröffentlicht: dpcc wird selbst gebaut und von Hand eingetragen
-([Installation](../docs/de/installation.md)), das GitHub-Release enthält nur den Quelltext.
-`Tools\Build-Setup.ps1` erzeugt das Setup weiter, weil im selben Lauf das ZIP mit dem LSP-Server entsteht.
+Seit 0.2.0 liegt das Setup wieder im GitHub-Release, neben dem ZIP der fertigen Packages und dem ZIP mit dem
+LSP-Server ([Installation](../docs/de/installation.md#drei-wege)). `Tools\Build-Setup.ps1` erzeugt alle drei Dateien
+in einem Lauf.
 
 ## 0. Unterstützte Delphi-Versionen
 
@@ -135,11 +135,11 @@ Repo.
 
 - **Per-User, nie elevated** (`PrivilegesRequired=lowest`). Dateien nach `%LOCALAPPDATA%\Programs\dpcc\`:
 
-  | Version | Dateien nach | Known Packages (Wertname = voller Pfad, Daten `dpcc - Delphi Pascal Code Completion`) | PATH-Override |
+  | Version | Dateien nach | Known Packages (Wertname = voller Pfad, Daten `Code Completion - dpcc`) | PATH-Override |
   |---|---|---|---|
   | Delphi 12 | `bpl\d12\dpcc.*290.bpl` | `HKCU\Software\Embarcadero\BDS\23.0\Known Packages`, Wert `…\bpl\d12\dpcc.Plugin290.bpl` | `…\BDS\23.0\Environment Variables`, Wert `PATH` |
   | Delphi 13 | `bpl\d13\dpcc.*370.bpl` | `HKCU\Software\Embarcadero\BDS\37.0\Known Packages`, Wert `…\bpl\d13\dpcc.Plugin370.bpl` | `…\BDS\37.0\Environment Variables`, Wert `PATH` |
-  | LSP-Server (Komponente `lspserver`) | `server\win32\dpcc.LspServer.exe`, auf 64-Bit-Windows zusätzlich `server\win64\dpcc.LspServer.exe` | – | – |
+  | LSP-Server (Komponente `lspserver`) | `dpcc.LspServer.exe` neben jedes Plugin (`bpl\d12`, `bpl\d13`): auf 64-Bit-Windows die 64-Bit-EXE, sonst die 32-Bit-EXE | – | – |
 
   Dazu `unins000.exe`/`unins000.dat` in `{app}`, der Eintrag unter „Apps“ von Windows und ein Startmenü-Eintrag
   `Delphi Pascal Code Completion\dpcc deinstallieren` (englisch: `Uninstall dpcc`). Die Verknüpfung
@@ -172,9 +172,10 @@ Repo.
   installierte Version aushakt, wird sie los: Registrierung, Override-Segment, Dateien (auch das Diagnoseprotokoll
   `dpcc.IDE.Expert<suffix>.log`), Ordner – in dieser Reihenfolge. Ohne Auswahl geht es nicht weiter.
 - **Komponente LSP-Server** (`lspserver`, „LSP-Server dpcc.LspServer.exe (für die Betriebsart „Server“, 32 und 64
-  Bit)“): unabhängig von der Delphi-Version, vorgewählt, abwählbar. Ziel `{app}\server\win32` und, nur auf 64-Bit-
-  Windows, `{app}\server\win64`; dort sucht das Plugin die EXE (64 Bit zuerst). Wer sie bei einem erneuten Setup
-  abwählt, wird beide EXEs und die dann leeren Ordner los. Ohne EXE zeigt die Seite dpcc die Betriebsart „Server“ als
+  Bit)“): unabhängig von der Delphi-Version, vorgewählt, abwählbar. Ziel ist der Ordner jedes gewählten Plugins
+  (`{app}\bpl\d12`, `{app}\bpl\d13`): auf 64-Bit-Windows die 64-Bit-EXE, sonst die 32-Bit-EXE; neben dem Plugin sucht
+  dpcc die EXE. Die Orte früherer Setups (`{app}\server\win32`, `win64`) räumt das Setup ab. Wer die Komponente bei
+  einem erneuten Setup abwählt, wird die EXEs los. Ohne EXE zeigt die Seite dpcc die Betriebsart „Server“ als
   nicht wählbar; eine schon gewählte bleibt gewählt, und es arbeitet der eingebaute Sprachserver von dpcc.
 - **IDE-Check** (Fenster der Klasse `TAppBuilder`) beim Start von Setup und Deinstallation und noch einmal vor dem
   Schreiben. Läuft eine IDE, bricht das Setup mit Meldung ab; es beendet nie Prozesse. Im Silent-Lauf endet es
@@ -200,8 +201,7 @@ Repo.
   Disabled-Packages-Wert beider Versionen und das eigene PATH-Segment, nur dieses. Bleibt vom Wert nichts oder nur
   `$(PATH)`, verschwindet er (der Schlüssel mit, wenn er leer ist); bleibt mehr, bleibt der Rest stehen.
   `[UninstallDelete]` räumt `bpl\d12`, `bpl\d13` und den dann leeren `bpl`-Ordner ab. Die installierten
-  `dpcc.LspServer.exe` entfernt Inno selbst, `[UninstallDelete]` danach die dann leeren Ordner `server\win32`,
-  `server\win64` und `server`. Einstellungen, Daten, Cache
+  `dpcc.LspServer.exe` liegen in diesen Ordnern und gehen mit. Einstellungen, Daten, Cache
   und Protokoll bleiben; was danach noch liegt, nennt
   [Installation › Deinstallieren](../docs/de/installation.md#deinstallieren).
 - **Kein Netzwerk**: das Setup baut keine Verbindung auf. Die Buttons unten links („Stern auf GitHub“, optional
@@ -225,11 +225,11 @@ Repo.
 | 7b | Silent mit offener IDE | Ende ohne Dialog, Exit-Code ungleich 0, Grund im Log |
 | 8 | Eine Version abwählen (Setup erneut) | Dateien, Known-/Disabled-Wert und Segment dieser Version weg |
 | 9 | Deinstallation, dpcc noch Anbieter | Rückfrage erscheint und empfiehlt die Betriebsart „Aus“; Nein bricht ohne Änderung ab |
-| 10 | Deinstallation (IDE zu) | Registry-Werte weg, PATH ohne unser Segment mit allen fremden Segmenten, danach Dateien weg, auch `{app}\server\win32` und `{app}\server\win64`; `HKCU\Software\dpcc`, `%APPDATA%\dpcc`, `%LOCALAPPDATA%\dpcc`, `%LOCALAPPDATA%\dpcc.LspServer` unverändert; IDE startet ohne Fehlermeldung |
+| 10 | Deinstallation (IDE zu) | Registry-Werte weg, PATH ohne unser Segment mit allen fremden Segmenten, danach Dateien weg, auch `dpcc.LspServer.exe` in `{app}\bpl\d12` und `{app}\bpl\d13`; `HKCU\Software\dpcc`, `%APPDATA%\dpcc`, `%LOCALAPPDATA%\dpcc`, `%LOCALAPPDATA%\dpcc.LspServer` unverändert; IDE startet ohne Fehlermeldung |
 | 11 | Delphi 12 und 13 gleichzeitig offen | jede IDE lädt ihre `290`- bzw. `370`-Fassung |
-| 12 | Komponente LSP-Server angewählt (Vorgabe), 64-Bit-Windows | `{app}\server\win32\dpcc.LspServer.exe` (PE `014C`) und `{app}\server\win64\dpcc.LspServer.exe` (PE `8664`); auf der Seite dpcc ist „Server“ wählbar, der Hint am Feld nennt die 64-Bit-EXE |
-| 13 | Komponente LSP-Server abgewählt (Setup erneut) | beide EXEs und die leeren `server`-Ordner weg; „Server“ grau mit „Nicht wählbar: …“; war Server gewählt, bleibt es gewählt, und `dpcc.log` nennt „Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (…); es arbeitet der eingebaute Sprachserver von dpcc“ |
-| 14 | Betriebsart Server, eine Unit im Editor anzeigen | `dpcc.log`: „Sprachserver: dpcc.LspServer.exe gestartet (PID n), …“; im Task-Manager `dpcc.LspServer.exe` aus `{app}\server\win64` als Kindprozess unter `bds.exe`; Reiter „dpcc“: „Server gewählt; es antwortet dpcc.LspServer.exe (PID n, gestartet von dpcc …)“; Liste, Tooltip und Parameter-Hint von dpcc |
+| 12 | Komponente LSP-Server angewählt (Vorgabe), 64-Bit-Windows | `dpcc.LspServer.exe` (PE `8664`) in `{app}\bpl\d12` und `{app}\bpl\d13`, je nach gewählter Delphi-Version; auf der Seite dpcc ist „Server“ wählbar, der Hint am Feld nennt die 64-Bit-EXE |
+| 13 | Komponente LSP-Server abgewählt (Setup erneut) | die EXEs neben den Plugins weg; „Server“ grau mit „Nicht wählbar: …“; war Server gewählt, bleibt es gewählt, und `dpcc.log` nennt „Betriebsart Server: dpcc.LspServer.exe wurde nicht gefunden (…); es arbeitet der eingebaute Sprachserver von dpcc“ |
+| 14 | Betriebsart Server, eine Unit im Editor anzeigen | `dpcc.log`: „Sprachserver: dpcc.LspServer.exe gestartet (PID n), …“; im Task-Manager `dpcc.LspServer.exe` aus `{app}\bpl\d13` bzw. `{app}\bpl\d12` als Kindprozess unter `bds.exe`; Reiter „dpcc“: „Server gewählt; es antwortet dpcc.LspServer.exe (PID n, gestartet von dpcc …)“; Liste, Tooltip und Parameter-Hint von dpcc |
 | 15 | Erste Installation ohne gespeicherte Betriebsart, Komponente LSP-Server angewählt, DelphiLSP gewählt | erster Start: `OperatingMode <bds>` = `server`; `dpcc.log`: „Betriebsart für Delphi …: kein gespeicherter Wert und kein früherer Hauptschalter, Vorgabe Server“ und „IDE-Kontext: erster Start ohne gespeicherte Betriebsart, Vorgabe Server“; Delphi 13: Meldung „dpcc hat den Code-Insight-Anbieter der IDE auf dpcc umgestellt; wirkt nach dem Neustart von Delphi.“; nach dem Neustart startet beim Anzeigen einer Unit `dpcc.LspServer.exe` (wie #14) |
 | 15a | Wie 15, aber Komponente LSP-Server abgewählt | erster Start: in Delphi 13 Meldung „dpcc hat den Code-Insight-Anbieter der IDE auf dpcc umgestellt …“; `OperatingMode <bds>` = `plugin`; `dpcc.log`: „… Vorgabe Server nicht wählbar (dpcc.LspServer.exe nicht gefunden), deshalb Plugin“; nach dem Neustart ist dpcc Anbieter |
 

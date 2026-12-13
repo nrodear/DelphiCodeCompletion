@@ -61,10 +61,16 @@ Détails : [Utilisation](docs/fr/usage.md#interaction-avec-delphilsp),
 
 ## Installation
 
-On compile dpcc soi-même et on l'inscrit à la main dans l'IDE. La
-[release GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) ne contient que le code source, pas de
-fichiers exécutables. `dpcc.LspServer.exe` (pour le mode Server, aussi comme serveur LSP autonome pour d'autres
-éditeurs) provient lui aussi de votre propre compilation. Voir [Serveur LSP](docs/fr/installation.md#serveur-lsp).
+Il y a trois façons ; les fichiers se trouvent dans la [release GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) :
+
+- **Setup** `dpccSetup-<version>.exe` : installe dpcc par utilisateur pour Delphi 12 et Delphi 13 et l'inscrit dans
+  l'IDE.
+- **Packages compilés** `dpcc.Packages-<version>.zip` : les BPL compilées à inscrire à la main, sans compiler
+  soi-même.
+- **Compilation personnelle** à partir du code source, voir ci-dessous.
+
+`dpcc.LspServer-<version>.zip` ne contient que `dpcc.LspServer.exe` en 32 et 64 bits (pour le mode Server, aussi
+comme serveur LSP autonome pour d'autres éditeurs). Détails : [Installation](docs/fr/installation.md#trois-façons).
 
 ### Compiler et inscrire
 

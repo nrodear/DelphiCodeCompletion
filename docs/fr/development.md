@@ -86,14 +86,17 @@ redémarrer l'IDE.
 Les sorties de compilation n'ont pas leur place dans le dépôt (`.gitignore` : `Output/`, `*.dcu`, `*.bpl`, `*.exe`
 …).
 
-### ZIP du serveur LSP
+### Setup et ZIP pour la release
 
-`Tools\Build-Setup.ps1` construit à partir des fichiers compilés un ZIP à transmettre (il ne fait pas partie de la release GitHub),
+`Tools\Build-Setup.ps1` construit à partir des fichiers compilés les trois fichiers de la release GitHub : le setup
+`installer\Output\dpccSetup-<x.y.z>.0.exe`, le ZIP des packages compilés `dpcc.Packages-<x.y.z>.zip` (`d12\`, `d13\`,
+`server\win32`, `server\win64`, `LIESMICH.txt` issu de `installer\Packages-LIESMICH.txt`) et
 `installer\Output\dpcc.LspServer-<x.y.z>.zip` avec `win32\dpcc.LspServer.exe`, `win64\dpcc.LspServer.exe` et
 `LIESMICH.txt` (source `installer\LspServer-LIESMICH.txt`). Il vérifie au préalable les BPL des deux versions et les
 deux EXE : `Output\Win32\Debug\Bin` avec PE-Machine `014C`, `Output\Win64\Debug\Bin` avec `8664`, chacune pas plus
 ancienne que ses sources. D'autres dossiers via `-LspServerDirWin32` et `-LspServerDirWin64`. Le script a besoin
-d'Inno Setup 6 (`ISCC.exe`), car il crée à côté l'ancien programme d'installation ; celui-ci n'est plus publié.
+d'Inno Setup 6 (`ISCC.exe`) pour le setup ; les instructions de construction se trouvent dans
+`installer\README_Installer.md` (en allemand).
 Détails dans l'en-tête du script (en allemand).
 
 ## Tests

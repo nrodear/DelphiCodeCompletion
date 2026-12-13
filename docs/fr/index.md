@@ -8,8 +8,9 @@ chemins de recherche et de la bibliothèque : dans le processus de l'IDE ou, da
 séparé (`dpcc.LspServer.exe`).
 
 Version 0.2.0, pour Delphi 13 (RAD Studio 37.0) et Delphi 12 (RAD Studio 23.0), chaque fois l'IDE 32 bits. On
-compile dpcc soi-même et on l'inscrit à la main, voir [Installation](installation.md). La
-[release GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) ne contient que le code source.
+met dpcc en place avec le setup, avec les packages compilés ou en le compilant soi-même, voir
+[Installation](installation.md) ; les fichiers se trouvent dans la
+[release GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest).
 Pour une compilation personnelle sous Delphi 12, il existe un groupe de projets distinct sans tests, voir
 [Compiler pour Delphi 12](installation.md#compiler-pour-delphi-12).
 

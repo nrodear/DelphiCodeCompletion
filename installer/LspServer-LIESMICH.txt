@@ -7,7 +7,8 @@ arbeitet der in das Plugin eingebaute Sprachserver.
 Inhalt: win32\dpcc.LspServer.exe (32 Bit), win64\dpcc.LspServer.exe (64 Bit), diese Datei.
 Wohin: eine EXE neben das Plugin legen (Ordner von dpcc.Plugin290.bpl bzw. dpcc.Plugin370.bpl). Auf
 64-Bit-Windows die 64-Bit-EXE nehmen; die 32-Bit-IDE startet sie.
-Einschalten: In Delphi unter Tools > Optionen > Drittanbieter > dpcc die Betriebsart "Server" wählen, OK. In
+Einschalten: In Delphi unter Tools > Optionen > Drittanbieter > Code Completion - dpcc die
+Betriebsart "Server" wählen, OK. In
 Delphi 13 wechselt Plugin -> Server mit OK sofort; in Delphi 12 gilt jeder Wechsel erst nach dem Neustart von
 Delphi 12. Findet dpcc die EXE schon beim ersten Start (noch keine Betriebsart gespeichert), gilt Server als
 Vorgabe von selbst. Ob die EXE gefunden wird, zeigt die Seite dpcc (ohne EXE ist "Server" grau), wer antwortet,
@@ -28,7 +29,7 @@ server built into the plugin does the work.
 Contents: win32\dpcc.LspServer.exe (32 bit), win64\dpcc.LspServer.exe (64 bit), this file.
 Where to put it: place one EXE next to the plugin (folder of dpcc.Plugin290.bpl or dpcc.Plugin370.bpl). On
 64-bit Windows use the 64-bit EXE; the 32-bit IDE starts it.
-Turning it on: in Delphi, Tools > Options > Third Party > dpcc, select the mode "Server", OK. In Delphi 13,
+Turning it on: in Delphi, Tools > Options > Third Party > Code Completion - dpcc, select the mode "Server", OK. In Delphi 13,
 Plugin -> Server switches with OK at once; in Delphi 12 every switch takes effect after restarting Delphi 12.
 If dpcc finds the EXE already at the first start (no mode stored yet), Server applies by default on its own.
 Whether the EXE is found shows on the dpcc page ("Server" is greyed out without it), who answers shows in the

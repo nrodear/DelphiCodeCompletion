@@ -58,10 +58,16 @@ restarting Delphi 12. Details: [Usage](docs/en/usage.md#interaction-with-delphil
 
 ## Installing
 
-You build dpcc yourself and register it in the IDE by hand. The
-[GitHub release](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) contains only the source code, no
-binaries. `dpcc.LspServer.exe` (for the Server mode, also as a standalone LSP server for other editors) also comes
-from your own build. See [LSP server](docs/en/installation.md#lsp-server).
+There are three ways; the files are in the [GitHub release](https://github.com/nrodear/DelphiCodeCompletion/releases/latest):
+
+- **Setup** `dpccSetup-<version>.exe`: installs dpcc per user for Delphi 12 and Delphi 13 and registers it in the
+  IDE.
+- **Prebuilt packages** `dpcc.Packages-<version>.zip`: the built BPLs for registering by hand, without building
+  yourself.
+- **Your own build** from the source code, see below.
+
+`dpcc.LspServer-<version>.zip` contains only `dpcc.LspServer.exe` in 32 and 64 bit (for the Server mode, also as a
+standalone LSP server for other editors). Details: [Installation](docs/en/installation.md#three-ways).
 
 ### Building and registering
 

@@ -4,6 +4,45 @@
 
 [Vue d'ensemble](index.md) › Installation
 
+## Trois façons
+
+On peut mettre dpcc en place de trois façons. Les fichiers se trouvent dans la
+[release GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest).
+
+| Façon | Fichier | Pour qui |
+|---|---|---|
+| Setup | `dpccSetup-<version>.exe` | pour qui veut seulement utiliser dpcc |
+| Packages compilés | `dpcc.Packages-<version>.zip` | pour qui inscrit à la main sans compiler |
+| Compilation personnelle | le code source (Source code de la release ou le dépôt) | pour qui travaille sur le code ou veut compiler soi-même |
+
+`dpcc.LspServer-<version>.zip` ne contient que `dpcc.LspServer.exe` en 32 et 64 bits, pour le mode Server dans une
+compilation personnelle ou comme serveur de langage autonome pour d'autres éditeurs, voir
+[Serveur LSP](#serveur-lsp).
+
+### Setup
+
+1. Fermer toutes les instances de Delphi. Le setup s'arrête si Delphi est en cours d'exécution.
+2. Exécuter `dpccSetup-<version>.exe`. Il installe par utilisateur dans `%LOCALAPPDATA%\Programs\dpcc`, sans
+   droits d'administrateur, et propose les versions de Delphi qu'il trouve.
+3. Démarrer Delphi.
+
+Le setup inscrit `dpcc.Plugin370.bpl` ou `dpcc.Plugin290.bpl` dans l'IDE, place son dossier de packages dans la
+surcharge PATH de l'IDE et, si le composant est choisi, dépose `dpcc.LspServer.exe` à côté du plugin. Il n'est pas
+signé ; Windows peut afficher un avertissement au lancement. On supprime dpcc par la liste des applications de
+Windows ; choisir d'abord le mode « Off », comme décrit sous [Désinstallation](#désinstallation).
+
+### Packages compilés
+
+Le ZIP contient `d12\` et `d13\` avec quatre BPL chacun, `server\win32` et `server\win64` avec
+`dpcc.LspServer.exe`, et `LIESMICH.txt` avec les étapes (en allemand et en anglais). En bref : copier le dossier de
+votre version de Delphi à un emplacement fixe, inscrire ce dossier comme décrit sous
+[Définir le PATH de l'IDE](#définir-le-path-de-lide), puis ajouter `dpcc.Plugin370.bpl` ou `dpcc.Plugin290.bpl`
+comme décrit sous [Installer](#installer). Pour le mode Server, déposer une `dpcc.LspServer.exe` à côté du plugin.
+
+### Compilation personnelle
+
+Les sections à partir de [Prérequis](#prérequis) décrivent la compilation personnelle.
+
 ## Prérequis
 
 - Delphi 13 / RAD Studio 37.0 ou Delphi 12 / RAD Studio 23.0. Pour une compilation personnelle sous Delphi 12, voir
@@ -11,9 +50,8 @@
 - Plateforme Win32. L'IDE est un processus 32 bits, le plugin est donc un paquet Win32. L'IDE 64 bits de Delphi 13
   (`bin64\bds.exe`) n'est pas prise en charge.
 - Le code source de dpcc. On compile dpcc soi-même et on l'inscrit à la main ; les BPL se compilent à partir du
-  groupe de projets. La [release GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) ne
-  contient que le code source, pas de fichiers exécutables ; `dpcc.LspServer.exe` provient lui aussi de votre propre
-  compilation, voir [Serveur LSP](#serveur-lsp).
+  groupe de projets. Si vous ne voulez pas compiler vous-même, prenez le setup ou les packages compilés,
+  voir [Trois façons](#trois-façons).
 
 ## Compilation
 
@@ -70,7 +108,7 @@ l'IDE de Delphi 12.
 
 1. Dans l'IDE, ouvrir **Component › Install Packages…**.
 2. Choisir **Add…** et ouvrir `Output\Win32\Debug\Bpl\dpcc.Plugin370.bpl`.
-3. L'IDE affiche le paquet avec la description « dpcc - Delphi Pascal Code Completion ».
+3. L'IDE affiche le paquet avec la description « Code Completion - dpcc ».
 
 Seul `dpcc.Plugin370.bpl` est installé. Il a besoin à l'exécution de trois autres BPL (sous Delphi 12 avec le
 suffixe `290` au lieu de `370`) :
@@ -142,8 +180,9 @@ Code de sortie de `Status` et `Check` :
 ## Serveur LSP
 
 `dpcc.LspServer.exe` n'est nécessaire que pour le mode Server : le plugin y lance lui-même l'EXE comme processus
-séparé (voir [Serveur LSP](lsp-server.md)). Si elle manque, c'est le serveur de langage intégré qui travaille. L'EXE
-provient de votre propre compilation ; la release GitHub ne la contient pas :
+séparé (voir [Serveur LSP](lsp-server.md)). Si elle manque, c'est le serveur de langage intégré qui travaille. Le setup
+et le ZIP des packages compilés apportent l'EXE ; `dpcc.LspServer-<version>.zip` de la release GitHub la contient
+seule. Dans une compilation personnelle, elle se compile ainsi :
 
 - **32 bits** : l'EXE 32 bits est produite par la compilation du groupe `dpcc_d13.groupproj` (projet
   `Application\dpcc.LspServer.dproj`, Win32, Debug, sortie `Output\Win32\Debug\Bin`).
@@ -221,7 +260,7 @@ des versions antérieures ont laissé dans le dossier des BPL, le plugin ne le c
    choisir le mode « Off », fermer avec **OK** et redémarrer Delphi une fois. dpcc rétablit alors le fournisseur
    (par défaut DelphiLSP ; dans Delphi 12, c'est déjà le cas) et annule ses réglages. Cela vaut pour chaque version de
    Delphi.
-2. Ouvrir **Component › Install Packages…**, choisir « dpcc - Delphi Pascal Code Completion » puis **Remove**.
+2. Ouvrir **Component › Install Packages…**, choisir « Code Completion - dpcc » puis **Remove**.
 3. Fermer l'IDE.
 4. Retirer l'entrée du PATH : `powershell -NoProfile -File Tools\IdePath.ps1 -Action Remove` ou à la main sous
    **Tools › Options › IDE › Environment Variables**.

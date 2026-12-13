@@ -59,10 +59,15 @@ Wechsel der Betriebsart gilt erst nach dem Neustart von Delphi 12. Details:
 
 ## Installieren
 
-dpcc wird selbst gebaut und von Hand in der IDE eingetragen. Das
-[GitHub-Release](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) enthält nur den Quelltext, keine
-Programmdateien. Auch `dpcc.LspServer.exe` (für die Betriebsart Server, auch als eigenständiger LSP-Server für
-andere Editoren) entsteht im eigenen Bau. Siehe [LSP-Server](docs/de/installation.md#lsp-server).
+Es gibt drei Wege; die Dateien liegen im [GitHub-Release](https://github.com/nrodear/DelphiCodeCompletion/releases/latest):
+
+- **Setup** `dpccSetup-<Version>.exe`: installiert dpcc je Benutzer für Delphi 12 und Delphi 13 und trägt es in die
+  IDE ein.
+- **Fertige Packages** `dpcc.Packages-<Version>.zip`: die gebauten BPLs zum Eintragen von Hand, ohne eigenen Bau.
+- **Eigener Bau** aus dem Quelltext, siehe unten.
+
+`dpcc.LspServer-<Version>.zip` enthält nur `dpcc.LspServer.exe` in 32 und 64 Bit (für die Betriebsart Server, auch
+als eigenständiger LSP-Server für andere Editoren). Einzelheiten: [Installation](docs/de/installation.md#drei-wege).
 
 ### Bauen und eintragen
 

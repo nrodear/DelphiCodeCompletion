@@ -25,6 +25,8 @@
   Output\Win64\Debug\Bin (PE 8664, eigener Bauschritt Win64) vorhanden und nicht aelter als ihre Quellen
   (Application und die Quellen von dpcc.Cache und dpcc.Server). Zusaetzlich entsteht
   <OutDir>\dpcc.LspServer-<x.y.z>.zip mit win32\, win64\ und LIESMICH.txt (installer\LspServer-LIESMICH.txt).
+  Dazu <OutDir>\dpcc.Packages-<x.y.z>.zip mit den acht BPLs (d12\, d13\), beiden EXEs (server\win32\, server\win64\)
+  und LIESMICH.txt (installer\Packages-LIESMICH.txt), fuer das Eintragen von Hand ohne Setup und ohne eigenen Bau.
 
 .EXAMPLE
   powershell -NoProfile -File Tools\Build-Setup.ps1 -DryRun
@@ -201,6 +203,8 @@ foreach ($l in $lspTargets) {
 }
 $readme = Join-Path $repo 'installer\LspServer-LIESMICH.txt'
 if (-not (Test-Path $readme)) { $findings.Add("Liesmich fuer das ZIP fehlt: $readme.") }
+$pkgReadme = Join-Path $repo 'installer\Packages-LIESMICH.txt'
+if (-not (Test-Path $pkgReadme)) { $findings.Add("Liesmich fuer das ZIP der Packages fehlt: $pkgReadme.") }
 ''
 
 if ($findings.Count -gt 0) {
@@ -215,6 +219,8 @@ if ($findings.Count -gt 0) {
 "Ziel     : $OutDir\dpccSetup-$versionFull.exe"
 $zipFile = Join-Path $OutDir "dpcc.LspServer-$version.zip"
 "ZIP      : $zipFile"
+$pkgZipFile = Join-Path $OutDir "dpcc.Packages-$version.zip"
+"ZIP      : $pkgZipFile"
 
 if ($DryRun) {
   'Probelauf gruen: 8 BPLs, 2 EXEs des LSP-Servers und Version passen. Nichts angelegt oder veraendert.'
@@ -256,3 +262,27 @@ finally {
   $zip.Dispose()
 }
 "Fertig: $zipFile"
+
+# ZIP mit den fertigen Packages beider Delphi-Versionen und beiden EXEs, fuer das Eintragen von Hand ohne Setup und
+# ohne eigenen Bau (installer\Packages-LIESMICH.txt): d12\, d13\, server\win32\, server\win64\.
+if (Test-Path $pkgZipFile) { Remove-Item $pkgZipFile -Force }
+$zip = [IO.Compression.ZipFile]::Open($pkgZipFile, [IO.Compression.ZipArchiveMode]::Create)
+try {
+  foreach ($set in @(@{ Dir = $BplDirD12; Suffix = '290'; Folder = 'd12' }, @{ Dir = $BplDirD13; Suffix = '370'; Folder = 'd13' })) {
+    foreach ($package in @('dpcc.Cache', 'dpcc.Server', 'dpcc.IDE', 'dpcc.Plugin')) {
+      $bpl = "$package$($set.Suffix).bpl"
+      [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $set.Dir $bpl),
+        "$($set.Folder)/$bpl", [IO.Compression.CompressionLevel]::Optimal)
+    }
+  }
+  [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $LspServerDirWin32 $lspExe),
+    "server/win32/$lspExe", [IO.Compression.CompressionLevel]::Optimal)
+  [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $LspServerDirWin64 $lspExe),
+    "server/win64/$lspExe", [IO.Compression.CompressionLevel]::Optimal)
+  [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $pkgReadme, 'LIESMICH.txt',
+    [IO.Compression.CompressionLevel]::Optimal)
+}
+finally {
+  $zip.Dispose()
+}
+"Fertig: $pkgZipFile"

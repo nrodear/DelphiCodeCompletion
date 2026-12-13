@@ -1,0 +1,50 @@
+﻿dpcc (Delphi Pascal Code Completion) - fertige Packages für Delphi 12 und Delphi 13
+
+Was es ist: die gebauten Packages von dpcc zum Eintragen von Hand, ohne Setup und ohne eigenen Bau.
+Inhalt: d12\ mit den vier BPLs für Delphi 12 (Endung 290), d13\ mit den vier BPLs für Delphi 13 (Endung 370),
+server\win32 und server\win64 mit dpcc.LspServer.exe, diese Datei.
+Unterstützt wird die 32-Bit-IDE von Delphi 12 (RAD Studio 23.0) und Delphi 13 (RAD Studio 37.0).
+
+Einrichten (Beispiel Delphi 13; für Delphi 12 den Ordner d12 und die Endung 290 nehmen):
+1. Delphi schließen. Den Ordner d13 an einen festen Ort kopieren, etwa C:\dpcc\d13.
+2. Für die Betriebsart "Server": eine dpcc.LspServer.exe in denselben Ordner legen, auf 64-Bit-Windows die aus
+   server\win64, sonst die aus server\win32. Ohne die EXE arbeitet der eingebaute Sprachserver.
+3. Delphi starten. Unter Tools > Optionen > IDE > Umgebungsvariablen die benutzerdefinierte Überschreibung PATH
+   anlegen oder bearbeiten: den Ordner voranstellen, also C:\dpcc\d13;$(PATH). Ein vorhandener Wert bleibt
+   erhalten. Mit OK schließen und Delphi neu starten.
+4. Unter Komponenten > Packages installieren auf Hinzufügen klicken und dpcc.Plugin370.bpl aus dem Ordner wählen.
+   Eingetragen wird nur dieses Package; die drei anderen BPLs lädt die IDE über den PATH aus Schritt 3.
+5. Prüfen: Unter Tools > Optionen > Drittanbieter steht der Knoten "Code Completion - dpcc".
+
+Reihenfolge beachten: erst der PATH (Schritt 3), dann das Package (Schritt 4). Ohne den PATH-Eintrag findet die
+IDE die drei anderen BPLs nicht, und das Package lädt nicht.
+Entfernen: auf der Seite von dpcc die Betriebsart "Aus" wählen, OK, Delphi neu starten; danach das Package unter
+Komponenten > Packages installieren entfernen und den Ordner aus der PATH-Überschreibung nehmen.
+Mehr: docs/de/installation.md in https://github.com/nrodear/DelphiCodeCompletion
+Lizenz: MIT
+
+---
+
+dpcc (Delphi Pascal Code Completion) - prebuilt packages for Delphi 12 and Delphi 13
+
+What it is: the built packages of dpcc for registering by hand, without the setup and without building yourself.
+Contents: d12\ with the four BPLs for Delphi 12 (suffix 290), d13\ with the four BPLs for Delphi 13 (suffix 370),
+server\win32 and server\win64 with dpcc.LspServer.exe, this file.
+Supported is the 32-bit IDE of Delphi 12 (RAD Studio 23.0) and Delphi 13 (RAD Studio 37.0).
+
+Setting up (example Delphi 13; for Delphi 12 use the folder d12 and the suffix 290):
+1. Close Delphi. Copy the folder d13 to a fixed location, for example C:\dpcc\d13.
+2. For the mode "Server": put one dpcc.LspServer.exe into the same folder, on 64-bit Windows the one from
+   server\win64, otherwise the one from server\win32. Without the EXE the built-in language server works.
+3. Start Delphi. Under Tools > Options > IDE > Environment Variables create or edit the user override PATH: put
+   the folder first, that is C:\dpcc\d13;$(PATH). An existing value is kept. Close with OK and restart Delphi.
+4. Under Component > Install Packages click Add and choose dpcc.Plugin370.bpl from the folder. Only this package
+   is registered; the IDE loads the three other BPLs through the PATH from step 3.
+5. Check: Tools > Options > Third Party shows the node "Code Completion - dpcc".
+
+Mind the order: first the PATH (step 3), then the package (step 4). Without the PATH entry the IDE does not find
+the three other BPLs, and the package does not load.
+Removing: on the dpcc page select the mode "Off", OK, restart Delphi; then remove the package under
+Component > Install Packages and take the folder out of the PATH override.
+More: docs/en/installation.md in https://github.com/nrodear/DelphiCodeCompletion
+License: MIT

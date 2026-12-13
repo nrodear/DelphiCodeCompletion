@@ -7,9 +7,9 @@ Code-Vervollständigung, eine Parameterhilfe und einen Tooltip über Bezeichnern
 Index über Projekt, Suchpfade und Bibliothek auf: im IDE-Prozess oder, in der Betriebsart Server, in einem eigenen
 Prozess (`dpcc.LspServer.exe`).
 
-Version 0.2.0, für Delphi 13 (RAD Studio 37.0) und Delphi 12 (RAD Studio 23.0), je die 32-Bit-IDE. dpcc wird selbst
-gebaut und von Hand eingetragen, siehe [Installation](installation.md). Das
-[GitHub-Release](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) enthält nur den Quelltext. Für
+Version 0.2.0, für Delphi 13 (RAD Studio 37.0) und Delphi 12 (RAD Studio 23.0), je die 32-Bit-IDE. Eingerichtet wird
+dpcc mit dem Setup, mit den fertigen Packages oder durch eigenen Bau, siehe [Installation](installation.md); die
+Dateien liegen im [GitHub-Release](https://github.com/nrodear/DelphiCodeCompletion/releases/latest). Für
 den eigenen Bau unter Delphi 12 gibt es eine eigene Projektgruppe ohne Tests, siehe
 [Bauen für Delphi 12](installation.md#bauen-für-delphi-12).
 

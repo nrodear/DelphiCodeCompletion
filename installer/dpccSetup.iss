@@ -114,7 +114,7 @@
 ; trugen ihn unter Known Packages ein; beim Update raeumt das Setup Wert und
 ; Datei ab (EntferneAltesPlugin).
 ; Wertdaten der Known Packages = {$DESCRIPTION} aus dpcc.Plugin.dpk.
-#define DpccPackageDescription "dpcc - Delphi Pascal Code Completion"
+#define DpccPackageDescription "Code Completion - dpcc"
 
 ; --- LSP-Server dpcc.LspServer.exe -------------------------------------------------
 ; Fuer die Betriebsart "Server" (Einstellungen von dpcc): Das Plugin startet
@@ -122,8 +122,10 @@
 ; dieselben Fenster wie in der Betriebsart "Plugin"; DelphiLSP.exe ersetzt sie
 ; nicht. Fehlt sie, arbeitet der eingebaute Sprachserver von dpcc. Eine
 ; EXE fuer Delphi 12 und 13, je Bitbreite; abwaehlbare Komponente "lspserver"
-; (vorgewaehlt). Ziel {app}\server\win32 und {app}\server\win64; dort sucht das
-; Plugin sie (64 Bit zuerst, wenn Windows 64 Bit ist). Das Setup waehlt keine
+; (vorgewaehlt). Ziel ist der Ordner des Plugins, {app}\bpl\d12 bzw. {app}\bpl\d13:
+; Neben dem Plugin sucht dpcc die EXE (dpcc.Core.Lsp.ServerExe); die frueheren Orte
+; {app}\server\win32 und win64 sucht es nicht mehr ab. Auf 64-Bit-Windows kommt die
+; 64-Bit-EXE dorthin, sonst die 32-Bit-EXE. Das Setup waehlt keine
 ; Betriebsart. Quellen: dpcc.LspServer.dproj, Win32 im Gruppenbau
 ; (Output\Win32\Debug\Bin), Win64 eigener Bauschritt (Output\Win64\Debug\Bin).
 #ifndef DpccLspServerDirWin32
@@ -226,8 +228,8 @@ de.ReadyNo2=Delphi 11 und älter  -  nicht unterstützt
 en.ReadyNo2=Delphi 11 and older  -  not supported
 de.ReadyNote=Alternative: das Projekt von GitHub laden und die Packages selbst in der IDE bauen und installieren - Anleitung (docs\de\installation.md) im Repository:
 en.ReadyNote=Alternative: download the project from GitHub and build/install the packages yourself in the IDE - instructions (docs\en\installation.md) in the repository:
-de.ReadyPath=Das Setup trägt seinen Paketordner vorn in die PATH-Einstellung der gewählten IDEs ein (Tools > Optionen > IDE > Umgebungsvariablen), sonst findet die IDE die sieben Laufzeitpakete von dpcc nicht. Bestehende Einträge bleiben erhalten, die Deinstallation nimmt nur diesen Ordner wieder heraus.
-en.ReadyPath=Setup adds its package folder to the front of the PATH setting of the selected IDEs (Tools > Options > IDE > Environment Variables); without it the IDE cannot find the seven runtime packages of dpcc. Existing entries stay in place, uninstalling removes only this folder.
+de.ReadyPath=Das Setup trägt seinen Paketordner vorn in die PATH-Einstellung der gewählten IDEs ein (Tools > Optionen > IDE > Umgebungsvariablen), sonst findet die IDE die drei Laufzeitpakete von dpcc nicht. Bestehende Einträge bleiben erhalten, die Deinstallation nimmt nur diesen Ordner wieder heraus.
+en.ReadyPath=Setup adds its package folder to the front of the PATH setting of the selected IDEs (Tools > Options > IDE > Environment Variables); without it the IDE cannot find the three runtime packages of dpcc. Existing entries stay in place, uninstalling removes only this folder.
 de.ReadyStart=Nach der Installation gilt die Betriebsart „Server“: dpcc zeigt seine eigene Liste, den Tooltip und die Parameterhilfe und startet dafür dpcc.LspServer.exe selbst als eigenen Prozess. Ohne die Komponente LSP-Server gilt „Plugin“; dann arbeitet der eingebaute Sprachserver von dpcc. In Delphi 13 stellt dpcc beim ersten Start den Code-Insight-Anbieter der IDE auf dpcc; das wirkt nach einem Neustart von Delphi. In Delphi 12 bleibt der Anbieter DelphiLSP, dpcc arbeitet daneben. Eine schon gespeicherte Betriebsart bleibt. Die Betriebsart (Aus, Plugin, Server) wählen Sie unter Tools > Optionen > Drittanbieter > dpcc, je Delphi-Version getrennt; das Setup wählt sie nicht.
 en.ReadyStart=After installing, the mode “Server” applies: dpcc shows its own list, tooltip and parameter hint and starts dpcc.LspServer.exe itself as a separate process for this. Without the LSP server component, “Plugin” applies; then the built-in language server of dpcc works. In Delphi 13, dpcc sets the IDE's Code Insight provider to dpcc at the first start; this takes effect after restarting Delphi. In Delphi 12 the provider stays DelphiLSP, and dpcc works beside it. A mode already stored stays. Choose the mode (Off, Plugin, Server) under Tools > Options > Third Party > dpcc, separately for each Delphi version; setup does not choose it.
 
@@ -269,9 +271,11 @@ Source: "{#DpccBplSourceDirD13}\dpcc.Server{#DpccSuffixD13}.bpl";  DestDir: "{ap
 Source: "{#DpccBplSourceDirD13}\dpcc.IDE{#DpccSuffixD13}.bpl";     DestDir: "{app}\bpl\d13"; Flags: ignoreversion; Components: d13
 Source: "{#DpccBplSourceDirD13}\{#DpccIdeBplD13}";                 DestDir: "{app}\bpl\d13"; Flags: ignoreversion; Components: d13
 
-; --- LSP-Server (beide Bitbreiten; die 64-Bit-EXE nur auf 64-Bit-Windows) -----
-Source: "{#DpccLspServerDirWin32}\{#DpccLspServerExe}"; DestDir: "{app}\server\win32"; Flags: ignoreversion; Components: lspserver
-Source: "{#DpccLspServerDirWin64}\{#DpccLspServerExe}"; DestDir: "{app}\server\win64"; Flags: ignoreversion; Components: lspserver; Check: IsWin64
+; --- LSP-Server: eine EXE neben jedes Plugin (64 Bit auf 64-Bit-Windows, sonst 32 Bit) -----
+Source: "{#DpccLspServerDirWin64}\{#DpccLspServerExe}"; DestDir: "{app}\bpl\d12"; Flags: ignoreversion; Components: lspserver and d12; Check: IsWin64
+Source: "{#DpccLspServerDirWin32}\{#DpccLspServerExe}"; DestDir: "{app}\bpl\d12"; Flags: ignoreversion; Components: lspserver and d12; Check: not IsWin64
+Source: "{#DpccLspServerDirWin64}\{#DpccLspServerExe}"; DestDir: "{app}\bpl\d13"; Flags: ignoreversion; Components: lspserver and d13; Check: IsWin64
+Source: "{#DpccLspServerDirWin32}\{#DpccLspServerExe}"; DestDir: "{app}\bpl\d13"; Flags: ignoreversion; Components: lspserver and d13; Check: not IsWin64
 
 [UninstallDelete]
 ; Inno entfernt die installierten Dateien selbst. Die bpl-Ordner koennen aber
@@ -292,6 +296,12 @@ Type: dirifempty;     Name: "{app}\server"
 ; Eintraege zum Deinstaller im Startmenue; der Ordner nur, wenn er leer ist.
 Type: files;      Name: "{userprograms}\dpcc\Uninstall dpcc (IDE-Plugin).lnk"
 Type: dirifempty; Name: "{userprograms}\dpcc"
+; LSP-Server am Ort frueherer Setups (dort sucht dpcc nicht mehr).
+Type: files;      Name: "{app}\server\win32\{#DpccLspServerExe}"
+Type: files;      Name: "{app}\server\win64\{#DpccLspServerExe}"
+Type: dirifempty; Name: "{app}\server\win32"
+Type: dirifempty; Name: "{app}\server\win64"
+Type: dirifempty; Name: "{app}\server"
 ; Fruehere Setups legten acht BPLs je Version ab. Die sechs Laufzeitpakete, die es seit der Zusammenlegung auf vier
 ; Packages nicht mehr gibt, laedt das Plugin nicht mehr; beim Drueberinstallieren entfernen.
 Type: files;      Name: "{app}\bpl\d12\dpcc.Text{#DpccSuffixD12}.bpl"
@@ -890,6 +900,8 @@ begin
   EntferneDatei(BplPfad(AOrdner, 'dpcc.IDE' + ASuffix + '.bpl'));
   EntferneDatei(BplPfad(AOrdner, 'dpcc.Server' + ASuffix + '.bpl'));
   EntferneDatei(BplPfad(AOrdner, 'dpcc.Cache' + ASuffix + '.bpl'));
+  // LSP-Server neben dem Plugin.
+  EntferneDatei(BplPfad(AOrdner, '{#DpccLspServerExe}'));
   // Laufzeitpakete vor der Zusammenlegung auf vier, falls ein frueheres Setup sie hier abgelegt hat.
   EntferneDatei(BplPfad(AOrdner, 'dpcc.UI' + ASuffix + '.bpl'));
   EntferneDatei(BplPfad(AOrdner, 'dpcc.Core' + ASuffix + '.bpl'));
@@ -907,9 +919,12 @@ begin
   RemoveDir(VersionsOrdner(AOrdner));   // wirkt nur, wenn leer - genau so gewollt
 end;
 
-// LSP-Server restlos entfernen: beide EXEs, dann die Ordner, wenn leer.
+// LSP-Server restlos entfernen: die EXE neben jedem Plugin und die EXEs am Ort
+// frueherer Setups, dann deren Ordner, wenn leer.
 procedure EntferneLspServer;
 begin
+  EntferneDatei(ExpandConstant('{app}\bpl\d12\{#DpccLspServerExe}'));
+  EntferneDatei(ExpandConstant('{app}\bpl\d13\{#DpccLspServerExe}'));
   EntferneDatei(ExpandConstant('{app}\server\win32\{#DpccLspServerExe}'));
   EntferneDatei(ExpandConstant('{app}\server\win64\{#DpccLspServerExe}'));
   RemoveDir(ExpandConstant('{app}\server\win32'));
