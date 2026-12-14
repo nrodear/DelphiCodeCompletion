@@ -2,13 +2,24 @@
 
 # dpcc – Delphi Pascal Code Completion
 
-Version 0.2.0 · [Notes de version](docs/releases/v0.2.0_fr.md) · [Release sur GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
+Version 0.3.0 · [Notes de version](docs/releases/v0.3.0_fr.md) · [Release sur GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
 
 dpcc est un plugin (paquet de conception) pour l'IDE Delphi. Il apporte sa propre complétion de code, qui construit
 son propre index du projet, des chemins de recherche et de la bibliothèque : dans le processus de l'IDE ou, dans le
 mode Server, dans un processus séparé (`dpcc.LspServer.exe`).
 
 Documentation détaillée : [docs/fr/index.md](docs/fr/index.md).
+
+## dpcc dans VS Code
+
+Nouveau dans la 0.3.0 : le serveur de langage de dpcc fonctionne aussi dans VS Code. L'extension
+« Code Completion - dpcc » est un fichier VSIX de la
+[release GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) et s'installe avec
+« Extensions : Installer à partir d'un VSIX… » ; `dpcc.VSCode-<version>-win32-x64.vsix` apporte le serveur 64 bits.
+Elle ne fonctionne que sous Windows et ne figure pas dans le Marketplace. Détails :
+[Serveur LSP, VS Code](docs/fr/lsp-server.md#vs-code) et [Clients/vscode/README.md](Clients/vscode/README.md).
+Pour d'autres éditeurs, il existe des modèles qui n'ont encore été essayés dans aucun d'eux :
+[Configurer d'autres éditeurs](docs/fr/editors.md).
 
 ## Fonctions
 
@@ -35,9 +46,10 @@ Documentation détaillée : [docs/fr/index.md](docs/fr/index.md).
   propres routines utilitaires, avec le SQL du code source, les colonnes de fichiers de schéma pour `select *` et la
   propriété `As…` présélectionnée selon le type de champ ; sans connexion à une base de données.
 
-Tous les détails : [Utilisation](docs/fr/usage.md). Ce qui est nouveau dans la 0.2.0 :
-[Notes de version 0.2.0](docs/releases/v0.2.0_fr.md). Ce que dpcc contient dans l'ensemble et où sont ses limites :
-[Notes de version 0.1.0](docs/releases/v0.1.0_fr.md).
+Tous les détails : [Utilisation](docs/fr/usage.md). Ce qui est nouveau dans la 0.3.0 :
+[Notes de version 0.3.0](docs/releases/v0.3.0_fr.md), avant cela
+[Notes de version 0.2.0](docs/releases/v0.2.0_fr.md). Ce que dpcc contient dans l'ensemble et où sont ses
+limites : [Notes de version 0.1.0](docs/releases/v0.1.0_fr.md).
 
 dpcc fonctionne, pour chaque version de Delphi, dans l'un de trois modes (**Tools › Options › Third Party › Code Completion - dpcc**).
 Dans le mode Plugin, la liste après « . » et l'aide aux paramètres à « ( » et « , » viennent aussi de dpcc ; son
@@ -71,6 +83,10 @@ Il y a trois façons ; les fichiers se trouvent dans la [release GitHub](https:
 
 `dpcc.LspServer-<version>.zip` ne contient que `dpcc.LspServer.exe` en 32 et 64 bits (pour le mode Server, aussi
 comme serveur LSP autonome pour d'autres éditeurs). Détails : [Installation](docs/fr/installation.md#trois-façons).
+
+Pour VS Code, il y a deux fichiers VSIX : `dpcc.VSCode-<version>-win32-x64.vsix` avec le serveur 64 bits, rien
+à régler, et `dpcc.VSCode-<version>.vsix` sans serveur (chemin de `dpcc.LspServer.exe` dans
+`dpcc.server.path`), voir [dpcc dans VS Code](#dpcc-dans-vs-code).
 
 ### Compiler et inscrire
 

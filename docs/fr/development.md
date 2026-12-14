@@ -34,7 +34,7 @@ l'ordre.
 | `dpcc.LspServer.exe` (64 bits, étape à part, voir plus bas) | `Output\Win64\Debug\Bin` |
 
 `dpcc.LspServer.exe` et les quatre BPL portent des informations de version sous Win32 et Win64 (Propriétés › Détails) :
-version du fichier et du produit 0.2.0.0, nom du produit « dpcc - Delphi Pascal Code Completion ». Le numéro se trouve
+version du fichier et du produit 0.3.0.0, nom du produit « dpcc - Delphi Pascal Code Completion ». Le numéro se trouve
 dans les `.dproj` (VerInfo) et doit correspondre à `cVersion` dans `dpcc.Text.Product.Version.pas`.
 
 **Serveur LSP en 64 bits :** l'EXE Win64 n'est pas produite par la compilation du groupe. Étape à part dans

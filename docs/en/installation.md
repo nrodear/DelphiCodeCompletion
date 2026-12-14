@@ -18,6 +18,11 @@ There are three ways to set dpcc up. The files are in the
 `dpcc.LspServer-<version>.zip` contains only `dpcc.LspServer.exe` in 32 and 64 bit, for the Server mode in your own
 build or as a standalone language server for other editors, see [LSP server](#lsp-server).
 
+For VS Code the release also holds the extension “Code Completion - dpcc” as a VSIX file:
+`dpcc.VSCode-<version>-win32-x64.vsix` with the 64-bit server, or `dpcc.VSCode-<version>.vsix` without a server
+(path in `dpcc.server.path`). You install it in VS Code with “Extensions: Install from VSIX…”, see
+[LSP server, VS Code](lsp-server.md#vs-code).
+
 ### Setup
 
 1. Close all Delphi instances. Setup stops if Delphi is running.
@@ -199,7 +204,7 @@ works nevertheless.
 
 ## Checking that dpcc is loaded
 
-- The IDE's splash screen and About box show “dpcc 0.2.0” (text only, no image).
+- The IDE's splash screen and About box show “dpcc 0.3.0” (text only, no image).
 - Under **Tools › Options › Third Party** there is a **Code Completion - dpcc** node.
 - The log `%LOCALAPPDATA%\dpcc\Logs\dpcc.log` contains the line “dpcc angemeldet (Code Completion)” (dpcc
   registered).

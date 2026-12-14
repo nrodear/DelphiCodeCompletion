@@ -2,13 +2,22 @@ Deutsch | [English](README.en.md) | [Français](README.fr.md)
 
 # dpcc – Delphi Pascal Code Completion
 
-Version 0.2.0 · [Versionshinweise](docs/releases/v0.2.0_de.md) · [Release auf GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
+Version 0.3.0 · [Versionshinweise](docs/releases/v0.3.0_de.md) · [Release auf GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
 
 dpcc ist ein Plugin (Design-Time-Package) für die Delphi-IDE. Es bringt eine eigene Code-Vervollständigung
 mit, die einen eigenen Index über Projekt, Suchpfade und Bibliothek aufbaut: im IDE-Prozess oder, in der Betriebsart
 Server, in einem eigenen Prozess (`dpcc.LspServer.exe`).
 
 Ausführliche Dokumentation: [docs/de/index.md](docs/de/index.md).
+
+## dpcc in VS Code
+
+Neu seit 0.3.0: Der Sprachserver von dpcc läuft auch in VS Code. Die Erweiterung „Code Completion - dpcc“ liegt
+als VSIX-Datei im [GitHub-Release](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) und wird mit
+„Erweiterungen: Aus VSIX installieren…“ installiert; `dpcc.VSCode-<Version>-win32-x64.vsix` bringt den
+64-Bit-Server mit (nur Windows, nicht im Marketplace). Einzelheiten:
+[LSP-Server, VS Code](docs/de/lsp-server.md#vs-code) und [Clients/vscode/README.md](Clients/vscode/README.md).
+Vorlagen für andere Editoren, noch in keinem ausprobiert: [Andere Editoren einrichten](docs/de/editors.md).
 
 ## Funktionen
 
@@ -34,7 +43,8 @@ Ausführliche Dokumentation: [docs/de/index.md](docs/de/index.md).
   Hilfsroutinen, mit SQL aus dem Quelltext, Spalten aus Schema-Dateien bei `select *` und vorgewählter
   `As…`-Eigenschaft zur Feldart; ohne Datenbankverbindung.
 
-Alles im Einzelnen: [Bedienung](docs/de/usage.md). Was in 0.2.0 neu ist:
+Alles im Einzelnen: [Bedienung](docs/de/usage.md). Was in 0.3.0 neu ist:
+[Versionshinweise 0.3.0](docs/releases/v0.3.0_de.md), davor
 [Versionshinweise 0.2.0](docs/releases/v0.2.0_de.md). Was dpcc insgesamt enthält und wo seine Grenzen liegen:
 [Versionshinweise 0.1.0](docs/releases/v0.1.0_de.md).
 
@@ -68,6 +78,10 @@ Es gibt drei Wege; die Dateien liegen im [GitHub-Release](https://github.com/nro
 
 `dpcc.LspServer-<Version>.zip` enthält nur `dpcc.LspServer.exe` in 32 und 64 Bit (für die Betriebsart Server, auch
 als eigenständiger LSP-Server für andere Editoren). Einzelheiten: [Installation](docs/de/installation.md#drei-wege).
+
+Für VS Code gibt es zwei VSIX-Dateien: `dpcc.VSCode-<Version>-win32-x64.vsix` mit dem 64-Bit-Server, nichts
+einzustellen, und `dpcc.VSCode-<Version>.vsix` ohne Server (Pfad zu `dpcc.LspServer.exe` in `dpcc.server.path`),
+siehe [dpcc in VS Code](#dpcc-in-vs-code).
 
 ### Bauen und eintragen
 
