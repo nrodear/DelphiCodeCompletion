@@ -1,0 +1,252 @@
+{
+  "description": "Completion of members, enum values and globals declared in uGoldTypen.",
+  "cursors": {
+    "record-dot": {
+      "requests": [
+        "completion",
+        "hover",
+        "signatureHelp",
+        "definition"
+      ],
+      "expected": {
+        "completion": {
+          "isIncomplete": true,
+          "items": [
+            {
+              "label": "X",
+              "kind": 5,
+              "detail": "Integer",
+              "sortText": "00000"
+            },
+            {
+              "label": "Y",
+              "kind": 5,
+              "detail": "Integer",
+              "sortText": "00001"
+            },
+            {
+              "label": "Größe",
+              "kind": 5,
+              "detail": "Double",
+              "sortText": "00002"
+            },
+            {
+              "label": "Laenge",
+              "kind": 2,
+              "detail": "Double",
+              "sortText": "00003"
+            },
+            {
+              "label": "Verschieben",
+              "kind": 2,
+              "detail": "TGoldPunkt",
+              "sortText": "00004"
+            }
+          ]
+        },
+        "hover": null,
+        "signatureHelp": null,
+        "definition": []
+      }
+    },
+    "class-dot": {
+      "requests": [
+        "completion"
+      ],
+      "contains": {
+        "completion": [
+          "Einzahlen",
+          "Verzinsen",
+          "Zinssatz",
+          "Inhaber",
+          "ClassName",
+          "Free"
+        ]
+      },
+      "expected": {
+        "completion": {
+          "isIncomplete": true,
+          "items": [
+            {
+              "label": "Zinssatz",
+              "kind": 5,
+              "detail": "Double",
+              "sortOrder": 0
+            },
+            {
+              "label": "Verzinsen",
+              "kind": 2,
+              "detail": "TGoldSparKonto",
+              "sortOrder": 1
+            },
+            {
+              "label": "Create",
+              "kind": 4,
+              "detail": "TGoldKonto",
+              "sortOrder": 2
+            },
+            {
+              "label": "Einzahlen",
+              "kind": 2,
+              "detail": "TGoldKonto",
+              "sortOrder": 3
+            },
+            {
+              "label": "Saldo",
+              "kind": 2,
+              "detail": "Currency",
+              "sortOrder": 4
+            },
+            {
+              "label": "Inhaber",
+              "kind": 10,
+              "detail": "string",
+              "sortOrder": 5
+            }
+          ]
+        }
+      }
+    },
+    "class-prefix": {
+      "requests": [
+        "completion"
+      ],
+      "expected": {
+        "completion": {
+          "isIncomplete": false,
+          "items": [
+            {
+              "label": "Einzahlen",
+              "kind": 2,
+              "detail": "TGoldKonto",
+              "sortOrder": 0
+            }
+          ]
+        }
+      }
+    },
+    "inside-word": {
+      "requests": [
+        "completion",
+        "hover",
+        "definition"
+      ],
+      "expected": {
+        "completion": {
+          "isIncomplete": false,
+          "items": [
+            {
+              "label": "Verschieben",
+              "kind": 2,
+              "detail": "TGoldPunkt",
+              "sortText": "00000"
+            }
+          ]
+        },
+        "hover": {
+          "contents": {
+            "kind": "markdown",
+            "value": "```pascal\nprocedure Verschieben(const ADx, ADy: Integer);\n```\n\nUnit `uGoldTypen`"
+          }
+        },
+        "definition": [
+          {
+            "target": "corpus:Golden Corpus/uGoldTypen.pas",
+            "range": {
+              "start": {
+                "line": 59,
+                "character": 21
+              },
+              "end": {
+                "line": 59,
+                "character": 32
+              }
+            }
+          }
+        ]
+      }
+    },
+    "enum-assign": {
+      "requests": [
+        "completion"
+      ],
+      "golden": false,
+      "contains": {
+        "completion": [
+          "gfRot",
+          "gfGruen",
+          "gfBlau"
+        ]
+      }
+    },
+    "global-prefix": {
+      "requests": [
+        "completion"
+      ],
+      "contains": {
+        "completion": [
+          "GoldSumme"
+        ]
+      },
+      "expected": {
+        "completion": {
+          "isIncomplete": false,
+          "items": [
+            {
+              "label": "GoldSumme",
+              "kind": 3,
+              "detail": "Integer",
+              "sortOrder": 0
+            },
+            {
+              "label": "GoldStartSaldo",
+              "kind": 21,
+              "detail": "uGoldTypen",
+              "sortOrder": 1
+            },
+            {
+              "label": "TGoldSparKonto",
+              "kind": 7,
+              "detail": "uGoldTypen",
+              "filterText": "GoldSparKonto",
+              "sortOrder": 2
+            }
+          ]
+        }
+      }
+    },
+    "postfix": {
+      "requests": [
+        "completion"
+      ],
+      "expected": {
+        "completion": {
+          "isIncomplete": false,
+          "items": [
+            {
+              "label": "tryf",
+              "kind": 15,
+              "detail": "try … finally Free end",
+              "filterText": "K.tryf",
+              "insertTextFormat": 2,
+              "textEdit": {
+                "range": {
+                  "start": {
+                    "line": 54,
+                    "character": 2
+                  },
+                  "end": {
+                    "line": 54,
+                    "character": 6
+                  }
+                },
+                "newText": "try\r\n    $0\r\n  finally\r\n    K.Free;\r\n  end;"
+              },
+              "sortOrder": 0
+            }
+          ]
+        }
+      }
+    }
+  }
+}

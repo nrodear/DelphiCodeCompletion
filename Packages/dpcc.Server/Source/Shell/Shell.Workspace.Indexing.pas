@@ -352,13 +352,24 @@ begin
     end;
 end;
 
-/// <summary>Rückruf für TIndexRequest.CacheBusy; fängt nur die Datei ein.</summary>
+/// <summary>Rückruf für TIndexRequest.CacheBusy; fängt nur die Datei ein. G3: Gewartet wird nur, solange die
+/// schreibende Instanz an einem Stand baut, nicht auf eine untätige mit fertigem Cache.</summary>
 function CacheBusyOf(const ACacheFile: string): TFunc<Boolean>;
 begin
   Result :=
     function: Boolean
     begin
-      Result := TIndexCacheDirectory.IsLocked(ACacheFile);
+      Result := TIndexCacheDirectory.WriterBusy(ACacheFile);
+    end;
+end;
+
+/// <summary>Rückruf für TIndexRequest.BuildDone: gibt das Zeichen des Aufbaus frei (G3).</summary>
+function BuildDoneOf(const AMark: IIndexBuildMark): TProc;
+begin
+  Result :=
+    procedure
+    begin
+      AMark.Done;
     end;
 end;
 
@@ -619,11 +630,31 @@ procedure TShellWorkspaceIndexing.PrepareCache(const ALoaded: TShellLoadedProjec
   var ARequest: TIndexRequest);
 var
   mFiles: TShellCacheFiles;
+  mMark: IIndexBuildMark;
 begin
   mFiles := TShellCacheFiles.Create(ARequest.CacheFile, ARequest.LibraryCacheFile, ARequest.SearchCacheFile);
   mFiles.ExtraFile := ARequest.ExtraCacheFile;
+  // G3: Das Zeichen des Aufbaus vor der Sperre, damit eine zweite Instanz zwischen Sperre und Aufbau (Aufräumen in
+  // Lock) nicht an einer bauenden vorbeiliest. Es gilt bis nach dem Schreiben des Caches (BuildDone).
+  mMark := nil;
+  if ARequest.CacheFile <> '' then
+  begin
+    mMark := TIndexCacheDirectory.MarkBuilding(ARequest.CacheFile);
+  end;
   ARequest.ReadOnlyCache := not FParts.Cache.Lock(mFiles, TShellIndexRequests.CacheOriginOf(ALoaded.Project,
     FParts.Root), ASettings);
+  if mMark <> nil then
+  begin
+    if ARequest.ReadOnlyCache then
+    begin
+      // Wer nur liest, baut nichts, das sich zu übernehmen lohnt.
+      mMark.Done;
+    end
+    else
+    begin
+      ARequest.BuildDone := BuildDoneOf(mMark);
+    end;
+  end;
   if ARequest.ReadOnlyCache then
   begin
     FParts.Logger.Info(Format('Cache %s wird von einer anderen Instanz geschrieben und hier nur gelesen',

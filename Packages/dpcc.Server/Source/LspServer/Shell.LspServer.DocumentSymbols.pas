@@ -22,6 +22,12 @@
 // selectionRange gleich range, Blätter mit leerem children (wie DelphiLSP). Programme und Packages ohne Abschnitte
 // liefern die Deklarationen direkt. Der Baum kommt aus dem Baum-Cache (TSyntaxTreeCache, aktive Zweige); ist das
 // Dokument nicht geöffnet oder scheitert etwas, ist die Antwort leer statt ein Fehler.
+// Standardform für fremde Clients (Profil Generic, E2.2): dieselben Knoten, aber der Name ohne Signatur und Typ (die
+// stehen in detail), freie Routinen kind 12, Konstruktoren 9, Operatoren 25, Aufzählungen 10, Units der uses-Klausel
+// kind 2. range reicht vom Namen bzw. Schlüsselwort bis zum Ende der Deklaration, selectionRange ist der Name und
+// liegt immer in range (sonst verwirft der Client den Eintrag). Ohne hierarchicalDocumentSymbolSupport dieselben
+// Einträge flach als SymbolInformation[] mit containerName. Plugin und RAD Studio (TClientCaps.Legacy) bekommen
+// weiter die DelphiLSP-Form.
 
 interface
 
@@ -30,6 +36,7 @@ uses
   System.JSON,
   dpcc.Common.JsonRpc.Dispatcher,
   dpcc.Common.Documents.Contract,
+  dpcc.Common.Lsp.ClientProfile,
   dpcc.Common.Pascal.SyntaxTree;
 
 type
@@ -50,15 +57,30 @@ type
     cKindVariable = 13;
     cKindConstant = 14;
     cKindStruct = 23;
+    /// <summary>Nur Standardform (Profil Generic): freie Routine, Konstruktor, Aufzählung, Operator.</summary>
+    cKindFunction = 12;
+    cKindStdConstructor = 9;
+    cKindStdEnum = 10;
+    cKindOperator = 25;
   private
     FDocuments: IDocumentStore;
+    FCaps: TFunc<TClientCaps>;
     function Handle(const AParams: TJSONValue): TJSONValue;
   public
-    constructor Create(const ADocuments: IDocumentStore);
+    /// <summary>Ohne Angabe zum Client: immer die DelphiLSP-Form.</summary>
+    constructor Create(const ADocuments: IDocumentStore); overload;
+    /// <summary>ACaps wird je Anfrage gefragt: Profil Generic bekommt die Standardform, ohne
+    /// hierarchicalDocumentSymbolSupport flach.</summary>
+    constructor Create(const ADocuments: IDocumentStore; const ACaps: TFunc<TClientCaps>); overload;
     /// <summary>Meldet textDocument/documentSymbol als nebenläufige Anfrage an.</summary>
     procedure Attach(ADispatcher: TJsonRpcDispatcher);
     /// <summary>Symbolbaum zu ATree über AText (Text des Baums); der Aufrufer übernimmt das Array.</summary>
     class function Build(ATree: TSyntaxTree; const AText: string): TJSONArray; static;
+    /// <summary>Symbolbaum in der Standardform (E2.2); der Aufrufer übernimmt das Array.</summary>
+    class function BuildStandard(ATree: TSyntaxTree; const AText: string): TJSONArray; static;
+    /// <summary>ASymbols (Baum der Standardform) flach als SymbolInformation[] für AUri. Der Aufrufer übernimmt das
+    /// Ergebnis, ASymbols bleibt bei ihm.</summary>
+    class function Flatten(ASymbols: TJSONArray; const AUri: string): TJSONArray; static;
   end;
 
 implementation
@@ -76,6 +98,7 @@ type
   private
     FTree: TSyntaxTree;
     FText: string;
+    FStandard: Boolean;
     function NodeText(ANode: TSyntaxNode): string;
     /// <summary>Ende des letzten Tokens im Knoten ohne abschließendes ";" und Kommentare.</summary>
     function TrimmedEnd(ANode: TSyntaxNode): TTextPosition;
@@ -84,6 +107,13 @@ type
     /// <summary>Token des Routinennamens im Kopf AHeader (hinter class, procedure, function …); -1 ohne.</summary>
     function RoutineNameToken(AHeader: TSyntaxNode): Integer;
     function Symbol(const AName, ADetail: string; AKind: Integer; const AStart, AEnd: TTextPosition): TJSONObject;
+      overload;
+    /// <summary>Wie oben mit eigenem selectionRange; liegt er nicht in range, gilt range.</summary>
+    function Symbol(const AName, ADetail: string; AKind: Integer; const AStart, AEnd, ASelStart,
+      ASelEnd: TTextPosition): TJSONObject; overload;
+    /// <summary>Abschnitt (interface, implementation, uses): DelphiLSP-Form mit detail "section"; Standardform ohne
+    /// detail und mit dem Schlüsselwort (bis AWordEnd) als selectionRange.</summary>
+    function Section(const AName: string; const AStart, AEnd, AWordEnd: TTextPosition): TJSONObject;
     function Children(ASymbol: TJSONObject): TJSONArray;
     /// <summary>Text des ersten Typknotens unter ANode ('' ohne).</summary>
     function TypeTextOf(ANode: TSyntaxNode): string;
@@ -96,12 +126,14 @@ type
     function FinalEnd(out APosition: TTextPosition): Boolean;
     procedure AddNamed(ANode: TSyntaxNode; AKind: Integer; const AType, ADetail: string; ATarget: TJSONArray);
     procedure AddUses(AClause: TSyntaxNode; ATarget: TJSONArray);
+    /// <summary>Routine in der Standardform: Name ohne Signatur, Signatur in detail, selectionRange der Name.</summary>
+    procedure AddStandardRoutine(ADecl, AHeader: TSyntaxNode; AImplementation: Boolean; ATarget: TJSONArray);
     procedure AddRoutine(ADecl, AHeader: TSyntaxNode; AImplementation: Boolean; ATarget: TJSONArray);
     procedure AddType(ADecl: TSyntaxNode; ATarget: TJSONArray);
     procedure AddMembers(AType: TSyntaxNode; ATarget: TJSONArray);
     procedure AddDeclarations(ANode: TSyntaxNode; AImplementation: Boolean; ATarget: TJSONArray);
   public
-    constructor Create(ATree: TSyntaxTree; const AText: string);
+    constructor Create(ATree: TSyntaxTree; const AText: string; AStandard: Boolean);
     function Build: TJSONArray;
   end;
 
@@ -136,6 +168,11 @@ begin
   end;
 end;
 
+function IsBefore(const A, B: TTextPosition): Boolean;
+begin
+  Result := (A.Line < B.Line) or ((A.Line = B.Line) and (A.Character < B.Character));
+end;
+
 function IsCodeToken(const AToken: TPascalToken): Boolean;
 begin
   Result := not (AToken.Kind in [TPascalTokenKind.Comment, TPascalTokenKind.Directive]);
@@ -143,11 +180,12 @@ end;
 
 { TSymbolBuilder }
 
-constructor TSymbolBuilder.Create(ATree: TSyntaxTree; const AText: string);
+constructor TSymbolBuilder.Create(ATree: TSyntaxTree; const AText: string; AStandard: Boolean);
 begin
   inherited Create;
   FTree := ATree;
   FText := AText;
+  FStandard := AStandard;
 end;
 
 function TSymbolBuilder.NodeText(ANode: TSyntaxNode): string;
@@ -225,17 +263,48 @@ end;
 
 function TSymbolBuilder.Symbol(const AName, ADetail: string; AKind: Integer; const AStart,
   AEnd: TTextPosition): TJSONObject;
+begin
+  Result := Symbol(AName, ADetail, AKind, AStart, AEnd, AStart, AEnd);
+end;
+
+function TSymbolBuilder.Symbol(const AName, ADetail: string; AKind: Integer; const AStart, AEnd, ASelStart,
+  ASelEnd: TTextPosition): TJSONObject;
 var
-  mRange: TTextRange;
+  mRange, mSelection: TTextRange;
+  mName: string;
 begin
   mRange := TTextRange.Create(AStart, AEnd);
+  mSelection := TTextRange.Create(ASelStart, ASelEnd);
+  // LSP: selectionRange muss in range liegen, sonst verwirft der Client den Eintrag.
+  if IsBefore(ASelStart, AStart) or IsBefore(AEnd, ASelEnd) or IsBefore(ASelEnd, ASelStart) then
+  begin
+    mSelection := mRange;
+  end;
+  mName := AName;
+  if FStandard and (Trim(mName) = '') then
+  begin
+    // LSP: Der Name darf nicht leer sein (unvollständige Deklaration beim Tippen).
+    mName := '?';
+  end;
   Result := TJSONObject.Create;
-  Result.AddPair('name', AName);
+  Result.AddPair('name', mName);
   Result.AddPair('detail', ADetail);
   Result.AddPair('kind', TJSONNumber.Create(AKind));
   Result.AddPair('range', TLspPositions.RangeToJson(mRange));
-  Result.AddPair('selectionRange', TLspPositions.RangeToJson(mRange));
+  Result.AddPair('selectionRange', TLspPositions.RangeToJson(mSelection));
   Result.AddPair('children', TJSONArray.Create);
+end;
+
+function TSymbolBuilder.Section(const AName: string; const AStart, AEnd, AWordEnd: TTextPosition): TJSONObject;
+begin
+  if FStandard then
+  begin
+    Result := Symbol(AName, '', TLspDocumentSymbols.cKindNamespace, AStart, AEnd, AStart, AWordEnd);
+  end
+  else
+  begin
+    Result := Symbol(AName, 'section', TLspDocumentSymbols.cKindNamespace, AStart, AEnd);
+  end;
 end;
 
 function TSymbolBuilder.Children(ASymbol: TJSONObject): TJSONArray;
@@ -371,8 +440,8 @@ end;
 
 procedure TSymbolBuilder.AddUses(AClause: TSyntaxNode; ATarget: TJSONArray);
 var
-  mIndex, mToken: Integer;
-  mStart, mEnd, mNameStart, mNameEnd: TTextPosition;
+  mIndex, mToken, mUnitKind: Integer;
+  mStart, mEnd, mWordEnd, mNameStart, mNameEnd: TTextPosition;
   mSection: TJSONObject;
   mTokens: TArray<TPascalToken>;
   mNames: TArray<string>;
@@ -390,6 +459,7 @@ begin
   begin
     mEnd := mStart;
   end;
+  mWordEnd := mEnd;
   mNames := nil;
   mStarts := nil;
   mEnds := nil;
@@ -405,19 +475,24 @@ begin
     end;
   end;
   // Wie DelphiLSP: vom Wort uses bis zum Ende der letzten Unit, je Unit der Name.
-  mSection := Symbol('uses', 'section', TLspDocumentSymbols.cKindNamespace, mStart, mEnd);
+  mSection := Section('uses', mStart, mEnd, mWordEnd);
+  mUnitKind := TLspDocumentSymbols.cKindFile;
+  if FStandard then
+  begin
+    // Standardform: Eine eingebundene Unit ist ein Modul.
+    mUnitKind := TLspDocumentSymbols.cKindNamespace;
+  end;
   ATarget.AddElement(mSection);
   for mIndex := 0 to High(mNames) do
   begin
-    Children(mSection).AddElement(Symbol(mNames[mIndex], '', TLspDocumentSymbols.cKindFile, mStarts[mIndex],
-      mEnds[mIndex]));
+    Children(mSection).AddElement(Symbol(mNames[mIndex], '', mUnitKind, mStarts[mIndex], mEnds[mIndex]));
   end;
 end;
 
 procedure TSymbolBuilder.AddNamed(ANode: TSyntaxNode; AKind: Integer; const AType, ADetail: string;
   ATarget: TJSONArray);
 var
-  mName, mLabel: string;
+  mName, mLabel, mDetail: string;
   mToken: Integer;
   mTokens: TArray<TPascalToken>;
 begin
@@ -430,20 +505,103 @@ begin
       Continue;
     end;
     mLabel := Trim(mName);
-    if AType <> '' then
+    mDetail := ADetail;
+    if FStandard then
+    begin
+      // Standardform: nur der Name, der Typ in detail (bei der Property ohne den Zugriff).
+      if AType <> '' then
+      begin
+        mDetail := AType;
+      end;
+    end
+    else if AType <> '' then
     begin
       mLabel := mLabel + ': ' + AType;
     end;
     mToken := NameToken(ANode.StartOffset, ANode.EndOffset, Trim(mName));
     if mToken >= 0 then
     begin
-      ATarget.AddElement(Symbol(mLabel, ADetail, AKind, mTokens[mToken].StartPos, mTokens[mToken].EndPos));
+      ATarget.AddElement(Symbol(mLabel, mDetail, AKind, mTokens[mToken].StartPos, mTokens[mToken].EndPos));
     end
     else
     begin
-      ATarget.AddElement(Symbol(mLabel, ADetail, AKind, ANode.StartPos, ANode.StartPos));
+      ATarget.AddElement(Symbol(mLabel, mDetail, AKind, ANode.StartPos, ANode.StartPos));
     end;
   end;
+end;
+
+procedure TSymbolBuilder.AddStandardRoutine(ADecl, AHeader: TSyntaxNode; AImplementation: Boolean;
+  ATarget: TJSONArray);
+var
+  mKind, mFirst, mToken, mLast, mIndex: Integer;
+  mStart, mEnd, mSelStart, mSelEnd: TTextPosition;
+  mTokens: TArray<TPascalToken>;
+  mName, mDetail, mWord: string;
+begin
+  mTokens := FTree.Tokens;
+  // Name ohne Signatur: in der Deklaration ohne Typ davor, im Rumpf qualifiziert (TProbe.Twice).
+  mName := AHeader.Name;
+  if not AImplementation and (LastDelimiter('.', mName) > 0) then
+  begin
+    mName := Copy(mName, LastDelimiter('.', mName) + 1, MaxInt);
+  end;
+  // Parameter und Ergebnistyp in detail: die Beschriftung der DelphiLSP-Form ohne den Namen davor.
+  mDetail := Copy(RoutineLabel(AHeader, True), Length(AHeader.Name) + 1, MaxInt);
+  // Mitglied eines Typs (Kopf ohne eigenen Deklarationsknoten) oder Rumpf einer Methode: Methode, sonst Funktion.
+  mKind := TLspDocumentSymbols.cKindFunction;
+  if (ADecl = AHeader) or (Pos('.', AHeader.Name) > 0) then
+  begin
+    mKind := TLspDocumentSymbols.cKindMethod;
+  end;
+  mFirst := FTree.FirstTokenFrom(AHeader.StartOffset);
+  mToken := RoutineNameToken(AHeader);
+  // Die Wörter vor dem Namen: constructor und operator haben eine eigene Art.
+  mIndex := mFirst;
+  while (mIndex < Length(mTokens)) and (mTokens[mIndex].Offset < AHeader.EndOffset) and
+    ((mToken < 0) or (mIndex < mToken)) do
+  begin
+    mWord := LowerCase(mTokens[mIndex].Text);
+    if mWord = 'constructor' then
+    begin
+      mKind := TLspDocumentSymbols.cKindStdConstructor;
+    end
+    else if mWord = 'operator' then
+    begin
+      mKind := TLspDocumentSymbols.cKindOperator;
+    end;
+    Inc(mIndex);
+  end;
+  if AImplementation then
+  begin
+    // Ganze Routine vom Schlüsselwort bis end.
+    mStart := ADecl.StartPos;
+    mEnd := TrimmedEnd(ADecl);
+  end
+  else
+  begin
+    // Deklaration vom Schlüsselwort bis zum Ende der Direktiven.
+    mStart := AHeader.StartPos;
+    if mFirst < Length(mTokens) then
+    begin
+      mStart := mTokens[mFirst].StartPos;
+    end;
+    mEnd := TrimmedEnd(AHeader);
+  end;
+  mSelStart := mStart;
+  mSelEnd := mEnd;
+  if mToken >= 0 then
+  begin
+    // Der Name, im Rumpf der ganze qualifizierte Name (TProbe.Twice).
+    mLast := mToken;
+    while (mLast + 2 < Length(mTokens)) and mTokens[mLast + 1].IsSymbol('.') and
+      (mTokens[mLast + 2].Offset < AHeader.EndOffset) do
+    begin
+      Inc(mLast, 2);
+    end;
+    mSelStart := mTokens[mToken].StartPos;
+    mSelEnd := mTokens[mLast].EndPos;
+  end;
+  ATarget.AddElement(Symbol(mName, mDetail, mKind, mStart, mEnd, mSelStart, mSelEnd));
 end;
 
 procedure TSymbolBuilder.AddRoutine(ADecl, AHeader: TSyntaxNode; AImplementation: Boolean; ATarget: TJSONArray);
@@ -455,6 +613,11 @@ var
 begin
   if AHeader.IsMethodResolution then
   begin
+    Exit;
+  end;
+  if FStandard then
+  begin
+    AddStandardRoutine(ADecl, AHeader, AImplementation, ATarget);
     Exit;
   end;
   mTokens := FTree.Tokens;
@@ -532,8 +695,22 @@ begin
     else
       mKind := TLspDocumentSymbols.cKindClass;
     end;
-    // Wie DelphiLSP: vom Wort class bis end.
-    mSymbol := Symbol(ADecl.Name, '', mKind, mType.StartPos, TrimmedEnd(mType));
+    mSymbol := nil;
+    if FStandard then
+    begin
+      // Standardform: vom Namen bis end, selectionRange der Name.
+      mToken := NameToken(ADecl.StartOffset, mType.StartOffset, ADecl.Name);
+      if mToken >= 0 then
+      begin
+        mSymbol := Symbol(ADecl.Name, '', mKind, mTokens[mToken].StartPos, TrimmedEnd(mType),
+          mTokens[mToken].StartPos, mTokens[mToken].EndPos);
+      end;
+    end;
+    if mSymbol = nil then
+    begin
+      // Wie DelphiLSP: vom Wort class bis end.
+      mSymbol := Symbol(ADecl.Name, '', mKind, mType.StartPos, TrimmedEnd(mType));
+    end;
     ATarget.AddElement(mSymbol);
     AddMembers(mType, Children(mSymbol));
     Exit;
@@ -543,9 +720,19 @@ begin
   if (mType <> nil) and (mType.Kind = TSyntaxKind.EnumType) then
   begin
     mKind := TLspDocumentSymbols.cKindEnum;
+    if FStandard then
+    begin
+      mKind := TLspDocumentSymbols.cKindStdEnum;
+    end;
   end;
   mToken := NameToken(ADecl.StartOffset, ADecl.EndOffset, ADecl.Name);
-  if mToken >= 0 then
+  if (mToken >= 0) and FStandard then
+  begin
+    // Standardform: selectionRange der Name.
+    ATarget.AddElement(Symbol(ADecl.Name, '', mKind, mTokens[mToken].StartPos, TrimmedEnd(ADecl),
+      mTokens[mToken].StartPos, mTokens[mToken].EndPos));
+  end
+  else if mToken >= 0 then
   begin
     ATarget.AddElement(Symbol(ADecl.Name, '', mKind, mTokens[mToken].StartPos, TrimmedEnd(ADecl)));
   end
@@ -666,7 +853,7 @@ var
   mRoot, mChild: TSyntaxNode;
   mSection: TJSONObject;
   mTokens: TArray<TPascalToken>;
-  mStart, mEnd, mFinal: TTextPosition;
+  mStart, mEnd, mFinal, mWordEnd: TTextPosition;
   mToken: Integer;
 begin
   Result := TJSONArray.Create;
@@ -683,14 +870,16 @@ begin
       if mChild.Kind in [TSyntaxKind.InterfaceSection, TSyntaxKind.ImplementationSection] then
       begin
         mStart := mChild.StartPos;
+        mWordEnd := mStart;
         mToken := FTree.FirstTokenFrom(mChild.StartOffset);
         if mToken < Length(mTokens) then
         begin
           mStart := mTokens[mToken].StartPos;
+          mWordEnd := mTokens[mToken].EndPos;
         end;
         if mChild.Kind = TSyntaxKind.InterfaceSection then
         begin
-          mSection := Symbol('interface', 'section', TLspDocumentSymbols.cKindNamespace, mStart, TrimmedEnd(mChild));
+          mSection := Section('interface', mStart, TrimmedEnd(mChild), mWordEnd);
         end
         else
         begin
@@ -704,7 +893,7 @@ begin
               mEnd := mFinal;
             end;
           end;
-          mSection := Symbol('implementation', 'section', TLspDocumentSymbols.cKindNamespace, mStart, mEnd);
+          mSection := Section('implementation', mStart, mEnd, mWordEnd);
         end;
         Result.AddElement(mSection);
         AddDeclarations(mChild, mChild.Kind = TSyntaxKind.ImplementationSection, Children(mSection));
@@ -727,8 +916,14 @@ end;
 
 constructor TLspDocumentSymbols.Create(const ADocuments: IDocumentStore);
 begin
+  Create(ADocuments, nil);
+end;
+
+constructor TLspDocumentSymbols.Create(const ADocuments: IDocumentStore; const ACaps: TFunc<TClientCaps>);
+begin
   inherited Create;
   FDocuments := ADocuments;
+  FCaps := ACaps;
 end;
 
 procedure TLspDocumentSymbols.Attach(ADispatcher: TJsonRpcDispatcher);
@@ -745,11 +940,108 @@ class function TLspDocumentSymbols.Build(ATree: TSyntaxTree; const AText: string
 var
   mBuilder: TSymbolBuilder;
 begin
-  mBuilder := TSymbolBuilder.Create(ATree, AText);
+  mBuilder := TSymbolBuilder.Create(ATree, AText, False);
   try
     Result := mBuilder.Build;
   finally
     mBuilder.Free;
+  end;
+end;
+
+class function TLspDocumentSymbols.BuildStandard(ATree: TSyntaxTree; const AText: string): TJSONArray;
+var
+  mBuilder: TSymbolBuilder;
+begin
+  mBuilder := TSymbolBuilder.Create(ATree, AText, True);
+  try
+    Result := mBuilder.Build;
+  finally
+    mBuilder.Free;
+  end;
+end;
+
+class function TLspDocumentSymbols.Flatten(ASymbols: TJSONArray; const AUri: string): TJSONArray;
+var
+  mResult: TJSONArray;
+
+  procedure Add(AList: TJSONArray; const AContainer: string);
+  var
+    mItem, mRange, mChildren: TJSONValue;
+    mEntry, mLocation: TJSONObject;
+    mName: string;
+  begin
+    for mItem in AList do
+    begin
+      if not (mItem is TJSONObject) then
+      begin
+        Continue;
+      end;
+      mName := mItem.GetValue<string>('name', '');
+      mEntry := TJSONObject.Create;
+      mResult.AddElement(mEntry);
+      mEntry.AddPair('name', mName);
+      mEntry.AddPair('kind', TJSONNumber.Create(mItem.GetValue<Integer>('kind', cKindFile)));
+      mLocation := TJSONObject.Create;
+      mEntry.AddPair('location', mLocation);
+      mLocation.AddPair('uri', AUri);
+      mRange := TJSONObject(mItem).GetValue('range');
+      if mRange <> nil then
+      begin
+        mLocation.AddPair('range', TJSONValue(mRange.Clone));
+      end;
+      if AContainer <> '' then
+      begin
+        mEntry.AddPair('containerName', AContainer);
+      end;
+      mChildren := TJSONObject(mItem).GetValue('children');
+      if mChildren is TJSONArray then
+      begin
+        Add(TJSONArray(mChildren), mName);
+      end;
+    end;
+  end;
+
+begin
+  mResult := TJSONArray.Create;
+  try
+    if ASymbols <> nil then
+    begin
+      Add(ASymbols, '');
+    end;
+  except
+    mResult.Free;
+    raise;
+  end;
+  Result := mResult;
+end;
+
+/// <summary>SymbolKind in ASymbols und ihren children nur aus dem valueSet des Clients (F5, ohne valueSet 1 bis 18).
+/// </summary>
+procedure AdaptKinds(ASymbols: TJSONValue; const ACaps: TClientCaps);
+var
+  mSymbol: TJSONValue;
+  mKind: Integer;
+begin
+  if not (ASymbols is TJSONArray) then
+  begin
+    Exit;
+  end;
+  for mSymbol in TJSONArray(ASymbols) do
+  begin
+    if not (mSymbol is TJSONObject) then
+    begin
+      Continue;
+    end;
+    if TJSONObject(mSymbol).GetValue('kind') is TJSONNumber then
+    begin
+      mKind := TJSONNumber(TJSONObject(mSymbol).GetValue('kind')).AsInt;
+      if ACaps.SymbolKindFor(mKind) <> mKind then
+      begin
+        TJSONObject(mSymbol).RemovePair('kind').Free;
+        TJSONObject(mSymbol).AddPair('kind', TJSONNumber.Create(ACaps.SymbolKindFor(mKind)));
+      end;
+    end;
+    AdaptKinds(TJSONObject(mSymbol).GetValue('children'), ACaps);
   end;
 end;
 
@@ -758,6 +1050,8 @@ var
   mUri: string;
   mDocument: ITextDocument;
   mShared: ISharedSyntaxTree;
+  mCaps: TClientCaps;
+  mTree: TJSONArray;
 begin
   if not ((AParams is TJSONObject) and TJSONObject(AParams).TryGetValue<string>('textDocument.uri', mUri) and
     FDocuments.TryGet(mUri, mDocument)) then
@@ -766,7 +1060,33 @@ begin
   end;
   try
     mShared := TSyntaxTreeCache.Get(mDocument);
-    Result := Build(mShared.Tree, mDocument.Text);
+    // Ohne Angabe zum Client die bisherige Form.
+    mCaps := TClientCaps.ForProfile(TClientProfile.DpccPlugin);
+    if Assigned(FCaps) then
+    begin
+      mCaps := FCaps();
+    end;
+    if mCaps.Legacy then
+    begin
+      Result := Build(mShared.Tree, mDocument.Text);
+    end
+    else if mCaps.HierarchicalSymbols then
+    begin
+      Result := BuildStandard(mShared.Tree, mDocument.Text);
+    end
+    else
+    begin
+      mTree := BuildStandard(mShared.Tree, mDocument.Text);
+      try
+        Result := Flatten(mTree, mUri);
+      finally
+        mTree.Free;
+      end;
+    end;
+    if not mCaps.Legacy then
+    begin
+      AdaptKinds(Result, mCaps);
+    end;
   except
     // Nie ein Fehler an die IDE: leere Strukturansicht.
     on Exception do

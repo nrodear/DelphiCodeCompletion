@@ -111,6 +111,9 @@ type
     /// <summary>Wie LoadWorkspace(ARootPath), setzt vorher die globale Datei AGlobalText ohne eigene
     /// Neuberechnung; OnChanged kommt so nur einmal (MCP-Modus).</summary>
     procedure LoadWorkspace(const ARootPath, AGlobalText: string); overload;
+    /// <summary>Wie LoadWorkspace(ARootPath, AGlobalText), setzt dazu die Editor-Ebene AEditorText ohne eigene
+    /// Neuberechnung: Die erste Berechnung kennt globale Datei, Editor und dpcc.json zugleich.</summary>
+    procedure LoadWorkspace(const ARootPath, AGlobalText, AEditorText: string); overload;
     /// <summary>Wurzelordner aus den initialize-Parametern (rootUri, workspaceFolders, rootPath); sonst ''.</summary>
     class function RootPathFromInitialize(const AParams: TJSONObject): string; static;
     /// <summary>Abschnitt dpcc aus den Parametern von didChangeConfiguration als JSON; sonst ''.</summary>
@@ -410,6 +413,12 @@ procedure TLspConfiguration.LoadWorkspace(const ARootPath, AGlobalText: string);
 begin
   FTexts.Global := AGlobalText;
   LoadWorkspace(ARootPath);
+end;
+
+procedure TLspConfiguration.LoadWorkspace(const ARootPath, AGlobalText, AEditorText: string);
+begin
+  FTexts.Editor := AEditorText;
+  LoadWorkspace(ARootPath, AGlobalText);
 end;
 
 /// <summary>ARootPath mit Trennzeichen am Ende, \ oder / wie im Pfad.</summary>

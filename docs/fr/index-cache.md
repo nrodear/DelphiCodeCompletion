@@ -251,6 +251,7 @@ Le cache se trouve sous `%LOCALAPPDATA%\dpcc\Index` :
 | `Index\<version-IDE>\<hash>\index-<format>.dpccidx` | cache d'un projet |
 | `Index\<version-IDE>\Bibliothek\<hash>\index-<format>.dpccidx` | cache de la bibliothèque, séparé du projet |
 | `…\<cache>.lock` | verrou ; seule la première instance écrit le cache, les suivantes ne font que le lire |
+| `…\<cache>.aufbau.lock` | marque « en construction » : l'instance qui écrit ne la tient que pendant qu'elle construit un état, jusqu'à l'écriture du cache. Une autre instance ne l'attend au démarrage que dans ce cas (au plus 120 s) et reprend ensuite son état ; elle n'attend pas une instance inactive dont le cache est prêt. Quand un processus se termine, le système libère le fichier |
 | `Index\<version-IDE>\Zusatzordner\<hash>\index-<format>.dpccidx` | cache des dossiers source supplémentaires, par plateforme, version et dossiers |
 | `Index\<version de l'IDE>\Bibliothek\<hash>\usage.dat` | statistiques d'utilisation de la bibliothèque (voir [plus haut](#statistiques-dutilisation)) |
 | `…\projekt.txt` | fichier de projet auquel appartient le cache |
@@ -351,6 +352,14 @@ minuscules.
 Chaque clé a exactement un emplacement. Une clé au mauvais endroit est sans effet. Dans `dpcc.json`, le serveur
 ignore les identifiants d'accès et les chemins absolus. Il surveille lui-même les deux fichiers ; les modifications
 agissent sans redémarrage.
+
+Les éditeurs autres que Delphi peuvent en plus envoyer au serveur leurs propres réglages (section `dpcc`) ; ils
+ont les clés de `settings.json` et l'emportent sur lui. `projectFile` n'agit que depuis ces réglages de l'éditeur.
+`delphiVersion` et `rtlSourcePath` vont dans `settings.json` ou dans les réglages de l'éditeur, pas dans
+`dpcc.json`. Dans `dpcc.json`, `searchPaths`, `defines`, `namespaces` et `libraryPaths` décrivent un projet sans
+`.dproj`, là aussi seulement pour les autres éditeurs (à ne pas confondre avec `index.searchPaths` et
+`index.libraryPaths`, sans effet, ci-dessous). Détails : [Serveur LSP › Autres éditeurs](lsp-server.md#autres-éditeurs).
+Dans le plugin, le projet, la version de Delphi et les chemins viennent de l'IDE.
 
 Le serveur lit encore les clés d'index `index.projectGroup`, `index.searchPaths`, `index.libraryPaths`,
 `index.usages` et `memoryBudgetMb`, afin que les fichiers plus anciens se chargent sans avertissement. Elles n'ont

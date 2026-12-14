@@ -26,6 +26,11 @@
 // - Argumenttypen auch für Ausdrücke (Aufrufe, Index, Operatoren …) über TNameResolver.NodeType.
 // Die Stelle ist dieselbe wie beim Parameter-Hint der IDE (Core: TDpccCallScanner); findet sie nichts (ein Array
 // statt einer Index-Property), bleibt die Antwort leer.
+// Form je Client (E2.3, TClientCaps): Plugin und RAD Studio bekommen die Antwort wie bisher (Parameter als Bereich,
+// Doku der Signatur als Klartext unter "markdown", Doku der Parameter als Zeichenkette, data und format). Andere
+// Clients bekommen Parameter nur mit labelOffsetSupport als Bereich, sonst als Text aus dem Label; die Doku von
+// Signatur und Parametern als MarkupContent, Markdown nur, wenn der Client es in documentationFormat nennt, sonst
+// Klartext; data und format (Erweiterungen von dpcc) nur mit dem Opt-in dpccExtensions.
 
 interface
 
@@ -42,6 +47,7 @@ uses
   dpcc.Common.Semantics.NameResolver,
   dpcc.Common.Pascal.FormatRoutines,
   dpcc.Common.Lsp.SignatureFormat,
+  dpcc.Common.Lsp.ClientProfile,
   dpcc.Common.Lsp.Hover;
 
 type
@@ -71,6 +77,8 @@ type
     StartIndex: Integer;
     EndIndex: Integer;
     Documentation: string;
+    /// <summary>Dieselbe Doku als Markdown für fremde Clients (E2.3); '' ohne (dann gilt Documentation).</summary>
+    Markdown: string;
     /// <summary>Typ hinter dem Doppelpunkt ohne Vorgabewert; '' bei untypisierten Parametern (#498).</summary>
     TypeName: string;
   end;
@@ -78,6 +86,8 @@ type
   TSignature = record
     Text: string;
     Documentation: string;
+    /// <summary>Dieselbe Doku als Markdown für fremde Clients (E2.3); '' ohne (dann gilt Documentation).</summary>
+    Markdown: string;
     Parameters: TArray<TSignatureParameter>;
     /// <summary>Kopf mit Typ-Präfix (procedure TFoo.Bar), also der Rumpf einer Methode.</summary>
     Qualified: Boolean;
@@ -130,6 +140,7 @@ type
     FReadText: THoverReadText;
     FNamespaces: TArray<string>;
     FFormatRoutinesFor: TFormatRoutinesFunc;
+    FClientCaps: TFunc<TClientCaps>;
     function Handle(const AParams: TJSONValue; const ACancellation: IJsonRpcCancellationToken): TJSONValue;
   private
     /// <summary>Unter TLspNamespaces gelesen und ersetzt: Die Komposition setzt sie
@@ -162,11 +173,19 @@ type
     /// <summary>Signaturen des Aufrufs an APosition im Dokument von ARequest.</summary>
     class function HelpAt(const ARequest: TSignatureHelpRequest; const APosition: TTextPosition): TSignatureHelp;
       static;
-    /// <summary>SignatureHelp des LSP; JSON-null ohne Signaturen. Der Aufrufer übernimmt das Objekt.</summary>
-    class function ToJson(const AHelp: TSignatureHelp): TJSONValue; static;
+    /// <summary>SignatureHelp des LSP in der Form für Plugin und RAD Studio; JSON-null ohne Signaturen. Der
+    /// Aufrufer übernimmt das Objekt.</summary>
+    class function ToJson(const AHelp: TSignatureHelp): TJSONValue; overload; static;
+    /// <summary>Wie oben in der Form für ACaps (E2.3): Plugin und RAD Studio (Legacy) wie ohne ACaps; andere
+    /// Clients Parameter als Bereich nur mit SignatureLabelOffsets, sonst als Text, die Doku als MarkupContent
+    /// (Markdown nur mit SignatureMarkdown), data und format nur mit Opt-in.</summary>
+    class function ToJson(const AHelp: TSignatureHelp; const ACaps: TClientCaps): TJSONValue; overload; static;
     property Namespaces: TArray<string> read GetNamespaces write SetNamespaces;
     /// <summary>Formatroutinen je Dokument (#451); ohne gelten die eingebauten.</summary>
     property FormatRoutinesFor: TFormatRoutinesFunc read FFormatRoutinesFor write FFormatRoutinesFor;
+    /// <summary>Fähigkeiten des Clients je Anfrage (E2.3, initialize kommt erst nach dem Aufbau); ohne gilt die
+    /// Form für das Plugin.</summary>
+    property ClientCaps: TFunc<TClientCaps> read FClientCaps write FClientCaps;
   end;
 
 implementation
@@ -1301,6 +1320,8 @@ begin
   // Alles außer den Parametern an die Signatur, <param> an den passenden Parameter. Klartext: Der Hint
   // des Plugins und der Client von RAD Studio zeigen kein Markdown; Namen aus cref bleiben erhalten.
   ASignature.Documentation := ADoc.ToPlainText(False);
+  // Für fremde Clients, die Markdown nennen (E2.3).
+  ASignature.Markdown := ADoc.ToMarkdown(False);
   for mSection in ADoc.Sections do
   begin
     if mSection.Kind <> TXmlDocSectionKind.Param then
@@ -1315,6 +1336,7 @@ begin
       if NamesParameter(mText, mName) then
       begin
         ASignature.Parameters[mIndex].Documentation := mSection.Text;
+        ASignature.Parameters[mIndex].Markdown := TXmlDoc.RunsMarkdown(mSection.Runs);
         Break;
       end;
     end;
@@ -1957,9 +1979,65 @@ begin
 end;
 
 class function TLspSignatureHelp.ToJson(const AHelp: TSignatureHelp): TJSONValue;
+begin
+  Result := ToJson(AHelp, TClientCaps.ForProfile(TClientProfile.DpccPlugin));
+end;
+
+/// <summary>Doku als MarkupContent für fremde Clients (E2.3): AMarkdown, wenn der Client Markdown nennt und es
+/// welches gibt, sonst APlain als Klartext.</summary>
+function MarkupOf(const APlain, AMarkdown: string; AWantsMarkdown: Boolean): TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  if AWantsMarkdown and (AMarkdown <> '') then
+  begin
+    Result.AddPair('kind', 'markdown');
+    Result.AddPair('value', AMarkdown);
+  end
+  else
+  begin
+    Result.AddPair('kind', 'plaintext');
+    Result.AddPair('value', APlain);
+  end;
+end;
+
+/// <summary>ParameterInformation in der Form für ACaps; ALabel ist das Label der Signatur.</summary>
+function ParameterJson(const AParameter: TSignatureParameter; const ALabel: string;
+  const ACaps: TClientCaps): TJSONObject;
 var
-  mSignatures, mParameters, mLabelRange: TJSONArray;
-  mSignature, mParameter, mDocumentation, mData, mFormatJson: TJSONObject;
+  mLabelRange: TJSONArray;
+begin
+  Result := TJSONObject.Create;
+  if ACaps.Legacy or ACaps.SignatureLabelOffsets then
+  begin
+    mLabelRange := TJSONArray.Create;
+    mLabelRange.Add(AParameter.StartIndex);
+    mLabelRange.Add(AParameter.EndIndex);
+    Result.AddPair('label', mLabelRange);
+  end
+  else
+  begin
+    // Ohne labelOffsetSupport: der Text des Parameters, wie er im Label steht (der Client sucht ihn dort).
+    Result.AddPair('label', Copy(ALabel, AParameter.StartIndex + 1, AParameter.EndIndex - AParameter.StartIndex));
+  end;
+  if AParameter.Documentation = '' then
+  begin
+    Exit;
+  end;
+  if ACaps.Legacy then
+  begin
+    Result.AddPair('documentation', AParameter.Documentation);
+  end
+  else
+  begin
+    Result.AddPair('documentation', MarkupOf(AParameter.Documentation, AParameter.Markdown,
+      ACaps.SignatureMarkdown));
+  end;
+end;
+
+class function TLspSignatureHelp.ToJson(const AHelp: TSignatureHelp; const ACaps: TClientCaps): TJSONValue;
+var
+  mSignatures, mParameters: TJSONArray;
+  mSignature, mDocumentation, mData, mFormatJson: TJSONObject;
   mItem: TSignature;
   mIndex: Integer;
 begin
@@ -1975,25 +2053,29 @@ begin
     mSignature.AddPair('label', mItem.Text);
     if mItem.Documentation <> '' then
     begin
-      mDocumentation := TJSONObject.Create;
-      mDocumentation.AddPair('kind', 'markdown');
-      mDocumentation.AddPair('value', mItem.Documentation);
+      if ACaps.Legacy then
+      begin
+        // Klartext unter "markdown": So lesen es das Plugin und der Dialekt seit jeher.
+        mDocumentation := TJSONObject.Create;
+        mDocumentation.AddPair('kind', 'markdown');
+        mDocumentation.AddPair('value', mItem.Documentation);
+      end
+      else
+      begin
+        mDocumentation := MarkupOf(mItem.Documentation, mItem.Markdown, ACaps.SignatureMarkdown);
+      end;
       mSignature.AddPair('documentation', mDocumentation);
     end;
     mParameters := TJSONArray.Create;
     mSignature.AddPair('parameters', mParameters);
     for mIndex := 0 to High(mItem.Parameters) do
     begin
-      mParameter := TJSONObject.Create;
-      mParameters.AddElement(mParameter);
-      mLabelRange := TJSONArray.Create;
-      mLabelRange.Add(mItem.Parameters[mIndex].StartIndex);
-      mLabelRange.Add(mItem.Parameters[mIndex].EndIndex);
-      mParameter.AddPair('label', mLabelRange);
-      if mItem.Parameters[mIndex].Documentation <> '' then
-      begin
-        mParameter.AddPair('documentation', mItem.Parameters[mIndex].Documentation);
-      end;
+      mParameters.AddElement(ParameterJson(mItem.Parameters[mIndex], mItem.Text, ACaps));
+    end;
+    // data kennt das LSP an einer Signatur nicht: nur für Plugin und RAD Studio, sonst mit Opt-in (E1.4).
+    if not ACaps.OwnMessagesAllowed then
+    begin
+      Continue;
     end;
     // Verträglichkeit der bisherigen Argumente (#498), für den Parameter-Hint des Plugins.
     mData := TJSONObject.Create;
@@ -2015,7 +2097,11 @@ begin
   TJSONObject(Result).AddPair('activeSignature', TJSONNumber.Create(AHelp.ActiveSignature));
   TJSONObject(Result).AddPair('activeParameter', TJSONNumber.Create(AHelp.ActiveParameter));
   // Platzhalter (#451), Erweiterung von dpcc.
-  mFormatJson := TSignatureFormats.ToJson(AHelp.Format);
+  mFormatJson := nil;
+  if ACaps.OwnMessagesAllowed then
+  begin
+    mFormatJson := TSignatureFormats.ToJson(AHelp.Format);
+  end;
   if mFormatJson <> nil then
   begin
     TJSONObject(Result).AddPair('format', mFormatJson);
@@ -2034,6 +2120,7 @@ var
   mResolver: TNameResolver;
   mHelp: TSignatureHelp;
   mRequest: TSignatureHelpRequest;
+  mCaps: TClientCaps;
 begin
   if not ((AParams is TJSONObject) and TJSONObject(AParams).TryGetValue<string>('textDocument.uri', mUri) and
     TJSONObject(AParams).TryGetValue<TJSONValue>('position', mPositionValue)) then
@@ -2062,7 +2149,12 @@ begin
   finally
     mResolver.Free;
   end;
-  Result := ToJson(mHelp);
+  mCaps := TClientCaps.ForProfile(TClientProfile.DpccPlugin);
+  if Assigned(FClientCaps) then
+  begin
+    mCaps := FClientCaps();
+  end;
+  Result := ToJson(mHelp, mCaps);
 end;
 
 initialization

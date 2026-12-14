@@ -602,10 +602,33 @@ begin
   FinishNode(Result, AStart);
 end;
 
+const
+  /// <summary>Reservierte Wörter, die einen Block oder Abschnitt schließen oder beginnen.</summary>
+  cBlockWords: array[0..13] of string = ('end', 'begin', 'else', 'until', 'except', 'finally', 'var', 'const',
+    'type', 'procedure', 'function', 'implementation', 'initialization', 'finalization');
+
+/// <summary>Steht hinter dem Punkt ADot eines unvollständigen Zugriffs ("P." beim Tippen) in einer späteren Zeile ein
+/// Wort wie end, ist es kein Membername, sondern gehört zum Block (F6): Der Zugriff bleibt ohne Namen. Sonst
+/// schließt der Rumpf nicht, und die folgenden Routinen geraten in die Fehlererholung. In derselben Zeile bleibt ein
+/// Schlüsselwort ein (halb getippter) Name wie "List.End" für EndUpdate.</summary>
+function EndsIncompleteAccess(const ADot, ANext: TPascalToken): Boolean;
+begin
+  Result := (ANext.Kind = TPascalTokenKind.Keyword) and (ANext.StartPos.Line > ADot.StartPos.Line) and
+    MatchText(ANext.Text, cBlockWords);
+end;
+
 function TExpressionParser.ParseSelector(AOperand: TSyntaxNode): TSyntaxNode;
 begin
   Result := nil;
-  if IsSym('.') and (PeekToken(1).Kind in [TPascalTokenKind.Identifier, TPascalTokenKind.Keyword]) then
+  if IsSym('.') and EndsIncompleteAccess(Current, PeekToken(1)) then
+  begin
+    // Zugriff ohne Namen; ohne Meldung wie bisher bei "P.end", denn hier wird gerade getippt.
+    Result := StartNode(TSyntaxKind.MemberAccess);
+    Result.Add(AOperand);
+    Advance;
+    Result.Name := '';
+  end
+  else if IsSym('.') and (PeekToken(1).Kind in [TPascalTokenKind.Identifier, TPascalTokenKind.Keyword]) then
   begin
     Result := StartNode(TSyntaxKind.MemberAccess);
     Result.Add(AOperand);

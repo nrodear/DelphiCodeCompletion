@@ -5,6 +5,8 @@
 // diagnostics, experimental sowie die Editorbefehle completeBlocks,
 // usesCommand, sortUses, usesKeep und deadCode. "server" (Absturzfälle, Statusdatei) und "slashCommands"
 // gibt es seit Rückbau R3 nicht mehr; der Parser übergeht sie (RetiredSections).
+// E3.2: Projektbeschreibung ohne .dproj (searchPaths, defines, namespaces, libraryPaths; nur dpcc.json).
+// E3.3: rtlSourcePath (global; Quellordner der RTL/VCL, wenn keine Delphi-Installation gefunden wird).
 
 interface
 
@@ -31,7 +33,8 @@ type
   /// <summary>Texte der Unit in beiden Sprachen (#1458).</summary>
   TGeneralOptionsText = (UnknownDelphiVersionExpectedE, UnknownDelphiVersionExpectedE2, AllowedAreDeEnAnd,
     UnknownEncodingExpectedUtf8, MemoryBudgetMbMustBeAWhole, RequestTimeoutMsMustBeAWhole, AllowedAreDebugInfoWarning,
-    DiagnosticsLogDaysMustBeA, AllowedAreTrueFalseAlphabetic, UsesKeepMustBeAList, DeadCodeMustBeAList);
+    DiagnosticsLogDaysMustBeA, AllowedAreTrueFalseAlphabetic, UsesKeepMustBeAList, DeadCodeMustBeAList,
+    ListOfTextsExpected);
 
 const
   cTexts: array[TGeneralOptionsText] of TDpccText = (
@@ -52,7 +55,8 @@ const
     (De: 'Erlaubt sind true, false, "alphabetic" und "namespace"';
      En: 'Allowed are true, false, "alphabetic" and "namespace"'),
     (De: '"usesKeep" muss eine Liste von Unit-Namen sein'; En: '"usesKeep" must be a list of unit names'),
-    (De: '"deadCode.%s" muss eine Liste von Texten sein'; En: '"deadCode.%s" must be a list of texts'));
+    (De: '"deadCode.%s" muss eine Liste von Texten sein'; En: '"deadCode.%s" must be a list of texts'),
+    (De: '"%s" muss eine Liste von Texten sein'; En: '"%s" must be a list of texts'));
 
 {$SCOPEDENUMS OFF}
 
@@ -176,6 +180,22 @@ begin
   ATarget.Project := ASource.Project;
 end;
 
+/// <summary>E3.1: "projectFile" des Editors; den Ort (nur Editor-Ebene) prüft TConfigurationScopes.</summary>
+procedure ReadProjectFile(AReader: TConfigurationReader; ANode: TJsonNode; var ASettings: TServerSettings);
+var
+  mText: string;
+begin
+  if AReader.ExpectString(ANode, 'projectFile', mText) then
+  begin
+    ASettings.ProjectFile := mText;
+  end;
+end;
+
+procedure TakeProjectFile(const ASource: TServerSettings; const AFileText: string; var ATarget: TServerSettings);
+begin
+  ATarget.ProjectFile := ASource.ProjectFile;
+end;
+
 procedure ReadConfig(AReader: TConfigurationReader; ANode: TJsonNode; var ASettings: TServerSettings);
 var
   mText: string;
@@ -204,6 +224,103 @@ end;
 procedure TakePlatform(const ASource: TServerSettings; const AFileText: string; var ATarget: TServerSettings);
 begin
   ATarget.Platform := ASource.Platform;
+end;
+
+{ searchPaths, defines, namespaces, libraryPaths (E3.2) }
+
+/// <summary>Liste der Projektbeschreibung ohne .dproj; False mit Fehler, wenn ANode keine Liste von Texten ist.
+/// </summary>
+function ReadDescriptionList(AReader: TConfigurationReader; ANode: TJsonNode; const AName: string;
+  out AItems: TArray<string>): Boolean;
+begin
+  Result := AReader.ExpectStrings(ANode, AName, cTexts[TGeneralOptionsText.ListOfTextsExpected].Fmt([AName]),
+    AItems);
+end;
+
+procedure ReadSearchPaths(AReader: TConfigurationReader; ANode: TJsonNode; var ASettings: TServerSettings);
+var
+  mItems: TArray<string>;
+begin
+  if ReadDescriptionList(AReader, ANode, 'searchPaths', mItems) then
+  begin
+    ASettings.ProjectSearchPaths := mItems;
+    ASettings.HasProjectDescription := True;
+  end;
+end;
+
+procedure TakeSearchPaths(const ASource: TServerSettings; const AFileText: string; var ATarget: TServerSettings);
+begin
+  ATarget.ProjectSearchPaths := ASource.ProjectSearchPaths;
+  ATarget.HasProjectDescription := ATarget.HasProjectDescription or ASource.HasProjectDescription;
+end;
+
+procedure ReadDefines(AReader: TConfigurationReader; ANode: TJsonNode; var ASettings: TServerSettings);
+var
+  mItems: TArray<string>;
+begin
+  if ReadDescriptionList(AReader, ANode, 'defines', mItems) then
+  begin
+    ASettings.ProjectDefines := mItems;
+    ASettings.HasProjectDescription := True;
+  end;
+end;
+
+procedure TakeDefines(const ASource: TServerSettings; const AFileText: string; var ATarget: TServerSettings);
+begin
+  ATarget.ProjectDefines := ASource.ProjectDefines;
+  ATarget.HasProjectDescription := ATarget.HasProjectDescription or ASource.HasProjectDescription;
+end;
+
+procedure ReadNamespaces(AReader: TConfigurationReader; ANode: TJsonNode; var ASettings: TServerSettings);
+var
+  mItems: TArray<string>;
+begin
+  if ReadDescriptionList(AReader, ANode, 'namespaces', mItems) then
+  begin
+    ASettings.ProjectNamespaces := mItems;
+    ASettings.HasProjectDescription := True;
+  end;
+end;
+
+procedure TakeNamespaces(const ASource: TServerSettings; const AFileText: string; var ATarget: TServerSettings);
+begin
+  ATarget.ProjectNamespaces := ASource.ProjectNamespaces;
+  ATarget.HasProjectDescription := ATarget.HasProjectDescription or ASource.HasProjectDescription;
+end;
+
+procedure ReadLibraryPaths(AReader: TConfigurationReader; ANode: TJsonNode; var ASettings: TServerSettings);
+var
+  mItems: TArray<string>;
+begin
+  if ReadDescriptionList(AReader, ANode, 'libraryPaths', mItems) then
+  begin
+    ASettings.ProjectLibraryPaths := mItems;
+    ASettings.HasProjectDescription := True;
+  end;
+end;
+
+procedure TakeLibraryPaths(const ASource: TServerSettings; const AFileText: string; var ATarget: TServerSettings);
+begin
+  ATarget.ProjectLibraryPaths := ASource.ProjectLibraryPaths;
+  ATarget.HasProjectDescription := ATarget.HasProjectDescription or ASource.HasProjectDescription;
+end;
+
+{ rtlSourcePath (E3.3) }
+
+procedure ReadRtlSourcePath(AReader: TConfigurationReader; ANode: TJsonNode; var ASettings: TServerSettings);
+var
+  mText: string;
+begin
+  if AReader.ExpectString(ANode, 'rtlSourcePath', mText) then
+  begin
+    ASettings.RtlSourcePath := Trim(mText);
+  end;
+end;
+
+procedure TakeRtlSourcePath(const ASource: TServerSettings; const AFileText: string;
+  var ATarget: TServerSettings);
+begin
+  ATarget.RtlSourcePath := ASource.RtlSourcePath;
 end;
 
 { memoryBudgetMb, requestTimeoutMs }
@@ -431,14 +548,20 @@ begin
 end;
 
 const
-  cSections: array[0..19] of TConfigurationSection = (
+  cSections: array[0..25] of TConfigurationSection = (
     (Section: 'delphiVersion'; Read: ReadDelphiVersion; Take: TakeDelphiVersion),
     (Section: 'minDelphiVersion'; Read: ReadMinDelphiVersion; Take: TakeMinDelphiVersion),
     (Section: 'language'; Read: ReadLanguage; Take: TakeLanguage),
     (Section: 'encoding'; Read: ReadEncoding; Take: TakeEncoding),
     (Section: 'project'; Read: ReadProject; Take: TakeProject),
+    (Section: 'projectFile'; Read: ReadProjectFile; Take: TakeProjectFile),
     (Section: 'config'; Read: ReadConfig; Take: TakeConfig),
     (Section: 'platform'; Read: ReadPlatform; Take: TakePlatform),
+    (Section: 'searchPaths'; Read: ReadSearchPaths; Take: TakeSearchPaths),
+    (Section: 'defines'; Read: ReadDefines; Take: TakeDefines),
+    (Section: 'namespaces'; Read: ReadNamespaces; Take: TakeNamespaces),
+    (Section: 'libraryPaths'; Read: ReadLibraryPaths; Take: TakeLibraryPaths),
+    (Section: 'rtlSourcePath'; Read: ReadRtlSourcePath; Take: TakeRtlSourcePath),
     (Section: 'memoryBudgetMb'; Read: ReadMemoryBudget; Take: TakeMemoryBudget),
     (Section: 'requestTimeoutMs'; Read: ReadRequestTimeout; Take: TakeRequestTimeout),
     (Section: 'logLevel'; Read: ReadLogLevel; Take: TakeLogLevel),

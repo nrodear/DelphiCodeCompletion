@@ -349,6 +349,7 @@ type
     FMatching: TCompletionMatching;
     FSettings: TCompletionSettings;
     FTrigger: string;
+    FQuoteTrigger: Boolean;
     FLines: TArray<string>;
     FLinesReady: Boolean;
     FUnitIndex: TUnitIndex;
@@ -402,6 +403,9 @@ type
     property Settings: TCompletionSettings read FSettings write FSettings;
     /// <summary>context.triggerCharacter der Anfrage; '' ohne.</summary>
     property Trigger: string read FTrigger write FTrigger;
+    /// <summary>Der Client löst auch nach "'" aus (fremde Editoren, E2.4): Hinter einem schließenden Hochkomma
+    /// antwortet der Server darauf leer statt mit der allgemeinen Liste.</summary>
+    property QuoteTrigger: Boolean read FQuoteTrigger write FQuoteTrigger;
     /// <summary>Typen aus den Packages der IDE (dpcc/ideTypes), auch ohne Quelltext; nil ohne Plugin.</summary>
     property IdeTypes: TArray<TIdeTypeEntry> read FIdeTypes write FIdeTypes;
     /// <summary>Der Index lädt noch (Bibliothek oder Projekt): Aus nicht eingebundenen Units kommen dann nur Treffer

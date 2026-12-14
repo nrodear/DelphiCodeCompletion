@@ -1,0 +1,20 @@
+{
+  "description": "Cases against the Delphi library: contains checks only, no golden answer.",
+  "cursors": {
+    "stringlist-dot": {
+      "requests": ["completion"],
+      "golden": false,
+      "contains": {"completion": ["Add", "Clear", "Count", "Text", "Sorted", "LoadFromFile"]}
+    },
+    "inttostr-open": {
+      "requests": ["signatureHelp"],
+      "golden": false,
+      "contains": {"signatureHelp": ["function IntToStr(Value: Integer): string", "function IntToStr(Value: Int64): string"]}
+    },
+    "inttostr-name": {
+      "requests": ["hover", "definition"],
+      "golden": false,
+      "contains": {"hover": ["IntToStr"], "definition": ["library:System.SysUtils.pas"]}
+    }
+  }
+}

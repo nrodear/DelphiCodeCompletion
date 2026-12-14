@@ -1,0 +1,22 @@
+{
+  "dpcc: The language server runs on Windows only.": "dpcc: Der Sprachserver läuft nur unter Windows.",
+  "dpcc: Language server not found: {0}": "dpcc: Sprachserver nicht gefunden: {0}",
+  "dpcc: No language server found. Enter the path to dpcc.LspServer.exe in the setting dpcc.server.path.": "dpcc: Kein Sprachserver gefunden. Den Pfad zu dpcc.LspServer.exe in der Einstellung dpcc.server.path eintragen.",
+  "dpcc: The language server could not be started: {0}": "dpcc: Der Sprachserver ließ sich nicht starten: {0}",
+  "Open Settings": "Einstellungen öffnen",
+  "dpcc: The extension {0} is enabled too. Both serve Delphi files, so completion entries, hovers and jump targets can appear twice. Disable one of the two, for example for this workspace only.": "dpcc: Die Erweiterung {0} ist ebenfalls eingeschaltet. Beide bedienen Delphi-Dateien, deshalb können Vorschläge, Hover und Sprungziele doppelt erscheinen. Eine der beiden ausschalten, zum Beispiel nur für diesen Arbeitsbereich.",
+  "Show Extension": "Erweiterung anzeigen",
+  "Don't Show Again": "Nicht mehr anzeigen",
+  "dpcc: The language server ended unexpectedly and is started again.": "dpcc: Der Sprachserver wurde unerwartet beendet und wird neu gestartet.",
+  "dpcc: The language server ended {0} times within {1} minutes and is not started again.": "dpcc: Der Sprachserver wurde innerhalb von {1} Minuten {0}-mal beendet und wird nicht wieder gestartet.",
+  "dpcc: No log of the language server found in {0}": "dpcc: Kein Protokoll des Sprachservers gefunden in {0}",
+  "dpcc: Log of the language server: {0}": "dpcc: Protokoll des Sprachservers: {0}",
+  "Open Log": "Protokoll öffnen",
+  "Restart Language Server": "Sprachserver neu starten",
+  "dpcc: Open a folder first; the project is chosen per workspace folder.": "dpcc: Zuerst einen Ordner öffnen; das Projekt wird je Arbeitsbereichsordner gewählt.",
+  "dpcc: No project file (.dproj) found in the workspace.": "dpcc: Keine Projektdatei (.dproj) im Arbeitsbereich gefunden.",
+  "Project file (.dproj) the language server takes for the folder": "Projektdatei (.dproj), die der Sprachserver für den Ordner nimmt",
+  "Let the server choose": "Den Server wählen lassen",
+  "Removes the setting dpcc.projectFile of the folder.": "Entfernt die Einstellung dpcc.projectFile des Ordners.",
+  "current": "aktuell"
+}

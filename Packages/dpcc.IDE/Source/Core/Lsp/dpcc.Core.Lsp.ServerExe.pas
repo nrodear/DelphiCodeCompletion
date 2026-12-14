@@ -6,8 +6,9 @@
 // Ort der EXE, relativ zum geladenen Plugin (Candidates), die 64-Bit-Orte zuerst, wenn Windows 64 Bit ist:
 //   - Entwicklungsbaum: Plugin unter Output\Win32\<Konfiguration>\Bpl, EXE unter Output\Win64\<Konfiguration>\Bin,
 //     ersatzweise Output\Win64\Debug\Bin bzw. Release\Bin, dann dieselben Orte unter Win32;
-//   - zuletzt neben dem Plugin (aus dem ZIP dorthin entpackt).
-// Ein Setup gibt es nicht mehr: Dessen Ordner {app}\server\win64 bzw. win32 sucht dpcc nicht ab.
+//   - zuletzt neben dem Plugin (vom Setup oder aus dem ZIP der fertigen Packages dorthin gelegt).
+// Das Setup legt die EXE seit 0.2.0 neben das Plugin. Seine früheren Ordner {app}\server\win64 bzw. win32 sucht
+// dpcc nicht ab.
 // Auswahl (Newest, Locate): die NEUESTE vorhandene Datei, nicht der erste Ort. Das Plugin spricht über Pipes mit der
 // EXE, ihre Bitbreite muss nicht zur IDE passen; mit fester Reihenfolge gewann im Entwicklungsbaum eine ältere
 // 64-Bit-EXE gegen eine neuere 32-Bit-EXE. Bei gleicher Änderungszeit bleibt es beim früheren Ort (64 Bit zuerst).

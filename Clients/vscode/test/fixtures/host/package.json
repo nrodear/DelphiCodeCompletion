@@ -1,0 +1,11 @@
+{
+  "name": "dpcc-test-host",
+  "displayName": "Host of the package tests of dpcc",
+  "description": "Empty extension. The tests of the packages need a development extension that is not dpcc itself, so dpcc is loaded from the installed package.",
+  "version": "0.0.0",
+  "publisher": "nrodear",
+  "private": true,
+  "engines": {
+    "vscode": "^1.91.0"
+  }
+}

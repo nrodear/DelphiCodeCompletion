@@ -226,8 +226,9 @@ begin
   mExcluded := ExcludedOf(ASettings.IndexExclude);
   Result := Default(TShellIndexFiles);
   Result.Files := TIndexProjectFiles.Files(ALoaded.Project);
-  // L2: Ohne Projekt (Ordner einer losen Datei) kommen seine Units nur bei Bedarf über die Unit-Suche.
-  if ASettings.IndexSearchPaths and (ALoaded.ProjectFile <> '') then
+  // L2: Ohne Projekt (Ordner einer losen Datei) kommen seine Units nur bei Bedarf über die Unit-Suche. E3.2: Ein
+  // Projekt aus der Beschreibung in dpcc.json hat keine .dproj, seine Suchpfade gehören trotzdem ganz in den Index.
+  if ASettings.IndexSearchPaths and ((ALoaded.ProjectFile <> '') or ALoaded.Described) then
   begin
     Result.SearchFiles := TIndexProjectFiles.PathFiles(ALoaded.Project.SearchPaths, TShellFileAccess.PasFilesFunc(),
       mExcluded, Result.Files);
@@ -373,6 +374,17 @@ begin
   ARequest.IncludePaths := ALoaded.Project.SearchPaths;
   if ALoaded.Installation = nil then
   begin
+    // E3.3: Ohne Installation steht der Quellordner (rtlSourcePath) für sie: seine Units als Bibliothek, mit deren
+    // Symbolen und im gemeinsamen Cache. E3.2: Bibliothekspfade aus dpcc.json auch ohne Installation für $I.
+    if ALoaded.SourceRoot <> '' then
+    begin
+      ARequest.LibraryRoots := TArray<string>.Create(ALoaded.SourceRoot);
+      ARequest.LibraryDefines := TIndexProjectFiles.LibraryDefines(ALoaded.Project, ALoaded.Version);
+    end;
+    if (ALoaded.SourceRoot <> '') or ALoaded.Described then
+    begin
+      ARequest.IncludePaths := ALoaded.Project.SearchPaths + ALoaded.CompilerLibraryPaths;
+    end;
     Exit;
   end;
   ARequest.LibraryRoots := TArray<string>.Create(TCompilerCommandLine.BdsRoot(ALoaded.Installation.Variables));
@@ -398,7 +410,8 @@ begin
   // RTL/VCL/FMX einmal je Compilerversion und Plattform, geteilt mit allen Projekten (#492, #647); seit L2 immer
   // samt Office-Typbibliotheken und WinRT (der eigene Cache "ohne-office-winrt" der Speicher-Optimierung c1 ist
   // entfallen). Diese Units stehen im Katalog; über die uses der Bibliothek kommen sie nicht in die Hülle.
-  mLibrarySignature := TIndexProjectFiles.LibrarySignature(ALoaded.Project, ALoaded.Version);
+  // E3.2/E3.3: Ohne Installation hängt die Bibliothek am Quellordner und an den Bibliothekspfaden aus dpcc.json.
+  mLibrarySignature := TIndexProjectFiles.LibrarySignature(ALoaded.Project, ALoaded.Version) + ALoaded.LibraryKey;
   Result.OnDemandRoots := OnDemandRoots(ALoaded);
   Result.LibraryCacheFile := TIndexCacheDirectory.LibraryFileFor(ATarget.CacheRoot, ALoaded.Version,
     mLibrarySignature);

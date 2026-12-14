@@ -1,0 +1,420 @@
+{
+  "description": "Signature help for overloaded functions, methods and enum arguments declared in uGoldTypen.",
+  "cursors": {
+    "overload-open": {
+      "requests": [
+        "signatureHelp",
+        "completion"
+      ],
+      "expected": {
+        "signatureHelp": {
+          "signatures": [
+            {
+              "label": "function GoldSumme(const A, B: Integer): Integer",
+              "documentation": {
+                "kind": "markdown",
+                "value": "Sum of two numbers."
+              },
+              "parameters": [
+                {
+                  "label": [
+                    25,
+                    26
+                  ]
+                },
+                {
+                  "label": [
+                    28,
+                    29
+                  ]
+                }
+              ]
+            },
+            {
+              "label": "function GoldSumme(const A, B, C: Integer): Integer",
+              "parameters": [
+                {
+                  "label": [
+                    25,
+                    26
+                  ]
+                },
+                {
+                  "label": [
+                    28,
+                    29
+                  ]
+                },
+                {
+                  "label": [
+                    31,
+                    32
+                  ]
+                }
+              ]
+            }
+          ],
+          "activeSignature": 0,
+          "activeParameter": 0
+        },
+        "completion": {
+          "isIncomplete": true,
+          "items": [
+            {
+              "label": "GoldSumme",
+              "kind": 3,
+              "detail": "Integer",
+              "sortOrder": 0
+            },
+            {
+              "label": "Overloads",
+              "kind": 3,
+              "detail": "uCaseSignatures",
+              "sortOrder": 1
+            },
+            {
+              "label": "SecondArgument",
+              "kind": 3,
+              "detail": "uCaseSignatures",
+              "sortOrder": 2
+            },
+            {
+              "label": "uGoldTypen",
+              "kind": 9,
+              "sortOrder": 3
+            },
+            {
+              "label": "System",
+              "kind": 9,
+              "sortOrder": 4
+            },
+            {
+              "label": "MethodCall",
+              "kind": 3,
+              "detail": "uCaseSignatures",
+              "sortOrder": 5
+            },
+            {
+              "label": "EnumArgument",
+              "kind": 3,
+              "detail": "uCaseSignatures",
+              "sortOrder": 6
+            },
+            {
+              "label": "uCaseSignatures",
+              "kind": 9,
+              "sortOrder": 7
+            },
+            {
+              "label": "TGoldFarbe",
+              "kind": 13,
+              "detail": "uGoldTypen",
+              "sortOrder": 8
+            },
+            {
+              "label": "gfRot",
+              "kind": 20,
+              "detail": "TGoldFarbe",
+              "sortOrder": 9
+            },
+            {
+              "label": "gfGruen",
+              "kind": 20,
+              "detail": "TGoldFarbe",
+              "sortOrder": 10
+            },
+            {
+              "label": "gfBlau",
+              "kind": 20,
+              "detail": "TGoldFarbe",
+              "sortOrder": 11
+            },
+            {
+              "label": "TGoldFarben",
+              "kind": 7,
+              "detail": "uGoldTypen",
+              "sortOrder": 12
+            },
+            {
+              "label": "TGoldPunkt",
+              "kind": 22,
+              "detail": "uGoldTypen",
+              "sortOrder": 13
+            },
+            {
+              "label": "TGoldKonto",
+              "kind": 7,
+              "detail": "uGoldTypen",
+              "sortOrder": 14
+            },
+            {
+              "label": "TGoldSparKonto",
+              "kind": 7,
+              "detail": "uGoldTypen",
+              "sortOrder": 15
+            },
+            {
+              "label": "GoldStartSaldo",
+              "kind": 21,
+              "detail": "uGoldTypen",
+              "sortOrder": 16
+            },
+            {
+              "label": "GoldMelden",
+              "kind": 3,
+              "detail": "uGoldTypen",
+              "sortOrder": 17
+            }
+          ]
+        }
+      }
+    },
+    "overload-second": {
+      "requests": [
+        "signatureHelp"
+      ],
+      "expected": {
+        "signatureHelp": {
+          "signatures": [
+            {
+              "label": "function GoldSumme(const A, B: Integer): Integer",
+              "documentation": {
+                "kind": "markdown",
+                "value": "Sum of two numbers."
+              },
+              "parameters": [
+                {
+                  "label": [
+                    25,
+                    26
+                  ]
+                },
+                {
+                  "label": [
+                    28,
+                    29
+                  ]
+                }
+              ]
+            },
+            {
+              "label": "function GoldSumme(const A, B, C: Integer): Integer",
+              "parameters": [
+                {
+                  "label": [
+                    25,
+                    26
+                  ]
+                },
+                {
+                  "label": [
+                    28,
+                    29
+                  ]
+                },
+                {
+                  "label": [
+                    31,
+                    32
+                  ]
+                }
+              ]
+            }
+          ],
+          "activeSignature": 0,
+          "activeParameter": 1
+        }
+      }
+    },
+    "method-second": {
+      "requests": [
+        "signatureHelp"
+      ],
+      "expected": {
+        "signatureHelp": {
+          "signatures": [
+            {
+              "label": "procedure Einzahlen(const ABetrag: Currency; const AText: string)",
+              "documentation": {
+                "kind": "markdown",
+                "value": "Adds an amount to the balance."
+              },
+              "parameters": [
+                {
+                  "label": [
+                    20,
+                    43
+                  ],
+                  "documentation": {
+                    "kind": "markdown",
+                    "value": "The amount in euro."
+                  }
+                },
+                {
+                  "label": [
+                    45,
+                    64
+                  ],
+                  "documentation": {
+                    "kind": "markdown",
+                    "value": "The booking text."
+                  }
+                }
+              ]
+            }
+          ],
+          "activeSignature": 0,
+          "activeParameter": 1
+        }
+      }
+    },
+    "enum-argument": {
+      "requests": [
+        "signatureHelp",
+        "completion"
+      ],
+      "contains": {
+        "completion": [
+          "gfRot",
+          "gfGruen",
+          "gfBlau"
+        ]
+      },
+      "expected": {
+        "signatureHelp": {
+          "signatures": [
+            {
+              "label": "procedure GoldMelden(const AText: string; AFarbe: TGoldFarbe)",
+              "parameters": [
+                {
+                  "label": [
+                    21,
+                    40
+                  ]
+                },
+                {
+                  "label": [
+                    42,
+                    60
+                  ]
+                }
+              ]
+            }
+          ],
+          "activeSignature": 0,
+          "activeParameter": 1
+        },
+        "completion": {
+          "isIncomplete": true,
+          "items": [
+            {
+              "label": "gfRot",
+              "kind": 20,
+              "detail": "TGoldFarbe",
+              "sortOrder": 0
+            },
+            {
+              "label": "gfGruen",
+              "kind": 20,
+              "detail": "TGoldFarbe",
+              "sortOrder": 1
+            },
+            {
+              "label": "gfBlau",
+              "kind": 20,
+              "detail": "TGoldFarbe",
+              "sortOrder": 2
+            },
+            {
+              "label": "Overloads",
+              "kind": 3,
+              "detail": "uCaseSignatures",
+              "sortOrder": 3
+            },
+            {
+              "label": "SecondArgument",
+              "kind": 3,
+              "detail": "uCaseSignatures",
+              "sortOrder": 4
+            },
+            {
+              "label": "uGoldTypen",
+              "kind": 9,
+              "sortOrder": 5
+            },
+            {
+              "label": "System",
+              "kind": 9,
+              "sortOrder": 6
+            },
+            {
+              "label": "MethodCall",
+              "kind": 3,
+              "detail": "uCaseSignatures",
+              "sortOrder": 7
+            },
+            {
+              "label": "EnumArgument",
+              "kind": 3,
+              "detail": "uCaseSignatures",
+              "sortOrder": 8
+            },
+            {
+              "label": "uCaseSignatures",
+              "kind": 9,
+              "sortOrder": 9
+            },
+            {
+              "label": "TGoldFarbe",
+              "kind": 13,
+              "detail": "uGoldTypen",
+              "sortOrder": 10
+            },
+            {
+              "label": "TGoldFarben",
+              "kind": 7,
+              "detail": "uGoldTypen",
+              "sortOrder": 11
+            },
+            {
+              "label": "TGoldPunkt",
+              "kind": 22,
+              "detail": "uGoldTypen",
+              "sortOrder": 12
+            },
+            {
+              "label": "TGoldKonto",
+              "kind": 7,
+              "detail": "uGoldTypen",
+              "sortOrder": 13
+            },
+            {
+              "label": "TGoldSparKonto",
+              "kind": 7,
+              "detail": "uGoldTypen",
+              "sortOrder": 14
+            },
+            {
+              "label": "GoldStartSaldo",
+              "kind": 21,
+              "detail": "uGoldTypen",
+              "sortOrder": 15
+            },
+            {
+              "label": "GoldSumme",
+              "kind": 3,
+              "detail": "Integer",
+              "sortOrder": 16
+            },
+            {
+              "label": "GoldMelden",
+              "kind": 3,
+              "detail": "uGoldTypen",
+              "sortOrder": 17
+            }
+          ]
+        }
+      }
+    }
+  }
+}

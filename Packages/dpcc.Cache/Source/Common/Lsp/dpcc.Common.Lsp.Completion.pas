@@ -41,10 +41,12 @@ interface
 
 uses
   System.JSON,
+  System.SysUtils,
   System.Diagnostics,
   dpcc.Common.JsonRpc.Contract,
   dpcc.Common.JsonRpc.Dispatcher,
   dpcc.Common.Documents.Contract,
+  dpcc.Common.Lsp.ClientProfile,
   dpcc.Common.Index.Contract,
   dpcc.Common.Semantics.NameResolver,
   dpcc.Common.Lsp.Internals.FormCache,
@@ -94,6 +96,7 @@ type
     FIndex: ISymbolIndex;
     FEnsureUnit: TEnsureUnitFunc;
     FHooks: TCompletionHooks;
+    FClientCaps: TFunc<TClientCaps>;
     // Zuletzt für completionItem/resolve gelesene Datei (#616): Beim Blättern in der Liste fragt dpcc oft
     // nacheinander Symbole derselben großen Bibliotheks-Unit nach.
     FCacheLock: TObject;
@@ -114,9 +117,10 @@ type
     function SchemaFor(const AUri: string): TSqlSchemaFunc;
     function Handle(const AParams: TJSONValue; const ACancellation: IJsonRpcCancellationToken): TJSONValue;
     /// <summary>Antwort für ADocument an APosition; AParams (darf nil sein) liefert Auslöser und
-    /// partialResultToken.</summary>
+    /// partialResultToken. AForeign: Anfrage eines fremden Clients (Profil Generic), der auch nach "'" auslöst.
+    /// </summary>
     function CompleteDocument(const ADocument: ITextDocument; const AUri: string; const APosition: TTextPosition;
-      const AParams: TJSONObject; const ACancellation: IJsonRpcCancellationToken): TJSONValue;
+      const AParams: TJSONObject; const ACancellation: IJsonRpcCancellationToken; AForeign: Boolean): TJSONValue;
     /// <summary>Antwort im Aufbau mit Formularen, Rückrufen und partialResultToken aus AParams (darf nil sein).
     /// </summary>
     function NewAnswer(const AParams: TJSONObject; const ACancellation: IJsonRpcCancellationToken):
@@ -147,13 +151,15 @@ type
     /// <summary>Rückrufe und Schalter, die die Komposition setzt (Einstellungen je Dokument, Lesen, Melden,
     /// Namensräume, eigene Postfix-Vorlagen).</summary>
     property Hooks: TCompletionHooks read FHooks;
+    /// <summary>Fähigkeiten des Clients, je Anfrage gefragt (E2.4); ohne Zuweisung gilt die Form des Plugins.
+    /// </summary>
+    property ClientCaps: TFunc<TClientCaps> read FClientCaps write FClientCaps;
   end;
 
 implementation
 
 uses
   dpcc.Common.Lsp.Completion.Forms,
-  System.SysUtils,
   dpcc.Common.Configuration.Contract,
   dpcc.Common.Documents.Uris,
   dpcc.Common.Lsp.Positions,
@@ -356,6 +362,8 @@ var
   mUri: string;
   mPosition: TJSONValue;
   mDocument: ITextDocument;
+  mAt: TTextPosition;
+  mCaps: TClientCaps;
 begin
   if not ((AParams is TJSONObject) and TJSONObject(AParams).TryGetValue<string>('textDocument.uri', mUri) and
     TJSONObject(AParams).TryGetValue<TJSONValue>('position', mPosition)) then
@@ -367,14 +375,25 @@ begin
     TRequestDiagnostics.Reason('documentNotOpen');
     Exit(TJSONNull.Create);
   end;
-  Result := CompleteDocument(mDocument, mUri, TLspPositions.ReadPosition(mPosition), TJSONObject(AParams),
-    ACancellation);
+  mCaps := TClientCaps.ForProfile(TClientProfile.DpccPlugin);
+  if Assigned(FClientCaps) then
+  begin
+    mCaps := FClientCaps();
+  end;
+  mAt := TLspPositions.ReadPosition(mPosition);
+  Result := CompleteDocument(mDocument, mUri, mAt, TJSONObject(AParams), ACancellation, not mCaps.Legacy);
+  // E2.4: Form für fremde Clients (labelDetails, InsertReplaceEdit, filterText); Plugin und RAD Studio bekommen
+  // die Liste, wie sie ist.
+  if not mCaps.Legacy then
+  begin
+    AdaptCompletionForClient(Result, mDocument.LineText(mAt.Line), mAt, mCaps);
+  end;
 end;
 
 function TLspCompletion.Complete(const ADocument: ITextDocument; const AUri: string; const APosition: TTextPosition;
   const ACancellation: IJsonRpcCancellationToken): TJSONValue;
 begin
-  Result := CompleteDocument(ADocument, AUri, APosition, nil, ACancellation);
+  Result := CompleteDocument(ADocument, AUri, APosition, nil, ACancellation, False);
 end;
 
 function TLspCompletion.NewAnswer(const AParams: TJSONObject; const ACancellation: IJsonRpcCancellationToken):
@@ -392,8 +411,8 @@ begin
 end;
 
 function TLspCompletion.CompleteDocument(const ADocument: ITextDocument; const AUri: string;
-  const APosition: TTextPosition; const AParams: TJSONObject; const ACancellation: IJsonRpcCancellationToken):
-  TJSONValue;
+  const APosition: TTextPosition; const AParams: TJSONObject; const ACancellation: IJsonRpcCancellationToken;
+  AForeign: Boolean): TJSONValue;
 var
   mWatch: TStopwatch;
   mCancellation: IPascalCancellation;
@@ -440,6 +459,7 @@ begin
         TJSONBool(AParams.GetValue(cDeclareArgumentsParam)).AsBoolean;
     end;
     mRequest.Trigger := mTrigger;
+    mRequest.QuoteTrigger := AForeign;
     mRequest.More := mLevel >= 2;
     // Kettenvorschläge (K7) fragen den Abbruch der Anfrage zwischendurch ab.
     mRequest.Cancellation := mCancellation;
@@ -531,6 +551,12 @@ begin
   // Antwort ist der Eintrag selbst, ergänzt um Details; ohne data unverändert.
   mItem := TJSONObject(AParams.Clone);
   Result := mItem;
+  // F2, F3: Ein fremder Client bekommt auch hier nur die Arten und tags, die er kennt; Plugin und RAD Studio den
+  // Eintrag, wie er kam.
+  if Assigned(FClientCaps) then
+  begin
+    AdaptResolvedItemForClient(mItem, FClientCaps());
+  end;
   if not Assigned(FHooks.ReadText) or not SymbolOf(mItem, mData, mFileName, mPosition) or
     not ReadCached(mFileName, mText) then
   begin

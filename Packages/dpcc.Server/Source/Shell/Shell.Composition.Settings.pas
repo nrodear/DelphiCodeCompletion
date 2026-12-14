@@ -3,10 +3,14 @@
 // Internals-Rolle Shell: wirksame Einstellungen je Datei. Die Ebenen globale Datei und Editor stehen
 // hier; ohne Arbeitsbereich gelten sie allein (FLooseSettings), sonst die Einstellungen des Arbeitsbereichs.
 // Liest unter der Sperre des Registers der Arbeitsbereiche, weil Anfrage-Threads fragen.
+// E3.5: Über der Editor-Ebene stehen je Ordner die Antworten auf workspace/configuration
+// (Shell.Composition.SettingsPull): EditorSettingsFor setzt für einen Arbeitsbereich die Editor-Ebene und die Antwort
+// seines innersten Ordners (sonst die ohne scopeUri) zusammen; ohne Antworten ist es genau die Editor-Ebene.
 
 interface
 
 uses
+  System.Generics.Collections,
   dpcc.Common.Configuration.Contract,
   Shell.Composition.Workspaces;
 
@@ -28,9 +32,13 @@ type
     FLooseSettings: TServerSettings;
     /// <summary>Sprache des Clients aus initialize (#1458); '' ohne Angabe.</summary>
     FClientLocale: string;
+    /// <summary>E3.5: Antworten auf workspace/configuration als Text der Editor-Ebene je Ordner (Schlüssel FolderKey,
+    /// '' = ohne scopeUri); nur Einträge mit Text. Unter der Sperre.</summary>
+    FFolderEditor: TDictionary<string, string>;
     procedure SetLoose(const ASettings: TServerSettings);
   public
     constructor Create(AWorkspaces: TShellWorkspaceRegistry; const ALanguageLevelFor: TShellSettingsLanguageFunc);
+    destructor Destroy; override;
     /// <summary>Einstellungen des Arbeitsbereichs zur Datei, ohne Arbeitsbereich global und Editor. Sperrt
     /// selbst und liefert eine Kopie.</summary>
     function SettingsFor(const AUri: string): TServerSettings;
@@ -38,6 +46,20 @@ type
     function EditorSettings: string;
     /// <summary>Setzt die Editor-Ebene unter der Sperre (#874) und berechnet Loose neu.</summary>
     procedure SetEditorSettings(const AText: string);
+    /// <summary>E3.5: Editor-Ebene für den Arbeitsbereich mit der Wurzel ARoot: die Editor-Ebene, darüber die Antwort
+    /// des innersten Ordners, der ARoot enthält, sonst die Antwort ohne scopeUri; ohne Antwort genau EditorSettings.
+    /// </summary>
+    function EditorSettingsFor(const ARoot: string): string;
+    /// <summary>E3.5: Antwort für den Ordner AFolder ('' = ohne scopeUri) setzen, '' entfernt sie; True, wenn sie sich
+    /// geändert hat. Die Arbeitsbereiche bekommen sie erst mit ApplyEditorSettings.</summary>
+    function SetFolderEditorSettings(const AFolder, AText: string): Boolean;
+    /// <summary>E3.5: Antwort des Ordners vergessen (Ordner entfernt); True, wenn es eine gab.</summary>
+    function RemoveFolderEditorSettings(const AFolder: string): Boolean;
+    /// <summary>Gibt jedem Arbeitsbereich seine Editor-Ebene (EditorSettingsFor); bleibt sie gleich, rechnet er nichts
+    /// neu. Nur im Thread der Nachrichtenschleife.</summary>
+    procedure ApplyEditorSettings;
+    /// <summary>E3.5: Schlüssel eines Ordners: groß, mit \ und ohne Trenner am Ende ('' bleibt '').</summary>
+    class function FolderKey(const AFolder: string): string; static;
     /// <summary>Setzt die globale Ebene und berechnet Loose neu; False, wenn der Text gleich blieb.</summary>
     function SetGlobalSettings(const AText: string): Boolean;
     /// <summary>Sprache des Clients aus initialize (#1458); gilt ab dem nächsten Berechnen von Loose, daher vor
@@ -59,6 +81,7 @@ type
 implementation
 
 uses
+  System.SysUtils,
   dpcc.Common.Configuration.Parser,
   dpcc.Common.Configuration.Scopes,
   dpcc.Common.Documents.Uris,
@@ -73,6 +96,106 @@ begin
   FWorkspaces := AWorkspaces;
   FLanguageLevelFor := ALanguageLevelFor;
   FLooseSettings := TServerSettings.Default;
+  FFolderEditor := TDictionary<string, string>.Create;
+end;
+
+destructor TShellSettings.Destroy;
+begin
+  FFolderEditor.Free;
+  inherited;
+end;
+
+class function TShellSettings.FolderKey(const AFolder: string): string;
+begin
+  Result := AnsiUpperCase(ExcludeTrailingPathDelimiter(StringReplace(Trim(AFolder), '/', '\', [rfReplaceAll])));
+end;
+
+function TShellSettings.EditorSettingsFor(const ARoot: string): string;
+var
+  mRoot, mBest, mFolderText: string;
+  mPair: TPair<string, string>;
+  mFound: Boolean;
+begin
+  mRoot := FolderKey(ARoot) + '\';
+  mBest := '';
+  mFolderText := '';
+  mFound := False;
+  System.TMonitor.Enter(FWorkspaces.Lock);
+  try
+    Result := FEditorSettings;
+    for mPair in FFolderEditor do
+    begin
+      // Der innerste Ordner, der die Wurzel enthält; die Antwort ohne scopeUri ('') gilt für alle übrigen.
+      if ((mPair.Key = '') or (Copy(mRoot, 1, Length(mPair.Key) + 1) = mPair.Key + '\')) and
+        (not mFound or (Length(mPair.Key) > Length(mBest))) then
+      begin
+        mFound := True;
+        mBest := mPair.Key;
+        mFolderText := mPair.Value;
+      end;
+    end;
+  finally
+    System.TMonitor.Exit(FWorkspaces.Lock);
+  end;
+  if mFound then
+  begin
+    // Je Schlüssel gewinnt die Antwort des Ordners; Objekte werden je Glied zusammengeführt.
+    Result := TConfigurationParser.MergeText(Result, mFolderText);
+  end;
+end;
+
+function TShellSettings.SetFolderEditorSettings(const AFolder, AText: string): Boolean;
+var
+  mKey, mOld: string;
+begin
+  mKey := FolderKey(AFolder);
+  System.TMonitor.Enter(FWorkspaces.Lock);
+  try
+    if not FFolderEditor.TryGetValue(mKey, mOld) then
+    begin
+      mOld := '';
+    end;
+    Result := mOld <> AText;
+    if not Result then
+    begin
+      Exit;
+    end;
+    if AText = '' then
+    begin
+      FFolderEditor.Remove(mKey);
+    end
+    else
+    begin
+      FFolderEditor.AddOrSetValue(mKey, AText);
+    end;
+  finally
+    System.TMonitor.Exit(FWorkspaces.Lock);
+  end;
+end;
+
+function TShellSettings.RemoveFolderEditorSettings(const AFolder: string): Boolean;
+var
+  mKey: string;
+begin
+  mKey := FolderKey(AFolder);
+  System.TMonitor.Enter(FWorkspaces.Lock);
+  try
+    Result := FFolderEditor.ContainsKey(mKey);
+    FFolderEditor.Remove(mKey);
+  finally
+    System.TMonitor.Exit(FWorkspaces.Lock);
+  end;
+end;
+
+procedure TShellSettings.ApplyEditorSettings;
+var
+  mWorkspace: TShellWorkspace;
+begin
+  // Nur der Thread der Nachrichtenschleife entfernt Arbeitsbereiche; TLspConfiguration rechnet dort.
+  for mWorkspace in FWorkspaces.Items.ToArray do
+  begin
+    mWorkspace.Configuration.SetEditorSettings(EditorSettingsFor(mWorkspace.Root));
+  end;
 end;
 
 function TShellSettings.SettingsFor(const AUri: string): TServerSettings;

@@ -196,6 +196,11 @@ selected, and the built-in language server works (see
   [Index and cache](index-cache.md#what-the-index-contains).
 - A unit is missing although its file is in the search path: search `dpcc.log` for “Datei nicht lesbar” (file not
   readable). The index skips a file that cannot be read or parsed.
+- In an editor other than Delphi, RTL and VCL are missing (for example `TStringList`): the server found no Delphi
+  installation; see
+  [LSP server › Delphi version and installation](lsp-server.md#delphi-version-and-installation). If units of the
+  project are missing there, check in the log which `.dproj` is loaded (see
+  [Finding the project file](lsp-server.md#finding-the-project-file)).
 - The index seems outdated: **Rebuild index** on the **dpcc** page (section **Index**). In the Server mode this
   rebuilds the index of `dpcc.LspServer.exe`.
 - If dpcc finds nothing at a position, a second Ctrl+Space there opens the IDE list (see

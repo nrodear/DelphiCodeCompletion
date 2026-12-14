@@ -35,6 +35,8 @@ type
   TShellIndexNamesProc = reference to procedure(const ANames: TArray<string>);
   /// <summary>Reiht AWork in die Nachrichtenschleife ein; False ohne Verbindung.</summary>
   TShellIndexQueueFunc = reference to function(const AWork: TProc): Boolean;
+  /// <summary>Fehler-Fix nach E3: Ordner aus didChangeWorkspaceFolders, bevor sie angelegt werden.</summary>
+  TShellIndexFoldersProc = reference to procedure(const AFolders: TArray<TWorkspaceFolder>);
 
   /// <summary>Was die Teilwurzel Index von der Komposition braucht.</summary>
   TShellIndexAreaServices = record
@@ -56,6 +58,10 @@ type
     Queue: TShellIndexQueueFunc;
     /// <summary>Der Aufbau ist ganz fertig (alle Stufen, kein Projekt mehr offen).</summary>
     IndexFinished: TProc;
+    /// <summary>Optional (E3.5): Ordner aus didChangeWorkspaceFolders sind entfernt bzw. angelegt.</summary>
+    FoldersChanged: TWorkspaceFoldersChangedEvent;
+    /// <summary>Optional (Fehler-Fix nach E3): neue Ordner aus didChangeWorkspaceFolders, vor dem Anlegen.</summary>
+    FoldersAdding: TShellIndexFoldersProc;
   end;
 
   /// <summary>Hält Index, Uses-Graph und Ordner des Arbeitsbereichs.</summary>
@@ -279,8 +285,16 @@ begin
   begin
     mCore.Folders.Remove(mFolder);
   end;
+  if Assigned(FServices.FoldersAdding) and (Length(AAdded) > 0) then
+  begin
+    FServices.FoldersAdding(AAdded);
+  end;
   // Zusammen: Die neuen Projekte kennen einander, vorhandene Packages sehen neue requires-Packages.
   mCore.Folders.AddAll(AAdded);
+  if Assigned(FServices.FoldersChanged) then
+  begin
+    FServices.FoldersChanged(AAdded, ARemoved);
+  end;
 end;
 
 procedure TShellIndexArea.ProjectLoaded;

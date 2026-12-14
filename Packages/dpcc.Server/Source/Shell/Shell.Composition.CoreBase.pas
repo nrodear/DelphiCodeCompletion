@@ -50,6 +50,8 @@ type
     SettingsChanged: TProc<TServerSettings>;
     /// <summary>Beobachtete Dateien geändert; im Thread der Nachrichtenschleife verarbeiten.</summary>
     FilesChanged: TFileWatcherChanged;
+    /// <summary>E3.1: Wahl unter mehreren Projektdateien für fremde Clients; nicht zugewiesen = wie bisher.</summary>
+    ProjectChoice: TShellFoldersProjectChoiceFunc;
   end;
 
   /// <summary>Hält die Arbeitsbereiche und die Vorgaben, die je Datei aus ihnen folgen.</summary>
@@ -214,6 +216,7 @@ begin
   Result.IndexStageDone := FBaseServices.IndexStageDone;
   Result.IndexEvent := FBaseServices.IndexEvent;
   Result.SettingsChanged := FBaseServices.SettingsChanged;
+  Result.ProjectChoice := FBaseServices.ProjectChoice;
 end;
 
 function TShellCoreBase.ReadText(const AFileName: string; out AText: string): Boolean;

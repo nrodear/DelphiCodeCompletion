@@ -4,10 +4,12 @@
 
 {$R *.res}
 
-// dpcc als eigenständiger Language Server über stdin/stdout (Stufe 1): derselbe Completion-Server wie im Plugin
+// dpcc als eigenständiger Language Server über stdin/stdout: derselbe Completion-Server wie im Plugin
 // (Shell.Composition.CompletionServer), dazu der Dialekt der RAD-Studio-IDE, documentSymbol und das Lesen der
-// Projektdaten aus workspace/didChangeConfiguration. Die IDE kann ihn an Stelle von DelphiLSP.exe starten. Alle Units
-// sind statisch gelinkt (keine Laufzeit-Packages); gebaut für Win32 und Win64.
+// Projektdaten aus workspace/didChangeConfiguration. Es startet ihn das Plugin (Betriebsart Server, als Kindprozess)
+// oder ein fremder Editor (VS Code, Neovim …); die Umleitung von DelphiLSP.exe gibt es nicht mehr. Wer sich als
+// "RAD Studio" meldet, bekommt weiter die Form von DelphiLSP. Alle Units sind statisch gelinkt (keine
+// Laufzeit-Packages); gebaut für Win32 und Win64.
 // Beschreibung: docs\de\lsp-server.md.
 
 // 8 MB Stapel je Thread statt 1 MB (#1094): Parser und Namensauflösung begrenzen ihre Tiefe selbst, das ist das

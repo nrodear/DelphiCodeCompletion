@@ -10,6 +10,21 @@
 // jede .dproj einzeln, das aktive Projekt zuerst); kommt später ein Package-Projekt dazu, laden die vorhandenen
 // Package-Projekte neu (RefreshPackages). Ein neues Projekt und jede fertige Stufe eines Aufbaus lassen alle
 // Arbeitsbereiche die nicht gefundenen Units vergessen.
+// Mehrere .dproj (E3.1): Die Wahl trifft die Suchkette des Arbeitsbereichs (Shell.Workspace.Loader). Für fremde
+// Clients (Profil Generic) legt auch ein abgeleiteter Ordner, in dem keine .dproj die Datei enthält, keine fest,
+// sondern überlässt es der Suchkette ("projectFile", "project", gemerkte Antwort, Rückfrage oder Warnung); das Plugin
+// und RAD Studio bekommen wie bisher die erste.
+// Erste Ladung (Fehler-Fix nach E3): Für fremde Clients rechnet ein neuer Arbeitsbereich seine Einstellungen erst in
+// Load, mit settings.json, Editor-Ebene und dpcc.json zugleich. Vorher rechnete schon SetGlobalSettings, ohne
+// initializationOptions und ohne dpcc.json: Bei mehreren .dproj lud die erste Suchkette die erste Datei und fragte
+// trotz "projectFile" nach (gemessen in VS Code am 14.12.2026). Plugin und RAD Studio behalten die Reihenfolge.
+// Gemeldeter Ordner ohne Projekt (G1/G2, E7): Meldet ein fremder Client einen Ordner, der kein Projekt hat (keine
+// .dproj, keine Projektbeschreibung, kein "projectFile", kein "project"), bekommt eine geöffnete Datei darin ihr
+// Projekt wie ohne Arbeitsbereich: den Ordner mit .dproj im Ordner der Datei oder darüber, ohne Grenze nach oben
+// (der Ordner kann unter oder über dem gemeldeten liegen). Ohne solchen Ordner bleibt die Datei beim gemeldeten.
+// Der gemeldete macht dem abgeleiteten Platz (GivesWay); hat er später doch ein Projekt, entfällt der abgeleitete
+// beim nächsten Öffnen oder Schließen einer Datei. Plugin und RAD Studio leiten wie bisher nur ohne gemeldete Ordner
+// ab.
 
 interface
 
@@ -28,6 +43,7 @@ uses
   dpcc.Common.Lsp.WorkspaceFolders,
   dpcc.Common.Rules.Contract,
   Shell.Workspace,
+  Shell.Workspace.Setup,
   Shell.Composition.Workspaces,
   Shell.Composition.Settings,
   Shell.Composition.Configuration;
@@ -41,6 +57,8 @@ type
   TShellFoldersAnonymizerFunc = reference to function: ILogAnonymizer;
   TShellFoldersTextFunc = reference to function: string;
   TShellFoldersReadText = reference to function(const AFileName: string; out AText: string): Boolean;
+  /// <summary>E3.1: Wahl unter mehreren Projektdateien; nil ohne.</summary>
+  TShellFoldersProjectChoiceFunc = reference to function: IShellProjectChoice;
 
   /// <summary>Was das Anlegen und Entfernen der Arbeitsbereiche von der Komposition braucht. Die Funktionen fragen
   /// erst beim Anlegen; was sie liefern, entsteht nach den Ordnern.</summary>
@@ -68,6 +86,8 @@ type
     IndexEvent: TProc<string>;
     /// <summary>Einstellungen eines Ordners gelesen, für serverweite Werte (#283).</summary>
     SettingsChanged: TProc<TServerSettings>;
+    /// <summary>E3.1: Wahl unter mehreren Projektdateien für fremde Clients; nicht zugewiesen = wie bisher.</summary>
+    ProjectChoice: TShellFoldersProjectChoiceFunc;
   end;
 
   /// <summary>Legt Arbeitsbereiche an und entfernt sie.</summary>
@@ -79,6 +99,9 @@ type
     FPriority: Integer;
     /// <summary>Abgeleitete Ordner (Derive): Schlüssel → Eintrag; nur der Thread der Nachrichtenschleife.</summary>
     FDerived: TDictionary<string, TWorkspaceFolder>;
+    /// <summary>G1/G2: Schlüssel eines abgeleiteten Ordners → Schlüssel des gemeldeten Ordners ohne Projekt, dem er
+    /// Platz macht; nur der Thread der Nachrichtenschleife.</summary>
+    FGivingWay: TDictionary<string, string>;
     /// <summary>Ordner loser Dateien ohne Projekt (L2, groß); NewWorkspace setzt dafür Setup.LooseFolder.</summary>
     FLooseRoots: TDictionary<string, Boolean>;
     /// <summary>Projekte zu einem Eintrag: die .dproj, die Projekte der .groupproj bzw. der einzigen im Ordner.
@@ -93,8 +116,15 @@ type
     function NewWorkspace(const ARoot, AName, AProjectFile, AOrigin: string; ADeferred: Boolean): TShellWorkspace;
     procedure WireEvents(AWorkspace: TShellWorkspace);
     procedure AddLogNames(const ANames: TArray<string>);
+    /// <summary>E3.1: Wählt die Suchkette unter mehreren Projektdateien (fremder Client)?</summary>
+    function ChoiceActive: Boolean;
     /// <summary>Units der entfernten Projekte verlassen den Index, sofern kein verbleibendes sie enthält.</summary>
     procedure RemoveOwnedUnits(const ARemoved, ARemaining: TArray<TShellWorkspace>);
+    /// <summary>G1/G2: Ist AOwner ein gemeldeter Ordner eines fremden Clients ohne Projekt, dessen Dateien ein
+    /// abgeleiteter Ordner mit Projekt bekommen darf? Unter der Sperre der Arbeitsbereiche.</summary>
+    function MayGiveWay(AOwner: TShellWorkspace): Boolean;
+    /// <summary>G1/G2: Entfernt die abgeleiteten Ordner, deren gemeldeter Ordner inzwischen ein Projekt hat.</summary>
+    procedure DropOutranked;
     /// <summary>Meldungen in dpcc.json: gespeicherte Abfragen (#1351) und, mit fertigem Index,
     /// Eigenschaftsregeln mit unbekannter Klasse oder Property (#309).</summary>
   public
@@ -131,15 +161,21 @@ uses
   dpcc.Common.JsonRpc.CurrentRequest,
   Shell.Platform,
   Shell.Bootstrap,
-  Shell.Workspace.Setup,
   dpcc.Text.LogMarks;
+
+const
+  /// <summary>Gründe von ProjectContaining fürs Protokoll.</summary>
+  cContainsReason = 'enthält die Datei';
+  cFirstReason = 'keine enthält die Datei, die erste';
 
 /// <summary>Gehört AFileName zu AWorkspace? Mit fester Projektdatei nur die Projekt- und Suchpfad-Units, sonst
 /// alles unter dem Ordner.</summary>
 function OwnsFile(AWorkspace: TShellWorkspace; const AFileName: string): Boolean;
 begin
   Result := AWorkspace.State.ContainsFile(AFileName);
-  if not Result and (AWorkspace.Setup.ProjectFile = '') then
+  // G1/G2: Ein gemeldeter Ordner ohne Projekt, der Platz gemacht hat, hält nichts unter sich.
+  if not Result and (AWorkspace.Setup.ProjectFile = '') and
+    not (AWorkspace.Setup.GivesWay and AWorkspace.State.WithoutProject) then
   begin
     Result := TLspWorkspaceFolders.FolderOf([TWorkspaceFolder.Create(AWorkspace.Root, '')], AFileName) = 0;
   end;
@@ -202,12 +238,14 @@ begin
   FServices := AServices;
   FScheduler := TIndexScheduler.Create;
   FDerived := TDictionary<string, TWorkspaceFolder>.Create;
+  FGivingWay := TDictionary<string, string>.Create;
   FLooseRoots := TDictionary<string, Boolean>.Create;
 end;
 
 destructor TShellFolders.Destroy;
 begin
   FreeAndNil(FLooseRoots);
+  FreeAndNil(FGivingWay);
   FreeAndNil(FDerived);
   FreeAndNil(FScheduler);
   inherited Destroy;
@@ -349,6 +387,7 @@ end;
 procedure TShellFolders.AddProject(const ARoot, AName, AProjectFile, AOrigin: string; ADeferred: Boolean);
 var
   mWorkspace: TShellWorkspace;
+  mAtOnce: Boolean;
 begin
   if (AProjectFile <> '') and FServices.Workspaces.HasProject(AProjectFile) then
   begin
@@ -358,8 +397,14 @@ begin
     ChangeFileExt(ExtractFileName(AProjectFile), '')));
   mWorkspace := NewWorkspace(ARoot, AName, AProjectFile, AOrigin, ADeferred);
   WireEvents(mWorkspace);
-  mWorkspace.Configuration.SetGlobalSettings(FServices.Settings.GlobalSettings);
-  mWorkspace.Configuration.SetEditorSettings(FServices.Settings.EditorSettings);
+  // Fehler-Fix nach E3: fremde Clients alle Ebenen auf einmal in Load (siehe Kopf).
+  mAtOnce := ChoiceActive;
+  if not mAtOnce then
+  begin
+    mWorkspace.Configuration.SetGlobalSettings(FServices.Settings.GlobalSettings);
+    // E3.5: samt Antwort seines Ordners auf workspace/configuration, falls sie schon da ist.
+    mWorkspace.Configuration.SetEditorSettings(FServices.Settings.EditorSettingsFor(ARoot));
+  end;
   FServices.Workspaces.Add(mWorkspace);
   // Ein neues Projekt kann eine bisher nicht gefundene Unit liefern (Sprung in ein anderes Package).
   FServices.Workspaces.ForgetFailedUnits;
@@ -372,7 +417,15 @@ begin
   begin
     FServices.Logger.Info('Arbeitsbereichsordner: ' + TLogMarks.Path(ARoot));
   end;
-  mWorkspace.Load;
+  if mAtOnce then
+  begin
+    // E3.5: samt Antwort seines Ordners auf workspace/configuration, falls sie schon da ist.
+    mWorkspace.Load(FServices.Settings.GlobalSettings, FServices.Settings.EditorSettingsFor(ARoot));
+  end
+  else
+  begin
+    mWorkspace.Load;
+  end;
 end;
 
 function TShellFolders.NewWorkspace(const ARoot, AName, AProjectFile, AOrigin: string;
@@ -396,6 +449,11 @@ begin
   Result.Setup.Origin := AOrigin;
   Result.Setup.LooseFolder := (AProjectFile = '') and FLooseRoots.ContainsKey(AnsiUpperCase(ARoot));
   Result.Setup.Selection := FServices.Selection();
+  // E3.1: nil im alten Kern (Shell.Composition.Core); dort bleibt es bei der ersten Projektdatei.
+  if Assigned(FServices.ProjectChoice) then
+  begin
+    Result.Setup.ProjectChoice := FServices.ProjectChoice();
+  end;
   // Anmeldung am Index-Cache für „Prozesse am Projekt“ (#62).
   mIdentity := Default(TIndexProcessInfo);
   mIdentity.Pid := TShellPlatform.CurrentProcessId;
@@ -444,6 +502,18 @@ begin
   AWorkspace.Events.OnIndexEvent := FServices.IndexEvent;
   // Das Zeitlimit gilt serverweit; bei mehreren Ordnern das zuletzt gelesene.
   AWorkspace.Events.OnSettingsChanged := FServices.SettingsChanged;
+end;
+
+function TShellFolders.ChoiceActive: Boolean;
+var
+  mChoice: IShellProjectChoice;
+begin
+  mChoice := nil;
+  if Assigned(FServices.ProjectChoice) then
+  begin
+    mChoice := FServices.ProjectChoice();
+  end;
+  Result := (mChoice <> nil) and mChoice.Active;
 end;
 
 procedure TShellFolders.AddLogNames(const ANames: TArray<string>);
@@ -540,23 +610,101 @@ begin
     end;
     if Pos(mNeedle, mText) > 0 then
     begin
-      AReason := 'enthält die Datei';
+      AReason := cContainsReason;
       Exit(mCandidate);
     end;
   end;
-  AReason := 'keine enthält die Datei, die erste';
+  AReason := cFirstReason;
   Result := mCandidates[0];
+end;
+
+function TShellFolders.MayGiveWay(AOwner: TShellWorkspace): Boolean;
+begin
+  // "project" aus dpcc.json geht vor, auch wenn die Datei fehlt (die Suche endet dort ohne .dproj); ein fehlendes
+  // "projectFile" lässt die Suche weitergehen wie im Arbeitsbereich selbst.
+  Result := ChoiceActive and (AOwner.Setup.ProjectFile = '') and not AOwner.Setup.LooseFolder and
+    AOwner.State.WithoutProject and not FDerived.ContainsKey(AOwner.Setup.Origin) and
+    (AOwner.Configuration.Settings.Project = '');
+end;
+
+procedure TShellFolders.DropOutranked;
+var
+  mPair: TPair<string, string>;
+  mWorkspace: TShellWorkspace;
+  mDropped, mForgotten: TArray<string>;
+  mKey: string;
+  mFound, mHasProject: Boolean;
+  mEntry: TWorkspaceFolder;
+begin
+  if FGivingWay.Count = 0 then
+  begin
+    Exit;
+  end;
+  mDropped := nil;
+  mForgotten := nil;
+  System.TMonitor.Enter(FServices.Workspaces.Lock);
+  try
+    for mPair in FGivingWay do
+    begin
+      mFound := False;
+      mHasProject := False;
+      for mWorkspace in FServices.Workspaces.Items do
+      begin
+        if SameText(mWorkspace.Setup.Origin, mPair.Value) then
+        begin
+          mFound := True;
+          mHasProject := mHasProject or not mWorkspace.State.WithoutProject;
+        end;
+      end;
+      if mHasProject then
+      begin
+        mDropped := mDropped + [mPair.Key];
+      end
+      else if not mFound then
+      begin
+        // Der gemeldete Ordner ist entfernt: Der abgeleitete bleibt wie einer ohne Arbeitsbereich.
+        mForgotten := mForgotten + [mPair.Key];
+      end;
+    end;
+  finally
+    System.TMonitor.Exit(FServices.Workspaces.Lock);
+  end;
+  for mKey in mForgotten do
+  begin
+    FGivingWay.Remove(mKey);
+  end;
+  for mKey in mDropped do
+  begin
+    FGivingWay.Remove(mKey);
+    if FDerived.TryGetValue(mKey, mEntry) then
+    begin
+      FServices.Logger.Info('Der gemeldete Arbeitsbereichsordner hat jetzt ein Projekt; abgeleiteter Ordner ' +
+        'entfernt: ' + TLogMarks.Path(mEntry.Path));
+      FDerived.Remove(mKey);
+      Remove(mEntry);
+    end;
+  end;
 end;
 
 procedure TShellFolders.Derive(const AFileName: string);
 var
   mKnown, mLibrary: Boolean;
-  mFolder, mProjectFile, mReason: string;
+  mFolder, mProjectFile, mReason, mGivingWay: string;
   mEntry: TWorkspaceFolder;
+  mOwner: TShellWorkspace;
 begin
+  DropOutranked;
+  mGivingWay := '';
   System.TMonitor.Enter(FServices.Workspaces.Lock);
   try
-    mKnown := FServices.Workspaces.WorkspaceOf(AFileName) <> nil;
+    mOwner := FServices.Workspaces.WorkspaceOf(AFileName);
+    mKnown := mOwner <> nil;
+    // G1/G2: Der gemeldete Ordner der Datei hat kein Projekt: wie ohne Arbeitsbereich ableiten.
+    if mKnown and MayGiveWay(mOwner) then
+    begin
+      mKnown := False;
+      mGivingWay := mOwner.Setup.Origin;
+    end;
     mLibrary := FServices.Workspaces.IsLibrarySource(AFileName);
   finally
     System.TMonitor.Exit(FServices.Workspaces.Lock);
@@ -566,11 +714,30 @@ begin
     Exit;
   end;
   mFolder := TLspWorkspaceFolders.ProjectFolderFor(AFileName, HasProjectFile);
+  if mGivingWay <> '' then
+  begin
+    // Ohne Ordner mit Projekt bleibt die Datei wie bisher beim gemeldeten Ordner. mOwner besteht noch: Entfernt wird
+    // nur in diesem Thread.
+    if (mFolder = '') or SameText(IncludeTrailingPathDelimiter(mFolder), IncludeTrailingPathDelimiter(mOwner.Root)) then
+    begin
+      Exit;
+    end;
+    FServices.Logger.Info(Format('Arbeitsbereichsordner %s ohne Projekt; Ordner mit Projekt aus der geöffneten ' +
+      'Datei abgeleitet: %s', [TLogMarks.Path(mOwner.Root), TLogMarks.Path(mFolder)]));
+    mOwner.Setup.GivesWay := True;
+  end;
   mProjectFile := '';
   if mFolder <> '' then
   begin
     // L2: Mehrere .dproj im Ordner: die mit der Datei, sonst die erste (vorher indizierte der Ordner nichts).
     mProjectFile := ProjectContaining(mFolder, AFileName, mReason);
+    if (mProjectFile <> '') and (mReason = cFirstReason) and ChoiceActive then
+    begin
+      // E3.1: Statt still der ersten wählt die Suchkette des Arbeitsbereichs.
+      FServices.Logger.Info(Format('Mehrere Projekte in %s, keine enthält die Datei; die Suchkette des ' +
+        'Arbeitsbereichs wählt', [TLogMarks.Path(mFolder)]));
+      mProjectFile := '';
+    end;
     if mProjectFile <> '' then
     begin
       FServices.Logger.Info(Format('Mehrere Projekte in %s; gewählt %s (%s)', [TLogMarks.Path(mFolder),
@@ -590,6 +757,10 @@ begin
     mEntry := TWorkspaceFolder.Create(mFolder, ExtractFileName(mFolder), mProjectFile);
     Add(mEntry);
     FDerived.AddOrSetValue(mEntry.Key, mEntry);
+    if mGivingWay <> '' then
+    begin
+      FGivingWay.AddOrSetValue(mEntry.Key, mGivingWay);
+    end;
   end;
 end;
 
@@ -601,6 +772,7 @@ var
   mDocument: ITextDocument;
   mStillOpen: Boolean;
 begin
+  DropOutranked;
   if FDerived.Count = 0 then
   begin
     Exit;
@@ -636,6 +808,7 @@ begin
     Exit;
   end;
   FDerived.Remove(mOrigin);
+  FGivingWay.Remove(mOrigin);
   Remove(mEntry);
 end;
 

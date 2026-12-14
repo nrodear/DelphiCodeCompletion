@@ -3,6 +3,8 @@
 // Host-Rolle Shell, nur in dpcc.LspServer.exe: Programmstart. Befehlszeile und Ablage (Shell.LspServer.Options),
 // Protokoll in eine Datei (Shell.LspServer.FileLog), stdin/stdout (Shell.LspServer.StdStreams), Server
 // (Shell.LspServer.Host). stdout gehört ausschließlich dem Protokoll.
+// Warnungen und Fehler gehen außer in die Datei als window/logMessage an fremde Clients (TLspServerHost.ClientLog,
+// E4.2); mit --log-level error nur Fehler. --no-log schaltet allein die Datei ab.
 // Ende: exit (auch als Anfrage), Ende der Eingabe oder Ende des Client-Prozesses (processId aus initialize). Die IDE
 // beendet den Prozess nach shutdown ohnehin hart; der Abbau der Wurzel darf deshalb höchstens cTeardownMs dauern,
 // danach endet der Prozess ohne weiteres Warten. Index-Caches schreibt der Server über eine Zwischendatei mit
@@ -91,6 +93,7 @@ var
   mHost: TLspServerHost;
   mInput, mOutput: TStream;
   mLogFile: string;
+  mClientLevel: TLogLevel;
 begin
   mOptions := TLspServerOptions.FromProcess;
   if mOptions.ShowHelp then
@@ -143,6 +146,13 @@ begin
     end;
     mHost := TLspServerHost.Create(mInput, mOutput, True, mLogger);
     try
+      // E4.2: Die Senke entscheidet nach dem Profil, ob der Client die Zeile bekommt.
+      mClientLevel := TLspServerHost.cClientLogLevel;
+      if mOptions.LogLevel > mClientLevel then
+      begin
+        mClientLevel := mOptions.LogLevel;
+      end;
+      mLoggerImpl.AddSink(mHost.ClientLog, mClientLevel);
       mHost.OnClientProcess :=
         procedure(AProcessId: Cardinal)
         begin

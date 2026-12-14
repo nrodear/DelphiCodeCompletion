@@ -195,6 +195,11 @@ War Server schon gewählt, bleibt es gewählt, und es arbeitet der eingebaute Sp
   Siehe [Index und Cache](index-cache.md#was-im-index-steht).
 - Eine Unit fehlt, obwohl ihre Datei im Suchpfad liegt: In `dpcc.log` nach „Datei nicht lesbar“ suchen. Eine Datei,
   die sich nicht lesen oder parsen lässt, übergeht der Index.
+- In einem anderen Editor als Delphi fehlen RTL und VCL (etwa `TStringList`): Der Server hat keine
+  Delphi-Installation gefunden; siehe
+  [LSP-Server › Delphi-Version und Installation](lsp-server.md#delphi-version-und-installation). Fehlen dort Units
+  des Projekts, im Protokoll nachsehen, welche `.dproj` geladen ist (siehe
+  [Projektdatei finden](lsp-server.md#projektdatei-finden)).
 - Der Index scheint veraltet: **Index neu aufbauen** auf der Seite **dpcc** (Abschnitt **Index**). In der
   Betriebsart Server baut das den Index von `dpcc.LspServer.exe` neu auf.
 - Findet dpcc an einer Stelle nichts, öffnet ein zweites Strg+Leertaste dort die Liste der IDE (siehe

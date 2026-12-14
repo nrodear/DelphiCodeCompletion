@@ -51,6 +51,11 @@ type
     procedure RecoversFromMissingExpression;
     [Test]
     procedure RecoversFromMissingClassEnd;
+    /// <summary>F6: Ein unvollständiges "P." vor end nimmt end nicht als Membernamen; die Routine dahinter bleibt
+    /// eine Routine mit ihrem var-Abschnitt. In derselben Zeile bleibt ein Schlüsselwort ein (halb getippter) Name.
+    /// </summary>
+    [Test]
+    procedure IncompleteDotKeepsLaterRoutines;
     [Test]
     procedure KeepsTokensIncludingComments;
     [Test]
@@ -580,6 +585,37 @@ begin
     Assert.AreEqual<NativeInt>(2, Length(Tree.Diagnostics));
     Assert.AreEqual(2, CountKind(Tree.Root, TSyntaxKind.Error));
     Assert.AreEqual(2, CountKind(Tree.Root, TSyntaxKind.CallStatement));
+  finally
+    Tree.Free;
+  end;
+end;
+
+procedure TPascalParserTests.IncompleteDotKeepsLaterRoutines;
+var
+  Tree: TSyntaxTree;
+  Node: TSyntaxNode;
+begin
+  Tree := TPascalParser.Parse(Lines(['unit U;', 'interface', 'implementation', 'procedure Typing;', 'var',
+    '  P: TPunkt;', 'begin', '  P.', 'end;', '', 'procedure Later;', 'var', '  Lokal: TPunkt;', '  Zweite: TPunkt;',
+    'begin', '  Lokal.X := 1;', '  Zweite.Y := 2;', 'end;', '', 'end.']));
+  try
+    Assert.AreEqual(2, CountKind(Tree.Root, TSyntaxKind.RoutineDecl), 'zwei Routinen');
+    Assert.AreEqual(0, CountKind(Tree.Root, TSyntaxKind.AnonymousMethod), 'keine anonyme Methode');
+    Assert.AreEqual(0, CountKind(Tree.Root, TSyntaxKind.LabeledStatement), 'keine Sprungmarke');
+    Assert.AreEqual(3, CountKind(Tree.Root, TSyntaxKind.VarDecl), 'P, Lokal und Zweite');
+    Assert.AreEqual(3, CountKind(Tree.Root, TSyntaxKind.MemberAccess), 'P., Lokal.X und Zweite.Y');
+    Node := FindFirst(Tree.Root, TSyntaxKind.MemberAccess);
+    Assert.AreEqual('', Node.Name, '"P." ohne Namen, end gehört zum Block');
+    Assert.AreEqual<NativeInt>(0, Length(Tree.Diagnostics), 'keine Meldung beim Tippen');
+  finally
+    Tree.Free;
+  end;
+  // In derselben Zeile: "List.End" (halb getipptes EndUpdate) bleibt ein Zugriff.
+  Tree := TPascalParser.Parse(Lines(['program P;', 'begin', '  List.End', 'end.']));
+  try
+    Node := FindFirst(Tree.Root, TSyntaxKind.MemberAccess);
+    Assert.IsNotNull(Node, 'Zugriff');
+    Assert.AreEqual('End', Node.Name);
   finally
     Tree.Free;
   end;

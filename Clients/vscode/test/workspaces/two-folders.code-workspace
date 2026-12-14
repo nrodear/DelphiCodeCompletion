@@ -1,0 +1,10 @@
+{
+  "folders": [
+    { "path": "TwoProjects" },
+    { "path": "Loose" }
+  ],
+  "settings": {
+    "dpcc.delphiVersion": "12",
+    "dpcc.rtlSourcePath": "%DPCC_TEST_RTL%"
+  }
+}

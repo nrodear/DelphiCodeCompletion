@@ -1,0 +1,201 @@
+{
+  "description": "Hover and definition on types, methods, constants and functions declared in uGoldTypen.",
+  "cursors": {
+    "type-name": {
+      "requests": [
+        "hover",
+        "definition"
+      ],
+      "contains": {
+        "definition": [
+          "corpus:Golden Corpus/uGoldTypen.pas"
+        ]
+      },
+      "expected": {
+        "hover": {
+          "contents": {
+            "kind": "markdown",
+            "value": "```pascal\nTGoldKonto = class\n```\n\nAn account with a balance.\n\nUnit `uGoldTypen`"
+          }
+        },
+        "definition": [
+          {
+            "target": "corpus:Golden Corpus/uGoldTypen.pas",
+            "range": {
+              "start": {
+                "line": 24,
+                "character": 2
+              },
+              "end": {
+                "line": 24,
+                "character": 12
+              }
+            }
+          }
+        ]
+      }
+    },
+    "method-call": {
+      "requests": [
+        "hover",
+        "definition"
+      ],
+      "contains": {
+        "definition": [
+          "corpus:Golden Corpus/uGoldTypen.pas"
+        ]
+      },
+      "expected": {
+        "hover": {
+          "contents": {
+            "kind": "markdown",
+            "value": "```pascal\nprocedure Einzahlen(const ABetrag: Currency; const AText: string);\n```\n\nAdds an amount to the balance.\n\n*ABetrag*: The amount in euro.\n\n*AText*: The booking text.\n\nUnit `uGoldTypen`"
+          }
+        },
+        "definition": [
+          {
+            "target": "corpus:Golden Corpus/uGoldTypen.pas",
+            "range": {
+              "start": {
+                "line": 72,
+                "character": 21
+              },
+              "end": {
+                "line": 72,
+                "character": 30
+              }
+            }
+          }
+        ]
+      }
+    },
+    "function-call": {
+      "requests": [
+        "hover",
+        "definition"
+      ],
+      "expected": {
+        "hover": {
+          "contents": {
+            "kind": "markdown",
+            "value": "```pascal\nfunction Saldo: Currency;\n```\n\nUnit `uGoldTypen`"
+          }
+        },
+        "definition": [
+          {
+            "target": "corpus:Golden Corpus/uGoldTypen.pas",
+            "range": {
+              "start": {
+                "line": 77,
+                "character": 20
+              },
+              "end": {
+                "line": 77,
+                "character": 25
+              }
+            }
+          }
+        ]
+      }
+    },
+    "const": {
+      "requests": [
+        "hover",
+        "definition"
+      ],
+      "expected": {
+        "hover": {
+          "contents": {
+            "kind": "markdown",
+            "value": "```pascal\nGoldStartSaldo = 100;\n```\n\nWert: `100 · $64 · %1100100`\n\nUnit `uGoldTypen`"
+          }
+        },
+        "definition": [
+          {
+            "target": "corpus:Golden Corpus/uGoldTypen.pas",
+            "range": {
+              "start": {
+                "line": 45,
+                "character": 2
+              },
+              "end": {
+                "line": 45,
+                "character": 16
+              }
+            }
+          }
+        ]
+      }
+    },
+    "no-such-member": {
+      "requests": [
+        "hover",
+        "definition"
+      ],
+      "expected": {
+        "hover": null,
+        "definition": []
+      }
+    },
+    "record-method": {
+      "requests": [
+        "hover",
+        "definition"
+      ],
+      "expected": {
+        "hover": {
+          "contents": {
+            "kind": "markdown",
+            "value": "```pascal\nfunction Laenge: Double;\n```\n\nDistance from the origin.\n\nUnit `uGoldTypen`"
+          }
+        },
+        "definition": [
+          {
+            "target": "corpus:Golden Corpus/uGoldTypen.pas",
+            "range": {
+              "start": {
+                "line": 54,
+                "character": 20
+              },
+              "end": {
+                "line": 54,
+                "character": 26
+              }
+            }
+          }
+        ]
+      }
+    },
+    "overloaded-function": {
+      "requests": [
+        "hover",
+        "definition",
+        "signatureHelp"
+      ],
+      "expected": {
+        "hover": {
+          "contents": {
+            "kind": "markdown",
+            "value": "```pascal\nfunction GoldSumme(const A, B: Integer): Integer; overload;\n```\n\nSum of two numbers.\n\nUnit `uGoldTypen`"
+          }
+        },
+        "definition": [
+          {
+            "target": "corpus:Golden Corpus/uGoldTypen.pas",
+            "range": {
+              "start": {
+                "line": 87,
+                "character": 9
+              },
+              "end": {
+                "line": 87,
+                "character": 18
+              }
+            }
+          }
+        ],
+        "signatureHelp": null
+      }
+    }
+  }
+}

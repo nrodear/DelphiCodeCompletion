@@ -1,0 +1,128 @@
+{
+  "description": "Hover and definition of local variables; declarations behind comments with 𝄞, ä and € (UTF-16 columns).",
+  "cursors": {
+    "local-clef": {
+      "requests": [
+        "definition",
+        "hover"
+      ],
+      "contains": {
+        "hover": [
+          "Lokal: TGoldPunkt"
+        ]
+      },
+      "expected": {
+        "definition": [
+          {
+            "target": "corpus:Golden Corpus/cases/uCaseLocals.pas",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 7
+              },
+              "end": {
+                "line": 17,
+                "character": 12
+              }
+            }
+          }
+        ]
+      },
+      "golden": [
+        "definition"
+      ]
+    },
+    "local-euro": {
+      "requests": [
+        "definition",
+        "hover"
+      ],
+      "contains": {
+        "hover": [
+          "Zweite: TGoldPunkt"
+        ]
+      },
+      "expected": {
+        "definition": [
+          {
+            "target": "corpus:Golden Corpus/cases/uCaseLocals.pas",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 31
+              },
+              "end": {
+                "line": 17,
+                "character": 37
+              }
+            }
+          }
+        ],
+        "hover": {
+          "contents": {
+            "kind": "markdown",
+            "value": "```pascal\nZweite: TGoldPunkt;\n```"
+          }
+        }
+      }
+    },
+    "plain-local-first": {
+      "requests": [
+        "definition",
+        "hover"
+      ],
+      "expected": {
+        "definition": [
+          {
+            "target": "corpus:Golden Corpus/cases/uCaseLocals.pas",
+            "range": {
+              "start": {
+                "line": 25,
+                "character": 2
+              },
+              "end": {
+                "line": 25,
+                "character": 7
+              }
+            }
+          }
+        ],
+        "hover": {
+          "contents": {
+            "kind": "markdown",
+            "value": "```pascal\nErste: TGoldKonto;\n```"
+          }
+        }
+      }
+    },
+    "plain-local-second": {
+      "requests": [
+        "definition",
+        "hover"
+      ],
+      "expected": {
+        "definition": [
+          {
+            "target": "corpus:Golden Corpus/cases/uCaseLocals.pas",
+            "range": {
+              "start": {
+                "line": 26,
+                "character": 2
+              },
+              "end": {
+                "line": 26,
+                "character": 8
+              }
+            }
+          }
+        ],
+        "hover": {
+          "contents": {
+            "kind": "markdown",
+            "value": "```pascal\nAndere: TGoldKonto;\n```"
+          }
+        }
+      }
+    }
+  }
+}

@@ -351,6 +351,12 @@ keys:
 dpcc moves an unusable `usage.json` or `favorites.json` aside as `….defekt` and starts empty. It does not overwrite a
 locked file.
 
+The dpcc language server also reads `delphiVersion` and `rtlSourcePath` from `settings.json`; they matter mainly in
+editors other than Delphi (see
+[LSP server › Delphi version and installation](lsp-server.md#delphi-version-and-installation)). The page does not
+show them, and dpcc never writes them. Nothing changes for the plugin in Delphi 12 and 13: there the IDE determines
+the Delphi version, and `rtlSourcePath` only applies on a machine without a Delphi installation.
+
 Operating mode at the first start of a version:
 
 - If the Delphi version has no value `OperatingMode <version>` of its own yet, the former `Enabled` applies: 0 → Off,

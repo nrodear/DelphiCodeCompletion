@@ -610,8 +610,30 @@ type
     DefaultEncoding: Integer;
     /// <summary>Projektdatei relativ zum Ordner der Konfiguration; '' = automatisch suchen.</summary>
     Project: string;
+    /// <summary>Projektdatei aus den Einstellungen des Editors ("projectFile", E3.1), relativ zum
+    /// Arbeitsbereichsordner oder absolut; geht "project" aus dpcc.json vor. Wirkt nur aus der Editor-Ebene
+    /// (initializationOptions bzw. workspace/didChangeConfiguration, Abschnitt dpcc), nicht aus settings.json oder
+    /// dpcc.json (TConfigurationScope.Editor). '' = keine.</summary>
+    ProjectFile: string;
     Config: string;
     Platform: string;
+    /// <summary>E3.2: Projektbeschreibung ohne .dproj aus dpcc.json ("searchPaths", "defines", "namespaces",
+    /// "libraryPaths"; Ort Projekt). Wirkt nur, wenn keine gültige .dproj gilt, und nur für fremde Clients (Profil
+    /// Generic, Shell.Workspace.Loader); Pfade relativ zum Ordner der dpcc.json, $(Name) und %Name% aufgelöst,
+    /// absolute Pfade entfernt TForbiddenEntries. Mit .dproj nennt das Protokoll, dass sie nicht wirken.</summary>
+    ProjectSearchPaths: TArray<string>;
+    /// <summary>E3.2: bedingte Symbole wie DCC_Define.</summary>
+    ProjectDefines: TArray<string>;
+    /// <summary>E3.2: Unit-Scope-Namen wie DCC_Namespace; leer = die Vorgaben einer neuen VCL-Anwendung.</summary>
+    ProjectNamespaces: TArray<string>;
+    /// <summary>E3.2: Bibliothekspfade (Units, die mit dem Projekt nicht übersetzt werden).</summary>
+    ProjectLibraryPaths: TArray<string>;
+    /// <summary>E3.2: Einer der vier Schlüssel steht gültig in dpcc.json (auch mit leerer Liste).</summary>
+    HasProjectDescription: Boolean;
+    /// <summary>E3.3: Quellordner der RTL/VCL einer Delphi-Installation ("rtlSourcePath", Ort global: settings.json
+    /// oder Editor), absolut. Gilt nur, wenn auf dem Rechner keine Installation gefunden wird; seine Units samt
+    /// Unterordnern zählen dann als Bibliothek. '' = keiner.</summary>
+    RtlSourcePath: string;
     Rules: TArray<TRuleSetting>;
     /// <summary>Aktives Regelprofil im Editor, '' = standard (#146).</summary>
     Profile: string;
@@ -1252,8 +1274,15 @@ begin
   ASettings.Language := '';
   ASettings.DefaultEncoding := 65001;
   ASettings.Project := '';
+  ASettings.ProjectFile := '';
   ASettings.Config := '';
   ASettings.Platform := '';
+  ASettings.ProjectSearchPaths := nil;
+  ASettings.ProjectDefines := nil;
+  ASettings.ProjectNamespaces := nil;
+  ASettings.ProjectLibraryPaths := nil;
+  ASettings.HasProjectDescription := False;
+  ASettings.RtlSourcePath := '';
   ASettings.Rules := nil;
   ASettings.Profile := '';
   ASettings.Profiles := nil;

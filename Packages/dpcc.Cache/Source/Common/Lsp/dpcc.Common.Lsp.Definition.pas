@@ -40,6 +40,10 @@
 // (Weg des Paars) mit pairChosen (declaration bzw. implementation) oder pair=none:noUnit|noSymbol|single|params
 // mit pairSame und pairVariant; so ist
 // ablesbar, warum ein Strg+Klick auf der Deklaration nicht zur Implementierung führt.
+// URI der Ziele (E2.1): Fremde Clients (Profil Generic) bekommen für ein geöffnetes Dokument die URI, mit der sie
+// es öffneten (der Dokumentspeicher behält sie): file:///D:/P/A.pas bleibt so und wird nicht zu
+// file:///d%3A/P/A.pas, sonst hielte etwa Neovim dieselbe Datei für zwei. Nie geöffnete Dateien, das Plugin und
+// RAD Studio bekommen wie bisher die URI aus TDocumentUris.FromPath (RAD Studio spiegelt im Dialekt selbst).
 
 interface
 
@@ -52,6 +56,7 @@ uses
   dpcc.Common.Pascal.SyntaxTree,
   dpcc.Common.Index.Contract,
   dpcc.Common.Semantics.NameResolver,
+  dpcc.Common.Lsp.ClientProfile,
   dpcc.Common.Dfm.Navigation;
 
 type
@@ -114,6 +119,10 @@ type
     FReadText: TDfmReadText;
     FNotify: TDefinitionNotifyProc;
     FIndexing: TDefinitionIndexingFunc;
+    FClientCaps: TFunc<TClientCaps>;
+    /// <summary>ToJson in der Form für den Client: Fremde Clients bekommen geöffnete Dokumente mit der URI von
+    /// didOpen (E2.1), Plugin und RAD Studio alles wie bisher.</summary>
+    function Locations(const ATargets: TArray<TDefinitionTarget>): TJSONArray;
     function FormTargets(const AText, AUri: string; const APosition: TTextPosition): TJSONValue;
     /// <summary>Ziele über die Namensauflösung, sonst aus nicht geltenden Zweigen der eigenen Unit.</summary>
     function ResolveTargets(AResolver: TNameResolver; ATree: TSyntaxTree; const AFileName, AText: string;
@@ -160,7 +169,11 @@ type
       const APosition: TTextPosition): TArray<TDefinitionTarget>; static;
     /// <summary>LocationLink[] des LSP ohne Ziele in Ersatz-Units der IDE. Der Aufrufer übernimmt das Objekt.
     /// </summary>
-    class function ToJson(const ATargets: TArray<TDefinitionTarget>): TJSONArray; static;
+    class function ToJson(const ATargets: TArray<TDefinitionTarget>): TJSONArray; overload; static;
+    /// <summary>Wie oben; eine in AStore geöffnete Datei bekommt die URI, mit der der Client sie öffnete (E2.1),
+    /// jede andere die aus TDocumentUris.FromPath. AStore nil: wie oben.</summary>
+    class function ToJson(const ATargets: TArray<TDefinitionTarget>; const AStore: IDocumentStore): TJSONArray;
+      overload; static;
     /// <summary>Warum ATargets (nach ToJson) kein Ziel ergibt: noSource (nur Ersatz-Units), noIdentifier,
     /// inactiveBranch (Stelle oder Deklaration in einer benutzten Unit in einem nicht geltenden Zweig), unitNotFound
     /// (eine Unit aus uses fehlt; Name = Unit) oder unresolved. AResolver hat die Stelle schon aufgelöst.</summary>
@@ -178,6 +191,9 @@ type
     property Notify: TDefinitionNotifyProc read FNotify write FNotify;
     /// <summary>Feld "indexing" von dpcc/noTarget; ohne gilt False.</summary>
     property Indexing: TDefinitionIndexingFunc read FIndexing write FIndexing;
+    /// <summary>Fähigkeiten des Clients je Anfrage (E2.1, initialize kommt erst nach dem Aufbau); ohne gilt die
+    /// Form für das Plugin.</summary>
+    property ClientCaps: TFunc<TClientCaps> read FClientCaps write FClientCaps;
   end;
 
 implementation
@@ -1493,9 +1509,29 @@ begin
 end;
 
 class function TLspDefinition.ToJson(const ATargets: TArray<TDefinitionTarget>): TJSONArray;
+begin
+  Result := ToJson(ATargets, nil);
+end;
+
+function TLspDefinition.Locations(const ATargets: TArray<TDefinitionTarget>): TJSONArray;
+begin
+  if Assigned(FClientCaps) and not FClientCaps().Legacy then
+  begin
+    Result := ToJson(ATargets, FStore);
+  end
+  else
+  begin
+    Result := ToJson(ATargets);
+  end;
+end;
+
+class function TLspDefinition.ToJson(const ATargets: TArray<TDefinitionTarget>;
+  const AStore: IDocumentStore): TJSONArray;
 var
   mItem: TDefinitionTarget;
   mLocation: TJSONObject;
+  mUri: string;
+  mDocument: ITextDocument;
 begin
   Result := TJSONArray.Create;
   for mItem in ATargets do
@@ -1506,7 +1542,13 @@ begin
       Continue;
     end;
     mLocation := TJSONObject.Create;
-    mLocation.AddPair('uri', TDocumentUris.FromPath(mItem.FileName));
+    mUri := TDocumentUris.FromPath(mItem.FileName);
+    // E2.1: Ein geöffnetes Dokument behält die Schreibweise von didOpen (Laufwerksbuchstabe, Kodierung von ":").
+    if (AStore <> nil) and AStore.TryGet(mUri, mDocument) then
+    begin
+      mUri := mDocument.Uri;
+    end;
+    mLocation.AddPair('uri', mUri);
     mLocation.AddPair('range', TLspPositions.RangeToJson(mItem.SelectionRange));
     Result.AddElement(mLocation);
   end;
@@ -2024,7 +2066,7 @@ begin
     mResolver.Namespaces := Namespaces;
     if AKind = TDefinitionRequestKind.TypeDefinition then
     begin
-      Exit(ToJson(TypeTargets(mResolver, mTree, mFileName, mPosition)));
+      Exit(Locations(TypeTargets(mResolver, mTree, mFileName, mPosition)));
     end;
     mTargets := ResolveTargets(mResolver, mTree, mFileName, mDocument.Text, mPosition,
       AKind = TDefinitionRequestKind.Declaration);
@@ -2039,7 +2081,7 @@ begin
       mTargets := ResolveTargets(mResolver, mTree, mFileName, mDocument.Text, mPosition,
         AKind = TDefinitionRequestKind.Declaration);
     end;
-    mJson := ToJson(mTargets);
+    mJson := Locations(mTargets);
     try
       if mJson.Count = 0 then
       begin
@@ -2072,7 +2114,7 @@ begin
   begin
     mTargets[mIndex] := Target(mFound[mIndex].FileName, mFound[mIndex].Range, mFound[mIndex].SelectionRange);
   end;
-  Result := ToJson(mTargets);
+  Result := Locations(mTargets);
 end;
 
 function TLspDefinition.HandleDefinition(const AParams: TJSONValue;

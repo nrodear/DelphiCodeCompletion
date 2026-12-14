@@ -423,7 +423,8 @@ end;
 
 /// <summary>Zeichenketten (K6): direkt hinter "%" im Formatstring einer Formatroutine nur die Platzhalter
 /// (TCompletionStrings), in jedem anderen String-Literal nichts statt der allgemeinen Liste. Nach dem Auslöser "%"
-/// außerhalb eines Formatstrings ebenfalls nichts (dort ist "%" der Anfang einer Binärzahl).</summary>
+/// außerhalb eines Formatstrings ebenfalls nichts (dort ist "%" der Anfang einer Binärzahl). Fremde Editoren lösen
+/// auch nach "'" aus (E2.4): hinter dem schließenden Hochkomma dann nichts statt der allgemeinen Liste.</summary>
 function StringCase(ARequest: TCompletionRequest; AAnswer: TCompletionAnswer): TCompletionOutcome;
 var
   mRoutines: TArray<TFormatRoutine>;
@@ -431,6 +432,14 @@ begin
   Result := TCompletionOutcome.Next;
   if (ARequest.Trigger <> '%') and not TCompletionStrings.InLiteral(ARequest) then
   begin
+    if ARequest.QuoteTrigger and (ARequest.Trigger = '''') then
+    begin
+      AAnswer.Exclusive := Default(TCompletionItems);
+      Result := TCompletionOutcome.Answered;
+      TRequestDiagnostics.Note('ctx', 'afterStringLiteral');
+      TRequestDiagnostics.ResultCount(0);
+      TRequestDiagnostics.DefaultReason('noCandidates');
+    end;
     Exit;
   end;
   Result := TCompletionOutcome.Answered;

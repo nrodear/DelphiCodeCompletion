@@ -8,6 +8,8 @@
 // gefunden werden.
 // Client-Profil (E1.1): Das Profil liest der Lebenszyklus schon bei initialize (TLspLifecycle.ClientCaps); hier
 // kommt es ins Protokoll, samt Warnung, wenn ein Client utf-16 nicht anbietet (dpcc zählt trotzdem in UTF-16, E1.2).
+// Gemeldeter Ordner ohne Projekt (G1/G2, E7): Für einen fremden Client leitet der Server Ordner aus geöffneten Dateien
+// auch dann ab, wenn der Client Ordner meldet.
 
 interface
 
@@ -78,6 +80,12 @@ begin
       mDerive := False;
     end;
   end;
+  // G1/G2 (E7): Ein fremder Client leitet immer ab. Eine Datei in einem gemeldeten Ordner ohne Projekt oder außerhalb
+  // der Ordner bekommt ihr Projekt wie ohne Arbeitsbereich (TShellFolders.Derive); Plugin und RAD Studio wie bisher.
+  if AParts.Lifecycle.ClientCaps.Profile = TClientProfile.Generic then
+  begin
+    mDerive := True;
+  end;
   AParts.SetDeriveWorkspaces(mDerive);
   if Length(mFolders) = 0 then
   begin
@@ -122,7 +130,18 @@ begin
     // Ohne Parameter bleibt die Editor-Ebene leer; die Einstellungen ohne Arbeitsbereich gelten trotzdem neu.
     AParts.Core.Settings.SetEditorSettings(AParts.Core.Settings.EditorSettings);
   end;
-  AParts.Hover.Markdown := TLspHover.ClientSupportsMarkdown(AParams);
+  if mCaps.Legacy then
+  begin
+    AParts.Hover.Markdown := TLspHover.ClientSupportsMarkdown(AParams);
+  end
+  else
+  begin
+    // F4: Ein fremder Client bekommt Markdown nur, wenn er es in hover.contentFormat nennt, sonst Klartext als
+    // MarkupContent; F1: den Zusatz "dpcc" nur mit dem Opt-in dpccExtensions.
+    AParts.Hover.Markdown := mCaps.HoverMarkdown;
+    AParts.Hover.StandardForm := True;
+    AParts.Hover.Extras := mCaps.OwnMessagesAllowed;
+  end;
   // Code-Vorlagen mit Platzhaltern nur an Clients mit snippetSupport (#51).
   AParts.Completion.Hooks.SnippetSupport := TLspCompletion.ClientSupportsSnippets(AParams);
   AParts.Completion.Hooks.DocumentationMarkdown := TCompletionDetails.ClientPrefersMarkdown(AParams);

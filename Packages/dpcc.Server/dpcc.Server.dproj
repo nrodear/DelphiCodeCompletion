@@ -1,4 +1,4 @@
-<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <ProjectGuid>{5770BE63-E12F-4CDD-8661-FA75F6E401CD}</ProjectGuid>
         <MainSource>dpcc.Server.dpk</MainSource>
@@ -102,9 +102,11 @@
         <DCCReference Include="Source\Shell\Shell.Composition.InProcess.pas"/>
         <DCCReference Include="Source\Shell\Shell.Composition.LanguageOptions.pas"/>
         <DCCReference Include="Source\Shell\Shell.Composition.Prewarm.pas"/>
+        <DCCReference Include="Source\Shell\Shell.Composition.ProjectQuestion.pas"/>
         <DCCReference Include="Source\Shell\Shell.Composition.Protocol.pas"/>
         <DCCReference Include="Source\Shell\Shell.Composition.Session.pas"/>
         <DCCReference Include="Source\Shell\Shell.Composition.Settings.pas"/>
+        <DCCReference Include="Source\Shell\Shell.Composition.SettingsPull.pas"/>
         <DCCReference Include="Source\Shell\Shell.Composition.Workspaces.pas"/>
         <DCCReference Include="Source\Shell\Shell.Diagnostics.pas"/>
         <DCCReference Include="Source\Shell\Shell.Platform.pas"/>

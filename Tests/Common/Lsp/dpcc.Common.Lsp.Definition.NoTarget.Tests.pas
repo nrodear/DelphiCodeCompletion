@@ -37,6 +37,8 @@ type
     procedure Request(const AMethod, AFileName, AText, AMarker: string; AOccurrence: Integer);
     /// <summary>Genau eine Meldung, danach die leere Antwort; liefert die Felder der Meldung.</summary>
     function SingleNoTarget: TArray<string>;
+    /// <summary>URI des ersten Ziels von definition auf TQType in cUsesB.</summary>
+    function TargetUri: string;
   public
     [Setup]
     procedure Setup;
@@ -69,6 +71,10 @@ type
     /// <summary>Mit Ziel keine Meldung; textDocument/definition nennt seine Methode.</summary>
     [Test]
     procedure FoundTargetSendsNothing;
+    /// <summary>E2.1: Ein fremder Client bekommt für ein geöffnetes Ziel die URI, mit der er es öffnete; das
+    /// Plugin und ein geschlossenes Ziel die URI aus dem Pfad.</summary>
+    [Test]
+    procedure OpenedUriOnlyForOtherClients;
   end;
 
 implementation
@@ -81,6 +87,7 @@ uses
   dpcc.Common.Index.SymbolIndex,
   dpcc.Common.Index.Extractor,
   dpcc.Common.Lsp.IdeIndex,
+  dpcc.Common.Lsp.ClientProfile,
   dpcc.Common.Lsp.IdeUnits;
 
 const
@@ -401,6 +408,57 @@ begin
   Request(TLspDefinition.cDefinitionMethod, cMainFile, cUsesB, 'TQType', 1);
   Assert.AreEqual(1, FEvents.Count, 'keine Meldung: ' + String.Join(' / ', FEvents.ToArray));
   Assert.AreEqual('response|1', FEvents[0], 'ein Ziel');
+end;
+
+function TLspDefinitionNoTargetTests.TargetUri: string;
+var
+  mPosition: TTextPosition;
+  mMessage, mResponse: TJSONObject;
+begin
+  mPosition := PositionOf(cUsesB, 'TQType', 1);
+  mMessage := TJSONObject.ParseJSONValue(Format('{"jsonrpc":"2.0","id":1,"method":"%s","params":{"textDocument":' +
+    '{"uri":"%s"},"position":{"line":%d,"character":%d}}}', [TLspDefinition.cDefinitionMethod,
+    TDocumentUris.FromPath(cMainFile), mPosition.Line, mPosition.Character])) as TJSONObject;
+  try
+    mResponse := FDispatcher.DispatchMessage(mMessage);
+  finally
+    mMessage.Free;
+  end;
+  try
+    Result := mResponse.GetValue<string>('result[0].uri');
+  finally
+    mResponse.Free;
+  end;
+end;
+
+procedure TLspDefinitionNoTargetTests.OpenedUriOnlyForOtherClients;
+const
+  // Schreibweise von Neovim: Laufwerk groß, ":" nicht kodiert.
+  cOpened = 'file:///C:/Q/UnitB.pas';
+var
+  mCaps: TClientCaps;
+  mFromPath: string;
+begin
+  mFromPath := TDocumentUris.FromPath(cUnitBFile);
+  Assert.AreNotEqual(cOpened, mFromPath, 'die beiden Schreibweisen unterscheiden sich');
+  FInner.AddUnit(TIndexExtractor.ExtractText(cUnitB, cUnitBFile, nil));
+  Attach(nil);
+  Open(cMainFile, cUsesB);
+  FStore.Open(cOpened, 'pascal', 1, cUnitB);
+  Assert.AreEqual(mFromPath, TargetUri, 'ohne Profil wie bisher');
+  mCaps := TClientCaps.ForProfile(TClientProfile.DpccPlugin);
+  FDefinition.ClientCaps :=
+    function: TClientCaps
+    begin
+      Result := mCaps;
+    end;
+  Assert.AreEqual(mFromPath, TargetUri, 'Plugin wie bisher');
+  mCaps := TClientCaps.ForProfile(TClientProfile.RadStudio);
+  Assert.AreEqual(mFromPath, TargetUri, 'RAD Studio wie bisher (der Dialekt spiegelt selbst)');
+  mCaps := Default(TClientCaps);
+  Assert.AreEqual(cOpened, TargetUri, 'fremder Client: wie geöffnet');
+  FStore.Close(cOpened);
+  Assert.AreEqual(mFromPath, TargetUri, 'geschlossen: aus dem Pfad');
 end;
 
 initialization

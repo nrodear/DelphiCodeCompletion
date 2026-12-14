@@ -231,6 +231,7 @@ The cache is located under `%LOCALAPPDATA%\dpcc\Index`:
 | `Index\<IDE version>\Bibliothek\<hash>\usage.dat` | usage statistics of the library (see [above](#usage-statistics)) |
 | `Index\<IDE version>\Zusatzordner\<hash>\index-<format>.dpccidx` | cache of the additional source folders, per platform, version and folders |
 | `…\<cache>.lock` | lock; only the first instance writes the cache, further instances only read it |
+| `…\<cache>.aufbau.lock` | “building” mark: the writing instance holds it only while it builds a state, until the cache is written. A further instance waits for it at start only then (at most 120 s) and afterwards takes over its state; it does not wait for an idle instance with a finished cache. When a process ends, the system releases the file |
 | `…\projekt.txt` | project file the cache belongs to |
 | `…\benutzt.stamp` | time of last use |
 
@@ -318,6 +319,14 @@ without separators, `**` across folders, `?` one character, case-insensitive.
 
 Each key has exactly one location. A key in the wrong location has no effect. In `dpcc.json` the server ignores
 credentials and absolute paths. It watches both files itself; changes take effect without a restart.
+
+Editors other than Delphi can also send the server settings of their own (section `dpcc`); they have the keys of
+`settings.json` and take precedence over it. `projectFile` only takes effect from these editor settings.
+`delphiVersion` and `rtlSourcePath` belong in `settings.json` or in the editor settings, not in `dpcc.json`. In
+`dpcc.json`, `searchPaths`, `defines`, `namespaces` and `libraryPaths` describe a project without a `.dproj`, also
+only for other editors (not to be confused with the ineffective `index.searchPaths` and `index.libraryPaths`
+below). Details: [LSP server › Other editors](lsp-server.md#other-editors). In the plugin the project, the Delphi
+version and the paths come from the IDE.
 
 The server still reads the index keys `index.projectGroup`, `index.searchPaths`, `index.libraryPaths`, `index.usages`
 and `memoryBudgetMb`, so that older files load without a warning. They no longer have any effect; the scope is fixed.

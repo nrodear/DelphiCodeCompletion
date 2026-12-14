@@ -14,10 +14,16 @@
 // Client-Profil (E1, dpcc.Common.Lsp.ClientProfile, gehalten im Lebenszyklus): Capabilities je Profil, Fortschritt
 // der Arbeitsbereiche über TLspProgressGate nur an Clients, die ihn annehmen, und dpcc/noTarget sowie
 // dpcc/ideMembersWanted nur an das Plugin, RAD Studio und fremde Clients mit Opt-in (NotifyOwn).
+// Mehrere Projektdateien in einem Ordner (E3.1): Fremde Clients bekommen die gemerkte Antwort, eine Rückfrage per
+// window/showMessageRequest (TLspClientRequests, Shell.Composition.ProjectQuestion) oder eine Warnung; die Antwort
+// lädt die Arbeitsbereiche des Ordners neu (ReloadFolder).
+// Einstellungen per Pull (E3.5): Fremde Clients mit workspace.configuration werden nach initialized, bei
+// didChangeConfiguration und für neue Ordner je Ordner nach dem Abschnitt "dpcc" gefragt
+// (Shell.Composition.SettingsPull).
 //
-// Der Transport kommt von außen (Create bzw. CreateForStreams); diese Unit liegt im Package dpcc.Server. Seit S1 ist
-// der In-Process-Betrieb (Shell.Composition.InProcess, Konzept Abschnitt 4.5) der einzige: kein eigener
-// Server-Prozess, kein stdin/stdout.
+// Der Transport kommt von außen (Create bzw. CreateForStreams); diese Unit liegt im Package dpcc.Server. Dieselbe
+// Wurzel läuft im Prozess der IDE (Shell.Composition.InProcess, Konzept Abschnitt 4.5) und in dpcc.LspServer.exe über
+// stdin/stdout (Shell.LspServer.Host).
 
 interface
 
@@ -38,6 +44,8 @@ uses
   dpcc.Common.Lsp.SignatureHelp,
   dpcc.Common.Lsp.Definition,
   dpcc.Common.Lsp.CompiledUnits,
+  dpcc.Common.Lsp.ClientRequests,
+  Shell.Workspace.Setup,
   Shell.Composition.Channel,
   Shell.Composition.Protocol,
   Shell.Composition.Session,
@@ -46,7 +54,9 @@ uses
   Shell.Composition.Ide,
   Shell.Composition.FileChanges,
   Shell.Composition.Completion,
-  Shell.Composition.Prewarm;
+  Shell.Composition.Prewarm,
+  Shell.Composition.ProjectQuestion,
+  Shell.Composition.SettingsPull;
 
 type
   /// <summary>Teile des Completion-Servers; öffentliche Felder, weil nur die Wurzel sie setzt. Die Dienste der Teile
@@ -74,6 +84,12 @@ type
     function FileChangesServices: TShellFileChangesServices;
     function CompletionServices: TShellCompletionServices;
     function PrewarmServices: TShellPrewarmServices;
+    function ProjectQuestionServices: TShellProjectQuestionServices;
+    /// <summary>E3.5: Was der Pull der Einstellungen braucht.</summary>
+    function SettingsPullServices: TShellSettingsPullServices;
+    /// <summary>E3.1: Lädt die Arbeitsbereiche des Ordners AFolder ohne feste Projektdatei neu (Antwort auf die
+    /// Rückfrage); in der Nachrichtenschleife.</summary>
+    procedure ReloadFolder(AFolder: string);
     procedure CreateDocuments;
     procedure CreateCore;
     procedure CreateIde;
@@ -102,6 +118,15 @@ type
     Ide: TShellIde;
     /// <summary>Gemerkte Projektwahl über Neustarts (#46).</summary>
     Selection: TProjectSelection;
+    /// <summary>E3.1: Anfragen des Servers an den Client (Antwort über die id).</summary>
+    ClientRequests: TLspClientRequests;
+    /// <summary>E3.1: Rückfrage bei mehreren Projektdateien; gezählt über ProjectChoice.</summary>
+    ProjectQuestion: TShellProjectQuestion;
+    ProjectChoice: IShellProjectChoice;
+    /// <summary>E3.5: Einstellungen per workspace/configuration (nur Profil Generic); gezählt über SettingsPullRef.
+    /// </summary>
+    SettingsPull: TShellSettingsPull;
+    SettingsPullRef: IInterface;
     FileChanges: TShellFileChanges;
     Completion: TShellCompletion;
     /// <summary>Verzeichnis der Units nur als .dcu (S3); sammelt im eigenen Thread.</summary>
@@ -177,12 +202,14 @@ uses
   dpcc.Common.Lsp.Lifecycle,
   dpcc.Common.Lsp.ClientProfile,
   dpcc.Common.Lsp.WorkDoneProgress,
+  dpcc.Common.Lsp.WorkspaceFolders,
   dpcc.Common.Rules.Contract,
   System.IOUtils,
   Shell.Platform,
   Shell.Workspace,
   Shell.Composition.DocumentEvents,
   Shell.Composition.ClientStart,
+  Shell.Composition.Settings,
   Shell.Composition.CompletionCapabilities;
 
 /// <summary>Kanonischer Pfad für den Dokumentspeicher.</summary>
@@ -202,6 +229,16 @@ begin
   if IndexArea <> nil then
   begin
     IndexArea.ReleaseDeclaredProvider;
+  end;
+  // E3.1: Ab hier weder Rückfrage noch Neuladen nach einer Antwort.
+  if ProjectQuestion <> nil then
+  begin
+    ProjectQuestion.Detach;
+  end;
+  // E3.5: ebenso keine Anfrage und keine Übernahme einer Antwort mehr.
+  if SettingsPull <> nil then
+  begin
+    SettingsPull.Detach;
   end;
   // Zuerst: Eine laufende Übernahme und der Prüflauf der Ordner greifen auf Ordner und Verbindung zu. Stop wartet
   // auf beide, auch wenn die Objekte erst später freigegeben werden (ReleaseLater).
@@ -305,6 +342,12 @@ begin
   FreeAndNil(CompiledUnits);
   FreeAndNil(FileChanges);
   FreeAndNil(Ide);
+  // E3.1: Die Rückfrage gibt sich selbst frei, sobald auch der Verteiler ihre offene Antwort loslässt.
+  ProjectQuestion := nil;
+  ProjectChoice := nil;
+  SettingsPull := nil;
+  SettingsPullRef := nil;
+  FreeAndNil(ClientRequests);
   FreeAndNil(Selection);
   FreeAndNil(TextDocumentSync);
   Documents := nil;
@@ -333,6 +376,11 @@ begin
   mLeft.IndexArea := IndexArea;
   mLeft.Ide := Ide;
   mLeft.Selection := Selection;
+  mLeft.ClientRequests := ClientRequests;
+  mLeft.ProjectQuestion := ProjectQuestion;
+  mLeft.ProjectChoice := ProjectChoice;
+  mLeft.SettingsPull := SettingsPull;
+  mLeft.SettingsPullRef := SettingsPullRef;
   mLeft.FileChanges := FileChanges;
   mLeft.Completion := Completion;
   mLeft.CompiledUnits := CompiledUnits;
@@ -348,6 +396,11 @@ begin
   IndexArea := nil;
   Ide := nil;
   Selection := nil;
+  ClientRequests := nil;
+  ProjectQuestion := nil;
+  ProjectChoice := nil;
+  SettingsPull := nil;
+  SettingsPullRef := nil;
   FileChanges := nil;
   Completion := nil;
   CompiledUnits := nil;
@@ -542,6 +595,12 @@ begin
       end;
     end;
   Result.SettingsChanged := SettingsChanged;
+  // E3.1: Wahl unter mehreren Projektdateien (fremde Clients).
+  Result.ProjectChoice :=
+    function: IShellProjectChoice
+    begin
+      Result := ProjectChoice;
+    end;
   // Im Thread der Nachrichtenschleife verarbeiten wie eine Meldung des Clients.
   Result.FilesChanged :=
     procedure(const AFiles: TArray<string>)
@@ -617,6 +676,37 @@ begin
       Session.Diagnostics.SetLibraryRoots(ARoots);
     end;
   Result.Queue := Queue;
+  // E3.5: Neue Ordner fragen ihre Einstellungen per workspace/configuration ab, entfernte vergessen ihre Antwort.
+  Result.FoldersChanged :=
+    procedure(const AAdded, ARemoved: TArray<TWorkspaceFolder>)
+    var
+      mFolder: TWorkspaceFolder;
+      mRemoved: TArray<string>;
+    begin
+      if SettingsPull <> nil then
+      begin
+        SettingsPull.FoldersChanged(AAdded, ARemoved);
+      end;
+      // Fehler-Fix nach E3: Zurückgestellte Rückfragen entfernter Ordner entfallen.
+      mRemoved := nil;
+      for mFolder in ARemoved do
+      begin
+        mRemoved := mRemoved + [mFolder.Path];
+      end;
+      if (ProjectQuestion <> nil) and (Length(mRemoved) > 0) then
+      begin
+        ProjectQuestion.FoldersRemoved(mRemoved);
+      end;
+    end;
+  // Fehler-Fix nach E3: Neue Ordner warten vor dem Anlegen auf ihre erste Antwort (Rückfrage erst danach).
+  Result.FoldersAdding :=
+    procedure(const AFolders: TArray<TWorkspaceFolder>)
+    begin
+      if SettingsPull <> nil then
+      begin
+        SettingsPull.Expect(AFolders);
+      end;
+    end;
   // Danach fragt die IDE-Seite nach den Mitgliedern der Units ohne Quelltext.
   Result.IndexFinished :=
     procedure
@@ -692,8 +782,126 @@ begin
   Ide.Attach(Protocol.Dispatcher);
   // Projektwahl je Benutzer über Neustarts (#46).
   Selection := TProjectSelection.Create(TPath.Combine(TIndexCacheDirectory.DefaultRoot, 'projektauswahl.json'));
+  // E3.1: Anfragen an den Client und die Rückfrage bei mehreren Projektdateien (nur Profil Generic).
+  ClientRequests := TLspClientRequests.Create(Channel.Transport, Protocol.Dispatcher);
+  ProjectQuestion := TShellProjectQuestion.Create(ProjectQuestionServices);
+  ProjectChoice := ProjectQuestion;
+  // Fehler-Fix nach E3: Eine Rückfrage, die auf eine Pull-Antwort wartet, kommt nach der Frist mit dem nächsten
+  // Dokumentereignis (der Server hat keinen eigenen Zeitgeber in der Nachrichtenschleife).
+  Documents.Subscribe(
+    procedure(AKind: TDocumentEventKind; const ADocument: ITextDocument)
+    begin
+      if ProjectQuestion <> nil then
+      begin
+        ProjectQuestion.Resume;
+      end;
+    end);
+  // E3.5: Einstellungen des Editors per workspace/configuration (nur Profil Generic mit der Fähigkeit).
+  SettingsPull := TShellSettingsPull.Create(SettingsPullServices);
+  SettingsPullRef := SettingsPull;
   FileChanges := TShellFileChanges.Create(FileChangesServices);
   FileChanges.Attach(Protocol.Dispatcher);
+end;
+
+function TShellCompletionServerParts.ProjectQuestionServices: TShellProjectQuestionServices;
+begin
+  Result := Default(TShellProjectQuestionServices);
+  Result.Logger := Channel.Logger;
+  Result.ClientCaps :=
+    function: TClientCaps
+    begin
+      Result := Default(TClientCaps);
+      if Protocol <> nil then
+      begin
+        Result := Protocol.Lifecycle.ClientCaps;
+      end;
+    end;
+  Result.Requests :=
+    function: TLspClientRequests
+    begin
+      Result := ClientRequests;
+    end;
+  Result.Selection :=
+    function: TProjectSelection
+    begin
+      Result := Selection;
+    end;
+  Result.ReloadFolder := ReloadFolder;
+  // Fehler-Fix nach E3: Rückfrage erst nach der ersten Antwort auf workspace/configuration.
+  Result.PullPending :=
+    function(AFolder: string): Boolean
+    begin
+      Result := (SettingsPull <> nil) and SettingsPull.FirstAnswerPending(AFolder);
+    end;
+  // E3.3: Meldung „keine Delphi-Installation“ an fremde Clients, erst nach initialize.
+  Result.Notify :=
+    procedure(AMethod: string; AParams: TJSONObject)
+    begin
+      NotifyClient(AMethod, AParams);
+    end;
+  Result.Initialized :=
+    function: Boolean
+    begin
+      Result := (Protocol <> nil) and (Protocol.Lifecycle.InitializeParams <> nil);
+    end;
+end;
+
+function TShellCompletionServerParts.SettingsPullServices: TShellSettingsPullServices;
+begin
+  Result := Default(TShellSettingsPullServices);
+  Result.Logger := Channel.Logger;
+  Result.ClientCaps :=
+    function: TClientCaps
+    begin
+      Result := Default(TClientCaps);
+      if Protocol <> nil then
+      begin
+        Result := Protocol.Lifecycle.ClientCaps;
+      end;
+    end;
+  Result.Requests :=
+    function: TLspClientRequests
+    begin
+      Result := ClientRequests;
+    end;
+  Result.Settings :=
+    function: TShellSettings
+    begin
+      Result := nil;
+      if Core <> nil then
+      begin
+        Result := Core.Settings;
+      end;
+    end;
+  // Fehler-Fix nach E3: Nach der ersten Antwort holt die Rückfrage nach, was auf sie gewartet hat.
+  Result.Settled :=
+    procedure
+    begin
+      if ProjectQuestion <> nil then
+      begin
+        ProjectQuestion.Resume;
+      end;
+    end;
+end;
+
+procedure TShellCompletionServerParts.ReloadFolder(AFolder: string);
+var
+  mWorkspace: TShellWorkspace;
+  mFolder: string;
+begin
+  if Core = nil then
+  begin
+    Exit;
+  end;
+  mFolder := ExcludeTrailingPathDelimiter(AFolder);
+  // Nur Arbeitsbereiche ohne feste Projektdatei: Projekte einer Gruppe und Einträge des Plugins bleiben.
+  for mWorkspace in Core.Workspaces.Items.ToArray do
+  begin
+    if (mWorkspace.Setup.ProjectFile = '') and SameText(ExcludeTrailingPathDelimiter(mWorkspace.Root), mFolder) then
+    begin
+      mWorkspace.Reload;
+    end;
+  end;
 end;
 
 function TShellCompletionServerParts.NamingPrefixFor(const AUri: string; AKind: TNamingKind): string;
@@ -891,9 +1099,20 @@ end;
 procedure TShellCompletionServerParts.CreateFeatures;
 var
   mCore: TShellCoreBase;
+  mLifecycle: TLspLifecycle;
+  mClientCaps: TFunc<TClientCaps>;
 begin
+  // Form der Antworten je Client (E2.1, E2.3, E2.4); gefragt wird je Anfrage, weil initialize erst nach dem Aufbau
+  // kommt.
+  mLifecycle := Protocol.Lifecycle;
+  mClientCaps :=
+    function: TClientCaps
+    begin
+      Result := mLifecycle.ClientCaps;
+    end;
   mCore := Core;
   Completion := TShellCompletion.Create(CompletionServices);
+  Completion.Completion.ClientCaps := mClientCaps;
   // S3: Units nur als .dcu in der uses-Klausel; gesammelt im eigenen Thread, die Anfrage wartet nie.
   CompiledUnits := TCompiledUnitDirectory.Create;
   CompiledUnits.OnLog :=
@@ -925,11 +1144,13 @@ begin
   SignatureHelp := TLspSignatureHelp.Create(Documents, IndexArea.EditorIndex, ReadText,
     mCore.Folders.EnsureUnitFunc());
   SignatureHelp.FormatRoutinesFor := FormatRoutinesFor;
+  SignatureHelp.ClientCaps := mClientCaps;
   SignatureHelp.Attach(Protocol.Dispatcher);
   // Sprungziele wie beim Hover (NAV): derselbe Index samt gleichnamigen Units (L2); kalte Units lädt die
   // Namensauflösung über EnsureUnit nach (nur die gesuchte), ReadText für Sprünge aus Formulardateien.
   Definition := TLspDefinition.Create(Documents, IndexArea.EditorIndex, mCore.Folders.EnsureUnitFunc());
   Definition.ReadText := ReadText;
+  Definition.ClientCaps := mClientCaps;
   // Kein Ziel: dpcc/noTarget mit Grund vor der leeren Antwort, im Thread der Anfrage über denselben Transport; nur
   // nach Client-Profil (E1.4).
   Definition.Notify := NotifyOwn;
@@ -963,7 +1184,11 @@ begin
     begin
       DeriveWorkspaces := ADerive;
     end;
+  // Fehler-Fix nach E3: Vor dem ersten Laden merken, welche Ordner gleich gefragt werden; ihre Rückfrage wartet.
+  SettingsPull.Expect(TLspWorkspaceFolders.FromInitialize(Protocol.Lifecycle.InitializeParams));
   TShellClientStart.Initialized(mStart);
+  // E3.5: Erst nach dem ersten Laden fragen; die Ordner laden ohne Warten mit dem, was schon da ist.
+  SettingsPull.Initialized(TLspWorkspaceFolders.FromInitialize(Protocol.Lifecycle.InitializeParams));
 end;
 
 { TShellCompletionServer }

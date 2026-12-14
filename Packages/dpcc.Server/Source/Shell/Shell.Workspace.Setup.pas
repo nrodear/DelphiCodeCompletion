@@ -1,7 +1,8 @@
 ﻿unit Shell.Workspace.Setup;
 
 // Contract-Rolle Shell: Vorgaben eines Arbeitsbereichs, die der Aufrufer vor Load setzt (Projektgruppe #648,
-// Index-Caches #1112, IDE-Projekte #396, Projektwahl #46, Prozessanmeldung #62), und seine Ereignisse.
+// Index-Caches #1112, IDE-Projekte #396, Projektwahl #46, Prozessanmeldung #62, Wahl unter mehreren Projektdateien
+// E3.1, Meldung an fremde Clients E3.3), und seine Ereignisse.
 
 interface
 
@@ -19,6 +20,12 @@ uses
   dpcc.Common.Index.Scheduler,
   dpcc.Common.Index.Processes;
 
+const
+  /// <summary>E3.1: Warnung, wenn unter mehreren Projektdateien ohne Rückfrage die erste gilt (Anzahl, Ordner, Datei,
+  /// Name von dpcc.json). Loader und nachgeholte Rückfrage (Fehler-Fix nach E3) schreiben sie gleich.</summary>
+  cSeveralProjectsWarning = '%d Projektdateien in %s; gewählt %s (die erste nach dem Alphabet). Eine andere wählt ' +
+    '"projectFile" in den Einstellungen des Editors oder "project" in %s';
+
 type
   /// <summary>Dienste, die ein Arbeitsbereich vom Server bekommt: Dokumente, Transport zum Client, Protokoll,
   /// der gemeinsame Symbolindex und das Fortschrittszeichen des Indexaufbaus.</summary>
@@ -30,6 +37,38 @@ type
     ProgressToken: string;
     class function Create(const AStore: IDocumentStore; const ATransport: IJsonRpcTransport; const ALogger: ILogger;
       const AIndex: ISymbolIndex; const AProgressToken: string): TShellWorkspaceServices; static;
+  end;
+
+  /// <summary>E3.1: Wahl unter mehreren Projektdateien eines Ordners für fremde Clients (Profil Generic), wenn
+  /// weder "projectFile" des Editors noch "project" aus dpcc.json eine nennt. Umsetzung:
+  /// Shell.Composition.ProjectQuestion.</summary>
+  IShellProjectChoice = interface
+    ['{4C8E2A71-5D3B-4F06-9A1E-7B2C6D0F3E58}']
+    /// <summary>Gilt für diesen Client (Profil Generic)? Sonst bleibt es bei der ersten Datei mit Info-Zeile.
+    /// </summary>
+    function Active: Boolean;
+    /// <summary>Gemerkte Antwort des Clients für AFolder, wenn sie unter ACandidates ist; sonst ''.</summary>
+    function Remembered(const AFolder: string; const ACandidates: TArray<string>): string;
+    /// <summary>Fragt den Client einmal je Ordner (window/showMessageRequest), wenn er es kann, und wartet nicht;
+    /// AChosen ist die vorerst geladene Datei. True, wenn gefragt ist (jetzt oder früher in dieser Sitzung).
+    /// </summary>
+    function Ask(const AFolder: string; const ACandidates: TArray<string>; const AChosen: string): Boolean;
+    /// <summary>Fehler-Fix nach E3: Die Suchkette hat für AFolder ohne Rückfrage AProjectFile gewählt. ASetting
+    /// nennt die Einstellung, die es festlegt ("projectFile" oder "project" in dpcc.json), '' ohne (gemerkte Wahl,
+    /// einzige .dproj). Eine zurückgestellte Rückfrage entfällt; die Antwort auf eine frühere schaltet über eine
+    /// Einstellung nicht um.</summary>
+    procedure Decided(const AFolder, AProjectFile, ASetting: string);
+  end;
+
+  /// <summary>E3.3: Meldungen an fremde Clients (Profil Generic) als window/showMessage, je Anlass einmal je Sitzung.
+  /// Die Komposition setzt dafür kein eigenes Feld: Das Objekt hinter ProjectChoice (Shell.Composition.ProjectQuestion)
+  /// setzt auch dieses Interface um; der Loader fragt es mit Supports ab.</summary>
+  IShellClientNotices = interface
+    ['{9E3A6C1B-47D2-4B8F-A05E-2C7D1F6B8E34}']
+    /// <summary>Keine Delphi-Installation und kein brauchbarer Quellordner (rtlSourcePath): einmal je Sitzung
+    /// window/showMessage an einen fremden Client, nie an Plugin oder RAD Studio. True, wenn jetzt gesendet.
+    /// </summary>
+    function NoInstallation: Boolean;
   end;
 
   /// <summary>Vor Load zu setzen; danach nur noch lesen.</summary>
@@ -50,6 +89,8 @@ type
     FOnGroupProjects: TFunc<TArray<string>>;
     FSelection: TProjectSelection;
     FProcessIdentity: TIndexProcessInfo;
+    FProjectChoice: IShellProjectChoice;
+    FGivesWay: Boolean;
   public
     constructor Create;
     /// <summary>Ordner aus OnPackageFolders; nil ohne Rückruf.</summary>
@@ -94,6 +135,12 @@ type
     property Selection: TProjectSelection read FSelection write FSelection;
     /// <summary>Prozessnummer, Art (LSP/MCP) und Client für die Anmeldung am Cache (#62).</summary>
     property ProcessIdentity: TIndexProcessInfo read FProcessIdentity write FProcessIdentity;
+    /// <summary>E3.1: Wahl unter mehreren Projektdateien; nil = die erste (alphabetisch) mit Info-Zeile.</summary>
+    property ProjectChoice: IShellProjectChoice read FProjectChoice write FProjectChoice;
+    /// <summary>G1/G2: Gemeldeter Ordner ohne Projekt, für dessen Dateien ein Ordner mit Projekt abgeleitet wurde
+    /// (nur fremde Clients). Solange er ohne Projekt ist, gehören Dateien nach dem Ordner zuerst zu den übrigen
+    /// Arbeitsbereichen.</summary>
+    property GivesWay: Boolean read FGivesWay write FGivesWay;
   end;
 
   /// <summary>Ereignisse eines Arbeitsbereichs; jedes darf fehlen.</summary>

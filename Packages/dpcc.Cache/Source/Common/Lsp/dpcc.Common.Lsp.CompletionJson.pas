@@ -4,11 +4,16 @@
 // data stehen als Tabelle von Schreibern in fester Reihenfolge statt als 30 if-Zweige. Das Gate NeedsData
 // entscheidet wie bisher, ob data überhaupt geschrieben wird; Felder wie container oder depth allein reichen
 // dafür nicht (heutiges Verhalten, siehe ToJsonOmitsDataBelowGate).
+// Form für fremde Clients (E2.4, AdaptCompletionForClient): Die fertige Liste bekommt für das Profil Generic
+// labelDetails, InsertReplaceEdit, filterText nach dem Getippten und nur die Arten und tags, die der Client kennt;
+// Plugin und RAD Studio bekommen sie unverändert.
 
 interface
 
 uses
   System.JSON,
+  dpcc.Common.Documents.Contract,
+  dpcc.Common.Lsp.ClientProfile,
   dpcc.Common.Lsp.CompletionRequest;
 
 /// <summary>CompletionItem[]; AFirstSort: sortText des ersten Eintrags (bei Teilergebnissen fortlaufend). Der
@@ -21,13 +26,33 @@ function CompletionListToJson(const AItems: TArray<TCompletionItem>; AIncomplete
 /// <summary>Bekommt der Eintrag ein data-Objekt? Nur mit Quelle, erwartetem Typ, Aktion, Bedingung, Bereich,
 /// Ordinal, pinned, hint, Formular, Sender, Datenmenge, Freigabe oder uses-Gruppe (#469).</summary>
 function NeedsData(const AItem: TCompletionItem): Boolean;
+/// <summary>Form der Liste AList für fremde Clients (Profil Generic, E2.4); für Plugin und RAD Studio bleibt sie,
+/// wie sie ist. ALine ist die Zeile des Cursors, APosition der Cursor.
+/// - filterText: Beginnt ein textEdit links vom getippten Wort und fehlt filterText, bekommt der Eintrag den Text
+///   davor plus seinen Namen. Editoren mit eigenem Präfixfilter (VS Code) vergleichen das Getippte ab dem Anfang
+///   des Bereichs und verwürfen ihn sonst.
+/// - InsertReplaceEdit (mit insertReplaceSupport): Endet der Bereich am Cursor mitten in einem Wort, nennt replace
+///   den Bereich bis zum Wortende, insert bleibt der Bereich des Servers. Bereiche, die schon über den Cursor
+///   hinausreichen, bleiben ein TextEdit.
+/// - labelDetails (mit labelDetailsSupport): detail "(…)" bei Routinen mit Parametern; description der Typ bzw.
+///   "+ Unit" bei Einträgen, die die Unit in die uses-Klausel schreiben.
+/// - filterText nach dem Getippten (Bereich ab dem Wortanfang): Einträge, die ein Sammler über das Getippte fand,
+///   bekommen das Getippte plus den Rest des Namens hinter der Fundstelle; ein Name, der nur in der Schreibweise
+///   anders beginnt, die getippte Schreibweise. So bewertet VS Code alle Einträge gleich, und sortText gilt.
+/// - kind nur aus completionItemKind.valueSet (ohne: 1 bis 18), tags nur mit tagSupport, sonst deprecated mit
+///   deprecatedSupport.</summary>
+procedure AdaptCompletionForClient(AList: TJSONValue; const ALine: string; const APosition: TTextPosition;
+  const ACaps: TClientCaps);
+/// <summary>kind und tags eines Eintrags aus completionItem/resolve wie in AdaptCompletionForClient; für Plugin und
+/// RAD Studio nichts.</summary>
+procedure AdaptResolvedItemForClient(AItem: TJSONValue; const ACaps: TClientCaps);
 
 implementation
 
 uses
+  System.Character,
   System.Generics.Collections,
   System.SysUtils,
-  dpcc.Common.Documents.Contract,
   dpcc.Common.Rules.Contract,
   dpcc.Common.Lsp.Positions;
 
@@ -746,6 +771,421 @@ begin
   Result := TJSONObject.Create;
   Result.AddPair('isIncomplete', TJSONBool.Create(AIncomplete));
   Result.AddPair('items', CompletionItemsToJson(AItems, AFirstSort));
+end;
+
+const
+  /// <summary>Längste description in labelDetails; längere Texte (etwa die Erklärung einer Direktive) bleiben nur
+  /// in detail.</summary>
+  cMaxLabelDescription = 40;
+  /// <summary>labelDetails.detail einer Routine mit Parametern.</summary>
+  cParametersHint = '(…)';
+  /// <summary>Endung von detail bei Einträgen, die ihre Unit in die uses-Klausel schreiben, je Sprache der
+  /// Servertexte (TCompletionCollectorText.AddToUses in dpcc.Common.Lsp.CompletionCollector.OtherUnits); das Plugin
+  /// erkennt sie ebenso (dpcc.Core.Completion.Presentation).</summary>
+  cUsesSuffixes: array[0..1] of string = (' (uses ergänzen)', ' (add to uses)'); // german-ok: Text des Servers
+
+function IsWordChar(AChar: Char): Boolean;
+begin
+  Result := AChar.IsLetterOrDigit or (AChar = '_');
+end;
+
+/// <summary>Spalten (ab 0) des Wortes um die Spalte ACharacter in ALine: AStart am ersten Zeichen, AStop hinter dem
+/// letzten; ohne Wort beide gleich ACharacter.</summary>
+procedure WordBounds(const ALine: string; ACharacter: Integer; out AStart, AStop: Integer);
+begin
+  AStart := ACharacter;
+  if AStart > Length(ALine) then
+  begin
+    AStart := Length(ALine);
+  end;
+  if AStart < 0 then
+  begin
+    AStart := 0;
+  end;
+  AStop := AStart;
+  while (AStart > 0) and IsWordChar(ALine[AStart]) do
+  begin
+    Dec(AStart);
+  end;
+  while (AStop < Length(ALine)) and IsWordChar(ALine[AStop + 1]) do
+  begin
+    Inc(AStop);
+  end;
+end;
+
+/// <summary>InsertReplaceEdit des LSP aus dem Text und den beiden Bereichen.</summary>
+function InsertReplaceJson(const ANewText: string; const AInsert, AReplace: TTextRange): TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('newText', ANewText);
+  Result.AddPair('insert', TLspPositions.RangeToJson(AInsert));
+  Result.AddPair('replace', TLspPositions.RangeToJson(AReplace));
+end;
+
+/// <summary>filterText und InsertReplaceEdit für einen Eintrag mit textEdit in der Zeile des Cursors; das Wort um
+/// den Cursor reicht von AWordStart bis AWordStop.</summary>
+procedure AdaptEditForClient(AItem: TJSONObject; const ALine: string; const APosition: TTextPosition;
+  AWordStart, AWordStop: Integer; AInsertReplace: Boolean);
+var
+  mEdit: TJSONObject;
+  mRange, mReplace: TTextRange;
+  mLabel, mNewText: string;
+begin
+  if not (AItem.GetValue('textEdit') is TJSONObject) then
+  begin
+    Exit;
+  end;
+  mEdit := TJSONObject(AItem.GetValue('textEdit'));
+  if not (mEdit.GetValue('range') is TJSONObject) then
+  begin
+    Exit;
+  end;
+  mRange := TLspPositions.ReadRange(mEdit.GetValue('range'));
+  // Nur einzeilige Bereiche um den Cursor: Dort filtert der Editor mit dem Text ab dem Anfang des Bereichs.
+  if (mRange.StartPos.Line <> APosition.Line) or (mRange.EndPos.Line <> APosition.Line) or
+    (mRange.StartPos.Character > APosition.Character) or (mRange.EndPos.Character < APosition.Character) then
+  begin
+    Exit;
+  end;
+  if (mRange.StartPos.Character < AWordStart) and (AItem.GetValue('filterText') = nil) and
+    AItem.TryGetValue<string>('label', mLabel) then
+  begin
+    AItem.AddPair('filterText',
+      Copy(ALine, mRange.StartPos.Character + 1, AWordStart - mRange.StartPos.Character) + mLabel);
+  end;
+  if AInsertReplace and (mRange.EndPos.Character = APosition.Character) and (AWordStop > APosition.Character) then
+  begin
+    mReplace := mRange;
+    mReplace.EndPos.Character := AWordStop;
+    mNewText := mEdit.GetValue<string>('newText', '');
+    AItem.RemovePair('textEdit').Free;
+    AItem.AddPair('textEdit', InsertReplaceJson(mNewText, mRange, mReplace));
+  end;
+end;
+
+/// <summary>Unit eines Eintrags, der sie in die uses-Klausel schreibt, aus seinem ADetail ("System.Classes (add to
+/// uses)"); '' bei anderen Einträgen.</summary>
+function ImportedUnit(AItem: TJSONObject; const ADetail: string): string;
+var
+  mSuffix: string;
+begin
+  Result := '';
+  if not (AItem.GetValue('additionalTextEdits') is TJSONArray) then
+  begin
+    Exit;
+  end;
+  for mSuffix in cUsesSuffixes do
+  begin
+    if ADetail.EndsWith(mSuffix) then
+    begin
+      Exit(Copy(ADetail, 1, Length(ADetail) - Length(mSuffix)));
+    end;
+  end;
+end;
+
+/// <summary>labelDetails aus detail und data: "(…)" bei Routinen mit Parametern, rechts der Typ bzw. "+ Unit" bei
+/// Einträgen, die die Unit in die uses-Klausel schreiben. Ohne beides nichts.</summary>
+procedure AddLabelDetails(AItem: TJSONObject);
+var
+  mData, mDetails: TJSONObject;
+  mDetail, mUnit, mDescription: string;
+  mParameters: Boolean;
+begin
+  if AItem.GetValue('labelDetails') <> nil then
+  begin
+    Exit;
+  end;
+  mData := nil;
+  if AItem.GetValue('data') is TJSONObject then
+  begin
+    mData := TJSONObject(AItem.GetValue('data'));
+  end;
+  mParameters := (mData <> nil) and (mData.GetValue('parameters') is TJSONBool) and
+    TJSONBool(mData.GetValue('parameters')).AsBoolean;
+  mDescription := '';
+  if not AItem.TryGetValue<string>('detail', mDetail) then
+  begin
+    mDetail := '';
+  end;
+  mUnit := ImportedUnit(AItem, mDetail);
+  if mUnit <> '' then
+  begin
+    mDescription := '+ ' + mUnit;
+  end
+  else if (Length(mDetail) <= cMaxLabelDescription) and (mDetail.IndexOfAny([#10, #13]) < 0) then
+  begin
+    mDescription := mDetail;
+  end;
+  if (mDescription = '') and not mParameters then
+  begin
+    Exit;
+  end;
+  mDetails := TJSONObject.Create;
+  AItem.AddPair('labelDetails', mDetails);
+  if mParameters then
+  begin
+    mDetails.AddPair('detail', cParametersHint);
+  end;
+  if mDescription <> '' then
+  begin
+    mDetails.AddPair('description', mDescription);
+  end;
+end;
+
+/// <summary>Spalte, ab der der Editor das Getippte mit dem Eintrag vergleicht: Anfang des einzeiligen Bereichs von
+/// textEdit in der Zeile des Cursors, ohne textEdit der Wortanfang AWordStart; -1 bei anderen Bereichen.</summary>
+function FilterStart(AItem: TJSONObject; const APosition: TTextPosition; AWordStart: Integer): Integer;
+var
+  mEdit: TJSONObject;
+  mRangeValue: TJSONValue;
+  mRange: TTextRange;
+begin
+  if not (AItem.GetValue('textEdit') is TJSONObject) then
+  begin
+    Exit(AWordStart);
+  end;
+  mEdit := TJSONObject(AItem.GetValue('textEdit'));
+  mRangeValue := mEdit.GetValue('range');
+  if mRangeValue = nil then
+  begin
+    mRangeValue := mEdit.GetValue('insert');
+  end;
+  if not (mRangeValue is TJSONObject) then
+  begin
+    Exit(-1);
+  end;
+  mRange := TLspPositions.ReadRange(mRangeValue);
+  if (mRange.StartPos.Line <> APosition.Line) or (mRange.EndPos.Line <> APosition.Line) or
+    (mRange.StartPos.Character > APosition.Character) then
+  begin
+    Exit(-1);
+  end;
+  Result := mRange.StartPos.Character;
+end;
+
+/// <summary>Ein Name, wie ihn die Sammler liefern: nur Wortzeichen, Punkte und &amp; (keine Aktion wie „var Year:
+/// Word anlegen“, kein TList&lt;T&gt;).</summary>
+function IsPlainName(const ALabel: string): Boolean;
+var
+  mChar: Char;
+begin
+  Result := ALabel <> '';
+  for mChar in ALabel do
+  begin
+    if not (IsWordChar(mChar) or (mChar = '.') or (mChar = '&')) then
+    begin
+      Exit(False);
+    end;
+  end;
+end;
+
+/// <summary>Was in ALabel hinter dem Fund von ATyped steht (Groß-/Kleinschreibung egal): erst als zusammenhängendes
+/// Stück, sonst Zeichen für Zeichen (unscharfer Treffer wie "ALC" in AnsiLowerCase); False ohne Fund.</summary>
+function RestAfterMatch(const ALabel, ATyped: string; out ARest: string): Boolean;
+var
+  mLabel, mTyped: string;
+  mAt, mIndex, mNext: Integer;
+begin
+  mLabel := AnsiLowerCase(ALabel);
+  mTyped := AnsiLowerCase(ATyped);
+  mAt := Pos(mTyped, mLabel);
+  if mAt > 0 then
+  begin
+    ARest := Copy(ALabel, mAt + Length(mTyped), MaxInt);
+    Exit(True);
+  end;
+  mNext := 1;
+  for mIndex := 1 to Length(mTyped) do
+  begin
+    mAt := Pos(string(mTyped[mIndex]), mLabel, mNext);
+    if mAt = 0 then
+    begin
+      Exit(False);
+    end;
+    mNext := mAt + 1;
+  end;
+  ARest := Copy(ALabel, mNext, MaxInt);
+  Result := True;
+end;
+
+/// <summary>filterText nach dem Getippten ATyped (Anfang des Wortes AWord bis zum Cursor). VS Code bewertet jeden
+/// Eintrag selbst (das Getippte gegen filterText, sonst gegen label) und nimmt sortText nur bei gleicher Bewertung;
+/// ein filterText gleich dem Getippten gilt dort als voller Treffer, abweichende Groß-/Kleinschreibung kostet.
+/// Deshalb bekommt ein Eintrag, den ein Sammler über das Getippte fand (filterText = das Getippte, der Name beginnt
+/// nicht damit), das Getippte plus den Rest des Namens hinter der Fundstelle: AnsiLowerCase bei "Lower" wird
+/// "LowerCase", bsrLower (Fund am Ende) "Lower bsrLower", damit er nicht als voller Treffer gilt. Ein Name oder
+/// filterText, der nur in der Schreibweise anders beginnt, bekommt die getippte
+/// Schreibweise. So bewertet der Editor alle gleich, die Reihenfolge des Servers gilt, und beim Weitertippen passen
+/// die Einträge weiter. Andere eigene Filtertexte (override …, Aktionen, Direktiven) bleiben.</summary>
+procedure AlignFilterText(AItem: TJSONObject; const ATyped, AWord: string);
+var
+  mLabel, mFilter, mRest, mNew: string;
+begin
+  if not AItem.TryGetValue<string>('label', mLabel) then
+  begin
+    Exit;
+  end;
+  if AItem.TryGetValue<string>('filterText', mFilter) then
+  begin
+    if (SameText(mFilter, ATyped) or SameText(mFilter, AWord)) and IsPlainName(mLabel) and
+      not mLabel.StartsWith(mFilter, True) then
+    begin
+      if not RestAfterMatch(mLabel, ATyped, mRest) then
+      begin
+        mRest := mLabel;
+      end;
+      mNew := ATyped + mRest;
+      // Endet der Name mit dem Getippten (bsrLower bei "Lower"), wäre das ein voller Treffer vor dem Anfangstreffer
+      // LowerCase; voll trifft nur ein Name, der genau so heißt. Der Name dahinter hält den filterText länger.
+      if mRest = '' then
+      begin
+        mNew := ATyped + ' ' + mLabel;
+      end;
+    end
+    else if mFilter.StartsWith(ATyped, True) and not mFilter.StartsWith(ATyped) then
+    begin
+      mNew := ATyped + Copy(mFilter, Length(ATyped) + 1, MaxInt);
+    end
+    else
+    begin
+      Exit;
+    end;
+    AItem.RemovePair('filterText').Free;
+  end
+  else if mLabel.StartsWith(ATyped, True) and not mLabel.StartsWith(ATyped) then
+  begin
+    mNew := ATyped + Copy(mLabel, Length(ATyped) + 1, MaxInt);
+  end
+  else
+  begin
+    Exit;
+  end;
+  // Ein Name, der genau so beginnt wie getippt, braucht keinen filterText.
+  if mNew <> mLabel then
+  begin
+    AItem.AddPair('filterText', mNew);
+  end;
+end;
+
+/// <summary>AValue steht in AValues.</summary>
+function HasValue(const AValues: TArray<Integer>; AValue: Integer): Boolean;
+var
+  mValue: Integer;
+begin
+  for mValue in AValues do
+  begin
+    if mValue = AValue then
+    begin
+      Exit(True);
+    end;
+  end;
+  Result := False;
+end;
+
+/// <summary>kind nur aus dem valueSet des Clients (F2); tags nur mit tagSupport und dessen valueSet, sonst
+/// deprecated mit deprecatedSupport (F3).</summary>
+procedure AdaptKindAndTags(AItem: TJSONObject; const ACaps: TClientCaps);
+var
+  mKind: Integer;
+  mTags, mKept: TJSONArray;
+  mTag: TJSONValue;
+  mDeprecated, mKeptDeprecated, mAllowed: Boolean;
+  mValue: Integer;
+begin
+  if AItem.GetValue('kind') is TJSONNumber then
+  begin
+    mKind := TJSONNumber(AItem.GetValue('kind')).AsInt;
+    if ACaps.CompletionKindFor(mKind) <> mKind then
+    begin
+      AItem.RemovePair('kind').Free;
+      AItem.AddPair('kind', TJSONNumber.Create(ACaps.CompletionKindFor(mKind)));
+    end;
+  end;
+  if not (AItem.GetValue('tags') is TJSONArray) then
+  begin
+    Exit;
+  end;
+  mTags := TJSONArray(AItem.GetValue('tags'));
+  mDeprecated := False;
+  mKeptDeprecated := False;
+  mKept := TJSONArray.Create;
+  try
+    for mTag in mTags do
+    begin
+      if not (mTag is TJSONNumber) then
+      begin
+        Continue;
+      end;
+      mValue := TJSONNumber(mTag).AsInt;
+      mDeprecated := mDeprecated or (mValue = cTagDeprecated);
+      mAllowed := ACaps.CompletionTagSupport and ((ACaps.CompletionTags = nil) or
+        HasValue(ACaps.CompletionTags, mValue));
+      if mAllowed then
+      begin
+        mKept.AddElement(TJSONNumber.Create(mValue));
+        mKeptDeprecated := mKeptDeprecated or (mValue = cTagDeprecated);
+      end;
+    end;
+    if mKept.Count = mTags.Count then
+    begin
+      Exit;
+    end;
+    AItem.RemovePair('tags').Free;
+    if mKept.Count > 0 then
+    begin
+      AItem.AddPair('tags', mKept);
+      mKept := nil;
+    end;
+  finally
+    mKept.Free;
+  end;
+  if mDeprecated and not mKeptDeprecated and ACaps.CompletionDeprecated and (AItem.GetValue('deprecated') = nil) then
+  begin
+    AItem.AddPair('deprecated', TJSONBool.Create(True));
+  end;
+end;
+
+procedure AdaptResolvedItemForClient(AItem: TJSONValue; const ACaps: TClientCaps);
+begin
+  if ACaps.Legacy or not (AItem is TJSONObject) then
+  begin
+    Exit;
+  end;
+  AdaptKindAndTags(TJSONObject(AItem), ACaps);
+end;
+
+procedure AdaptCompletionForClient(AList: TJSONValue; const ALine: string; const APosition: TTextPosition;
+  const ACaps: TClientCaps);
+var
+  mItems: TJSONArray;
+  mItem: TJSONValue;
+  mWordStart, mWordStop: Integer;
+  mTyped, mWord: string;
+begin
+  if ACaps.Legacy or not (AList is TJSONObject) or not (TJSONObject(AList).GetValue('items') is TJSONArray) then
+  begin
+    Exit;
+  end;
+  mItems := TJSONArray(TJSONObject(AList).GetValue('items'));
+  WordBounds(ALine, APosition.Character, mWordStart, mWordStop);
+  mTyped := Copy(ALine, mWordStart + 1, APosition.Character - mWordStart);
+  mWord := Copy(ALine, mWordStart + 1, mWordStop - mWordStart);
+  for mItem in mItems do
+  begin
+    if mItem is TJSONObject then
+    begin
+      if (mTyped <> '') and (FilterStart(TJSONObject(mItem), APosition, mWordStart) = mWordStart) then
+      begin
+        AlignFilterText(TJSONObject(mItem), mTyped, mWord);
+      end;
+      AdaptKindAndTags(TJSONObject(mItem), ACaps);
+      AdaptEditForClient(TJSONObject(mItem), ALine, APosition, mWordStart, mWordStop, ACaps.CompletionInsertReplace);
+      if ACaps.CompletionLabelDetails then
+      begin
+        AddLabelDetails(TJSONObject(mItem));
+      end;
+    end;
+  end;
 end;
 
 end.

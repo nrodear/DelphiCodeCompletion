@@ -14,6 +14,8 @@
 // dann gelten dessen Bibliothekspfade und Variablen (L2). Win64x hat in der
 // Registry keinen Browsing Path; dann gilt der von Win64 (L2).
 // Beispiele für Versionen: 23.0 = Delphi 12, 37.0 = Delphi 13.
+// Hidden (nur für Tests, E3.3) stellt einen Rechner ohne Delphi nach, ohne die
+// Registry anzufassen: keine Versionen, kein Installationsordner.
 
 interface
 
@@ -24,6 +26,8 @@ uses
 
 type
   TDelphiInstallation = class(TInterfacedObject, ILibraryPathProvider)
+  private
+    class var FHidden: Boolean;
   private
     FVersion: string;
     FRootDir: string;
@@ -48,6 +52,9 @@ type
     constructor Create(const AVersion, ABaseKey: string); overload;
     /// <summary>Werte aller Umgebungsvariablen des Prozesses (L2), Name=Wert.</summary>
     class function ProcessEnvironment: TArray<TPair<string, string>>; static;
+    /// <summary>Nur für Tests (E3.3): True verhält sich wie ein Rechner ohne Delphi – Versions leer, RootDirOf '' und
+    /// Create mit EProjectError. Die Registry bleibt unberührt. Vorgabe False; der Test setzt es zurück.</summary>
+    class property Hidden: Boolean read FHidden write FHidden;
     { ILibraryPathProvider }
     function LibraryPaths(const APlatform: string): TArray<string>;
     function BrowsingPaths(const APlatform: string): TArray<string>;
@@ -167,6 +174,10 @@ var
   mFound: TList<string>;
   mName: string;
 begin
+  if FHidden then
+  begin
+    Exit(nil);
+  end;
   mFound := TList<string>.Create;
   mNames := TStringList.Create;
   try
@@ -194,7 +205,11 @@ end;
 
 class function TDelphiInstallation.RootDirOf(const AVersion: string): string;
 begin
-  Result := ReadRootDir(AVersion);
+  Result := '';
+  if not FHidden then
+  begin
+    Result := ReadRootDir(AVersion);
+  end;
 end;
 
 class function TDelphiInstallation.Latest: ILibraryPathProvider;
@@ -226,7 +241,7 @@ begin
   begin
     FBaseKey := cBdsKey + '\' + AVersion;
   end;
-  FRootDir := ReadRootDir(AVersion);
+  FRootDir := RootDirOf(AVersion);
   if FRootDir = '' then
   begin
     raise EProjectError.CreateFmt('Delphi-Version %s ist nicht installiert', [AVersion]);

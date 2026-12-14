@@ -16,6 +16,11 @@
 // - Sperre je Cache-Datei über "<cache>.lock", offen gehalten ohne Mitbenutzung.
 //   Öffnen mehrere Serverinstanzen dasselbe Projekt, schreibt nur die erste den
 //   Cache; die anderen lesen ihn nur.
+// - Zeichen des Aufbaus (G3) über "<cache>.aufbau.lock": Die schreibende Instanz
+//   hält es nur, solange sie an einem Stand baut, bis der Cache geschrieben ist.
+//   Eine lesende wartet nur dann auf sie (WriterBusy); eine untätige Instanz mit
+//   fertigem Cache hält nur die Sperre. Endet ein Prozess, gibt das System beide
+//   Dateien frei, ein Zeichen gilt also nie über einen Absturz hinaus.
 // - Ein Name je Projektschlüssel, gleich für LSP- und MCP-Modus (#62).
 // - Aufräumen auf eine Höchstgröße, älteste Caches zuerst; Caches im alten
 //   Format (index-*.json direkt in der Wurzel) zählen mit und gehen zuerst.
@@ -40,6 +45,13 @@ uses
   System.Classes;
 
 type
+  /// <summary>Zeichen „baut gerade an diesem Cache“ (G3). Done gibt es frei, einmal; ohne Done das Freigeben des
+  /// letzten Verweises.</summary>
+  IIndexBuildMark = interface
+    ['{6B0D2F3E-8C41-4E57-9A1D-3F25C7E90B48}']
+    procedure Done;
+  end;
+
   TIndexCacheDirectory = class
   public const
     /// <summary>Caches bis Format 11 direkt in der Wurzel.</summary>
@@ -54,6 +66,8 @@ type
     /// <summary>Ordnername ohne bekannte Delphi-Version.</summary>
     cNoVersion = 'ohne-Delphi';
     cLockExtension = '.lock';
+    /// <summary>Zeichen des Aufbaus (G3): "&lt;cache&gt;.aufbau.lock".</summary>
+    cBuildingExtension = '.aufbau';
     /// <summary>Herkunft eines Projekt-Caches (Projektdatei oder Arbeitsordner), neben der Cache-Datei.</summary>
     cOriginFileName = 'projekt.txt';
     cBuildPattern = 'build-*.json';
@@ -107,6 +121,15 @@ type
     /// <summary>True, wenn eine andere Instanz oder dieser Prozess ACacheFile gesperrt hat. Eigene Sperren
     /// beantwortet der Prozess selbst (#1479).</summary>
     class function IsLocked(const ACacheFile: string): Boolean; static;
+    /// <summary>G3: Setzt das Zeichen „baut gerade an ACacheFile“ bis Done. Zeichen desselben Prozesses (ein neuer
+    /// Aufbau, bevor der alte endet) teilen sich die offene Datei; sie bleibt offen, bis das letzte fertig ist.
+    /// </summary>
+    class function MarkBuilding(const ACacheFile: string): IIndexBuildMark; static;
+    /// <summary>G3: Hält dieser oder ein anderer Prozess das Zeichen des Aufbaus von ACacheFile?</summary>
+    class function IsBuilding(const ACacheFile: string): Boolean; static;
+    /// <summary>G3: Lohnt es, auf ACacheFile zu warten? Nur wenn eine Instanz ihn sperrt und gerade daran baut; eine
+    /// untätige mit fertigem Cache hält nur die Sperre.</summary>
+    class function WriterBusy(const ACacheFile: string): Boolean; static;
     /// <summary>Löscht die ältesten Caches über AMaxBytes; liefert die Anzahl.</summary>
     class function Cleanup(const ARoot: string; AMaxBytes: Int64; const AKeep: string): Integer; overload; static;
     /// <summary>Wie oben mit mehreren eigenen Caches (Projekt und Bibliothek, #616).</summary>
@@ -148,6 +171,7 @@ uses
   System.StrUtils,
   System.JSON,
   System.Generics.Collections,
+  System.SyncObjs,
   dpcc.Common.Index.Contract,
   dpcc.Common.Index.Cache,
   dpcc.Common.Index.CacheHousekeeping;
@@ -193,6 +217,7 @@ begin
         System.SysUtils.DeleteFile(mFileName) then
       begin
         System.SysUtils.DeleteFile(mFileName + cLockExtension);
+        System.SysUtils.DeleteFile(mFileName + cBuildingExtension + cLockExtension);
         Inc(Result);
       end;
     end;
@@ -337,6 +362,152 @@ type
     destructor Destroy; override;
   end;
 
+  /// <summary>Offene Datei eines Zeichens des Aufbaus und die Zahl der Zeichen dieses Prozesses dazu (G3).</summary>
+  TIndexBuildMarkEntry = record
+    Count: Integer;
+    Stream: TStream;
+  end;
+
+  /// <summary>Zeichen des Aufbaus dieses Prozesses (G3), gezählt je Cache-Datei.</summary>
+  TIndexBuildMarks = class
+  strict private
+    // Kritischer Abschnitt statt TMonitor: Dessen Ereignis bei Gedränge bliebe als Einmal-Belegung im Speicher.
+    class var FLock: TCriticalSection;
+    class var FEntries: TDictionary<string, TIndexBuildMarkEntry>;
+  public
+    class constructor Create;
+    class destructor Destroy;
+    /// <summary>Zählt ein Zeichen für ACacheFile; das erste öffnet die Datei. Liefert den Schlüssel.</summary>
+    class function Acquire(const ACacheFile: string): string; static;
+    /// <summary>Gibt ein Zeichen frei, wenn ADone noch False ist; das letzte schließt die Datei.</summary>
+    class procedure Release(const AKey: string; var ADone: Boolean); static;
+  end;
+
+  TIndexBuildMark = class(TInterfacedObject, IIndexBuildMark)
+  strict private
+    FKey: string;
+    FDone: Boolean;
+  public
+    constructor Create(const ACacheFile: string);
+    destructor Destroy; override;
+    procedure Done;
+  end;
+
+const
+  /// <summary>So oft versucht Acquire die Datei des Zeichens zu öffnen: Eine Probe (IsBuilding) hält sie nur kurz.
+  /// Hält sie ein anderer Prozess, der baut, kostet es höchstens cMarkAttempts * cMarkRetryMs.</summary>
+  cMarkAttempts = 4;
+  cMarkRetryMs = 5;
+
+{ TIndexBuildMarks }
+
+class constructor TIndexBuildMarks.Create;
+begin
+  FLock := TCriticalSection.Create;
+  FEntries := TDictionary<string, TIndexBuildMarkEntry>.Create;
+end;
+
+class destructor TIndexBuildMarks.Destroy;
+var
+  mEntry: TIndexBuildMarkEntry;
+begin
+  for mEntry in FEntries.Values do
+  begin
+    mEntry.Stream.Free;
+  end;
+  FreeAndNil(FEntries);
+  FreeAndNil(FLock);
+end;
+
+class function TIndexBuildMarks.Acquire(const ACacheFile: string): string;
+var
+  mEntry: TIndexBuildMarkEntry;
+  mAttempt: Integer;
+begin
+  Result := TIndexCacheHeldLocks.KeyOf(ACacheFile);
+  FLock.Enter;
+  try
+    if FEntries.TryGetValue(Result, mEntry) then
+    begin
+      Inc(mEntry.Count);
+    end
+    else
+    begin
+      mEntry.Count := 1;
+      mEntry.Stream := nil;
+      // Hält ein anderer Prozess die Datei nur für eine Probe, ist sie gleich wieder frei.
+      for mAttempt := 1 to cMarkAttempts do
+      begin
+        mEntry.Stream := TIndexCacheDirectory.TryLock(ACacheFile + TIndexCacheDirectory.cBuildingExtension);
+        if mEntry.Stream <> nil then
+        begin
+          Break;
+        end;
+        TThread.Sleep(cMarkRetryMs);
+      end;
+    end;
+    FEntries.AddOrSetValue(Result, mEntry);
+  finally
+    FLock.Leave;
+  end;
+end;
+
+class procedure TIndexBuildMarks.Release(const AKey: string; var ADone: Boolean);
+var
+  mEntry: TIndexBuildMarkEntry;
+begin
+  if FLock = nil then
+  begin
+    Exit;
+  end;
+  FLock.Enter;
+  try
+    if ADone then
+    begin
+      Exit;
+    end;
+    ADone := True;
+    if not FEntries.TryGetValue(AKey, mEntry) then
+    begin
+      Exit;
+    end;
+    Dec(mEntry.Count);
+    if mEntry.Count > 0 then
+    begin
+      FEntries.AddOrSetValue(AKey, mEntry);
+      Exit;
+    end;
+    FEntries.Remove(AKey);
+    // Wie bei TIndexCacheHeldLocks: ohne Zeichen die Bucket-Tabelle freigeben.
+    if FEntries.Count = 0 then
+    begin
+      FEntries.Clear;
+    end;
+    mEntry.Stream.Free;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+{ TIndexBuildMark }
+
+constructor TIndexBuildMark.Create(const ACacheFile: string);
+begin
+  inherited Create;
+  FKey := TIndexBuildMarks.Acquire(ACacheFile);
+end;
+
+destructor TIndexBuildMark.Destroy;
+begin
+  Done;
+  inherited Destroy;
+end;
+
+procedure TIndexBuildMark.Done;
+begin
+  TIndexBuildMarks.Release(FKey, FDone);
+end;
+
 { TIndexCacheHeldLocks }
 
 class constructor TIndexCacheHeldLocks.Create;
@@ -452,6 +623,21 @@ begin
   mLock.Free;
 end;
 
+class function TIndexCacheDirectory.MarkBuilding(const ACacheFile: string): IIndexBuildMark;
+begin
+  Result := TIndexBuildMark.Create(ACacheFile);
+end;
+
+class function TIndexCacheDirectory.IsBuilding(const ACacheFile: string): Boolean;
+begin
+  Result := IsLocked(ACacheFile + cBuildingExtension);
+end;
+
+class function TIndexCacheDirectory.WriterBusy(const ACacheFile: string): Boolean;
+begin
+  Result := IsLocked(ACacheFile) and IsBuilding(ACacheFile);
+end;
+
 function CacheFiles(const ARoot: string): TArray<string>;
 var
   mFolder: string;
@@ -495,6 +681,7 @@ begin
     Exit;
   end;
   System.SysUtils.DeleteFile(AFileName + TIndexCacheDirectory.cLockExtension);
+  System.SysUtils.DeleteFile(AFileName + TIndexCacheDirectory.cBuildingExtension + TIndexCacheDirectory.cLockExtension);
   // Leeren Projektordner mitnehmen; der Versionsordner bleibt. Herkunft und Marke gehören auch einem Cache
   // anderen Formats im selben Ordner und bleiben, solange einer da ist.
   mFolder := ExtractFileDir(AFileName);

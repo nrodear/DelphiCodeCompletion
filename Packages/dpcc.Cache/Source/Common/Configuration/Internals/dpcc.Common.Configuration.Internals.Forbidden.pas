@@ -9,8 +9,9 @@
 //   ?token=…),
 // - absolute Pfade (Laufwerk, UNC) in den Pfad-Einstellungen des Projekts:
 //   project, testUnits.folder, testUnits.project, exclude, index.exclude und
-//   overrides[].files. Glob-Muster ab dem Projektordner ("/Generated/**")
-//   bleiben erlaubt.
+//   overrides[].files, seit E3.2 auch searchPaths und libraryPaths der
+//   Projektbeschreibung ohne .dproj ($(BDS) und %Name% bleiben erlaubt).
+//   Glob-Muster ab dem Projektordner ("/Generated/**") bleiben erlaubt.
 // und meldet jeden Fund als Warnung mit Position. Relative Pfade, die aus dem
 // Ordner herausführen ("..\Tests"), bleiben erlaubt: dpcc.json liegt oft
 // neben der .dproj in einem Unterordner des Repositorys. Die globale Datei
@@ -64,8 +65,8 @@ const
 {$SCOPEDENUMS OFF}
 
 const
-  cPathSettings: array[0..5] of string = ('project', 'testUnits.folder', 'testUnits.project', 'exclude[]',
-    'index.exclude[]', 'overrides[].files[]');
+  cPathSettings: array[0..7] of string = ('project', 'testUnits.folder', 'testUnits.project', 'exclude[]',
+    'index.exclude[]', 'overrides[].files[]', 'searchPaths[]', 'libraryPaths[]');
 
 type
   TStripper = class

@@ -10,7 +10,9 @@
 //
 // Schreibt eine andere Instanz den Cache gerade (#62), wartet der Aufbau
 // begrenzt, bis sie fertig ist oder die Sperre freigibt, und lädt dann ihren
-// Stand, statt alles selbst noch einmal zu lesen.
+// Stand, statt alles selbst noch einmal zu lesen. Ob sie gerade baut, sagt
+// CacheBusy (G3: Sperre samt Zeichen des Aufbaus); eine untätige Instanz mit
+// fertigem Cache hält nur die Sperre, und auf sie wird nicht gewartet.
 //
 // Ein Schreiber je Cache: Den Projekt-Cache schreibt nur, wer
 // seine Sperre hält (sonst ReadOnlyCache). Den gemeinsamen Bibliotheks-Cache
@@ -141,7 +143,8 @@ type
     SearchCacheFile: string;
     /// <summary>Cache nur lesen, z. B. weil eine andere Instanz ihn schreibt (#184).</summary>
     ReadOnlyCache: Boolean;
-    /// <summary>Hält eine andere Instanz die Sperre noch? nil = nicht warten (#62).</summary>
+    /// <summary>Baut eine andere Instanz gerade an diesem Cache (Sperre samt Zeichen des Aufbaus)? nil = nicht
+    /// warten (#62).</summary>
     CacheBusy: TFunc<Boolean>;
     /// <summary>Höchstens so lange auf die andere Instanz warten, in ms.</summary>
     CacheWaitMs: Integer;
@@ -150,6 +153,9 @@ type
     /// <summary>Optional: läuft im Index-Thread, wenn der vorige Aufbau geendet hat, vor dem Lesen der Caches,
     /// z. B. um sie zu löschen (#874: Start wartet nicht mehr auf den alten Aufbau).</summary>
     Prepare: TProc;
+    /// <summary>Optional: läuft im Index-Thread, wenn der Aufbau samt Schreiben des Caches zu Ende ist, auch nach
+    /// Abbruch oder Fehler; z. B. um das Zeichen des Aufbaus freizugeben (G3).</summary>
+    BuildDone: TProc;
     /// <summary>Ordner der Bibliothek nur als Katalog und bei Bedarf (L2: Office-Typbibliotheken, WinRT); siehe
     /// TIndexBuilder.OnDemandRoots.</summary>
     OnDemandRoots: TArray<string>;
@@ -2392,6 +2398,11 @@ begin
     FStages.Clear;
     // Gemeinsame Kopien freigeben (TSharedCacheHold), auch nach einer Ausnahme.
     mCaches.Free;
+    // G3: Erst nach dem Schreiben des Caches; eine wartende zweite Instanz liest dann den neuen Stand.
+    if Assigned(ARequest.BuildDone) then
+    begin
+      ARequest.BuildDone();
+    end;
   end;
 end;
 

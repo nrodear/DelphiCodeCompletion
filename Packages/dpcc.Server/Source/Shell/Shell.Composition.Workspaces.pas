@@ -7,6 +7,9 @@
 // Sprung in ein anderes Package: PackageFolders nennt die Ordner aller gemeldeten Projekte, auch derer, deren
 // Arbeitsbereich noch nicht angelegt ist (NoteProjects vor dem Anlegen); sonst sah das zuerst angelegte, aktive
 // Projekt die .dpk seiner requires nie.
+// G1/G2 (E7): Ein gemeldeter Ordner ohne Projekt, der einem abgeleiteten Ordner mit Projekt Platz gemacht hat
+// (TShellWorkspaceSetup.GivesWay), bekommt eine Datei nach dem Ordner nur, wenn kein anderer Arbeitsbereich sie
+// enthält.
 
 interface
 
@@ -337,23 +340,59 @@ begin
   end;
 end;
 
-function TShellWorkspaceRegistry.FolderWorkspace(const AFileName: string): TShellWorkspace;
+/// <summary>G1/G2: Hat AWorkspace (gemeldet, ohne Projekt) einem abgeleiteten Ordner Platz gemacht?</summary>
+function GivesWay(AWorkspace: TShellWorkspace): Boolean;
+begin
+  Result := AWorkspace.Setup.GivesWay and AWorkspace.State.WithoutProject;
+end;
+
+/// <summary>Der Arbeitsbereich aus AItems mit dem längsten Ordner über AFileName; mit ASkipGivingWay ohne die, die
+/// Platz gemacht haben. nil ohne Treffer.</summary>
+function InnermostFolder(const AItems: TList<TShellWorkspace>; const AFileName: string;
+  ASkipGivingWay: Boolean): TShellWorkspace;
 var
   mFolders: TArray<TWorkspaceFolder>;
+  mCandidates: TArray<TShellWorkspace>;
   mWorkspace: TShellWorkspace;
   mIndex: Integer;
 begin
   mFolders := nil;
-  for mWorkspace in FItems do
+  mCandidates := nil;
+  for mWorkspace in AItems do
   begin
-    mFolders := mFolders + [TWorkspaceFolder.Create(mWorkspace.Root, mWorkspace.Name)];
+    if not ASkipGivingWay or not GivesWay(mWorkspace) then
+    begin
+      mFolders := mFolders + [TWorkspaceFolder.Create(mWorkspace.Root, mWorkspace.Name)];
+      mCandidates := mCandidates + [mWorkspace];
+    end;
   end;
   mIndex := TLspWorkspaceFolders.FolderOf(mFolders, AFileName);
   Result := nil;
   if mIndex >= 0 then
   begin
-    Result := FItems[mIndex];
+    Result := mCandidates[mIndex];
   end;
+end;
+
+function TShellWorkspaceRegistry.FolderWorkspace(const AFileName: string): TShellWorkspace;
+var
+  mWorkspace: TShellWorkspace;
+begin
+  // G1/G2: Ein gemeldeter Ordner ohne Projekt, der einem abgeleiteten Ordner Platz gemacht hat, kommt nur zum Zug,
+  // wenn kein anderer die Datei enthält (Ordner darunter: der abgeleitete liegt darüber).
+  for mWorkspace in FItems do
+  begin
+    if GivesWay(mWorkspace) then
+    begin
+      Result := InnermostFolder(FItems, AFileName, True);
+      if Result <> nil then
+      begin
+        Exit;
+      end;
+      Break;
+    end;
+  end;
+  Result := InnermostFolder(FItems, AFileName, False);
 end;
 
 function TShellWorkspaceRegistry.WorkspaceOf(const AFileName: string): TShellWorkspace;

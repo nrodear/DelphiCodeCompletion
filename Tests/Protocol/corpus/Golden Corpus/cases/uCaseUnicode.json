@@ -1,0 +1,493 @@
+{
+  "description": "Lines with ä, € and 𝄞 before the cursor; positions and ranges are UTF-16 columns. The project folder name contains a space.",
+  "cursors": {
+    "umlaut-dot": {
+      "requests": [
+        "completion"
+      ],
+      "contains": {
+        "completion": [
+          "X",
+          "Y",
+          "Größe",
+          "Laenge",
+          "Verschieben"
+        ]
+      },
+      "expected": {
+        "completion": {
+          "isIncomplete": true,
+          "items": [
+            {
+              "label": "X",
+              "kind": 5,
+              "detail": "Integer",
+              "sortText": "00000"
+            },
+            {
+              "label": "Y",
+              "kind": 5,
+              "detail": "Integer",
+              "sortText": "00001"
+            },
+            {
+              "label": "Größe",
+              "kind": 5,
+              "detail": "Double",
+              "sortText": "00002"
+            },
+            {
+              "label": "Laenge",
+              "kind": 2,
+              "detail": "Double",
+              "sortText": "00003"
+            },
+            {
+              "label": "Verschieben",
+              "kind": 2,
+              "detail": "TGoldPunkt",
+              "sortText": "00004"
+            }
+          ]
+        }
+      }
+    },
+    "euro-dot": {
+      "requests": [
+        "completion"
+      ],
+      "contains": {
+        "completion": [
+          "X",
+          "Größe"
+        ]
+      },
+      "expected": {
+        "completion": {
+          "isIncomplete": false,
+          "items": [
+            {
+              "label": "X",
+              "kind": 5,
+              "detail": "Integer",
+              "sortText": "00000"
+            },
+            {
+              "label": "Y",
+              "kind": 5,
+              "detail": "Integer",
+              "sortText": "00001"
+            },
+            {
+              "label": "Größe",
+              "kind": 5,
+              "detail": "Double",
+              "sortText": "00002"
+            },
+            {
+              "label": "Laenge",
+              "kind": 2,
+              "detail": "Double",
+              "sortText": "00003"
+            },
+            {
+              "label": "Verschieben",
+              "kind": 2,
+              "detail": "TGoldPunkt",
+              "sortText": "00004"
+            }
+          ]
+        }
+      }
+    },
+    "clef-prefix": {
+      "requests": [
+        "completion"
+      ],
+      "contains": {
+        "completion": [
+          "Größe"
+        ]
+      },
+      "expected": {
+        "completion": {
+          "isIncomplete": false,
+          "items": [
+            {
+              "label": "Größe",
+              "kind": 5,
+              "detail": "Double",
+              "sortText": "00000"
+            }
+          ]
+        }
+      }
+    },
+    "clef-inside-word": {
+      "requests": [
+        "completion",
+        "hover",
+        "definition"
+      ],
+      "expected": {
+        "completion": {
+          "isIncomplete": false,
+          "items": [
+            {
+              "label": "Verschieben",
+              "kind": 2,
+              "detail": "TGoldPunkt",
+              "sortText": "00000"
+            }
+          ]
+        },
+        "hover": {
+          "contents": {
+            "kind": "markdown",
+            "value": "```pascal\nprocedure Verschieben(const ADx, ADy: Integer);\n```\n\nUnit `uGoldTypen`"
+          }
+        },
+        "definition": [
+          {
+            "target": "corpus:Golden Corpus/uGoldTypen.pas",
+            "range": {
+              "start": {
+                "line": 59,
+                "character": 21
+              },
+              "end": {
+                "line": 59,
+                "character": 32
+              }
+            }
+          }
+        ]
+      }
+    },
+    "clef-hover": {
+      "requests": [
+        "hover",
+        "definition"
+      ],
+      "contains": {
+        "definition": [
+          "corpus:Golden Corpus/uGoldTypen.pas"
+        ]
+      },
+      "expected": {
+        "hover": {
+          "contents": {
+            "kind": "markdown",
+            "value": "```pascal\nfunction GoldSumme(const A, B: Integer): Integer; overload;\n```\n\nSum of two numbers.\n\nUnit `uGoldTypen`"
+          }
+        },
+        "definition": [
+          {
+            "target": "corpus:Golden Corpus/uGoldTypen.pas",
+            "range": {
+              "start": {
+                "line": 87,
+                "character": 9
+              },
+              "end": {
+                "line": 87,
+                "character": 18
+              }
+            }
+          }
+        ]
+      }
+    },
+    "clef-signature": {
+      "requests": [
+        "signatureHelp"
+      ],
+      "expected": {
+        "signatureHelp": {
+          "signatures": [
+            {
+              "label": "function GoldSumme(const A, B: Integer): Integer",
+              "documentation": {
+                "kind": "markdown",
+                "value": "Sum of two numbers."
+              },
+              "parameters": [
+                {
+                  "label": [
+                    25,
+                    26
+                  ]
+                },
+                {
+                  "label": [
+                    28,
+                    29
+                  ]
+                }
+              ]
+            },
+            {
+              "label": "function GoldSumme(const A, B, C: Integer): Integer",
+              "parameters": [
+                {
+                  "label": [
+                    25,
+                    26
+                  ]
+                },
+                {
+                  "label": [
+                    28,
+                    29
+                  ]
+                },
+                {
+                  "label": [
+                    31,
+                    32
+                  ]
+                }
+              ]
+            }
+          ],
+          "activeSignature": 0,
+          "activeParameter": 1
+        }
+      }
+    },
+    "unicode-field": {
+      "requests": [
+        "hover",
+        "definition",
+        "completion"
+      ],
+      "contains": {
+        "definition": [
+          "corpus:Golden Corpus/uGoldTypen.pas"
+        ]
+      },
+      "expected": {
+        "hover": {
+          "contents": {
+            "kind": "markdown",
+            "value": "```pascal\nGröße: Double;\n```\n\nUnit `uGoldTypen`"
+          }
+        },
+        "definition": [
+          {
+            "target": "corpus:Golden Corpus/uGoldTypen.pas",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 9
+              }
+            }
+          }
+        ],
+        "completion": {
+          "isIncomplete": false,
+          "items": [
+            {
+              "label": "Größe",
+              "kind": 5,
+              "detail": "Double",
+              "sortText": "00000"
+            }
+          ]
+        }
+      }
+    },
+    "umlaut-postfix": {
+      "requests": [
+        "completion"
+      ],
+      "contains": {
+        "completion": [
+          "tryf"
+        ]
+      },
+      "expected": {
+        "completion": {
+          "isIncomplete": false,
+          "items": [
+            {
+              "label": "tryf",
+              "kind": 15,
+              "detail": "try … finally Free end",
+              "filterText": "Kontö.tryf",
+              "insertTextFormat": 2,
+              "textEdit": {
+                "range": {
+                  "start": {
+                    "line": 64,
+                    "character": 2
+                  },
+                  "end": {
+                    "line": 64,
+                    "character": 10
+                  }
+                },
+                "newText": "try\r\n    $0\r\n  finally\r\n    Kontö.Free;\r\n  end;"
+              },
+              "sortOrder": 0
+            }
+          ]
+        }
+      }
+    },
+    "clef-member": {
+      "requests": [
+        "hover",
+        "definition",
+        "completion"
+      ],
+      "contains": {
+        "hover": [
+          "X: Integer"
+        ],
+        "completion": [
+          "X",
+          "Y",
+          "Größe"
+        ]
+      },
+      "expected": {
+        "hover": {
+          "contents": {
+            "kind": "markdown",
+            "value": "```pascal\nX: Integer;\n```\n\nUnit `uGoldTypen`"
+          }
+        },
+        "definition": [
+          {
+            "target": "corpus:Golden Corpus/uGoldTypen.pas",
+            "range": {
+              "start": {
+                "line": 15,
+                "character": 4
+              },
+              "end": {
+                "line": 15,
+                "character": 5
+              }
+            }
+          }
+        ],
+        "completion": {
+          "isIncomplete": false,
+          "items": [
+            {
+              "label": "X",
+              "kind": 5,
+              "detail": "Integer",
+              "sortText": "00000"
+            },
+            {
+              "label": "Y",
+              "kind": 5,
+              "detail": "Integer",
+              "sortText": "00001"
+            },
+            {
+              "label": "Größe",
+              "kind": 5,
+              "detail": "Double",
+              "sortText": "00002"
+            },
+            {
+              "label": "Laenge",
+              "kind": 2,
+              "detail": "Double",
+              "sortText": "00003"
+            },
+            {
+              "label": "Verschieben",
+              "kind": 2,
+              "detail": "TGoldPunkt",
+              "sortText": "00004"
+            }
+          ]
+        }
+      }
+    },
+    "euro-member": {
+      "requests": [
+        "hover",
+        "definition",
+        "completion"
+      ],
+      "contains": {
+        "hover": [
+          "Y: Integer"
+        ],
+        "completion": [
+          "X",
+          "Y",
+          "Größe"
+        ]
+      },
+      "expected": {
+        "hover": {
+          "contents": {
+            "kind": "markdown",
+            "value": "```pascal\nY: Integer;\n```\n\nUnit `uGoldTypen`"
+          }
+        },
+        "definition": [
+          {
+            "target": "corpus:Golden Corpus/uGoldTypen.pas",
+            "range": {
+              "start": {
+                "line": 16,
+                "character": 4
+              },
+              "end": {
+                "line": 16,
+                "character": 5
+              }
+            }
+          }
+        ],
+        "completion": {
+          "isIncomplete": false,
+          "items": [
+            {
+              "label": "X",
+              "kind": 5,
+              "detail": "Integer",
+              "sortText": "00000"
+            },
+            {
+              "label": "Y",
+              "kind": 5,
+              "detail": "Integer",
+              "sortText": "00001"
+            },
+            {
+              "label": "Größe",
+              "kind": 5,
+              "detail": "Double",
+              "sortText": "00002"
+            },
+            {
+              "label": "Laenge",
+              "kind": 2,
+              "detail": "Double",
+              "sortText": "00003"
+            },
+            {
+              "label": "Verschieben",
+              "kind": 2,
+              "detail": "TGoldPunkt",
+              "sortText": "00004"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

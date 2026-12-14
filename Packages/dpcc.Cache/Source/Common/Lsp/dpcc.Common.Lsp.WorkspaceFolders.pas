@@ -15,6 +15,10 @@
 // Projektgruppen (#648): Das dpcc-Plugin meldet die Projekte der Gruppe als
 // Einträge, deren uri auf die .dproj (oder .groupproj) zeigt. Path ist dann
 // der Ordner der Datei, ProjectFile die Datei selbst.
+//
+// Uri hält die uri des Eintrags wie gemeldet (workspaceFolders, didChange):
+// Der Server fragt damit die Einstellungen des Ordners ab (scopeUri von
+// workspace/configuration, E3.5).
 
 interface
 
@@ -29,6 +33,8 @@ type
     Name: string;
     /// <summary>Projekt- oder Gruppendatei, wenn der Eintrag eine Datei nennt (#648); sonst ''.</summary>
     ProjectFile: string;
+    /// <summary>uri des Eintrags wie vom Client gemeldet (E3.5); '' ohne (rootUri, rootPath, abgeleitet).</summary>
+    Uri: string;
     constructor Create(const APath, AName, AProjectFile: string); overload;
     /// <summary>Wie oben ohne Projektdatei (AProjectFile = '').</summary>
     constructor Create(const APath, AName: string); overload;
@@ -112,6 +118,7 @@ begin
       end;
     end;
     Result := Result + [TWorkspaceFolder.Create(mPath, mName, mProjectFile)];
+    Result[High(Result)].Uri := mUri;
   end;
 end;
 
@@ -136,6 +143,7 @@ begin
   Path := APath;
   Name := AName;
   ProjectFile := AProjectFile;
+  Uri := '';
 end;
 
 function TWorkspaceFolder.Key: string;

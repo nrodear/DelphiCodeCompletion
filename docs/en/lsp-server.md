@@ -12,7 +12,7 @@ There are two ways to use it:
 
 - **In the Delphi IDE:** in the [Server mode](#server-mode) the plugin starts the EXE itself as a separate process
   and shows the dpcc list, tooltip and parameter hint as in the Plugin mode.
-- **In other editors:** as an LSP server over stdio (see [Command line](#command-line) and [Clients](#clients)).
+- **In other editors:** as an LSP server over stdio (see [Other editors](#other-editors)).
 
 The plugin's built-in language server (Plugin mode) and the EXE never work at the same time in one IDE.
 
@@ -261,7 +261,7 @@ sends these data, the server reads:
 | `CommonAppData` | IDE profile (`bds -r`) whose variables and paths the server reads |
 
 Without these data (other clients) the server derives projects from the opened files: the .dproj in the file's
-folder or above.
+folder or above (which one if there are several: see [Finding the project file](#finding-the-project-file)).
 
 ## Clients
 
@@ -377,7 +377,7 @@ and case do not matter). Whatever a foreign client does not report explicitly co
 |---|---|---|
 | RadStudio | `RAD Studio` | the form of DelphiLSP (frozen, see above), no notifications of its own; `-32800` on the time limit, `-32801` when the document changed |
 | DpccPlugin | `dpcc` (the plugin) | everything as before: progress (`window/workDoneProgress/create`, `$/progress`), `dpcc/noTarget`, `dpcc/ideMembersWanted`, `experimental.dpcc` in the capabilities; `-32800` on the time limit, `-32801` when the document changed |
-| Generic | any other (VS Code, Neovim, Helix …) | standard LSP according to the reported capabilities: `positionEncoding: "utf-16"` in the capabilities (dpcc does not offer UTF-8); progress only with `window.workDoneProgress: true`, otherwise it goes to the log; on the time limit an empty answer instead of an error (completion `{"isIncomplete": true, "items": []}`, `completionItem/resolve` the item unchanged, otherwise `null`); `-32801` only for methods listed in `general.staleRequestSupport.retryOnContentModified`, otherwise the same empty answer |
+| Generic | any other (VS Code, Neovim, Helix …) | standard LSP according to the reported capabilities: `positionEncoding: "utf-16"` in the capabilities (dpcc does not offer UTF-8); progress only with `window.workDoneProgress: true`, otherwise it goes to the log; on the time limit an empty answer instead of an error (completion `{"isIncomplete": true, "items": []}`, `completionItem/resolve` the item unchanged, otherwise `null`); `-32801` only for methods listed in `general.staleRequestSupport.retryOnContentModified`, otherwise the same empty answer; warnings and errors of the server as `window/logMessage` (see [Other editors](#messages-of-the-server)) |
 
 A foreign client turns on the messages of its own with an opt-in in `initializationOptions`:
 
@@ -386,8 +386,321 @@ A foreign client turns on the messages of its own with an opt-in in `initializat
 ```
 
 Then a client of the profile Generic also gets `dpcc/noTarget` (the reason before an empty answer to `definition` or
-`declaration`), `dpcc/ideMembersWanted` and the own methods under `experimental.dpcc`. Only the boolean `true`
-counts. The profile is written to the log (`Client-Profil: …`); dpcc sends none of it to third parties.
+`declaration`), `dpcc/ideMembersWanted`, the own methods under `experimental.dpcc` and in the hover the addition `dpcc`
+(kind, unit, declaration, location with file path). Without the opt-in the hover answer holds only `contents`. Only the
+boolean `true` counts. The profile is written to the log (`Client-Profil: …`); dpcc sends none of it to third parties.
+
+## Other editors
+
+Any editor with an LSP client can start `dpcc.LspServer.exe` over stdio. This is tested with VS Code 1.150 through
+the extension in `Clients/vscode`. Other editors (Neovim, Helix, Sublime Text …) have not been measured;
+templates for eight editors are in [Setting up other editors](editors.md). The server runs on Windows.
+
+The following sections apply only to such editors. Nothing changes for the IDE plugin in Delphi 12 and 13: there the
+project, the Delphi version and the paths come from the IDE (see
+[Project data from the IDE](#project-data-from-the-ide)).
+
+### What the client sets
+
+| Item | Value |
+|---|---|
+| Command | the full path to `dpcc.LspServer.exe`. No parameter is required; the server skips an appended `--stdio`. |
+| Parameters | recommended: `--cache-root <folder>`, so that the editor gets a [storage](#storage) of its own |
+| Files | `.pas`, `.dpr`, `.dpk`, `.inc` |
+| `clientInfo.name` | anything except `RAD Studio` or `dpcc` (see [Client profiles](#client-profiles)) |
+| `initializationOptions` | not needed; `{"dpccExtensions": true}` turns on the messages of its own, `settings.dpcc` passes settings (see [Editor settings](#editor-settings)) |
+| Positions | UTF-16 |
+
+The client does not have to name a project: the server takes the `.dproj` in the workspace folder; if that folder
+has no project or the client reports none, the one in the folder of the opened file or above it (see
+[Finding the project file](#finding-the-project-file)); a folder without a
+`.dproj` can be described in `dpcc.json` (see [Folders without a .dproj](#folders-without-a-dproj)). It reads the
+library (RTL, VCL, FireDAC …) from the installed Delphi version that matches the `.dproj`; see
+[Delphi version and installation](#delphi-version-and-installation) and
+[Index and cache](index-cache.md#what-the-index-contains). It loads the library in the background after the start.
+Until then answers are empty or incomplete, and in the first run the first list can take more than ten seconds.
+
+### Editor settings
+
+A foreign client can send the server settings in the section `dpcc`. The same keys as in
+`%APPDATA%\dpcc\settings.json` apply (see [Index and cache](index-cache.md#server-settings-files)), plus
+`projectFile`, which only takes effect from here. Keys of `dpcc.json` have no effect from here.
+
+| Way | When |
+|---|---|
+| `initializationOptions.settings.dpcc` in `initialize` | at the start, before the projects are first loaded |
+| `settings.dpcc` in `workspace/didChangeConfiguration` | when the editor sends changed settings this way |
+| answer to `workspace/configuration` | only if the client reports `workspace.configuration`: the server asks by itself, per workspace folder (`scopeUri`, section `dpcc`) |
+
+The server asks after `initialized`, after every `workspace/didChangeConfiguration` (also one without content) and
+for new folders from `workspace/didChangeWorkspaceFolders`. If the client also reports
+`workspace.didChangeConfiguration.dynamicRegistration`, the server registers this notification once via
+`client/registerCapability` (section `dpcc`); this way it learns about changes without the editor having to be set
+up for it.
+
+The server never waits for the answer: the folders load at once with what is already there, and the answer applies
+as soon as it arrives. If it changes nothing, nothing is reloaded. `null` and empty objects in the answer count as
+not set. On an error answer, on `null` instead of the list or on a wrong number of items, the other levels stay in
+effect; the log notes it in an info line.
+
+Order per workspace folder, the later one wins:
+
+1. `settings.json`
+2. `initializationOptions` or the content of `workspace/didChangeConfiguration` (applies to all folders)
+3. the answer to `workspace/configuration` for the folder (for nested folders the innermost one), otherwise the
+   answer without `scopeUri` (if the editor reports no folder)
+
+`dpcc.json` stands beside these levels: its keys do not exist there. While the server fetches the settings itself,
+a `workspace/didChangeConfiguration` without content does not delete the values from `initializationOptions`. So
+that the first load is already right, for example `projectFile` with several `.dproj` files, a client should also
+send the values in `initializationOptions.settings.dpcc`; otherwise the server first loads the first `.dproj` and
+switches as soon as the answer arrives:
+
+```json
+"initializationOptions": {
+  "settings": {
+    "dpcc": { "projectFile": "Source\\Customers.dproj", "delphiVersion": "13" }
+  }
+}
+```
+
+The server never asks the plugin or RAD Studio.
+
+### Finding the project file
+
+For each workspace folder the server looks for the project file in this order; the first step that yields a file
+applies:
+
+| Step | Source | Details |
+|---|---|---|
+| 1 | `projectFile` from the [editor settings](#editor-settings) | relative to the workspace folder or absolute; only a `.dproj`, no `.groupproj`. If the file is missing or is not a `.dproj`, the log has a warning (“projectFile nicht gefunden: …”, not found, or “projectFile ist keine .dproj und wird übergangen: …”, not a .dproj and skipped), and the search goes on. In `settings.json` and `dpcc.json`, `projectFile` has no effect. |
+| 2 | `project` from `dpcc.json` | relative to the workspace folder. If the file is missing, the log warns (“Projektdatei nicht gefunden: …”, project file not found); the search then ends without a `.dproj`. |
+| 3 | the only `.dproj` in the folder | Subfolders do not count. |
+| 4 | with several `.dproj` files the remembered choice, otherwise the first in alphabetical order | with a question or a warning, see below |
+| 5 | no `.dproj` | If there is a [project description in `dpcc.json`](#folders-without-a-dproj), it applies; otherwise the folder has no project. |
+
+If a reported workspace folder has no project after these steps, and neither `projectFile` nor `project` names a
+file, an opened file in it gets its project as with a client without a workspace: the nearest folder with a
+`.dproj` or `.groupproj`, from the folder of the file upwards, without a limit. That folder can lie below the
+reported one (the client reports the root of the repository, like Helix or VS Code, and the project lies in a
+subfolder) or above it (the client reports the folder of the file, like NppLspClient without “Folder as
+Workspace”). The same steps apply to this derived folder, so with several `.dproj` files the question or the
+warning; two projects in two subfolders each get their own files. The log names the way (“Arbeitsbereichsordner …
+ohne Projekt; Ordner mit Projekt aus der geöffneten Datei abgeleitet: …”, workspace folder without a project,
+folder with a project derived from the opened file). If there is no such folder, the file stays with the reported
+folder without a project. When the last opened file of a derived folder is closed, the folder goes away; if the
+reported folder gets a project later (for instance through `projectFile`), the derived one goes away at the next
+opening or closing of a file. A file outside all reported folders gets its project the same way. A reported
+folder with a project, on the other hand, keeps all files below it, even if another `.dproj` lies closer to the
+file. Nothing changes for the plugin and RAD Studio.
+
+With several `.dproj` files the server loads the first in alphabetical order at once and does not wait for the user.
+If the client reports `window.showMessage` in its capabilities, the server asks once per folder and session via
+`window/showMessageRequest`, with one answer per `.dproj`:
+
+> dpcc: The folder … contains 3 project files, A.dproj is loaded. Which project should dpcc use for this folder? The
+> choice is remembered; the "projectFile" setting fixes it.
+
+If the server fetches the settings via `workspace/configuration`, the question and the warning wait for the first
+answer for the folder. If it names `projectFile`, both are dropped. If no answer comes, they appear as soon as a
+file is opened or changed after ten seconds.
+
+If the user picks another file, the folder reloads. If `projectFile` or `project` fixes the project in the
+meantime, the choice is only remembered and that file stays. The choice is stored in `projektauswahl.json` in the
+[storage](#storage) and also applies after a restart; as long as the file still exists, the server does not ask
+again. Without `window.showMessage` the server does not ask but writes a warning to the log, which also reaches the
+client as `window/logMessage`: “3 Projektdateien in …; gewählt A.dproj (die erste nach dem Alphabet). Eine andere
+wählt "projectFile" in den Einstellungen des Editors oder "project" in dpcc.json” (3 project files in …; chose
+A.dproj, the first in alphabetical order; `projectFile` in the editor settings or `project` in `dpcc.json` picks
+another one).
+
+### Folders without a .dproj
+
+If a workspace folder has no valid `.dproj` (none found, or not readable), `dpcc.json` can describe the project:
+
+| Key | Content | If missing |
+|---|---|---|
+| `searchPaths` | list of folders with units of the project | only the folder itself |
+| `defines` | list of conditional symbols, as otherwise set in the project options | none |
+| `namespaces` | list of the namespaces used to resolve unit names without a prefix | the defaults of a new VCL application: `Winapi`, `System.Win`, `Data.Win`, `System`, `Xml`, `Data`, `Vcl`, `Vcl.Imaging`, `Vcl.Shell` |
+| `libraryPaths` | list of additional library paths, after those of the installation | only those of the installation |
+| `platform` | platform | `Win32` |
+| `config` | configuration | `Debug` |
+| `minDelphiVersion` | wanted Delphi version (see [Delphi version and installation](#delphi-version-and-installation)) | the newest installation |
+
+The description applies as soon as one of the keys `searchPaths`, `defines`, `namespaces` or `libraryPaths` is
+present, even as an empty list (`"defines": []`). The folder itself is always the first search path.
+
+Paths are relative to the folder that holds the `dpcc.json`. Absolute paths do not belong in `dpcc.json`, because the
+file applies to everyone in the team: the server drops them with a warning. Allowed are `$(BDS)` (folder of the
+chosen installation), `$(Platform)`, `$(Config)` and environment variables as `%NAME%`. If a reference stays open,
+for example `$(BDS)` without an installation, the server skips the path with a warning; a missing folder is also
+logged as a warning.
+
+```json
+{
+  "searchPaths": ["Source", "Source\\Common", "..\\Shared"],
+  "defines": ["USE_LOGGING"],
+  "namespaces": ["System", "Vcl", "Winapi", "Data"],
+  "libraryPaths": ["ThirdParty\\$(Platform)"],
+  "platform": "Win64",
+  "config": "Release",
+  "minDelphiVersion": "12"
+}
+```
+
+Limits:
+
+- The description applies only to foreign editors. The plugin and RAD Studio skip it (an info line in the log says
+  so); there the project data come from the IDE.
+- With a valid `.dproj` it has no effect; the log names the `.dproj` that applies.
+- Not to be confused with `index.searchPaths` and `index.libraryPaths` in `settings.json`: these older keys no longer
+  have any effect.
+
+### Delphi version and installation
+
+The library (RTL, VCL …) comes from an installed Delphi version. The server chooses:
+
+| Case | Chosen installation |
+|---|---|
+| with a `.dproj` | `delphiVersion` if it is installed; otherwise the one matching the `ProjectVersion` of the `.dproj`, otherwise the next higher one, otherwise the newest |
+| without a `.dproj`, with a [project description](#folders-without-a-dproj) | `delphiVersion` if it is installed; otherwise the first one from `minDelphiVersion` in `dpcc.json` upwards, otherwise the newest |
+
+`delphiVersion` is set in `settings.json` or in the [editor settings](#editor-settings); the editor wins. In
+`dpcc.json` the key has no effect. Values: `"13"` or `"37.0"` for Delphi 13, `"12"` or `"23.0"` for Delphi 12,
+likewise for older versions. If the configured version is not installed, the log warns (“delphiVersion … ist nicht
+installiert; automatisch gewählt: …”, not installed, chosen automatically), and the choice runs as without the
+setting. The server compares versions by their number.
+
+Machine without Delphi: if the server finds no installation at all, RTL and VCL are missing; only what is in the
+project is completed. The version then only sets `CompilerVersion` and the `VERxxx` symbols for `{$IF}` and
+`{$IFDEF}` (`delphiVersion`, otherwise the one matching the project, otherwise the newest known). The setting
+`rtlSourcePath` helps:
+
+- It names the `source` folder of a Delphi installation, also of a copy. That folder and its subfolders (at most
+  4000) count as the library.
+- The path is absolute; environment variables as `%NAME%` are allowed. If the folder is missing, the log warns.
+- It is set in `settings.json` or in the editor settings (the editor wins), not in `dpcc.json`.
+- It applies only if no installation is found; otherwise it stays unused (info line in the log).
+
+```json
+{ "rtlSourcePath": "D:\\Delphi-Sources\\13\\source" }
+```
+
+Without an installation and without a usable `rtlSourcePath` the server sends a foreign editor a warning via
+`window/showMessage` exactly once per session, even with several folders:
+
+> dpcc: no Delphi installation found. Without it RTL and VCL (e.g. TStringList) are missing and only what the project
+> contains is completed; the "rtlSourcePath" setting with the source folder of a Delphi installation (a copy will
+> do) adds them.
+
+The plugin and RAD Studio never get this message.
+
+### What a foreign client gets
+
+The server follows the capabilities the client reports in `initialize`. The paths in the table are below
+`capabilities`.
+
+| The client reports | The server sends |
+|---|---|
+| `textDocument.documentSymbol.hierarchicalDocumentSymbolSupport` | the outline as a tree (`DocumentSymbol[]`), otherwise flat as `SymbolInformation[]` with `containerName`. The name comes without signature and type; these are in `detail`. |
+| `textDocument.signatureHelp.signatureInformation.parameterInformation.labelOffsetSupport` | the parameters as a range in the label of the signature, otherwise as text |
+| `markdown` in `textDocument.signatureHelp.signatureInformation.documentationFormat` | the documentation of the signature help as Markdown, otherwise as plain text |
+| `textDocument.completion.completionItem.labelDetailsSupport` | `labelDetails`: `(…)` after routines with parameters, on the right the type, or `+ Unit` for items that add their unit to the uses clause |
+| `textDocument.completion.completionItem.insertReplaceSupport` | an `InsertReplaceEdit` when the text range of an item ends at the cursor in the middle of a word: `insert` up to the cursor, `replace` up to the end of the word |
+| `textDocument.completion.completionItemKind.valueSet` | only the kinds from it. Without `valueSet` only the kinds 1 to 18; then an enum value becomes `Enum`, a constant `Value`, a record `Class`, an event `Property`, an operator `Function`. |
+| `textDocument.completion.completionItem.tagSupport` | `tags` (`1` for deprecated items), otherwise none; with `deprecatedSupport` then `deprecated: true` |
+| `markdown` in `textDocument.hover.contentFormat` | the hover as Markdown, otherwise as plain text (`MarkupContent` with `kind` `plaintext`) |
+| `textDocument.documentSymbol.symbolKind.valueSet` | only the kinds from it. Without `valueSet` only the kinds 1 to 18; then a record becomes `Class`, an operator `Function`. |
+| `textDocument.completion.completionItem.snippetSupport` | items with placeholders as a snippet (`insertTextFormat` 2), for example postfix templates. `$`, `}` and `\` from the source text are escaped in it. |
+| `window.workDoneProgress` | the progress of the index (`$/progress`) |
+| `window.showMessage` | with several `.dproj` files a question via `window/showMessageRequest`, otherwise a warning in the log (see [Finding the project file](#finding-the-project-file)) |
+| `workspace.configuration` | The server fetches the settings itself via `workspace/configuration` (see [Editor settings](#editor-settings)). |
+| `workspace.didChangeConfiguration.dynamicRegistration` | together with `workspace.configuration`: the server registers `workspace/didChangeConfiguration` for the section `dpcc` with the client. |
+
+For every foreign client:
+
+- The list opens after `.`, `$`, `%`, `<`, `"` and `'`. After an opening quote the suggestions for the string
+  follow, for example the field names in `FieldByName('`. After a closing quote the answer is empty.
+- The signature help opens after `(` and `,`.
+- A list has at most 1000 items. If there are more, the answer carries `isIncomplete: true`, and the client asks
+  again while the user types on. VS Code does that by itself.
+- Jump targets in an opened document carry the URI in the spelling in which the client opened it.
+- `filterText` follows the typed word: an item that only contains what was typed gets the typed text in the typed
+  case plus the rest of its name after it. For `Lower` it reads `LowerCaseFileName` for `AnsiLowerCaseFileName`. If
+  the name ends with what was typed, the name itself follows (`Lower bsrLower`): only a name that is exactly what was
+  typed counts as a full match. A name that begins differently only in upper and lower case gets the typed case. So the editor rates all items
+  alike, and the order of the server (`sortText`) applies.
+
+### Messages of the server
+
+Warnings and errors are in the log of the EXE (see [Storage](#storage)). From `initialize` on the server also sends
+them to a foreign client as `window/logMessage` (`type` 2 for warnings, 1 for errors). The texts are German. With
+`--log-level error` only errors are sent; `--no-log` turns off the file alone. The plugin and RAD Studio do not get
+this notification.
+
+Two messages go to the user directly: the question with several `.dproj` files (`window/showMessageRequest`, see
+[Finding the project file](#finding-the-project-file)) and, once per session, the warning without a Delphi
+installation (`window/showMessage`, see [Delphi version and installation](#delphi-version-and-installation)).
+Their texts follow `language` from the settings, otherwise the language of the editor (`locale` in `initialize`),
+otherwise English.
+
+### VS Code
+
+The folder `Clients/vscode` holds an extension that starts the server and binds it to `.pas`, `.dpr`, `.dpk` and
+`.inc`. It is an early version for testing: no syntax colouring of its own, not in the Marketplace. `npm run package`
+builds two packages there into `installer\Output`: `dpcc.VSCode-<version>-win32-x64.vsix` with the 64-bit server
+and `dpcc.VSCode-<version>.vsix` without a server, for which the path goes into `dpcc.server.path`. A package is
+installed with “Extensions: Install from VSIX…”.
+
+| Setting | Meaning |
+|---|---|
+| `dpcc.server.path` | full path to `dpcc.LspServer.exe`; empty: `server\dpcc.LspServer.exe` in the folder of the extension |
+| `dpcc.trace.server` | `messages` or `verbose`: the detail of the protocol trace. It appears in the output channel “dpcc” once the log level of that channel is set to Trace. |
+| `dpcc.projectFile` | project file for the folder, relative to it or absolute (see [Finding the project file](#finding-the-project-file)); no default |
+| `dpcc.delphiVersion` | Delphi version, for example `13` (see [Delphi version and installation](#delphi-version-and-installation)); no default |
+| `dpcc.rtlSourcePath` | `source` folder of a Delphi installation for machines without Delphi; no default |
+
+The server fetches the last three per folder via `workspace/configuration` (see
+[Editor settings](#editor-settings)).
+
+The command “dpcc: Select Project” lists the `.dproj` files of the workspace folders, those in subfolders too, and
+writes the chosen one into `dpcc.projectFile` of its folder (`.vscode/settings.json`). The server then loads the
+project without a restart. The entry “Let the server choose” removes the setting again.
+
+The command “dpcc: Restart Language Server” starts the server again. The extension puts the storage of the server
+into its own storage folder, apart from that of the plugin. VS Code writes warnings and errors of the server to the
+output channel “dpcc”. `Clients/vscode/README.md` describes how to build and try it.
+
+If the server ends without being stopped, the extension starts it again and says so. After the fifth end within
+three minutes it stays down; the message then offers “Restart Language Server”. Each of these messages has the
+button “Open Log”, which opens the log of the server that ended. The server writes it below the storage folder of
+the extension, into `cache\Logs\LspServer\lsp-<date>-<process id>.log`. The output channel “dpcc” names the file
+after each start, and the command “dpcc: Open Log of the Language Server” opens the log of the server of this
+window.
+
+If the extension DelphiLSP (`EmbarcaderoTechnologies.delphilsp`) or OmniPascal (`Wosi.omnipascal`) is enabled next
+to dpcc, two language servers answer, and completion entries, hovers and jump targets can appear twice. The
+extension then shows a message, once per window, and writes a line to the output channel “dpcc”. It switches
+nothing off: disable one of the two in the Extensions view, for example for the workspace only. “Show Extension” in
+the message opens that view with the other extension, “Don't Show Again” ends the message for that extension; the
+line in the output channel stays.
+
+### Still open
+
+- The templates in [Setting up other editors](editors.md) have not been tried in any of these editors.
+- Finding the project file, the question with several `.dproj` files, the project description in `dpcc.json`,
+  `rtlSourcePath` and the message without an installation have so far only been checked by automated tests that
+  talk to the server through streams, not in a real editor. Fetching the settings via `workspace/configuration` and
+  `projectFile` with two `.dproj` files have also been tried in VS Code, and so has changing the project in a
+  running window with the command “dpcc: Select Project”.
+- Not checked: the question and the warning for folders that are added later via
+  `workspace/didChangeWorkspaceFolders`; nested workspace folders only in unit tests.
+- The message about a second Delphi extension has been checked with an empty stand-in that only carries the
+  identifier of OmniPascal, not with the real extensions DelphiLSP and OmniPascal.
+- The two packages have been installed and tried in a test copy of VS Code, not in a VS Code with a user profile
+  and not on a second computer. The new start has been checked with a server ended from outside, not with a crash
+  of the server itself.
 
 ## See also
 

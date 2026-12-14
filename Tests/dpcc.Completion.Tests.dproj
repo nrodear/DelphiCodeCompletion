@@ -92,6 +92,7 @@
         <DCCReference Include="Common\Index\dpcc.Common.Index.Extractor.TypeText.Tests.pas"/>
         <DCCReference Include="Common\Index\dpcc.Common.Index.Extractor.Conditions.Tests.pas"/>
         <DCCReference Include="Common\Index\dpcc.Common.Index.Content.Tests.pas"/>
+        <DCCReference Include="Common\Index\dpcc.Common.Index.CacheWriterWait.Tests.pas"/>
         <DCCReference Include="Common\Pascal\dpcc.Common.Pascal.Parser.Tests.pas"/>
         <DCCReference Include="Common\Pascal\dpcc.Common.Pascal.Preprocessor.Tests.pas"/>
         <DCCReference Include="Support\dpcc.Tests.LeakMonitor.pas"/>
@@ -320,6 +321,8 @@
         <DCCReference Include="..\Packages\dpcc.Server\Source\LspServer\Shell.LspServer.Host.pas"/>
         <DCCReference Include="Application\LspServer\Shell.LspServer.Parts.Tests.pas"/>
         <DCCReference Include="Application\LspServer\Shell.LspServer.Host.Tests.pas"/>
+        <DCCReference Include="Application\LspServer\Shell.LspServer.ProjectChoice.Tests.pas"/>
+        <DCCReference Include="Application\LspServer\Shell.LspServer.GenericClients.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Postfix.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.Completion.Names.Tests.pas"/>
         <DCCReference Include="Common\Lsp\dpcc.Common.Lsp.CompletionRest.Tests.pas"/>

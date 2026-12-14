@@ -1,0 +1,150 @@
+{
+  "name": "dpcc",
+  "displayName": "Code Completion - dpcc",
+  "description": "%description%",
+  "version": "0.0.1",
+  "publisher": "nrodear",
+  "license": "MIT",
+  "icon": "icon.png",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nrodear/DelphiCodeCompletion.git",
+    "directory": "Clients/vscode"
+  },
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "delphi",
+    "object pascal",
+    "pascal",
+    "completion",
+    "language server"
+  ],
+  "main": "./dist/extension.js",
+  "l10n": "./l10n",
+  "activationEvents": [
+    "onLanguage:pascal"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "%untrusted%",
+      "restrictedConfigurations": [
+        "dpcc.server.path"
+      ]
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "objectpascal",
+        "aliases": [
+          "Object Pascal",
+          "Delphi"
+        ],
+        "extensions": [
+          ".pas",
+          ".dpr",
+          ".dpk",
+          ".inc"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "configuration": {
+      "title": "Code Completion - dpcc",
+      "properties": {
+        "dpcc.server.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "%config.server.path%"
+        },
+        "dpcc.trace.server": {
+          "type": "string",
+          "enum": [
+            "messages",
+            "verbose"
+          ],
+          "default": "messages",
+          "scope": "window",
+          "markdownDescription": "%config.trace.server%"
+        },
+        "dpcc.projectFile": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null,
+          "scope": "resource",
+          "markdownDescription": "%config.projectFile%"
+        },
+        "dpcc.delphiVersion": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null,
+          "scope": "resource",
+          "markdownDescription": "%config.delphiVersion%"
+        },
+        "dpcc.rtlSourcePath": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null,
+          "scope": "machine-overridable",
+          "markdownDescription": "%config.rtlSourcePath%"
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "dpcc.restartServer",
+        "title": "%command.restartServer%",
+        "category": "dpcc"
+      },
+      {
+        "command": "dpcc.selectProject",
+        "title": "%command.selectProject%",
+        "category": "dpcc"
+      },
+      {
+        "command": "dpcc.openLog",
+        "title": "%command.openLog%",
+        "category": "dpcc"
+      }
+    ]
+  },
+  "scripts": {
+    "check": "tsc --noEmit -p .",
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "copy-server": "node -e \"const fs=require('fs');fs.mkdirSync('server',{recursive:true});fs.copyFileSync('../../Output/Win64/Debug/Bin/dpcc.LspServer.exe','server/dpcc.LspServer.exe')\"",
+    "vscode:prepublish": "node esbuild.mjs --production",
+    "pretest": "tsc -p . && node esbuild.mjs",
+    "test": "vscode-test",
+    "package": "node tools/package.mjs",
+    "pretest:vsix": "tsc -p . && node tools/install-vsix.mjs",
+    "test:vsix": "vscode-test --config .vscode-test.vsix.mjs"
+  },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.91.0",
+    "@vscode/test-cli": "^0.0.16",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

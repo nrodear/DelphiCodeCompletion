@@ -1,0 +1,22 @@
+{
+  "dpcc: The language server runs on Windows only.": "dpcc : le serveur de langage ne fonctionne que sous Windows.",
+  "dpcc: Language server not found: {0}": "dpcc : serveur de langage introuvable : {0}",
+  "dpcc: No language server found. Enter the path to dpcc.LspServer.exe in the setting dpcc.server.path.": "dpcc : aucun serveur de langage trouvé. Indiquer le chemin de dpcc.LspServer.exe dans le paramètre dpcc.server.path.",
+  "dpcc: The language server could not be started: {0}": "dpcc : le serveur de langage n'a pas pu démarrer : {0}",
+  "Open Settings": "Ouvrir les paramètres",
+  "dpcc: The extension {0} is enabled too. Both serve Delphi files, so completion entries, hovers and jump targets can appear twice. Disable one of the two, for example for this workspace only.": "dpcc : l'extension {0} est activée elle aussi. Les deux servent les fichiers Delphi ; les propositions, les info-bulles et les cibles de saut peuvent donc apparaître en double. Désactiver l'une des deux, par exemple pour cet espace de travail seulement.",
+  "Show Extension": "Afficher l'extension",
+  "Don't Show Again": "Ne plus afficher",
+  "dpcc: The language server ended unexpectedly and is started again.": "dpcc : le serveur de langage s'est arrêté de façon inattendue et est redémarré.",
+  "dpcc: The language server ended {0} times within {1} minutes and is not started again.": "dpcc : le serveur de langage s'est arrêté {0} fois en {1} minutes et n'est plus redémarré.",
+  "dpcc: No log of the language server found in {0}": "dpcc : aucun journal du serveur de langage trouvé dans {0}",
+  "dpcc: Log of the language server: {0}": "dpcc : journal du serveur de langage : {0}",
+  "Open Log": "Ouvrir le journal",
+  "Restart Language Server": "Redémarrer le serveur de langage",
+  "dpcc: Open a folder first; the project is chosen per workspace folder.": "dpcc : ouvrir d'abord un dossier ; le projet se choisit par dossier de l'espace de travail.",
+  "dpcc: No project file (.dproj) found in the workspace.": "dpcc : aucun fichier de projet (.dproj) trouvé dans l'espace de travail.",
+  "Project file (.dproj) the language server takes for the folder": "Fichier de projet (.dproj) que le serveur de langage prend pour le dossier",
+  "Let the server choose": "Laisser le serveur choisir",
+  "Removes the setting dpcc.projectFile of the folder.": "Supprime le paramètre dpcc.projectFile du dossier.",
+  "current": "actuel"
+}

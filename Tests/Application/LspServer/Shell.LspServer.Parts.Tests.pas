@@ -141,6 +141,24 @@ type
     procedure DocumentSymbolUses;
     [Test]
     procedure DocumentSymbolOfProgram;
+    /// <summary>E2.2, Standardform für fremde Clients: Name ohne Signatur und Typ (beides in detail), freie Routine
+    /// kind 12, Konstruktor 9, Aufzählung 10, selectionRange der Name und überall in range.</summary>
+    [Test]
+    procedure DocumentSymbolStandardTree;
+    /// <summary>E2.2, ohne hierarchicalDocumentSymbolSupport: dieselben Einträge flach als SymbolInformation mit
+    /// location und containerName, ohne children.</summary>
+    [Test]
+    procedure DocumentSymbolStandardFlat;
+    /// <summary>E2.2: hierarchicalDocumentSymbolSupport aus initialize; ohne Angabe False.</summary>
+    [Test]
+    procedure DocumentSymbolSupportFromInitialize;
+    /// <summary>E2.3: labelOffsetSupport und documentationFormat der Parameterhilfe aus initialize; ohne Angabe
+    /// und mit nur "plaintext" kein Markdown.</summary>
+    [Test]
+    procedure SignatureSupportFromInitialize;
+    /// <summary>E2.4: labelDetailsSupport und insertReplaceSupport aus initialize.</summary>
+    [Test]
+    procedure CompletionSupportFromInitialize;
   end;
 
   /// <summary>Client-Profil (E1): RadStudio, DpccPlugin, Generic aus initialize und was jedes bekommt.</summary>
@@ -1446,6 +1464,217 @@ begin
   finally
     mSymbols.Free;
   end;
+end;
+
+procedure TLspServerPartsTests.DocumentSymbolStandardTree;
+var
+  mTree: TSyntaxTree;
+  mSymbols: TJSONArray;
+  mInterface, mImplementation, mClass: TJSONValue;
+
+  function Place(AValue: TJSONValue; const APath: string): Int64;
+  begin
+    Result := Int64(AValue.GetValue<Integer>(APath + '.line')) * 100000 +
+      AValue.GetValue<Integer>(APath + '.character');
+  end;
+
+  procedure CheckSelections(AList: TJSONArray);
+  var
+    mItem: TJSONValue;
+    mName: string;
+  begin
+    for mItem in AList do
+    begin
+      mName := mItem.GetValue<string>('name');
+      Assert.AreNotEqual('', mName, 'Name nie leer');
+      Assert.IsTrue((Place(mItem, 'selectionRange.start') >= Place(mItem, 'range.start')) and
+        (Place(mItem, 'selectionRange.end') <= Place(mItem, 'range.end')) and
+        (Place(mItem, 'selectionRange.start') <= Place(mItem, 'selectionRange.end')),
+        'selectionRange in range: ' + mName);
+      CheckSelections(mItem.GetValue<TJSONArray>('children'));
+    end;
+  end;
+
+begin
+  mTree := TPascalParser.Parse(cUnit);
+  try
+    mSymbols := TLspDocumentSymbols.BuildStandard(mTree, cUnit);
+  finally
+    mTree.Free;
+  end;
+  try
+    Assert.AreEqual(2, mSymbols.Count, 'zwei Abschnitte');
+    CheckSelections(mSymbols);
+    mInterface := mSymbols.Items[0];
+    Assert.AreEqual('interface', mInterface.GetValue<string>('name'));
+    Assert.AreEqual('', mInterface.GetValue<string>('detail'), 'kein detail "section"');
+    Assert.AreEqual('2:0-18:13', RangeText(mInterface, 'range'));
+    Assert.AreEqual('2:0-2:9', RangeText(mInterface, 'selectionRange'), 'das Wort interface');
+    mClass := mInterface.GetValue<TJSONArray>('children').Items[0];
+    Assert.AreEqual('TProbe', mClass.GetValue<string>('name'));
+    Assert.AreEqual(5, mClass.GetValue<Integer>('kind'));
+    Assert.AreEqual('5:2-12:5', RangeText(mClass, 'range'), 'vom Namen bis end');
+    Assert.AreEqual('5:2-5:8', RangeText(mClass, 'selectionRange'), 'der Name');
+    Assert.AreEqual('FValue', mClass.GetValue<string>('children[0].name'), 'Feld nur mit Namen');
+    Assert.AreEqual('Integer', mClass.GetValue<string>('children[0].detail'), 'Typ in detail');
+    Assert.AreEqual(8, mClass.GetValue<Integer>('children[0].kind'));
+    Assert.AreEqual('FOther', mClass.GetValue<string>('children[1].name'));
+    Assert.AreEqual('Twice', mClass.GetValue<string>('children[2].name'), 'Methode ohne Signatur');
+    Assert.AreEqual('(const A: Integer): Integer', mClass.GetValue<string>('children[2].detail'));
+    Assert.AreEqual(6, mClass.GetValue<Integer>('children[2].kind'));
+    Assert.AreEqual('8:13-8:18', RangeText(mClass, 'children[2].selectionRange'), 'der Name');
+    Assert.AreEqual('Reset', mClass.GetValue<string>('children[3].name'));
+    Assert.AreEqual('', mClass.GetValue<string>('children[3].detail'), 'ohne Parameter kein detail');
+    Assert.AreEqual('Create', mClass.GetValue<string>('children[4].name'));
+    Assert.AreEqual(9, mClass.GetValue<Integer>('children[4].kind'), 'Konstruktor');
+    Assert.AreEqual('Value', mClass.GetValue<string>('children[5].name'));
+    Assert.AreEqual('Integer', mClass.GetValue<string>('children[5].detail'), 'Typ der Property');
+    Assert.AreEqual(23, mInterface.GetValue<Integer>('children[1].kind'), 'Record');
+    Assert.AreEqual('13:2-13:8', RangeText(mInterface, 'children[1].selectionRange'));
+    Assert.AreEqual('X', mInterface.GetValue<string>('children[1].children[0].name'));
+    Assert.AreEqual('TFarbe', mInterface.GetValue<string>('children[2].name'));
+    Assert.AreEqual(10, mInterface.GetValue<Integer>('children[2].kind'), 'Aufzählung');
+    Assert.AreEqual('16:2-16:8', RangeText(mInterface, 'children[2].selectionRange'));
+    Assert.AreEqual('Run', mInterface.GetValue<string>('children[3].name'));
+    Assert.AreEqual(12, mInterface.GetValue<Integer>('children[3].kind'), 'freie Routine');
+    Assert.AreEqual('18:10-18:13', RangeText(mInterface, 'children[3].selectionRange'));
+    mImplementation := mSymbols.Items[1];
+    Assert.AreEqual('20:0-20:14', RangeText(mImplementation, 'selectionRange'), 'das Wort implementation');
+    Assert.AreEqual('TProbe.Twice', mImplementation.GetValue<string>('children[0].name'));
+    Assert.AreEqual('(const A: Integer): Integer', mImplementation.GetValue<string>('children[0].detail'));
+    Assert.AreEqual(6, mImplementation.GetValue<Integer>('children[0].kind'), 'Rumpf einer Methode');
+    Assert.AreEqual('22:0-25:3', RangeText(mImplementation, 'children[0].range'), 'Schlüsselwort bis end');
+    Assert.AreEqual('22:9-22:21', RangeText(mImplementation, 'children[0].selectionRange'), 'TProbe.Twice');
+    Assert.AreEqual(9, mImplementation.GetValue<Integer>('children[2].kind'), 'Rumpf des Konstruktors');
+    Assert.AreEqual('Run', mImplementation.GetValue<string>('children[3].name'));
+    Assert.AreEqual(12, mImplementation.GetValue<Integer>('children[3].kind'));
+    Assert.AreEqual('35:10-35:13', RangeText(mImplementation, 'children[3].selectionRange'));
+  finally
+    mSymbols.Free;
+  end;
+end;
+
+procedure TLspServerPartsTests.DocumentSymbolStandardFlat;
+const
+  cUri = 'file:///D:/Probe/uProbe.pas';
+var
+  mTree: TSyntaxTree;
+  mSymbols, mFlat: TJSONArray;
+  mItem: TJSONValue;
+  mFields: Integer;
+begin
+  mTree := TPascalParser.Parse(cUnit);
+  try
+    mSymbols := TLspDocumentSymbols.BuildStandard(mTree, cUnit);
+  finally
+    mTree.Free;
+  end;
+  try
+    mFlat := TLspDocumentSymbols.Flatten(mSymbols, cUri);
+  finally
+    mSymbols.Free;
+  end;
+  try
+    Assert.AreEqual(17, mFlat.Count, 'alle Knoten des Baums');
+    Assert.AreEqual('interface', mFlat.Items[0].GetValue<string>('name'));
+    Assert.IsNull(TJSONObject(mFlat.Items[0]).GetValue('containerName'), 'oberste Ebene ohne containerName');
+    Assert.AreEqual('TProbe', mFlat.Items[1].GetValue<string>('name'));
+    Assert.AreEqual('interface', mFlat.Items[1].GetValue<string>('containerName'));
+    Assert.AreEqual(cUri, mFlat.Items[1].GetValue<string>('location.uri'), 'URI der Anfrage');
+    Assert.AreEqual('5:2-12:5', RangeText(mFlat.Items[1], 'location.range'));
+    Assert.AreEqual('FValue', mFlat.Items[2].GetValue<string>('name'));
+    Assert.AreEqual('TProbe', mFlat.Items[2].GetValue<string>('containerName'));
+    mFields := 0;
+    for mItem in mFlat do
+    begin
+      Assert.IsNull(TJSONObject(mItem).GetValue('children'), 'flach: ohne children');
+      if mItem.GetValue<Integer>('kind') = 8 then
+      begin
+        Inc(mFields);
+      end;
+    end;
+    Assert.AreEqual(3, mFields, 'FValue, FOther und X');
+  finally
+    mFlat.Free;
+  end;
+end;
+
+procedure TLspServerPartsTests.DocumentSymbolSupportFromInitialize;
+var
+  mParams: TJSONObject;
+  mCaps: TClientCaps;
+begin
+  mParams := TJSONObject.ParseJSONValue('{"clientInfo":{"name":"Visual Studio Code"},"capabilities":' +
+    '{"textDocument":{"documentSymbol":{"hierarchicalDocumentSymbolSupport":true}}}}') as TJSONObject;
+  try
+    mCaps := TClientCaps.FromInitialize(mParams);
+  finally
+    mParams.Free;
+  end;
+  Assert.IsTrue(mCaps.Profile = TClientProfile.Generic, 'VS Code: Generic');
+  Assert.IsTrue(mCaps.HierarchicalSymbols, 'gemeldet');
+  Assert.IsFalse(mCaps.Legacy, 'Generic bekommt die Standardform');
+  Assert.IsFalse(Default(TClientCaps).HierarchicalSymbols, 'ohne Angabe nicht');
+  Assert.IsTrue(TClientCaps.ForProfile(TClientProfile.DpccPlugin).Legacy, 'Plugin behält die DelphiLSP-Form');
+end;
+
+procedure TLspServerPartsTests.SignatureSupportFromInitialize;
+
+  function CapsOf(const ASignatureInformation: string): TClientCaps;
+  var
+    mParams: TJSONObject;
+  begin
+    mParams := TJSONObject.ParseJSONValue('{"clientInfo":{"name":"Visual Studio Code"},"capabilities":' +
+      '{"textDocument":{"signatureHelp":{"signatureInformation":' + ASignatureInformation + '}}}}') as TJSONObject;
+    try
+      Result := TClientCaps.FromInitialize(mParams);
+    finally
+      mParams.Free;
+    end;
+  end;
+
+var
+  mCaps: TClientCaps;
+begin
+  mCaps := CapsOf('{"documentationFormat":["markdown","plaintext"],"parameterInformation":' +
+    '{"labelOffsetSupport":true}}');
+  Assert.IsTrue(mCaps.SignatureLabelOffsets, 'labelOffsetSupport gemeldet');
+  Assert.IsTrue(mCaps.SignatureMarkdown, 'markdown genannt');
+  mCaps := CapsOf('{"documentationFormat":["plaintext"],"parameterInformation":{"labelOffsetSupport":"true"}}');
+  Assert.IsFalse(mCaps.SignatureLabelOffsets, 'nur ein Wahrheitswert zählt');
+  Assert.IsFalse(mCaps.SignatureMarkdown, 'nur plaintext');
+  mCaps := CapsOf('{}');
+  Assert.IsFalse(mCaps.SignatureLabelOffsets, 'ohne Angabe nicht');
+  Assert.IsFalse(mCaps.SignatureMarkdown, 'ohne Angabe nicht');
+end;
+
+procedure TLspServerPartsTests.CompletionSupportFromInitialize;
+
+  function CapsOf(const ACompletionItem: string): TClientCaps;
+  var
+    mParams: TJSONObject;
+  begin
+    mParams := TJSONObject.ParseJSONValue('{"clientInfo":{"name":"Visual Studio Code"},"capabilities":' +
+      '{"textDocument":{"completion":{"completionItem":' + ACompletionItem + '}}}}') as TJSONObject;
+    try
+      Result := TClientCaps.FromInitialize(mParams);
+    finally
+      mParams.Free;
+    end;
+  end;
+
+var
+  mCaps: TClientCaps;
+begin
+  mCaps := CapsOf('{"labelDetailsSupport":true,"insertReplaceSupport":true}');
+  Assert.IsTrue(mCaps.CompletionLabelDetails, 'labelDetailsSupport gemeldet');
+  Assert.IsTrue(mCaps.CompletionInsertReplace, 'insertReplaceSupport gemeldet');
+  mCaps := CapsOf('{"labelDetailsSupport":"true","insertReplaceSupport":1}');
+  Assert.IsFalse(mCaps.CompletionLabelDetails, 'nur ein Wahrheitswert zählt');
+  Assert.IsFalse(mCaps.CompletionInsertReplace, 'nur ein Wahrheitswert zählt');
+  mCaps := CapsOf('{}');
+  Assert.IsFalse(mCaps.CompletionLabelDetails, 'ohne Angabe nicht');
+  Assert.IsFalse(mCaps.CompletionInsertReplace, 'ohne Angabe nicht');
 end;
 
 procedure TLspServerPartsTests.DocumentSymbolOfProgram;

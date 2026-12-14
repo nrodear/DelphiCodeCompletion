@@ -119,14 +119,10 @@ begin
 end;
 
 procedure TShellConfiguration.DidChangeConfiguration(const AParams: TJSONValue);
-var
-  mWorkspace: TShellWorkspace;
 begin
   FServices.Settings.SetEditorSettings(TLspConfiguration.EditorSettingsFromParams(AParams));
-  for mWorkspace in FServices.Workspaces.Items.ToArray do
-  begin
-    mWorkspace.Configuration.SetEditorSettings(FServices.Settings.EditorSettings);
-  end;
+  // Je Arbeitsbereich samt Antwort seines Ordners auf workspace/configuration (E3.5); ohne sie die Editor-Ebene.
+  FServices.Settings.ApplyEditorSettings;
 end;
 
 procedure TShellConfiguration.LoadGlobalSettings;

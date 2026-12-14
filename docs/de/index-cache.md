@@ -233,6 +233,7 @@ Der Cache liegt unter `%LOCALAPPDATA%\dpcc\Index`:
 | `Index\<IDE-Version>\Bibliothek\<Hash>\usage.dat` | Nutzungsstatistik der Bibliothek (siehe [oben](#nutzungsstatistik)) |
 | `Index\<IDE-Version>\Zusatzordner\<Hash>\index-<Format>.dpccidx` | Cache der zusätzlichen Quellordner, je Plattform, Version und Ordnern |
 | `…\<cache>.lock` | Sperre; nur die erste Instanz schreibt den Cache, weitere lesen ihn nur |
+| `…\<cache>.aufbau.lock` | Zeichen „baut gerade“: Die schreibende Instanz hält es nur, solange sie an einem Stand baut, bis der Cache geschrieben ist. Eine weitere Instanz wartet beim Start nur dann auf sie (höchstens 120 s) und übernimmt danach ihren Stand; auf eine untätige Instanz mit fertigem Cache wartet sie nicht. Endet ein Prozess, gibt das System die Datei frei |
 | `…\projekt.txt` | Projektdatei, zu der der Cache gehört |
 | `…\benutzt.stamp` | Zeitpunkt der letzten Benutzung |
 
@@ -320,6 +321,14 @@ Trenner, `**` über Ordner, `?` ein Zeichen, ohne Groß-/Kleinschreibung.
 
 Jeder Schlüssel hat genau einen Ort. Ein Schlüssel am falschen Ort wirkt nicht. In `dpcc.json` ignoriert der Server
 Zugangsdaten und absolute Pfade. Er beobachtet beide Dateien selbst; Änderungen wirken ohne Neustart.
+
+Andere Editoren als Delphi können dem Server dazu eigene Einstellungen schicken (Abschnitt `dpcc`); sie haben die
+Schlüssel von `settings.json` und gehen ihr vor. `projectFile` wirkt nur aus diesen Einstellungen des Editors.
+`delphiVersion` und `rtlSourcePath` gehören nach `settings.json` oder in die Einstellungen des Editors, nicht nach
+`dpcc.json`. In `dpcc.json` beschreiben `searchPaths`, `defines`, `namespaces` und `libraryPaths` ein Projekt ohne
+`.dproj`, ebenfalls nur für andere Editoren (nicht zu verwechseln mit den wirkungslosen `index.searchPaths` und
+`index.libraryPaths` unten). Einzelheiten: [LSP-Server › Andere Editoren](lsp-server.md#andere-editoren). Im Plugin
+kommen Projekt, Delphi-Version und Pfade aus der IDE.
 
 Die Index-Schlüssel `index.projectGroup`, `index.searchPaths`, `index.libraryPaths`, `index.usages` und
 `memoryBudgetMb` liest der Server noch, damit ältere Dateien ohne Warnung laden. Sie wirken nicht mehr; der Umfang

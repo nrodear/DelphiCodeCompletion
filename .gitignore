@@ -16,3 +16,18 @@ __recovery/
 # Lokale Ordner
 graphify-out/
 _deleteMe/
+
+# VS-Code-Erweiterung
+Clients/vscode/node_modules/
+Clients/vscode/dist/
+Clients/vscode/out/
+Clients/vscode/.vscode-test/
+Clients/vscode/server/
+*.vsix
+
+# Protokolltests (Python)
+Tests/Protocol/.venv/
+Tests/Protocol/.cache/
+Tests/Protocol/results/
+__pycache__/
+.pytest_cache/

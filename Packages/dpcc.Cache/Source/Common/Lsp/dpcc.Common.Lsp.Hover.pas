@@ -64,6 +64,11 @@ type
     FHintsFor: TDocHintsProvider;
     FSymbolsFor: TConditionalContextFunc;
     FMarkdown: Boolean;
+    FStandardForm: Boolean;
+    FExtras: Boolean;
+    /// <summary>Antwort mit AMarkdown: als Markdown, ohne Markdown für fremde Clients (StandardForm) als Klartext.
+    /// </summary>
+    function TextAnswer(const AMarkdown: string): TJSONObject;
     function HandleHover(const AParams: TJSONValue; const ACancellation: IJsonRpcCancellationToken): TJSONValue;
     function OpenTree(const AUri: string; const ACancellation: IPascalCancellation; out AText: string;
       out AShared: ISharedSyntaxTree; out AOwnTree: TSyntaxTree): TSyntaxTree;
@@ -100,6 +105,12 @@ type
     class function DpccJson(const AInfo: THoverInfo): TJSONObject; static;
     /// <summary>Antwort als Markdown (Vorgabe) oder als Klartext.</summary>
     property Markdown: Boolean read FMarkdown write FMarkdown;
+    /// <summary>Form des LSP für fremde Clients (F4): Klartext als MarkupContent mit kind "plaintext", auch für
+    /// Direktiven und Schlüsselwörter; ohne (Plugin, RAD Studio) Klartext als einfacher String wie DelphiLSP.</summary>
+    property StandardForm: Boolean read FStandardForm write FStandardForm;
+    /// <summary>Zusatz "dpcc" (Art, Unit, Fundort, Dateipfade) in der Antwort (F1): Vorgabe an; für fremde Clients
+    /// nur mit dem Opt-in dpccExtensions.</summary>
+    property Extras: Boolean read FExtras write FExtras;
     property Namespaces: TArray<string> read GetNamespaces write SetNamespaces;
     /// <summary>Delphi-Version für Direktiven und Schlüsselwörter; ohne Provider gilt die neueste Version.</summary>
     property VersionProvider: THoverVersionProvider read FVersionProvider write FVersionProvider;
@@ -116,6 +127,7 @@ uses
   System.SysUtils,
   System.Generics.Collections,
   System.Diagnostics,
+  System.RegularExpressions,
   dpcc.Common.Lsp.Internals.Namespaces,
   dpcc.Common.Documents.Uris,
   dpcc.Common.Lsp.Positions,
@@ -154,6 +166,28 @@ begin
   mContents.AddPair('value', AMarkdown);
   Result := TJSONObject.Create;
   Result.AddPair('contents', mContents);
+end;
+
+/// <summary>Antwort mit AText als MarkupContent der Art plaintext (F4).</summary>
+function PlainTextAnswer(const AText: string): TJSONObject;
+var
+  mContents: TJSONObject;
+begin
+  mContents := TJSONObject.Create;
+  mContents.AddPair('kind', 'plaintext');
+  mContents.AddPair('value', AText);
+  Result := TJSONObject.Create;
+  Result.AddPair('contents', mContents);
+end;
+
+/// <summary>AMarkdown ohne die Auszeichnung, die der Hover für Direktiven und Schlüsselwörter erzeugt: Zeilen mit
+/// ``` fallen weg, **fett** und `Code` verlieren ihre Zeichen.</summary>
+function PlainOfMarkdown(const AMarkdown: string): string;
+begin
+  Result := TRegEx.Replace(AMarkdown, '(^|\n)```[^\n]*(?=\n|$)', '');
+  Result := TRegEx.Replace(Result, '^\n+', '');
+  Result := TRegEx.Replace(Result, '\*\*([^*\n]+)\*\*', '$1');
+  Result := TRegEx.Replace(Result, '`([^`\n]*)`', '$1');
 end;
 
 /// <summary>Bedingtes Symbol an APosition und Wert der Bedingung mit Teilwerten (#847), Bedingung zuerst.</summary>
@@ -218,6 +252,7 @@ begin
   FReadText := AReadText;
   FEnsureUnit := AEnsureUnit;
   FMarkdown := True;
+  FExtras := True;
 end;
 
 procedure TLspHover.Attach(ADispatcher: TJsonRpcDispatcher);
@@ -360,6 +395,18 @@ begin
   ApplySettings(AUri, Result);
 end;
 
+function TLspHover.TextAnswer(const AMarkdown: string): TJSONObject;
+begin
+  if FStandardForm and not FMarkdown then
+  begin
+    Result := PlainTextAnswer(PlainOfMarkdown(AMarkdown));
+  end
+  else
+  begin
+    Result := MarkdownAnswer(AMarkdown);
+  end;
+end;
+
 function TLspHover.InfoAnswer(const AUri: string; const AInfo: THoverInfo): TJSONObject;
 var
   mDpcc: TJSONObject;
@@ -367,6 +414,10 @@ begin
   if FMarkdown then
   begin
     Result := MarkdownAnswer(AInfo.ToMarkdown);
+  end
+  else if FStandardForm then
+  begin
+    Result := PlainTextAnswer(AInfo.ToPlainText);
   end
   else
   begin
@@ -376,7 +427,11 @@ begin
     Result := TJSONObject.Create;
     Result.AddPair('contents', AInfo.ToPlainText);
   end;
-  // Für den dpcc-Tooltip (#442, #588) die Teile einzeln; andere Clients ignorieren das Feld.
+  // Für den dpcc-Tooltip (#442, #588) die Teile einzeln; ein fremder Client nur mit dem Opt-in (F1).
+  if not FExtras then
+  begin
+    Exit;
+  end;
   mDpcc := AInfo.ToDpccJson;
   if Assigned(FHintsFor) then
   begin
@@ -401,7 +456,7 @@ begin
   // Direktiven und bedingte Symbole.
   if DirectiveHover(AUri, AText, ATree, APosition, mDelphiVersion, mMarkdown) then
   begin
-    Exit(MarkdownAnswer(mMarkdown));
+    Exit(TextAnswer(mMarkdown));
   end;
   mInfo := SymbolInfo(AUri, AText, ATree, APosition, mDelphiVersion);
   if mInfo.Found then
@@ -411,7 +466,7 @@ begin
   // Seltene Schlüsselwörter und Direktiven (#187), wenn kein Symbol so heißt.
   else if TKeywordReference.HoverAt(AText, APosition, mDelphiVersion, mMarkdown) then
   begin
-    Result := MarkdownAnswer(mMarkdown);
+    Result := TextAnswer(mMarkdown);
   end
   else
   begin

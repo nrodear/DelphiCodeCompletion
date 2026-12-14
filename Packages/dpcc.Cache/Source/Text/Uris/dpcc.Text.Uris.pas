@@ -3,7 +3,8 @@
 // Umwandlung zwischen file-URIs des LSP und Dateipfaden (gemeinsam für Server
 // und Plugin).
 //   file:///c%3A/Projekt/A.pas  ↔  c:\Projekt\A.pas
-//   file://server/share/A.pas   ↔  \\server\share\A.pas
+//   file://server/share/A.pas   ↔  \\server\share\A.pas (auch mit localhost als Server)
+//   file://localhost/c:/A.pas   →  c:\A.pas
 //   file:///home/a/A.pas        ↔  /home/a/A.pas
 // Wie VS Code wird beim Erzeugen der Laufwerksbuchstabe klein geschrieben
 // und ":" kodiert; beim Lesen werden alle %XX-Folgen als UTF-8 entschlüsselt.
@@ -131,7 +132,10 @@ begin
   end;
   mHost := Copy(mRest, 1, mSlash - 1);
   Result := PercentDecode(Copy(mRest, mSlash, MaxInt));
-  if (mHost <> '') and not SameText(mHost, 'localhost') then
+  // localhost (RFC 8089) ist die lokale Platte nur vor einem Laufwerk (file://localhost/c:/…); sonst ist es der
+  // Server einer Freigabe: \\localhost\C$\… wird zu file://localhost/C%24/… und muss so zurückkommen.
+  if (mHost <> '') and not (SameText(mHost, 'localhost') and (Length(Result) >= 3) and (Result[1] = '/') and
+    (Result[3] = ':')) then
   begin
     Exit('\\' + PercentDecode(mHost) + StringReplace(Result, '/', '\', [rfReplaceAll]));
   end;

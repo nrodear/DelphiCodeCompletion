@@ -16,6 +16,9 @@
 // Effective setzt die Ebenen zusammen: global < Editor < Projekt. Die
 // Editor-Ebene (initializationOptions und didChangeConfiguration) zählt wie
 // global.
+// Dazu kommen Schlüssel nur für die Editor-Ebene (E3.1, Ort Editor, etwa
+// projectFile): Sie gelten nur dort, in settings.json und dpcc.json werden sie
+// mit eigener Meldung entfernt.
 // dpcc.json liegt im Repository und gilt für alle im Team: Filter für den
 // Projekt-Ort entfernt zusätzlich Zugangsdaten und absolute Pfade und meldet
 // sie (#486, Internals.Forbidden); dieselbe Sperre gilt im Plugin für die
@@ -34,8 +37,9 @@ uses
 type
 {$SCOPEDENUMS ON}
   /// <summary>Unknown: Schlüssel, den das Schema nicht kennt; der Parser meldet ihn selbst. Both: an beiden
-  /// Orten erlaubt (rules), das Projekt übersteuert je Glied.</summary>
-  TConfigurationScope = (Unknown, Global, Project, Both);
+  /// Orten erlaubt (rules), das Projekt übersteuert je Glied. Editor (E3.1): nur aus den Einstellungen des Editors;
+  /// als Filterziel behält Editor außerdem die globalen Schlüssel.</summary>
+  TConfigurationScope = (Unknown, Global, Project, Both, Editor);
 {$SCOPEDENUMS OFF}
 
   TConfigurationScopes = class
@@ -83,7 +87,7 @@ uses
 
 type
   /// <summary>Texte der Unit in beiden Sprachen (#1458).</summary>
-  TScopesText = (AppliesToAllProjectsAnd, BelongsToTheProjectDpcc);
+  TScopesText = (AppliesToAllProjectsAnd, BelongsToTheProjectDpcc, OnlyFromTheEditor);
 
 const
   cTexts: array[TScopesText] of TDpccText = (
@@ -93,7 +97,11 @@ const
       'Third Party › Code Completion - dpcc, file %%APPDATA%%\dpcc\settings.json); in dpcc.json it is ignored'),
     (De: '"%s" gehört zum Projekt (dpcc.json, dpcc › Projekt-Einstellungen); in den globalen Einstellungen wird es ' +
       'ignoriert';
-     En: '"%s" belongs to the project (dpcc.json, dpcc › Project Settings); in the global settings it is ignored'));
+     En: '"%s" belongs to the project (dpcc.json, dpcc › Project Settings); in the global settings it is ignored'),
+    (De: '"%s" gilt nur aus den Einstellungen des Editors (initializationOptions.settings.dpcc, settings.dpcc in ' +
+      'workspace/didChangeConfiguration oder Abschnitt "dpcc" von workspace/configuration); hier wird es ignoriert';
+     En: '"%s" only applies from the editor settings (initializationOptions.settings.dpcc, settings.dpcc in ' +
+      'workspace/didChangeConfiguration or section "dpcc" of workspace/configuration); it is ignored here'));
 
 {$SCOPEDENUMS OFF}
 
@@ -141,7 +149,11 @@ end;
 
 function Misplaced(const APath: string; AKeep: TConfigurationScope): string;
 begin
-  if AKeep = TConfigurationScope.Project then
+  if TConfigurationScopes.ScopeOf(APath) = TConfigurationScope.Editor then
+  begin
+    Result := cTexts[TScopesText.OnlyFromTheEditor].Fmt([APath]);
+  end
+  else if AKeep = TConfigurationScope.Project then
   begin
     Result := cTexts[TScopesText.AppliesToAllProjectsAnd].Fmt([APath]);
   end
@@ -160,6 +172,10 @@ class function TConfigurationScopes.ScopeOf(const APath: string): TConfiguration
 var
   mDot: Integer;
 begin
+  if Listed(APath, cEditorSettingPaths) then
+  begin
+    Exit(TConfigurationScope.Editor);
+  end;
   if Listed(APath, cGlobalSettingPaths) and Listed(APath, cProjectSettingPaths) then
   begin
     Exit(TConfigurationScope.Both);
@@ -272,7 +288,9 @@ end;
 
 function TScopeFilter.Keeps(AScope: TConfigurationScope): Boolean;
 begin
-  Result := (AScope = TConfigurationScope.Unknown) or (AScope = TConfigurationScope.Both) or (AScope = Keep);
+  // Die Editor-Ebene nimmt außer ihren eigenen Schlüsseln alle globalen (E3.1).
+  Result := (AScope = TConfigurationScope.Unknown) or (AScope = TConfigurationScope.Both) or (AScope = Keep) or
+    ((Keep = TConfigurationScope.Editor) and (AScope = TConfigurationScope.Global));
 end;
 
 procedure TScopeFilter.AddMixed(const AKey: string; AValue: TJsonNode);
@@ -383,7 +401,7 @@ end;
 class function TConfigurationScopes.Effective(const AGlobalText, AEditorText, AProjectText: string): string;
 begin
   Result := WithoutExperimental(TConfigurationParser.MergeText(TConfigurationParser.MergeText(
-    Filter(AGlobalText, TConfigurationScope.Global), Filter(AEditorText, TConfigurationScope.Global)),
+    Filter(AGlobalText, TConfigurationScope.Global), Filter(AEditorText, TConfigurationScope.Editor)),
     Filter(AProjectText, TConfigurationScope.Project)), ExperimentalSettingPaths);
 end;
 

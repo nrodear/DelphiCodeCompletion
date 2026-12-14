@@ -20,6 +20,9 @@ type
     procedure WithoutDefinitionNoProviders;
     [Test]
     procedure AttachedDefinitionIsAnnounced;
+    /// <summary>E2.4: Das Auslösezeichen "'" bekommen nur fremde Clients; "/" bekommt keiner.</summary>
+    [Test]
+    procedure QuoteTriggerOnlyForOtherClients;
   end;
 
 implementation
@@ -34,6 +37,7 @@ uses
   dpcc.Common.Index.SymbolIndex,
   dpcc.Common.Lsp.Hover,
   dpcc.Common.Lsp.Definition,
+  dpcc.Common.Lsp.ClientProfile,
   Shell.Composition.CompletionCapabilities;
 
 function HasTrue(AObject: TJSONObject; const AName: string): Boolean;
@@ -103,6 +107,31 @@ begin
     mDefinition.Free;
     mDispatcher.Free;
   end;
+end;
+
+procedure TShellCompletionCapabilitiesTests.QuoteTriggerOnlyForOtherClients;
+
+  function Triggers(AProfile: TClientProfile): string;
+  var
+    mCapability: TJSONObject;
+    mTrigger: TJSONValue;
+  begin
+    Result := '';
+    mCapability := TShellCompletionCapabilities.CompletionCapability(TClientCaps.ForProfile(AProfile));
+    try
+      for mTrigger in mCapability.GetValue<TJSONArray>('triggerCharacters') do
+      begin
+        Result := Result + mTrigger.Value;
+      end;
+    finally
+      mCapability.Free;
+    end;
+  end;
+
+begin
+  Assert.AreEqual('.$%<"', Triggers(TClientProfile.DpccPlugin), 'Plugin');
+  Assert.AreEqual('.$%<"', Triggers(TClientProfile.RadStudio), 'RAD Studio');
+  Assert.AreEqual('.$%<"''', Triggers(TClientProfile.Generic), 'fremder Client');
 end;
 
 initialization

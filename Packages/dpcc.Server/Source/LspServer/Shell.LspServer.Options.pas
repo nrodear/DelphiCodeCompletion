@@ -3,8 +3,9 @@
 // Host-Rolle Shell, nur in dpcc.LspServer.exe: Befehlszeile und Ablageort.
 // Aufruf: dpcc.LspServer.exe [--cache-root <Ordner>] [--log-level debug|info|warning|error] [--no-log]
 //                            [--version] [--help]
-// Unbekannte Parameter werden übergangen: Wer den Start von DelphiLSP.exe umleitet, hängt dessen Pfad und Parameter
-// (-LogModes 0 -Name Agent0 …) an.
+// Unbekannte Parameter werden übergangen, damit ein Aufruf mit Pfad und Parametern von DelphiLSP.exe
+// (-LogModes 0 -Name Agent0 …) nicht scheitert. So rief die frühere Umleitung des Plugins den Server auf; es gibt sie
+// seit dem 04.12.2026 nicht mehr.
 // Ablageort (Index-Caches, Projektwahl, Diagnoselog, Protokoll), in dieser Reihenfolge:
 //   1. --cache-root <Ordner>
 //   2. Umgebungsvariable DPCC_LSPSERVER_CACHE_ROOT

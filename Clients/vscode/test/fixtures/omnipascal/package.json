@@ -1,0 +1,11 @@
+{
+  "name": "omnipascal",
+  "displayName": "Stand-in for the tests of dpcc",
+  "description": "Empty extension that only carries the identifier Wosi.omnipascal, so the tests of dpcc can check its message about a second Delphi extension. It is not the extension OmniPascal and holds none of its files.",
+  "version": "0.0.0",
+  "publisher": "Wosi",
+  "private": true,
+  "engines": {
+    "vscode": "^1.91.0"
+  }
+}

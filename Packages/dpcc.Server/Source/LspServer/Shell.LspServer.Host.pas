@@ -10,7 +10,8 @@
 //   Projektdaten der IDE (Shell.LspServer.RadStudio.Settings): Sie gehen als dpcc/projectContext an die Wurzel
 //   (Delphi-Version, Plattform, Symbole, Suchpfade, Namespaces, Bibliotheks- und Browsing-Pfade, Profil), und gibt
 //   es die .dproj, wird sie als Arbeitsbereich angelegt, sofern noch keiner sie hat. Ohne .dproj bleibt es beim
-//   Ableiten aus den geöffneten Dateien.
+//   Ableiten aus den geöffneten Dateien. E3.5: Holt der Server die Einstellungen per workspace/configuration (nur
+//   Profil Generic), bleibt die Editor-Ebene bei einer Benachrichtigung ohne Objekt "settings", und er fragt neu.
 // - Haken des Übersetzers in den Index des Editors: die Symbole einer Unit (kind, detail und DCC_Flags der
 //   Vervollständigung, Überladungen einzeln, Ordnung von Aufzählungswerten) und die Deklaration eines Typs nach
 //   Namen (Bits für Klassen-, Record-, Interface- und Prozedurtypen). textDocument/implementation beantwortet der
@@ -23,6 +24,10 @@
 //   getrennt (TShellInProcessServer.PrepareForIde); Nachrichten des Servers (dpcc/ideMembersWanted, $/progress …)
 //   gehen unverändert an ihn, verworfen werden sie nur im Dialekt der RAD-Studio-IDE. Profil Generic (fremde
 //   Clients): Standard-LSP nach den gemeldeten Fähigkeiten (Shell.Composition.CompletionServer).
+// - window/logMessage (E4.2): ClientLog ist eine Senke für das Protokoll des Servers, die nur einem fremden Client
+//   (Profil Generic) schreibt, ab initialize bis zum Abbau des Gastgebers. Der Aufrufer hängt sie ab cClientLogLevel
+//   (Warnung) in seinen Logger; die Logdatei bleibt daneben. Das Plugin liest das Protokoll der EXE aus deren Datei,
+//   RAD Studio kennt die Benachrichtigung nicht: Beide bekommen nichts.
 // Der Server antwortet auf initialize sofort; Projekte und Index laden im Hintergrund (wie im Plugin). Was er nicht
 // kann, beantwortet der Verteiler mit -32601 (Methode nicht gefunden); unbekannte Benachrichtigungen verwirft er.
 // ReleaseProcessState gibt nach dem Ende die prozessweiten Merker frei (wie TShellInProcessServer.Release); im
@@ -44,8 +49,27 @@ uses
   Shell.LspServer.DocumentSymbols;
 
 type
+  /// <summary>E4.2: Protokollzeilen als window/logMessage, solange offen. Open und Close ohne Sperre: Write läuft
+  /// unter der Sperre des Loggers in beliebigen Threads, Open im Lese-Thread der Verbindung. Die Senke hält den
+  /// Transport, bis der Logger sie freigibt.</summary>
+  TLspClientLogSink = class(TInterfacedObject, ILogSink)
+  private
+    FInner: ILogSink;
+    FOpen: Integer;
+    function GetIsOpen: Boolean;
+  public
+    constructor Create(const ATransport: IJsonRpcTransport);
+    procedure Open;
+    procedure Close;
+    { ILogSink }
+    procedure Write(const AEntry: TLogEntry);
+    property IsOpen: Boolean read GetIsOpen;
+  end;
+
   TLspServerHost = class
   public const
+    /// <summary>Ab dieser Stufe gehen Zeilen des Protokolls über ClientLog an fremde Clients.</summary>
+    cClientLogLevel = TLogLevel.Warning;
     cExitMethod = 'exit';
     cProjectContextMethod = 'dpcc/projectContext';
     /// <summary>clientInfo.name des Plugins in initialize.</summary>
@@ -58,6 +82,9 @@ type
     FSymbols: TLspDocumentSymbols;
     FLastProjectKey: string;
     FOnClientProcess: TProc<Cardinal>;
+    FClientLog: TLspClientLogSink;
+    FClientLogRef: ILogSink;
+    function GetClientLogOpen: Boolean;
     procedure Attach;
     procedure DidChangeConfiguration(const AParams: TJSONValue);
     procedure ApplyProject(const AProject: TRadStudioProject);
@@ -83,6 +110,11 @@ type
     class function BdsVersionOfProcess(AProcessId: Cardinal): string; static;
     property Root: TShellCompletionServer read FRoot;
     property Dialect: TRadStudioDialect read FDialect;
+    /// <summary>E4.2: Senke für window/logMessage an fremde Clients (Profil Generic); zu, bis initialize das Profil
+    /// bestimmt hat, und wieder zu im Abbau. Der Aufrufer hängt sie ab cClientLogLevel in seinen Logger.</summary>
+    property ClientLog: ILogSink read FClientLogRef;
+    /// <summary>Schreibt ClientLog gerade an den Client?</summary>
+    property ClientLogOpen: Boolean read GetClientLogOpen;
     /// <summary>Nach initialize mit processId (Thread der Verbindung): der Prozess des Clients, etwa zum
     /// Beobachten. Vor Run setzen.</summary>
     property OnClientProcess: TProc<Cardinal> read FOnClientProcess write FOnClientProcess;
@@ -96,6 +128,8 @@ uses
 {$ENDIF}
   System.IOUtils,
   System.StrUtils,
+  System.SyncObjs,
+  dpcc.Common.Lsp.Adapters.LogMessageSink,
   dpcc.Common.Lsp.IdeProject,
   dpcc.Common.Lsp.CompletionCollector,
   dpcc.Common.Lsp.Completion.Lists,
@@ -114,12 +148,44 @@ uses
   Shell.Platform,
   Shell.Workspace,
   Shell.Workspace.Listings,
-  Shell.Composition.Workspaces;
+  Shell.Composition.Workspaces,
+  Shell.Composition.SettingsPull;
 
 const
   /// <summary>Höchstzahl der Einträge einer Vervollständigung für RAD Studio (CompletionMaxItems); DelphiLSP
   /// schickte im Testprojekt 2475 Bezeichner und 2381 Units.</summary>
   cRadStudioMaxItems = 5000;
+
+{ TLspClientLogSink }
+
+constructor TLspClientLogSink.Create(const ATransport: IJsonRpcTransport);
+begin
+  inherited Create;
+  FInner := TLspLogMessageSink.Create(ATransport);
+end;
+
+function TLspClientLogSink.GetIsOpen: Boolean;
+begin
+  Result := TInterlocked.CompareExchange(FOpen, 0, 0) <> 0;
+end;
+
+procedure TLspClientLogSink.Open;
+begin
+  TInterlocked.Exchange(FOpen, 1);
+end;
+
+procedure TLspClientLogSink.Close;
+begin
+  TInterlocked.Exchange(FOpen, 0);
+end;
+
+procedure TLspClientLogSink.Write(const AEntry: TLogEntry);
+begin
+  if GetIsOpen then
+  begin
+    FInner.Write(AEntry);
+  end;
+end;
 
 { TLspServerHost }
 
@@ -129,6 +195,8 @@ begin
   FLogger := ALogger;
   FDialect := TRadStudioDialect.Create(TJsonRpcStreamTransport.Create(AInput, AOutput, AOwnsStreams));
   FTransport := FDialect;
+  FClientLog := TLspClientLogSink.Create(FTransport);
+  FClientLogRef := FClientLog;
   FDialect.OnInitialize :=
     procedure(const AClientName: string; AProcessId: Cardinal)
     var
@@ -137,6 +205,11 @@ begin
     begin
       // Das Profil hat der Dialekt vor diesem Aufruf bestimmt.
       mProfile := FDialect.Profile;
+      // E4.2: Nur ein fremder Client bekommt Warnungen und Fehler als window/logMessage.
+      if mProfile = TClientProfile.Generic then
+      begin
+        FClientLog.Open;
+      end;
       FLogger.Info(Format('initialize von %s (Prozess %d), Profil %s, Dialekt RAD Studio: %s',
         [TLogMarks.Name(AClientName), AProcessId, TClientCaps.ProfileName(mProfile),
         BoolToStr(mProfile = TClientProfile.RadStudio, True)]));
@@ -177,6 +250,11 @@ end;
 
 destructor TLspServerHost.Destroy;
 begin
+  // Ab hier nichts mehr an den Client; der Logger des Aufrufers hält die Senke womöglich länger.
+  if FClientLog <> nil then
+  begin
+    FClientLog.Close;
+  end;
   // Erst die Wurzel (hält Verbindung und Worker), dann die Teile, die ihre Handler benutzen.
   FreeAndNil(FRoot);
   FreeAndNil(FSymbols);
@@ -189,8 +267,15 @@ begin
   end;
   FDialect := nil;
   FTransport := nil;
+  FClientLog := nil;
+  FClientLogRef := nil;
   FLogger := nil;
   inherited;
+end;
+
+function TLspServerHost.GetClientLogOpen: Boolean;
+begin
+  Result := (FClientLog <> nil) and FClientLog.IsOpen;
 end;
 
 procedure TLspServerHost.Attach;
@@ -198,7 +283,12 @@ var
   mParts: TShellCompletionServerParts;
 begin
   mParts := FRoot.Parts;
-  FSymbols := TLspDocumentSymbols.Create(mParts.Documents);
+  // Die Form der Gliederung hängt am Client (E2.2); gefragt wird je Anfrage, weil initialize erst danach kommt.
+  FSymbols := TLspDocumentSymbols.Create(mParts.Documents,
+    function: TClientCaps
+    begin
+      Result := FRoot.Parts.Protocol.Lifecycle.ClientCaps;
+    end);
   FSymbols.Attach(mParts.Protocol.Dispatcher);
   // exit als Anfrage (RAD Studio): antworten, dann wie die Benachrichtigung (Zustand, Ende der Schleife).
   mParts.Protocol.Dispatcher.RegisterRequest(cExitMethod,
@@ -290,20 +380,27 @@ end;
 procedure TLspServerHost.DidChangeConfiguration(const AParams: TJSONValue);
 var
   mParts: TShellCompletionServerParts;
-  mWorkspace: TShellWorkspace;
+  mPull: TShellSettingsPull;
   mProject: TRadStudioProject;
 begin
   mParts := FRoot.Parts;
-  // Wie Shell.Composition.Configuration: Abschnitt "dpcc" als Editor-Einstellungen.
-  mParts.Core.Settings.SetEditorSettings(TLspConfiguration.EditorSettingsFromParams(AParams));
-  for mWorkspace in mParts.Core.Workspaces.Items.ToArray do
+  mPull := mParts.SettingsPull;
+  // Wie Shell.Composition.Configuration: Abschnitt "dpcc" als Editor-Einstellungen. E3.5: Im Pull-Modell kommt die
+  // Benachrichtigung meist ohne Inhalt; dann bleibt die Editor-Ebene, und die neue Anfrage unten holt die Werte.
+  if (mPull = nil) or not mPull.KeepsEditorLayer(AParams) then
   begin
-    mWorkspace.Configuration.SetEditorSettings(mParts.Core.Settings.EditorSettings);
+    mParts.Core.Settings.SetEditorSettings(TLspConfiguration.EditorSettingsFromParams(AParams));
   end;
+  // Je Arbeitsbereich samt Antwort seines Ordners auf workspace/configuration; ohne sie genau die Editor-Ebene.
+  mParts.Core.Settings.ApplyEditorSettings;
   mProject := TRadStudioProject.FromSettings(AParams);
   if mProject.HasProject then
   begin
     ApplyProject(mProject);
+  end;
+  if mPull <> nil then
+  begin
+    mPull.Changed;
   end;
 end;
 

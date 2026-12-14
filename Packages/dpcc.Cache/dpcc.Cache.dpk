@@ -76,6 +76,7 @@ contains
   dpcc.Common.JsonRpc.Connection in 'Source\Common\JsonRpc\dpcc.Common.JsonRpc.Connection.pas',
   dpcc.Common.Lsp.Contract in 'Source\Common\Lsp\dpcc.Common.Lsp.Contract.pas',
   dpcc.Common.Lsp.ClientProfile in 'Source\Common\Lsp\dpcc.Common.Lsp.ClientProfile.pas',
+  dpcc.Common.Lsp.ClientRequests in 'Source\Common\Lsp\dpcc.Common.Lsp.ClientRequests.pas',
   dpcc.Common.Lsp.Lifecycle in 'Source\Common\Lsp\dpcc.Common.Lsp.Lifecycle.pas',
   dpcc.Common.Lsp.Adapters.LogMessageSink in 'Source\Common\Lsp\dpcc.Common.Lsp.Adapters.LogMessageSink.pas',
   dpcc.Common.Documents.Contract in 'Source\Common\Documents\dpcc.Common.Documents.Contract.pas',

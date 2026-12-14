@@ -26,8 +26,10 @@ type
     /// Capabilities des Plugins.</summary>
     class function Build(const ARequests, ANotifications: TArray<string>; const ACaps: TClientCaps): TJSONObject;
       overload; static;
-    /// <summary>Vervollständigung ohne das Auslösezeichen "/" der Schnellbefehle (#293), die hier fehlen.</summary>
-    class function CompletionCapability: TJSONObject; static;
+    /// <summary>Vervollständigung ohne das Auslösezeichen "/" der Schnellbefehle (#293), die hier fehlen. Fremde
+    /// Clients (Profil Generic, E2.4) bekommen zusätzlich "'": Ihr Editor fragt in Zeichenketten sonst nicht von
+    /// selbst, und dort stehen Feld- und Parameternamen.</summary>
+    class function CompletionCapability(const ACaps: TClientCaps): TJSONObject; static;
   end;
 
 implementation
@@ -57,7 +59,7 @@ begin
   end;
 end;
 
-class function TShellCompletionCapabilities.CompletionCapability: TJSONObject;
+class function TShellCompletionCapabilities.CompletionCapability(const ACaps: TClientCaps): TJSONObject;
 var
   mTriggers: TJSONArray;
   mKept: TJSONArray;
@@ -75,6 +77,10 @@ begin
     begin
       mKept.Add(mTrigger.Value);
     end;
+  end;
+  if not ACaps.Legacy then
+  begin
+    mKept.Add('''');
   end;
   Result.RemovePair('triggerCharacters').Free;
   Result.AddPair('triggerCharacters', mKept);
@@ -99,7 +105,7 @@ begin
   Result.AddPair('textDocumentSync', TLspTextDocumentSync.Capability);
   if MatchText(TLspCompletion.cMethod, ARequests) then
   begin
-    Result.AddPair('completionProvider', CompletionCapability);
+    Result.AddPair('completionProvider', CompletionCapability(ACaps));
   end;
   if MatchText(TLspHover.cMethod, ARequests) then
   begin

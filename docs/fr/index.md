@@ -31,6 +31,7 @@ parenthèses.
 | [Index et cache](index-cache.md) | Ce que contient l'index, où se trouve le cache, reconstruction, nettoyage |
 | [Dépannage](troubleshooting.md) | Le plugin ne se charge pas, la liste manque, infobulles en double, journaux |
 | [Serveur LSP](lsp-server.md) | dpcc.LspServer.exe : serveur de langage autonome sur stdio, mode Server, appel, stockage, ce qu’il fait |
+| [Autres éditeurs](editors.md) | Modèles pour Neovim, Helix, Sublime Text, Emacs, Kate, Qt Creator, Notepad++ et les IDE JetBrains |
 
 ## Pour les développeurs
 

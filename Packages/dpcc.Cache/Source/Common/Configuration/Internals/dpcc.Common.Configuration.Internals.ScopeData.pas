@@ -10,13 +10,17 @@
 // Seit T6 von Hand: completion.exclude (global; das Plugin legt die Ausschlussliste der Optionsseite dort ab).
 // Von Hand: completion.fieldNameRoutines (global; eigene Ankerstellen für Feld- und Parameternamen, nur in der Datei).
 // Von Hand: completion.schemaFiles (global; Schemadateien für FieldByName bei "select *", nur in settings.json).
+// Von Hand (E3.1): projectFile nur aus der Editor-Ebene (cEditorSettingPaths); weder settings.json noch dpcc.json.
+// Von Hand (E3.2): searchPaths, defines, namespaces, libraryPaths (Projekt; Projektbeschreibung ohne .dproj).
+// Von Hand (E3.3): rtlSourcePath (global; Quellordner der RTL/VCL, maschinenbezogen, nur ohne Delphi-Installation).
 
 interface
 
 const
   /// <summary>Schlüssel für alle Projekte (settings.json).</summary>
-  cGlobalSettingPaths: array[0..77] of string = (
+  cGlobalSettingPaths: array[0..78] of string = (
     'delphiVersion',
+    'rtlSourcePath',
     'language',
     'rules',
     'ruleChecks',
@@ -95,12 +99,16 @@ const
     'logFile',
     'traceFile');
   /// <summary>Schlüssel des Projekts (dpcc.json).</summary>
-  cProjectSettingPaths: array[0..39] of string = (
+  cProjectSettingPaths: array[0..43] of string = (
     'minDelphiVersion',
     'encoding',
     'project',
     'config',
     'platform',
+    'searchPaths',
+    'defines',
+    'namespaces',
+    'libraryPaths',
     'rules',
     'profile',
     'profiles',
@@ -136,6 +144,12 @@ const
     'mcp.customPrompts',
     'format',
     'tasks');
+
+  /// <summary>Schlüssel nur aus den Einstellungen des Editors (initializationOptions bzw.
+  /// workspace/didChangeConfiguration, Abschnitt dpcc); in settings.json und dpcc.json wirken sie nicht (E3.1).
+  /// </summary>
+  cEditorSettingPaths: array[0..0] of string = (
+    'projectFile');
 
 /// <summary>Experimentelle Schlüssel (x-experimental, #834): wirken nur mit experimental.enabled.</summary>
 function ExperimentalSettingPaths: TArray<string>;

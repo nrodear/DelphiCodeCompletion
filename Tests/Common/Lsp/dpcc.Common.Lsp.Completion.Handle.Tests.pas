@@ -15,6 +15,7 @@ uses
   dpcc.Common.Index.Contract,
   dpcc.Common.JsonRpc.Dispatcher,
   dpcc.Common.Lsp.ConditionalSymbols,
+  dpcc.Common.Lsp.ClientProfile,
   dpcc.Common.Lsp.Completion;
 
 type
@@ -35,6 +36,8 @@ type
     /// </summary>
     function Complete(const AText: string): TJSONObject; overload;
     function Complete(const AText, ATrigger, AToken: string): TJSONObject; overload;
+    /// <summary>Die folgenden Anfragen kommen von einem Client mit ACaps.</summary>
+    procedure ActAs(const ACaps: TClientCaps);
   public
     /// <summary>Erste Benutzung ungemessen vorwegnehmen.</summary>
     [SetupFixture]
@@ -91,6 +94,32 @@ type
     /// Reihenfolge steht als data.ordinal dabei.</summary>
     [Test]
     procedure MethodHeadIsExclusive;
+    /// <summary>E2.4: Mit labelDetailsSupport bekommt ein fremder Client labelDetails ("(…)" bei Routinen mit
+    /// Parametern, rechts den Typ); ohne die Meldung, als Plugin und als RAD Studio bleibt die Antwort gleich.
+    /// </summary>
+    [Test]
+    procedure ForeignClientGetsLabelDetails;
+    /// <summary>E2.4: filterText für Bereiche, die links vom Wort beginnen, und InsertReplaceEdit bis zum Wortende;
+    /// für Plugin und RAD Studio ändert sich nichts.</summary>
+    [Test]
+    procedure ForeignFormOfTextEdits;
+    /// <summary>E2.4: Nach dem Auslöser "'" hinter einem schließenden Hochkomma bekommt ein fremder Client nichts.
+    /// </summary>
+    [Test]
+    procedure QuoteTriggerOnlyInsideLiteral;
+    /// <summary>Reihenfolge in VS Code: Ein fremder Client bekommt als filterText das Getippte plus den Rest des
+    /// Namens hinter der Fundstelle (Anfang, Mitte, Kleinschreibung, Cursor im Wort, Punkt-Zugriff, unscharf);
+    /// eigene Filtertexte bleiben; Plugin und RAD Studio bekommen die Liste unverändert.</summary>
+    [Test]
+    procedure ForeignFilterTextFollowsTyped;
+    /// <summary>Wie oben mit dem Sammler: "Lower|" findet AnsiLowerCase; der fremde Client bekommt filterText
+    /// "LowerCase", Plugin und RAD Studio wie bisher "Lower".</summary>
+    [Test]
+    procedure ForeignFilterTextFromCollector;
+    /// <summary>F2, F3: kind nur aus dem valueSet des Clients (ohne: 1 bis 18), tags nur mit tagSupport, sonst
+    /// deprecated mit deprecatedSupport; Plugin und RAD Studio unverändert.</summary>
+    [Test]
+    procedure ForeignKindsAndTagsFollowClient;
   end;
 
 implementation
@@ -102,7 +131,8 @@ uses
   dpcc.Common.Documents.Providers.DocumentStore,
   dpcc.Common.Configuration.Contract,
   dpcc.Common.Index.SymbolIndex,
-  dpcc.Common.Index.Extractor;
+  dpcc.Common.Index.Extractor,
+  dpcc.Common.Lsp.CompletionJson;
 
 const
   HauptFile = 'C:\P\Haupt.pas';
@@ -939,6 +969,520 @@ begin
   finally
     Answer.Free;
   end;
+end;
+
+procedure TLspCompletionHandleTests.ActAs(const ACaps: TClientCaps);
+var
+  Caps: TClientCaps;
+begin
+  Caps := ACaps;
+  FCompletion.ClientCaps :=
+    function: TClientCaps
+    begin
+      Result := Caps;
+    end;
+end;
+
+/// <summary>Eintrag mit dem Label AName; nil ohne.</summary>
+function ItemNamed(AResult: TJSONObject; const AName: string): TJSONObject;
+var
+  Index: Integer;
+begin
+  Result := nil;
+  for Index := 0 to ItemCount(AResult) - 1 do
+  begin
+    if ItemAt(AResult, Index).GetValue<string>('label') = AName then
+    begin
+      Exit(ItemAt(AResult, Index));
+    end;
+  end;
+end;
+
+procedure TLspCompletionHandleTests.ForeignClientGetsLabelDetails;
+const
+  AltFile = 'C:\P\Alt.pas';
+  Source = 'unit Haupt;'#13#10'interface'#13#10'uses Alt;'#13#10'implementation'#13#10 +
+    'procedure Setze(A: TAlt);'#13#10'begin'#13#10'  A.Sty|'#13#10'end;'#13#10'end.';
+var
+  Answer, Item: TJSONObject;
+  Plain: string;
+  Caps: TClientCaps;
+begin
+  AddUnit(AltFile,
+    'unit Alt;'#13#10 +
+    'interface'#13#10 +
+    'type'#13#10 +
+    '  TAlt = class'#13#10 +
+    '    function StyleCount: Integer;'#13#10 +
+    '    procedure StyleSet(const AName: string);'#13#10 +
+    '  end;'#13#10 +
+    'implementation'#13#10 +
+    'end.');
+  // Ohne Angabe, als Plugin, als RAD Studio und als fremder Client ohne labelDetailsSupport: dieselbe Antwort.
+  Answer := Complete(Source);
+  try
+    Plain := Answer.ToJSON;
+  finally
+    Answer.Free;
+  end;
+  Assert.IsFalse(Plain.Contains('labelDetails'), Plain);
+  ActAs(TClientCaps.ForProfile(TClientProfile.DpccPlugin));
+  Answer := Complete(Source);
+  try
+    Assert.AreEqual(Plain, Answer.ToJSON, 'Plugin');
+  finally
+    Answer.Free;
+  end;
+  Caps := TClientCaps.ForProfile(TClientProfile.RadStudio);
+  Caps.CompletionLabelDetails := True;
+  Caps.CompletionInsertReplace := True;
+  ActAs(Caps);
+  Answer := Complete(Source);
+  try
+    Assert.AreEqual(Plain, Answer.ToJSON, 'RAD Studio');
+  finally
+    Answer.Free;
+  end;
+  Caps := TClientCaps.ForProfile(TClientProfile.Generic);
+  ActAs(Caps);
+  Answer := Complete(Source);
+  try
+    Assert.AreEqual(Plain, Answer.ToJSON, 'fremder Client ohne labelDetailsSupport');
+  finally
+    Answer.Free;
+  end;
+  // Mit labelDetailsSupport.
+  Caps.CompletionLabelDetails := True;
+  ActAs(Caps);
+  Answer := Complete(Source);
+  try
+    Item := ItemNamed(Answer, 'StyleSet');
+    Assert.IsNotNull(Item, Labels(Answer));
+    Assert.AreEqual('(…)', Item.GetValue<string>('labelDetails.detail'), Item.ToJSON);
+    Item := ItemNamed(Answer, 'StyleCount');
+    Assert.IsNotNull(Item, Labels(Answer));
+    Assert.AreEqual('Integer', Item.GetValue<string>('labelDetails.description'), Item.ToJSON);
+    Assert.IsNull(Item.FindValue('labelDetails.detail'), 'ohne Parameter kein Zusatz');
+  finally
+    Answer.Free;
+  end;
+end;
+
+procedure TLspCompletionHandleTests.ForeignFormOfTextEdits;
+
+  function Edit(AStartLine, AStartCharacter, AEndLine, AEndCharacter: Integer): string;
+  begin
+    Result := Format('"textEdit":{"range":{"start":{"line":%d,"character":%d},"end":{"line":%d,"character":%d}},' +
+      '"newText":"x"}', [AStartLine, AStartCharacter, AEndLine, AEndCharacter]);
+  end;
+
+  function List(const AItems: array of string): TJSONObject;
+  begin
+    Result := TJSONObject.ParseJSONValue('{"isIncomplete":false,"items":[' + string.Join(',', AItems) + ']}') as
+      TJSONObject;
+  end;
+
+const
+  // Das Wort "Wer" steht in den Spalten 12 bis 14, der Cursor in Spalte 15.
+  Typed = '  Liste.Add(Wer';
+  // Cursor in Spalte 5 mitten im Wort, das von Spalte 2 bis 9 reicht.
+  Inside = '  Wertvoll := 1;';
+var
+  Answer: TJSONObject;
+  Before: string;
+  Caps: TClientCaps;
+begin
+  Caps := TClientCaps.ForProfile(TClientProfile.Generic);
+  // filterText: nur für einzeilige Bereiche, die links vom Wort beginnen, und nur wenn keins da ist.
+  Answer := List([
+    '{"label":"Wert",' + Edit(3, 2, 3, 15) + '}',
+    '{"label":"if","filterText":"eigen",' + Edit(3, 2, 3, 15) + '}',
+    '{"label":"Wert",' + Edit(3, 12, 3, 15) + '}',
+    '{"label":"Wert",' + Edit(2, 0, 3, 15) + '}',
+    '{"label":"Wert","insertText":"Wert"}']);
+  try
+    AdaptCompletionForClient(Answer, Typed, TTextPosition.Create(3, 15), Caps);
+    Assert.AreEqual('Liste.Add(Wert', ItemAt(Answer, 0).GetValue<string>('filterText'));
+    Assert.AreEqual('eigen', ItemAt(Answer, 1).GetValue<string>('filterText'));
+    Assert.IsNull(ItemAt(Answer, 2).GetValue('filterText'), 'Bereich beginnt am Wort');
+    Assert.IsNull(ItemAt(Answer, 3).GetValue('filterText'), 'mehrzeiliger Bereich');
+    Assert.IsNull(ItemAt(Answer, 4).GetValue('filterText'), 'ohne textEdit');
+    Assert.IsNotNull(ItemAt(Answer, 0).FindValue('textEdit.range'), 'am Zeilenende bleibt es ein TextEdit');
+  finally
+    Answer.Free;
+  end;
+  // InsertReplaceEdit: nur mit insertReplaceSupport und nur, wenn der Bereich am Cursor mitten im Wort endet.
+  Answer := List(['{"label":"Wertung",' + Edit(3, 2, 3, 5) + '}', '{"label":"Wertung",' + Edit(3, 2, 3, 10) + '}']);
+  try
+    AdaptCompletionForClient(Answer, Inside, TTextPosition.Create(3, 5), Caps);
+    Assert.IsNotNull(ItemAt(Answer, 0).FindValue('textEdit.range'), 'ohne insertReplaceSupport');
+    Caps.CompletionInsertReplace := True;
+    AdaptCompletionForClient(Answer, Inside, TTextPosition.Create(3, 5), Caps);
+    Assert.AreEqual('{"newText":"x","insert":{"start":{"line":3,"character":2},"end":{"line":3,"character":5}},' +
+      '"replace":{"start":{"line":3,"character":2},"end":{"line":3,"character":10}}}',
+      ItemAt(Answer, 0).GetValue('textEdit').ToJSON);
+    Assert.IsNotNull(ItemAt(Answer, 1).FindValue('textEdit.range'), 'reicht schon über den Cursor');
+  finally
+    Answer.Free;
+  end;
+  // labelDetails: "+ Unit" nur bei Einträgen, die die Unit in die uses-Klausel schreiben; lange Texte bleiben
+  // allein in detail.
+  Caps.CompletionLabelDetails := True;
+  Answer := List([
+    '{"label":"TStringList","detail":"System.Classes (add to uses)","additionalTextEdits":[]}',
+    '{"label":"TStringList","detail":"System.Classes (uses ergänzen)","additionalTextEdits":[]}',
+    '{"label":"TStringList","detail":"System.Classes (add to uses)"}',
+    '{"label":"ALIGN","detail":"Alignment of fields in records and classes (1, 2, 4, 8, 16 or ON/OFF)."}',
+    '{"label":"for"}']);
+  try
+    AdaptCompletionForClient(Answer, Inside, TTextPosition.Create(3, 5), Caps);
+    Assert.AreEqual('+ System.Classes', ItemAt(Answer, 0).GetValue<string>('labelDetails.description'));
+    Assert.AreEqual('+ System.Classes', ItemAt(Answer, 1).GetValue<string>('labelDetails.description'));
+    Assert.AreEqual('System.Classes (add to uses)', ItemAt(Answer, 2).GetValue<string>('labelDetails.description'));
+    Assert.IsNull(ItemAt(Answer, 3).GetValue('labelDetails'), 'langer Text');
+    Assert.IsNull(ItemAt(Answer, 4).GetValue('labelDetails'), 'ohne detail');
+  finally
+    Answer.Free;
+  end;
+  // Plugin und RAD Studio: nichts, was auch gemeldet ist.
+  Caps.Profile := TClientProfile.DpccPlugin;
+  Answer := List(['{"label":"Wertung","detail":"Integer",' + Edit(3, 0, 3, 5) + '}']);
+  try
+    Before := Answer.ToJSON;
+    AdaptCompletionForClient(Answer, Inside, TTextPosition.Create(3, 5), Caps);
+    Assert.AreEqual(Before, Answer.ToJSON, 'Plugin');
+    Caps.Profile := TClientProfile.RadStudio;
+    AdaptCompletionForClient(Answer, Inside, TTextPosition.Create(3, 5), Caps);
+    Assert.AreEqual(Before, Answer.ToJSON, 'RAD Studio');
+  finally
+    Answer.Free;
+  end;
+end;
+
+procedure TLspCompletionHandleTests.QuoteTriggerOnlyInsideLiteral;
+const
+  Head = 'unit Haupt;'#13#10'interface'#13#10'implementation'#13#10'procedure Tu;'#13#10'var'#13#10 +
+    '  Text: string;'#13#10'begin'#13#10;
+  Tail = #13#10'end;'#13#10'end.';
+  Closed = Head + '  Text := ''abc''|' + Tail;
+  Opened = Head + '  Text := ''|' + Tail;
+var
+  Answer: TJSONObject;
+  Usual: string;
+begin
+  // Das Plugin fragt ohne Auslöser: die übliche Liste hinter dem Literal.
+  Answer := Complete(Closed);
+  try
+    Usual := Labels(Answer);
+  finally
+    Answer.Free;
+  end;
+  Assert.AreNotEqual('', Usual, 'hinter dem Literal steht sonst die allgemeine Liste');
+  ActAs(TClientCaps.ForProfile(TClientProfile.Generic));
+  // Fremder Client, Strg+Leer an derselben Stelle: dieselbe Liste.
+  Answer := Complete(Closed);
+  try
+    Assert.AreEqual(Usual, Labels(Answer));
+  finally
+    Answer.Free;
+  end;
+  // Nach dem Auslöser "'" hinter dem schließenden Hochkomma nichts.
+  Answer := Complete(Closed, '''', '');
+  try
+    Assert.AreEqual(0, ItemCount(Answer), Labels(Answer));
+    Assert.IsFalse(Answer.GetValue<Boolean>('isIncomplete'));
+  finally
+    Answer.Free;
+  end;
+  // Hinter dem öffnenden Hochkomma gilt der Fall der Zeichenketten wie bisher (hier ohne Namen: nichts).
+  Answer := Complete(Opened, '''', '');
+  try
+    Assert.AreEqual(0, ItemCount(Answer), Labels(Answer));
+  finally
+    Answer.Free;
+  end;
+end;
+
+function ParsedList(const AItems: array of string): TJSONObject;
+begin
+  Result := TJSONObject.ParseJSONValue('{"isIncomplete":false,"items":[' + string.Join(',', AItems) + ']}') as
+    TJSONObject;
+end;
+
+/// <summary>filterText des Eintrags AIndex; '-' ohne.</summary>
+function FilterOf(AResult: TJSONObject; AIndex: Integer): string;
+begin
+  Result := ItemAt(AResult, AIndex).GetValue<string>('filterText', '-');
+end;
+
+procedure TLspCompletionHandleTests.ForeignFilterTextFollowsTyped;
+
+  /// <summary>Liste mit AItems in ALine, Cursor in Spalte ACharacter, angepasst für ACaps.</summary>
+  function Adapted(const AItems: array of string; const ALine: string; ACharacter: Integer;
+    const ACaps: TClientCaps): TJSONObject;
+  begin
+    Result := ParsedList(AItems);
+    AdaptCompletionForClient(Result, ALine, TTextPosition.Create(3, ACharacter), ACaps);
+  end;
+
+const
+  // Wie die Sammler: filterText = das Getippte, wenn der Name nicht damit beginnt.
+  Items: array[0..4] of string = ('{"label":"LowerCase"}', '{"label":"AnsiLowerCase","filterText":"%0:s"}',
+    '{"label":"AnsiLowerCaseFileName","filterText":"%0:s"}', '{"label":"override Lower","filterText":"override Lower"}',
+    '{"label":"var Lower: string anlegen","filterText":"%0:s"}');
+var
+  Answer: TJSONObject;
+  Caps: TClientCaps;
+  Before: string;
+
+  function Typed(const AWord: string): TArray<string>;
+  var
+    Index: Integer;
+  begin
+    SetLength(Result, Length(Items));
+    for Index := 0 to High(Items) do
+    begin
+      Result[Index] := Format(Items[Index], [AWord]);
+    end;
+  end;
+
+begin
+  Caps := TClientCaps.ForProfile(TClientProfile.Generic);
+  // Anfang: "Lower|". LowerCase beginnt so und braucht nichts; die anderen bekommen den Rest hinter der Fundstelle.
+  Answer := Adapted(Typed('Lower'), '  Lower', 7, Caps);
+  try
+    Assert.AreEqual('-', FilterOf(Answer, 0), 'beginnt genau so');
+    Assert.AreEqual('LowerCase', FilterOf(Answer, 1), 'Mitte');
+    Assert.AreEqual('LowerCaseFileName', FilterOf(Answer, 2), 'Mitte, längerer Name');
+    Assert.AreEqual('override Lower', FilterOf(Answer, 3), 'eigener Filtertext bleibt');
+    Assert.AreEqual('Lower', FilterOf(Answer, 4), 'Aktion bleibt');
+  finally
+    Answer.Free;
+  end;
+  // Kleinschreibung: "lowerc|". Alle bekommen die getippte Schreibweise, auch LowerCase.
+  Answer := Adapted(Typed('lowerc'), '  lowerc', 8, Caps);
+  try
+    Assert.AreEqual('lowercase', FilterOf(Answer, 0), 'Anfang klein');
+    Assert.AreEqual('lowercase', FilterOf(Answer, 1), 'Mitte klein');
+    Assert.AreEqual('lowercaseFileName', FilterOf(Answer, 2));
+  finally
+    Answer.Free;
+  end;
+  // Cursor im Wort: "LowerC|ase". Verglichen wird das Getippte bis zum Cursor; der Sammler nennt es so.
+  Answer := Adapted(Typed('LowerC'), '  LowerCase := 1;', 8, Caps);
+  try
+    Assert.AreEqual('-', FilterOf(Answer, 0));
+    Assert.AreEqual('LowerCase', FilterOf(Answer, 1));
+    Assert.AreEqual('LowerCaseFileName', FilterOf(Answer, 2));
+  finally
+    Answer.Free;
+  end;
+  // Punkt-Zugriff "ADataSet.ByName|" und ein unscharfer Treffer "FBN|".
+  // Endet der Name mit dem Getippten, gilt er nicht als voller Treffer: Der Name kommt dahinter.
+  Answer := Adapted(['{"label":"FieldByName","filterText":"ByName"}', '{"label":"ParamByName","filterText":"ByName"}'],
+    '  ADataSet.ByName', 17, Caps);
+  try
+    Assert.AreEqual('ByName FieldByName', FilterOf(Answer, 0), 'Punkt-Zugriff');
+    Assert.AreEqual('ByName ParamByName', FilterOf(Answer, 1), 'Punkt-Zugriff');
+  finally
+    Answer.Free;
+  end;
+  Answer := Adapted(['{"label":"bsrLower","filterText":"Lower"}', '{"label":"AnsiLowerCase","filterText":"Lower"}'],
+    '  Lower', 7, Caps);
+  try
+    Assert.AreEqual('Lower bsrLower', FilterOf(Answer, 0), 'Fund am Ende ist kein voller Treffer');
+    Assert.AreEqual('LowerCase', FilterOf(Answer, 1));
+  finally
+    Answer.Free;
+  end;
+  Answer := Adapted(['{"label":"FieldByName","filterText":"FBN"}', '{"label":"Format","filterText":"FBN"}'],
+    '  FBN', 5, Caps);
+  try
+    Assert.AreEqual('FBName', FilterOf(Answer, 0), 'unscharf: Rest hinter dem letzten Treffer');
+    Assert.AreEqual('FBNFormat', FilterOf(Answer, 1), 'ohne Fund: das Getippte vor dem Namen');
+  finally
+    Answer.Free;
+  end;
+  // Bereich links vom Wort: unverändert (dort gilt der Text ab dem Bereich, siehe ForeignFormOfTextEdits).
+  Answer := Adapted(['{"label":"AnsiLowerCase","filterText":"Lower","textEdit":{"range":{"start":{"line":3,' +
+    '"character":0},"end":{"line":3,"character":7}},"newText":"x"}}'], '  Lower', 7, Caps);
+  try
+    Assert.AreEqual('Lower', FilterOf(Answer, 0), 'Bereich beginnt vor dem Wort');
+  finally
+    Answer.Free;
+  end;
+  // Plugin und RAD Studio: die Liste bleibt, wie sie ist.
+  Caps.Profile := TClientProfile.DpccPlugin;
+  Answer := ParsedList(Typed('lowerc'));
+  try
+    Before := Answer.ToJSON;
+    AdaptCompletionForClient(Answer, '  lowerc', TTextPosition.Create(3, 8), Caps);
+    Assert.AreEqual(Before, Answer.ToJSON, 'Plugin');
+    Caps.Profile := TClientProfile.RadStudio;
+    AdaptCompletionForClient(Answer, '  lowerc', TTextPosition.Create(3, 8), Caps);
+    Assert.AreEqual(Before, Answer.ToJSON, 'RAD Studio');
+  finally
+    Answer.Free;
+  end;
+end;
+
+procedure TLspCompletionHandleTests.ForeignFilterTextFromCollector;
+const
+  StrFile = 'C:\P\Strs.pas';
+  Source = 'unit Haupt;'#13#10'interface'#13#10'uses Strs;'#13#10'implementation'#13#10 +
+    'procedure Tu;'#13#10'begin'#13#10'  Lower|'#13#10'end;'#13#10'end.';
+var
+  Answer, Item: TJSONObject;
+  Plain, Filter: string;
+begin
+  AddUnit(StrFile,
+    'unit Strs;'#13#10 +
+    'interface'#13#10 +
+    'function LowerCase(const S: string): string;'#13#10 +
+    'function AnsiLowerCase(const S: string): string;'#13#10 +
+    'function AnsiLowerCaseFileName(const S: string): string;'#13#10 +
+    'implementation'#13#10 +
+    'end.');
+  // Ohne Angabe (wie das Plugin): AnsiLowerCase mit dem Getippten als filterText, wie bisher.
+  Answer := Complete(Source);
+  try
+    Plain := Answer.ToJSON;
+    Item := ItemNamed(Answer, 'AnsiLowerCase');
+    Assert.IsNotNull(Item, Labels(Answer));
+    Filter := Item.GetValue<string>('filterText', '-');
+    Assert.AreEqual('Lower', Filter, 'Sammler: das Getippte');
+    Assert.IsNull(ItemNamed(Answer, 'LowerCase').FindValue('filterText'), 'LowerCase ohne filterText');
+  finally
+    Answer.Free;
+  end;
+  ActAs(TClientCaps.ForProfile(TClientProfile.DpccPlugin));
+  Answer := Complete(Source);
+  try
+    Assert.AreEqual(Plain, Answer.ToJSON, 'Plugin unverändert');
+  finally
+    Answer.Free;
+  end;
+  ActAs(TClientCaps.ForProfile(TClientProfile.RadStudio));
+  Answer := Complete(Source);
+  try
+    Assert.AreEqual(Plain, Answer.ToJSON, 'RAD Studio unverändert');
+  finally
+    Answer.Free;
+  end;
+  ActAs(TClientCaps.ForProfile(TClientProfile.Generic));
+  Answer := Complete(Source);
+  try
+    Assert.AreEqual('LowerCase', ItemNamed(Answer, 'AnsiLowerCase').GetValue<string>('filterText', '-'),
+      Answer.ToJSON);
+    Assert.AreEqual('LowerCaseFileName', ItemNamed(Answer, 'AnsiLowerCaseFileName').GetValue<string>('filterText',
+      '-'));
+    Assert.IsNull(ItemNamed(Answer, 'LowerCase').FindValue('filterText'), 'beginnt genau so');
+    // Die Reihenfolge des Servers: der Anfangstreffer vorn.
+    Assert.IsTrue(ItemNamed(Answer, 'LowerCase').GetValue<string>('sortText') <
+      ItemNamed(Answer, 'AnsiLowerCase').GetValue<string>('sortText'), 'LowerCase vor AnsiLowerCase');
+  finally
+    Answer.Free;
+  end;
+end;
+
+procedure TLspCompletionHandleTests.ForeignKindsAndTagsFollowClient;
+const
+  // EnumMember, Constant, Struct, Event, Operator, TypeParameter, Folder und eine Art bis 18.
+  Kinds = '{"label":"a","kind":20},{"label":"b","kind":21},{"label":"c","kind":22},{"label":"d","kind":23},' +
+    '{"label":"e","kind":24},{"label":"f","kind":25},{"label":"g","kind":19},{"label":"h","kind":6}';
+  Tagged = '{"label":"DisposeOf","kind":2,"tags":[1]}';
+var
+  Answer: TJSONObject;
+  Caps: TClientCaps;
+  Before, Line: string;
+  Index: Integer;
+  Expected: TArray<Integer>;
+  Legacy: TArray<TClientCaps>;
+begin
+  Line := '  x';
+  Caps := TClientCaps.ForProfile(TClientProfile.Generic);
+  // Ohne valueSet: nur 1 bis 18, die nächstverwandte Art.
+  Expected := [13, 12, 7, 10, 3, 7, 17, 6];
+  Answer := ParsedList([Kinds, Tagged]);
+  try
+    AdaptCompletionForClient(Answer, Line, TTextPosition.Create(3, 3), Caps);
+    for Index := 0 to High(Expected) do
+    begin
+      Assert.AreEqual(Expected[Index], ItemAt(Answer, Index).GetValue<Integer>('kind'), Answer.ToJSON);
+    end;
+    Assert.IsNull(ItemAt(Answer, 8).FindValue('tags'), 'ohne tagSupport keine tags');
+    Assert.IsNull(ItemAt(Answer, 8).FindValue('deprecated'), 'ohne deprecatedSupport kein deprecated');
+  finally
+    Answer.Free;
+  end;
+  // deprecatedSupport ohne tagSupport: deprecated statt tags.
+  Caps.CompletionDeprecated := True;
+  Answer := ParsedList([Tagged]);
+  try
+    AdaptCompletionForClient(Answer, Line, TTextPosition.Create(3, 3), Caps);
+    Assert.IsNull(ItemAt(Answer, 0).FindValue('tags'));
+    Assert.IsTrue(ItemAt(Answer, 0).GetValue<Boolean>('deprecated'), Answer.ToJSON);
+  finally
+    Answer.Free;
+  end;
+  // Mit valueSet (wie VS Code 1..25) und tagSupport [1]: alles bleibt.
+  Caps := TClientCaps.ForProfile(TClientProfile.Generic);
+  Caps.CompletionKinds := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25];
+  Caps.CompletionTagSupport := True;
+  Caps.CompletionTags := [1];
+  Answer := ParsedList([Kinds, Tagged]);
+  try
+    Before := Answer.ToJSON;
+    AdaptCompletionForClient(Answer, Line, TTextPosition.Create(3, 3), Caps);
+    Assert.AreEqual(Before, Answer.ToJSON, 'alles bekannt');
+  finally
+    Answer.Free;
+  end;
+  // valueSet ohne Class: Struct wird Text.
+  Caps.CompletionKinds := [1, 2, 3, 6];
+  Answer := ParsedList(['{"label":"c","kind":22}']);
+  try
+    AdaptCompletionForClient(Answer, Line, TTextPosition.Create(3, 3), Caps);
+    Assert.AreEqual(1, ItemAt(Answer, 0).GetValue<Integer>('kind'));
+  finally
+    Answer.Free;
+  end;
+  // resolve: dieselbe Anpassung.
+  Caps := TClientCaps.ForProfile(TClientProfile.Generic);
+  Answer := TJSONObject.ParseJSONValue(Tagged) as TJSONObject;
+  try
+    Answer.RemovePair('kind').Free;
+    Answer.AddPair('kind', TJSONNumber.Create(22));
+    AdaptResolvedItemForClient(Answer, Caps);
+    Assert.AreEqual(7, Answer.GetValue<Integer>('kind'));
+    Assert.IsNull(Answer.FindValue('tags'));
+  finally
+    Answer.Free;
+  end;
+  // Plugin und RAD Studio: unverändert.
+  Legacy := [TClientCaps.ForProfile(TClientProfile.DpccPlugin), TClientCaps.ForProfile(TClientProfile.RadStudio)];
+  for Caps in Legacy do
+  begin
+    Answer := ParsedList([Kinds, Tagged]);
+    try
+      Before := Answer.ToJSON;
+      AdaptCompletionForClient(Answer, Line, TTextPosition.Create(3, 3), Caps);
+      AdaptResolvedItemForClient(ItemAt(Answer, 8), Caps);
+      Assert.AreEqual(Before, Answer.ToJSON, TClientCaps.ProfileName(Caps.Profile));
+    finally
+      Answer.Free;
+    end;
+  end;
+  // SymbolKind: ohne valueSet 1 bis 18.
+  Caps := TClientCaps.ForProfile(TClientProfile.Generic);
+  Assert.AreEqual(5, Caps.SymbolKindFor(23), 'Struct → Class');
+  Assert.AreEqual(12, Caps.SymbolKindFor(25), 'Operator → Function');
+  Assert.AreEqual(10, Caps.SymbolKindFor(22), 'EnumMember → Enum');
+  Assert.AreEqual(14, Caps.SymbolKindFor(14), 'Constant bleibt');
+  Caps.SymbolKinds := [1, 5, 23];
+  Assert.AreEqual(23, Caps.SymbolKindFor(23), 'im valueSet');
+  Assert.AreEqual(23, TClientCaps.ForProfile(TClientProfile.RadStudio).SymbolKindFor(23), 'RAD Studio');
+  Assert.AreEqual(22, TClientCaps.ForProfile(TClientProfile.DpccPlugin).CompletionKindFor(22), 'Plugin');
 end;
 
 initialization

@@ -6,6 +6,7 @@ uses
   DUnitX.TestFramework,
   dpcc.Common.Index.Contract,
   dpcc.Common.Semantics.NameResolver,
+  dpcc.Common.Lsp.ClientProfile,
   dpcc.Common.Lsp.SignatureHelp;
 
 type
@@ -32,6 +33,14 @@ type
     procedure MethodShowsDeclarationOnly;
     [Test]
     procedure WritesSignatureHelp;
+    /// <summary>E2.3: Fremde Clients bekommen Parameter nur mit labelOffsetSupport als Bereich, sonst als Text;
+    /// die Doku als MarkupContent (Markdown nur, wenn genannt), data und format nur mit Opt-in. Das Plugin
+    /// bekommt die Form wie bisher.</summary>
+    [Test]
+    procedure WritesSignatureHelpPerClient;
+    /// <summary>E2.3: Die Doku aus dem Quelltext liegt als Klartext und als Markdown vor.</summary>
+    [Test]
+    procedure DocumentationCarriesMarkdown;
     /// <summary>Typ und Unit der Routine (data.container, data.unit) für die Kopfzeile im Format der IDE; die Unit
     /// nur, wenn sie nicht die des Dokuments ist; label bleibt ohne.</summary>
     [Test]
@@ -294,6 +303,86 @@ begin
     Assert.AreEqual('{"signatures":[{"label":"procedure P(A: Integer)","parameters":[{"label":[12,22],' +
       '"documentation":"Wert"}],"data":{"fits":false,"mismatch":0}}],"activeSignature":0,"activeParameter":0}',
       Json.ToJSON);
+  finally
+    Json.Free;
+  end;
+end;
+
+procedure TLspSignatureHelpTests.WritesSignatureHelpPerClient;
+const
+  cPlugin = '{"signatures":[{"label":"procedure P(A: Integer)","documentation":{"kind":"markdown","value":' +
+    '"Tut etwas"},"parameters":[{"label":[12,22],"documentation":"Wert"}],"data":{"fits":true,"mismatch":-1}}],' +
+    '"activeSignature":0,"activeParameter":0}';
+var
+  Help: TSignatureHelp;
+  Caps: TClientCaps;
+
+  function Written: string;
+  var
+    Json: TJSONValue;
+  begin
+    Json := TLspSignatureHelp.ToJson(Help, Caps);
+    try
+      Result := Json.ToJSON;
+    finally
+      Json.Free;
+    end;
+  end;
+
+begin
+  Help := Default(TSignatureHelp);
+  SetLength(Help.Signatures, 1);
+  Help.Signatures[0].Text := 'procedure P(A: Integer)';
+  Help.Signatures[0].Documentation := 'Tut etwas';
+  Help.Signatures[0].Markdown := 'Tut `etwas`';
+  SetLength(Help.Signatures[0].Parameters, 1);
+  Help.Signatures[0].Parameters[0].StartIndex := 12;
+  Help.Signatures[0].Parameters[0].EndIndex := 22;
+  Help.Signatures[0].Parameters[0].Documentation := 'Wert';
+  Help.Signatures[0].Fits := True;
+  Help.Signatures[0].Mismatch := -1;
+  // Plugin und RAD Studio: wie die Fassung ohne Fähigkeiten, auch wenn der Client mehr meldete.
+  Caps := TClientCaps.ForProfile(TClientProfile.DpccPlugin);
+  Assert.AreEqual(cPlugin, Written, 'Plugin');
+  Caps := TClientCaps.ForProfile(TClientProfile.RadStudio);
+  Caps.SignatureMarkdown := True;
+  Assert.AreEqual(cPlugin, Written, 'RAD Studio');
+  // Fremder Client ohne Fähigkeiten: Text statt Bereich, Klartext, ohne data.
+  Caps := Default(TClientCaps);
+  Assert.AreEqual('{"signatures":[{"label":"procedure P(A: Integer)","documentation":{"kind":"plaintext","value":' +
+    '"Tut etwas"},"parameters":[{"label":"A: Integer","documentation":{"kind":"plaintext","value":"Wert"}}]}],' +
+    '"activeSignature":0,"activeParameter":0}', Written, 'ohne Fähigkeiten');
+  // Mit labelOffsetSupport und Markdown: Bereich, Markdown wo es welches gibt (der Parameter hat keins).
+  Caps.SignatureLabelOffsets := True;
+  Caps.SignatureMarkdown := True;
+  Assert.AreEqual('{"signatures":[{"label":"procedure P(A: Integer)","documentation":{"kind":"markdown","value":' +
+    '"Tut `etwas`"},"parameters":[{"label":[12,22],"documentation":{"kind":"plaintext","value":"Wert"}}]}],' +
+    '"activeSignature":0,"activeParameter":0}', Written, 'mit Fähigkeiten');
+  // Opt-in: data kommt dazu.
+  Caps.ExtensionsOptIn := True;
+  Assert.IsTrue(Written.Contains('"data":{"fits":true,"mismatch":-1}'), 'data mit Opt-in');
+end;
+
+procedure TLspSignatureHelpTests.DocumentationCarriesMarkdown;
+var
+  Help: TSignatureHelp;
+  Json: TJSONValue;
+  Caps: TClientCaps;
+  Kind, Value: string;
+begin
+  Help := HelpAt('  Rechne(', 'Rechne(');
+  Assert.IsTrue(Help.Found, 'Signatur von Rechne');
+  Assert.AreNotEqual('', Help.Signatures[0].Documentation, 'Klartext');
+  Assert.AreNotEqual('', Help.Signatures[0].Markdown, 'Markdown');
+  Caps := Default(TClientCaps);
+  Caps.SignatureMarkdown := True;
+  Json := TLspSignatureHelp.ToJson(Help, Caps);
+  try
+    Kind := Json.GetValue<string>('signatures[0].documentation.kind');
+    Value := Json.GetValue<string>('signatures[0].documentation.value');
+    Assert.AreEqual('markdown', Kind);
+    Assert.AreEqual(Help.Signatures[0].Markdown, Value);
+    Assert.IsNull(Json.FindValue('signatures[0].data'), 'ohne Opt-in kein data');
   finally
     Json.Free;
   end;

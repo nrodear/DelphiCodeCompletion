@@ -49,6 +49,9 @@ type
     procedure Load; overload;
     /// <summary>Wie Load, mit der globalen settings.json AGlobalSettings; der Index startet nur einmal.</summary>
     procedure Load(const AGlobalSettings: string); overload;
+    /// <summary>Wie Load, mit globaler settings.json und Editor-Ebene: Der Index startet nur einmal, und die erste
+    /// Suchkette kennt schon alle Ebenen.</summary>
+    procedure Load(const AGlobalSettings, AEditorSettings: string); overload;
     /// <summary>Lädt das Projekt neu, auch wenn sich die Einstellungen nicht geändert haben.</summary>
     procedure Reload;
     /// <summary>Baut den Index ohne Cache neu auf (Befehl „Index neu aufbauen“, #49).</summary>
@@ -195,7 +198,7 @@ var
   mLoader: TShellProjectLoader;
   mProjectFile: string;
   mLoaded: TShellLoadedProject;
-  mLoadedOk: Boolean;
+  mLoadedOk, mDescribed: Boolean;
 begin
   // Mit index.projectGroup = false nur das Projekt der geöffneten Datei (#648).
   if FSetup.Deferred and not FSetup.Activated and not ASettings.IndexProjectGroup then
@@ -207,18 +210,31 @@ begin
   end;
   mLoader := TShellProjectLoader.Create(FName, FRoot, FLogger, FSetup, FBuild);
   try
+    // E3.2: Relative Pfade der Projektbeschreibung gelten ab dem Ordner der dpcc.json (auch über dem Arbeitsbereich).
+    mLoader.ConfigRoot := FConfiguration.ConfigRoot;
     mProjectFile := mLoader.FindProjectFile(ASettings);
+    // E3.2: Ohne .dproj beschreibt dpcc.json das Projekt (nur fremde Clients).
+    mDescribed := (mProjectFile = '') and mLoader.Describes(ASettings);
     // Ohne Projekt indiziert dieser Arbeitsbereich nichts; Prüfungen sollen dann nicht auf ihn warten. Sonst liefen
     // die indexabhängigen Regeln in einem Ordner ohne Projekt nie (#1220). L2: Der Ordner einer losen Datei gilt
     // ohne Projekt als Suchpfad.
-    FState.WithoutProject := (mProjectFile = '') and not FSetup.LooseFolder;
-    if (mProjectFile = '') and FSetup.LooseFolder then
+    FState.WithoutProject := (mProjectFile = '') and not FSetup.LooseFolder and not mDescribed;
+    if mDescribed then
+    begin
+      mLoadedOk := mLoader.LoadDescribed(ASettings, mLoaded);
+    end
+    else if (mProjectFile = '') and FSetup.LooseFolder then
     begin
       mLoadedOk := mLoader.LoadLoose(ASettings, mLoaded);
     end
     else
     begin
       mLoadedOk := not FState.WithoutProject and mLoader.Load(mProjectFile, ASettings, mLoaded);
+      // E3.2: Eine .dproj, die sich nicht lesen lässt, ist keine gültige; dann gilt die Beschreibung.
+      if not mLoadedOk and (mProjectFile <> '') and mLoader.Describes(ASettings) then
+      begin
+        mLoadedOk := mLoader.LoadDescribed(ASettings, mLoaded);
+      end;
     end;
   finally
     mLoader.Free;
@@ -243,6 +259,11 @@ end;
 procedure TShellWorkspace.Load(const AGlobalSettings: string);
 begin
   FConfiguration.LoadWorkspace(FRoot, AGlobalSettings);
+end;
+
+procedure TShellWorkspace.Load(const AGlobalSettings, AEditorSettings: string);
+begin
+  FConfiguration.LoadWorkspace(FRoot, AGlobalSettings, AEditorSettings);
 end;
 
 procedure TShellWorkspace.Reload;

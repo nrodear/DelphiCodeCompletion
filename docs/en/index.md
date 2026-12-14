@@ -24,6 +24,7 @@ your own build under Delphi 12 there is a separate project group without tests, 
 | [Index and cache](index-cache.md) | What the index contains, where the cache is, rebuilding, cleanup |
 | [Troubleshooting](troubleshooting.md) | Plugin does not load, list missing, duplicate tooltips, logs |
 | [LSP server](lsp-server.md) | dpcc.LspServer.exe: standalone language server over stdio, Server mode, command line, storage, what it does |
+| [Other editors](editors.md) | Templates for Neovim, Helix, Sublime Text, Emacs, Kate, Qt Creator, Notepad++ and JetBrains IDEs |
 
 ## For developers
 

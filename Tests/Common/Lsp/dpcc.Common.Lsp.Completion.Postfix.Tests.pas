@@ -59,6 +59,9 @@ type
     procedure ExitOnlyInFunction;
     [Test]
     procedure SnippetPlacesCaretOnNextLine;
+    /// <summary>E2.5: "$" im Ausdruck (Hex-Zahl) steht im Snippet maskiert, im Klartext unverändert.</summary>
+    [Test]
+    procedure SnippetMasksDollar;
     [Test]
     procedure DisabledOffersNothing;
     /// <summary>Direkt nach "Wert." keine Vorlage, die Liste ist aber unvollständig; bei "Wert.no" kommt notnil.
@@ -409,6 +412,22 @@ begin
   Assert.IsTrue(Find(ItemsAt('  TFoo.Create.try', Options), 'try', KindSnippet, Item));
   Assert.IsTrue(Item.TextEdit.NewText.StartsWith('var ${1:Foo} := TFoo.Create;'));
   Assert.Contains(Item.TextEdit.NewText, '$1.Free;');
+end;
+
+procedure TPostfixCompletionTests.SnippetMasksDollar;
+var
+  Options: TPostfixOptions;
+  Item: TCompletionItem;
+begin
+  Options := TPostfixOptions.Default;
+  Options.Snippet := True;
+  Assert.IsTrue(Find(ItemsAt('  Wert.Clone($10).notnil', Options), 'notnil', KindSnippet, Item));
+  Assert.IsTrue(Item.Snippet);
+  Assert.AreEqual('if Assigned(Wert.Clone(\$10)) then'#10'    $0', Item.TextEdit.NewText);
+  Options.Snippet := False;
+  Assert.IsTrue(Find(ItemsAt('  Wert.Clone($10).notnil', Options), 'notnil', KindSnippet, Item));
+  Assert.IsFalse(Item.Snippet);
+  Assert.StartsWith('if Assigned(Wert.Clone($10)) then', Item.TextEdit.NewText);
 end;
 
 procedure TPostfixCompletionTests.DisabledOffersNothing;

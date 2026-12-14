@@ -211,6 +211,11 @@ soi-même (voir [Installation](installation.md#serveur-lsp)). Rouvrir ensuite la
   bibliothèque, dpcc ne la connaît pas. Voir [Index et cache](index-cache.md#contenu-de-lindex).
 - Une unité manque alors que son fichier se trouve dans le chemin de recherche : chercher « Datei nicht lesbar »
   (fichier illisible) dans `dpcc.log`. L'index ignore un fichier qu'il ne peut ni lire ni analyser.
+- Dans un éditeur autre que Delphi, RTL et VCL manquent (par exemple `TStringList`) : le serveur n'a trouvé aucune
+  installation de Delphi ; voir
+  [Serveur LSP › Version de Delphi et installation](lsp-server.md#version-de-delphi-et-installation). S'il y
+  manque des unités du projet, vérifier dans le journal quel `.dproj` est chargé (voir
+  [Trouver le fichier de projet](lsp-server.md#trouver-le-fichier-de-projet)).
 - L'index semble périmé : **Rebuild index** (reconstruire l'index) sur la page **dpcc** (section **Index**). Dans le
   mode Server, cela reconstruit l'index de `dpcc.LspServer.exe`.
 - Si dpcc ne trouve rien à un endroit, un second Ctrl+Espace y ouvre la liste de l'IDE (voir

@@ -25,6 +25,7 @@ den eigenen Bau unter Delphi 12 gibt es eine eigene Projektgruppe ohne Tests, si
 | [Index und Cache](index-cache.md) | Was im Index steht, wo der Cache liegt, Neuaufbau, Aufräumen |
 | [Fehlersuche](troubleshooting.md) | Plugin lädt nicht, Liste fehlt, doppelte Tooltips, Protokolle |
 | [LSP-Server](lsp-server.md) | dpcc.LspServer.exe: eigenständiger Language Server über stdio, Betriebsart Server, Aufruf, Ablage, was er kann |
+| [Andere Editoren](editors.md) | Vorlagen für Neovim, Helix, Sublime Text, Emacs, Kate, Qt Creator, Notepad++ und JetBrains-IDEs |
 
 ## Für Entwickler
 

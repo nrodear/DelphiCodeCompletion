@@ -13,6 +13,11 @@
 // Die Zuordnung ProjectVersion -> BDS-Version ist eine Näherung: Die IDE
 // schreibt beim Speichern ihre eigene ProjectVersion, Zwischenstände einer
 // Hauptversion liegen in einem Bereich.
+// Versionen vergleicht und sortiert die Unit nach Zahlenwert, nie als Text
+// (E3.4): "9.0" < "23.0" < "37.0". Choose sortiert die Installationen selbst;
+// die Reihenfolge des Aufrufers zählt nicht.
+// Ein Projekt ohne .dproj (E3.2) hat keine ProjectVersion; ChooseAtLeast nimmt
+// statt ihrer eine BDS-Version (minDelphiVersion aus dpcc.json) als Wunsch.
 
 interface
 
@@ -33,7 +38,10 @@ type
     class function IsInstalled(const ABdsVersion: string; const AInstalled: TArray<string>): Boolean; static;
     /// <summary>Neueste BDS-Version, die dpcc kennt (z. B. "37.0" für Delphi 13).</summary>
     class function LatestKnown: string; static;
-    /// <summary>Zu verwendende Version aus den installierten (aufsteigend sortiert): die konfigurierte, wenn
+    /// <summary>AVersions aufsteigend nach Zahlenwert (E3.4): "9.0" vor "23.0" vor "37.0" (als Text stünde "9.0"
+    /// hinten). Nicht lesbare Einträge zählen als 0; gleiche Werte behalten ihre Reihenfolge.</summary>
+    class function SortedNumerically(const AVersions: TArray<string>): TArray<string>; static;
+    /// <summary>Zu verwendende Version aus den installierten (Reihenfolge beliebig, E3.4): die konfigurierte, wenn
     /// sie installiert ist, sonst die passende, sonst die nächsthöhere, sonst die neueste Installation.
     /// Ist nichts installiert, die erwartete Version: die konfigurierte, sonst die zur ProjectVersion, sonst
     /// LatestKnown (#1321); ob sie installiert ist, sagt IsInstalled.
@@ -43,6 +51,12 @@ type
     /// <summary>Wie oben, ohne Rückmeldung zur konfigurierten Version.</summary>
     class function Choose(const AConfigured, AProjectVersion: string;
       const AInstalled: TArray<string>): string; overload; static;
+    /// <summary>Wie Choose, aber mit der gewünschten Mindestversion als BDS-Version (z. B. "23.0") statt der
+    /// ProjectVersion einer .dproj (E3.2: minDelphiVersion eines Projekts ohne .dproj): die konfigurierte, wenn sie
+    /// installiert ist, sonst die erste Installation ab AWantedBds, sonst die neueste; ohne Installation die
+    /// konfigurierte, sonst AWantedBds, sonst LatestKnown.</summary>
+    class function ChooseAtLeast(const AConfigured, AWantedBds: string; const AInstalled: TArray<string>;
+      out AConfiguredMissing: Boolean): string; static;
     /// <summary>Warnung an "delphiVersion", wenn die Version aus ASettings nicht installiert ist (#47).</summary>
     class function ConfigurationIssues(const ASettings: TServerSettings;
       const AInstalled: TArray<string>): TArray<TConfigurationIssue>; static;
@@ -171,6 +185,26 @@ begin
   Result := cRanges[High(cRanges) - 1].Bds;
 end;
 
+class function TDelphiVersions.SortedNumerically(const AVersions: TArray<string>): TArray<string>;
+var
+  mIndex, mPlace: Integer;
+  mVersion: string;
+begin
+  Result := Copy(AVersions);
+  // Einfügen hält gleiche Werte in ihrer Reihenfolge (TArray.Sort tut das nicht); die Listen sind kurz.
+  for mIndex := 1 to High(Result) do
+  begin
+    mVersion := Result[mIndex];
+    mPlace := mIndex;
+    while (mPlace > 0) and (ToNumber(Result[mPlace - 1]) > ToNumber(mVersion)) do
+    begin
+      Result[mPlace] := Result[mPlace - 1];
+      Dec(mPlace);
+    end;
+    Result[mPlace] := mVersion;
+  end;
+end;
+
 class function TDelphiVersions.Choose(const AConfigured, AProjectVersion: string;
   const AInstalled: TArray<string>): string;
 var
@@ -197,7 +231,7 @@ begin
   end;
 end;
 
-/// <summary>Erste installierte Version ab AWanted, sonst die letzte installierte.</summary>
+/// <summary>Erste installierte Version ab AWanted, sonst die letzte installierte; AInstalled aufsteigend.</summary>
 function ChooseInstalled(const AWanted: string; const AInstalled: TArray<string>): string;
 var
   mVersion: string;
@@ -217,6 +251,12 @@ end;
 
 class function TDelphiVersions.Choose(const AConfigured, AProjectVersion: string; const AInstalled: TArray<string>;
   out AConfiguredMissing: Boolean): string;
+begin
+  Result := ChooseAtLeast(AConfigured, BdsForProjectVersion(AProjectVersion), AInstalled, AConfiguredMissing);
+end;
+
+class function TDelphiVersions.ChooseAtLeast(const AConfigured, AWantedBds: string; const AInstalled: TArray<string>;
+  out AConfiguredMissing: Boolean): string;
 var
   mWanted: string;
 begin
@@ -230,7 +270,7 @@ begin
     // Fehlt sie, liefe das Projekt ohne Bibliothekspfade; die automatische Wahl greift (#47).
     AConfiguredMissing := True;
   end;
-  mWanted := BdsForProjectVersion(AProjectVersion);
+  mWanted := AWantedBds;
   // Ohne Installation fehlten sonst CompilerVersion und VERxxx, und beide Zweige von
   // {$IF CompilerVersion >= 36}A{$ELSE}B{$ENDIF} blieben stehen (#1321).
   if Length(AInstalled) = 0 then
@@ -239,7 +279,8 @@ begin
   end
   else
   begin
-    Result := ChooseInstalled(mWanted, AInstalled);
+    // E3.4: nach Zahlenwert, sonst gälte "die nächsthöhere" in der Reihenfolge des Aufrufers.
+    Result := ChooseInstalled(mWanted, SortedNumerically(AInstalled));
   end;
 end;
 
