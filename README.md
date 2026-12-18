@@ -2,11 +2,15 @@ Deutsch | [English](README.en.md) | [Français](README.fr.md)
 
 # dpcc – Delphi Pascal Code Completion
 
-Version 0.3.0 · [Versionshinweise](docs/releases/v0.3.0_de.md) · [Release auf GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
+Version 0.3.1 · [Versionshinweise](docs/releases/v0.3.1_de.md) · [Release auf GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest)
 
 dpcc ist ein Plugin (Design-Time-Package) für die Delphi-IDE. Es bringt eine eigene Code-Vervollständigung
 mit, die einen eigenen Index über Projekt, Suchpfade und Bibliothek aufbaut: im IDE-Prozess oder, in der Betriebsart
 Server, in einem eigenen Prozess (`dpcc.LspServer.exe`).
+
+dpcc ist eine Ergänzung für lizenzierte Delphi-Nutzer. Es ersetzt Delphi nicht: Compiler, RTL und VCL kommen aus der
+eigenen, lizenzierten Delphi-Installation (Delphi 12 oder 13, auch Community Edition); dpcc liefert nichts davon mit.
+dpcc ist kein Produkt von Embarcadero; Delphi und RAD Studio sind Marken von Embarcadero Technologies.
 
 Ausführliche Dokumentation: [docs/de/index.md](docs/de/index.md).
 
@@ -43,8 +47,8 @@ Vorlagen für andere Editoren, noch in keinem ausprobiert: [Andere Editoren einr
   Hilfsroutinen, mit SQL aus dem Quelltext, Spalten aus Schema-Dateien bei `select *` und vorgewählter
   `As…`-Eigenschaft zur Feldart; ohne Datenbankverbindung.
 
-Alles im Einzelnen: [Bedienung](docs/de/usage.md). Was in 0.3.0 neu ist:
-[Versionshinweise 0.3.0](docs/releases/v0.3.0_de.md), davor
+Alles im Einzelnen: [Bedienung](docs/de/usage.md). Was zuletzt neu ist:
+[Versionshinweise 0.3.1](docs/releases/v0.3.1_de.md) und [0.3.0](docs/releases/v0.3.0_de.md), davor
 [Versionshinweise 0.2.0](docs/releases/v0.2.0_de.md). Was dpcc insgesamt enthält und wo seine Grenzen liegen:
 [Versionshinweise 0.1.0](docs/releases/v0.1.0_de.md).
 

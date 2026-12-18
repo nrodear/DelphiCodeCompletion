@@ -396,6 +396,10 @@ Any editor with an LSP client can start `dpcc.LspServer.exe` over stdio. This is
 the extension in `Clients/vscode`. Other editors (Neovim, Helix, Sublime Text …) have not been measured;
 templates for eight editors are in [Setting up other editors](editors.md). The server runs on Windows.
 
+dpcc is an add-on for licensed Delphi users. It does not replace Delphi: compiler, RTL and VCL come from your own
+licensed Delphi installation (Delphi 12 or 13, including the Community Edition); dpcc ships none of them. dpcc is not an
+Embarcadero product; Delphi and RAD Studio are trademarks of Embarcadero Technologies.
+
 The following sections apply only to such editors. Nothing changes for the IDE plugin in Delphi 12 and 13: there the
 project, the Delphi version and the paths come from the IDE (see
 [Project data from the IDE](#project-data-from-the-ide)).
@@ -572,27 +576,28 @@ likewise for older versions. If the configured version is not installed, the log
 installiert; automatisch gewählt: …”, not installed, chosen automatically), and the choice runs as without the
 setting. The server compares versions by their number.
 
-Machine without Delphi: if the server finds no installation at all, RTL and VCL are missing; only what is in the
-project is completed. The version then only sets `CompilerVersion` and the `VERxxx` symbols for `{$IF}` and
-`{$IFDEF}` (`delphiVersion`, otherwise the one matching the project, otherwise the newest known). The setting
-`rtlSourcePath` helps:
+No installation found: if the server finds no Delphi installation, RTL and VCL are missing; only what is in the project
+is completed. The version then only sets `CompilerVersion` and the `VERxxx` symbols for `{$IF}` and `{$IFDEF}`
+(`delphiVersion`, otherwise the one matching the project, otherwise the newest known). The setting `rtlSourcePath`
+helps:
 
-- It names the `source` folder of a Delphi installation, also of a copy. That folder and its subfolders (at most
-  4000) count as the library.
+- It names the `source` folder of your own licensed Delphi installation if the server does not find it by itself (for
+  example on another drive or a network share). That folder and its subfolders (at most 4000) count as the library. dpcc
+  ships no sources from Embarcadero; under Embarcadero's license they must not be passed on to third parties.
 - The path is absolute; environment variables as `%NAME%` are allowed. If the folder is missing, the log warns.
 - It is set in `settings.json` or in the editor settings (the editor wins), not in `dpcc.json`.
 - It applies only if no installation is found; otherwise it stays unused (info line in the log).
 
 ```json
-{ "rtlSourcePath": "D:\\Delphi-Sources\\13\\source" }
+{ "rtlSourcePath": "E:\\Embarcadero\\Studio\\37.0\\source" }
 ```
 
 Without an installation and without a usable `rtlSourcePath` the server sends a foreign editor a warning via
 `window/showMessage` exactly once per session, even with several folders:
 
 > dpcc: no Delphi installation found. Without it RTL and VCL (e.g. TStringList) are missing and only what the project
-> contains is completed; the "rtlSourcePath" setting with the source folder of a Delphi installation (a copy will
-> do) adds them.
+> contains is completed; the "rtlSourcePath" setting with the source folder of your own Delphi installation adds
+> them.
 
 The plugin and RAD Studio never get this message.
 
@@ -659,7 +664,7 @@ installed with “Extensions: Install from VSIX…”.
 | `dpcc.trace.server` | `messages` or `verbose`: the detail of the protocol trace. It appears in the output channel “dpcc” once the log level of that channel is set to Trace. |
 | `dpcc.projectFile` | project file for the folder, relative to it or absolute (see [Finding the project file](#finding-the-project-file)); no default |
 | `dpcc.delphiVersion` | Delphi version, for example `13` (see [Delphi version and installation](#delphi-version-and-installation)); no default |
-| `dpcc.rtlSourcePath` | `source` folder of a Delphi installation for machines without Delphi; no default |
+| `dpcc.rtlSourcePath` | `source` folder of your own Delphi installation, in case it is not found; no default |
 
 The server fetches the last three per folder via `workspace/configuration` (see
 [Editor settings](#editor-settings)).

@@ -25,6 +25,9 @@ Not possible without an extension of their own: Zed and Visual Studio. Lazarus h
 
 ## What applies to all
 
+dpcc is an add-on for licensed Delphi users. It does not replace Delphi: compiler, RTL and VCL come from your own
+licensed Delphi installation (Delphi 12 or 13, including the Community Edition); dpcc ships none of them.
+
 | Item | Value |
 |---|---|
 | Command | the full path to `dpcc.LspServer.exe`, in the templates `C:/Path/dpcc.LspServer.exe`. There are no required parameters. |

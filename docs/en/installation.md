@@ -204,7 +204,7 @@ works nevertheless.
 
 ## Checking that dpcc is loaded
 
-- The IDE's splash screen and About box show “dpcc 0.3.0” (text only, no image).
+- The IDE's splash screen and About box show “dpcc 0.3.1” (text only, no image).
 - Under **Tools › Options › Third Party** there is a **Code Completion - dpcc** node.
 - The log `%LOCALAPPDATA%\dpcc\Logs\dpcc.log` contains the line “dpcc angemeldet (Code Completion)” (dpcc
   registered).

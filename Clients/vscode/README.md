@@ -3,6 +3,10 @@
 Starts the dpcc language server (`dpcc.LspServer.exe`) and binds it to Delphi files (`.pas`, `.dpr`, `.dpk`, `.inc`).
 It serves code completion, hover, signature help, go to definition and document symbols.
 
+dpcc is an add-on for licensed Delphi users. It does not replace Delphi: compiler, RTL and VCL come from your own
+licensed Delphi installation (Delphi 12 or 13, including the Community Edition); dpcc ships none of them. dpcc is not an
+Embarcadero product; Delphi and RAD Studio are trademarks of Embarcadero Technologies.
+
 This is an early version for testing. It runs on Windows only and brings no syntax colouring of its own.
 
 ## Install
@@ -33,9 +37,11 @@ of the server:
   as BDS version (`14.0` to `23.0`, `37.0`); `12` and `23.0` both mean Delphi 12. Without it, or if that version is
   not installed, the server takes the installed version that fits the `.dproj` or the next higher one, otherwise the
   newest.
-- `dpcc.rtlSourcePath`: absolute path of a folder with the sources of the RTL and VCL, for computers without
-  Delphi. It is used only when no Delphi installation is found; its units and subfolders then count as library.
-  Without Delphi and without this setting the server shows a message.
+- `dpcc.rtlSourcePath`: absolute path of the `source` folder (sources of the RTL and VCL) of your own licensed Delphi
+  installation, in case the server does not find that installation by itself (for example on another drive or a network
+  share). It is used only when no Delphi installation is found; its units and subfolders then count as library. Without
+  an installation and without this setting the server shows a message. dpcc ships no sources from Embarcadero; under
+  Embarcadero's license they must not be passed on to third parties.
 
 For example in `.vscode/settings.json` of a folder with several projects:
 
@@ -46,7 +52,7 @@ For example in `.vscode/settings.json` of a folder with several projects:
 }
 ```
 
-and in the user settings of a computer without Delphi:
+and in the user settings, if the server does not find your Delphi installation by itself:
 
 ```json
 {

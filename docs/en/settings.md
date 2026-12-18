@@ -353,9 +353,9 @@ locked file.
 
 The dpcc language server also reads `delphiVersion` and `rtlSourcePath` from `settings.json`; they matter mainly in
 editors other than Delphi (see
-[LSP server › Delphi version and installation](lsp-server.md#delphi-version-and-installation)). The page does not
-show them, and dpcc never writes them. Nothing changes for the plugin in Delphi 12 and 13: there the IDE determines
-the Delphi version, and `rtlSourcePath` only applies on a machine without a Delphi installation.
+[LSP server › Delphi version and installation](lsp-server.md#delphi-version-and-installation)). The page does not show
+them, and dpcc never writes them. Nothing changes for the plugin in Delphi 12 and 13: there the IDE determines the
+Delphi version, and `rtlSourcePath` only applies if the server finds no Delphi installation.
 
 Operating mode at the first start of a version:
 

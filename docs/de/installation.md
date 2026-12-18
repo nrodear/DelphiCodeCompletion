@@ -205,7 +205,7 @@ trotzdem.
 
 ## Prüfen, ob dpcc geladen ist
 
-- Der Startbildschirm und der Info-Dialog der IDE nennen „dpcc 0.3.0“ (nur Text, ohne Bild).
+- Der Startbildschirm und der Info-Dialog der IDE nennen „dpcc 0.3.1“ (nur Text, ohne Bild).
 - Unter **Tools › Optionen › Drittanbieter** steht der Knoten **Code Completion - dpcc**.
 - Das Protokoll `%LOCALAPPDATA%\dpcc\Logs\dpcc.log` enthält die Zeile „dpcc angemeldet (Code Completion)“.
 - In den Betriebsarten Plugin und Server öffnet Strg+Leertaste in einer `.pas`-Datei die Liste von dpcc. Sie zeigt

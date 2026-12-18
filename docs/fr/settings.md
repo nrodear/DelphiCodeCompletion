@@ -388,9 +388,9 @@ repart de zéro. Un fichier verrouillé n'est pas écrasé.
 
 Le serveur de langage de dpcc lit en outre `delphiVersion` et `rtlSourcePath` dans `settings.json` ; ils comptent
 surtout dans les éditeurs autres que Delphi (voir
-[Serveur LSP › Version de Delphi et installation](lsp-server.md#version-de-delphi-et-installation)). La page ne
-les affiche pas, et dpcc ne les écrit jamais. Rien ne change pour le plugin dans Delphi 12 et 13 : la version de
-Delphi y est fixée par l'IDE, et `rtlSourcePath` ne s'applique que sur une machine sans installation de Delphi.
+[Serveur LSP › Version de Delphi et installation](lsp-server.md#version-de-delphi-et-installation)). La page ne les
+affiche pas, et dpcc ne les écrit jamais. Rien ne change pour le plugin dans Delphi 12 et 13 : la version de Delphi y
+est fixée par l'IDE, et `rtlSourcePath` ne s'applique que si le serveur ne trouve aucune installation de Delphi.
 
 Mode de fonctionnement au premier démarrage d'une version :
 

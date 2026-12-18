@@ -400,6 +400,10 @@ Jeder Editor mit einem LSP-Client kann `dpcc.LspServer.exe` über stdio starten.
 über die Erweiterung aus `Clients/vscode`. Andere Editoren (Neovim, Helix, Sublime Text …) sind nicht gemessen;
 Vorlagen für acht Editoren stehen in [Andere Editoren einrichten](editors.md). Der Server läuft unter Windows.
 
+dpcc ist eine Ergänzung für lizenzierte Delphi-Nutzer. Es ersetzt Delphi nicht: Compiler, RTL und VCL kommen aus der
+eigenen, lizenzierten Delphi-Installation (Delphi 12 oder 13, auch Community Edition); dpcc liefert nichts davon mit.
+dpcc ist kein Produkt von Embarcadero; Delphi und RAD Studio sind Marken von Embarcadero Technologies.
+
 Die folgenden Abschnitte gelten nur für solche Editoren. Für das IDE-Plugin in Delphi 12 und 13 ändert sich nichts:
 Dort kommen Projekt, Delphi-Version und Pfade aus der IDE (siehe [Projektdaten aus der IDE](#projektdaten-aus-der-ide)).
 
@@ -573,27 +577,29 @@ Editor gewinnt. In `dpcc.json` wirkt der Schlüssel nicht. Werte: `"13"` oder `"
 Protokoll („delphiVersion … ist nicht installiert; automatisch gewählt: …“), und die Wahl läuft wie ohne Einstellung.
 Die Versionen vergleicht der Server nach ihrer Nummer.
 
-Rechner ohne Delphi: Findet der Server gar keine Installation, fehlen RTL und VCL; vervollständigt wird nur, was im
-Projekt steht. Die Version bestimmt dann nur `CompilerVersion` und die Symbole `VERxxx` für `{$IF}` und `{$IFDEF}`
-(`delphiVersion`, sonst die zum Projekt passende, sonst die neueste bekannte). Abhilfe schafft die Einstellung
-`rtlSourcePath`:
+Keine Installation gefunden: Findet der Server keine Delphi-Installation, fehlen RTL und VCL; vervollständigt wird nur,
+was im Projekt steht. Die Version bestimmt dann nur `CompilerVersion` und die Symbole `VERxxx` für `{$IF}` und
+`{$IFDEF}` (`delphiVersion`, sonst die zum Projekt passende, sonst die neueste bekannte). Abhilfe schafft die
+Einstellung `rtlSourcePath`:
 
-- Sie nennt den Ordner `source` einer Delphi-Installation, auch einer Kopie. Er gilt samt Unterordnern (höchstens
-  4000) als Bibliothek.
+- Sie nennt den Ordner `source` der eigenen, lizenzierten Delphi-Installation, wenn der Server sie nicht von selbst
+  findet (etwa auf einem anderen Laufwerk oder einer Netzfreigabe). Er gilt samt Unterordnern (höchstens 4000) als
+  Bibliothek. dpcc liefert keine Quellen von Embarcadero mit; sie dürfen nach der Lizenz von Embarcadero nicht an Dritte
+  weitergegeben werden.
 - Der Pfad ist absolut; Umgebungsvariablen als `%NAME%` sind erlaubt. Fehlt der Ordner, warnt das Protokoll.
 - Sie steht in `settings.json` oder in den Einstellungen des Editors (der Editor gewinnt), nicht in `dpcc.json`.
 - Sie gilt nur, wenn keine Installation gefunden wird; sonst bleibt sie unbenutzt (Info-Zeile im Protokoll).
 
 ```json
-{ "rtlSourcePath": "D:\\Delphi-Quellen\\13\\source" }
+{ "rtlSourcePath": "E:\\Embarcadero\\Studio\\37.0\\source" }
 ```
 
 Ohne Installation und ohne brauchbares `rtlSourcePath` schickt der Server einem fremden Editor genau einmal je
 Sitzung eine Warnung per `window/showMessage`, auch bei mehreren Ordnern:
 
 > dpcc: keine Delphi-Installation gefunden. Ohne sie fehlen RTL und VCL (etwa TStringList), vervollständigt wird nur,
-> was im Projekt steht; die Einstellung "rtlSourcePath" mit dem Ordner source einer Delphi-Installation (auch einer
-> Kopie) ergänzt sie.
+> was im Projekt steht; die Einstellung "rtlSourcePath" mit dem Ordner source der eigenen Delphi-Installation ergänzt
+> sie.
 
 Das Plugin und RAD Studio bekommen diese Meldung nie.
 
@@ -659,7 +665,7 @@ ein Paket mit „Erweiterungen: Aus VSIX installieren…“.
 | `dpcc.trace.server` | `messages` oder `verbose`: Umfang der Protokollspur. Sie erscheint im Ausgabekanal „dpcc“, sobald dessen Protokollstufe auf Trace steht. |
 | `dpcc.projectFile` | Projektdatei für den Ordner, relativ zu ihm oder absolut (siehe [Projektdatei finden](#projektdatei-finden)); ohne Vorgabe |
 | `dpcc.delphiVersion` | Delphi-Version, etwa `13` (siehe [Delphi-Version und Installation](#delphi-version-und-installation)); ohne Vorgabe |
-| `dpcc.rtlSourcePath` | Ordner `source` einer Delphi-Installation für Rechner ohne Delphi; ohne Vorgabe |
+| `dpcc.rtlSourcePath` | Ordner `source` der eigenen Delphi-Installation, für den Fall, dass sie nicht gefunden wird; ohne Vorgabe |
 
 Die drei letzten holt der Server je Ordner per `workspace/configuration` (siehe
 [Einstellungen des Editors](#einstellungen-des-editors)).

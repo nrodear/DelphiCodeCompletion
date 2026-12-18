@@ -25,6 +25,9 @@ Nicht möglich ohne eigene Erweiterung: Zed und Visual Studio. Lazarus hat keine
 
 ## Was für alle gilt
 
+dpcc ist eine Ergänzung für lizenzierte Delphi-Nutzer. Es ersetzt Delphi nicht: Compiler, RTL und VCL kommen aus der
+eigenen, lizenzierten Delphi-Installation (Delphi 12 oder 13, auch Community Edition); dpcc liefert nichts davon mit.
+
 | Angabe | Wert |
 |---|---|
 | Befehl | der volle Pfad zu `dpcc.LspServer.exe`, in den Vorlagen `C:/Pfad/dpcc.LspServer.exe`. Pflichtparameter gibt es nicht. |

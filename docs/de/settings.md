@@ -359,7 +359,7 @@ Der Sprachserver von dpcc liest in `settings.json` außerdem `delphiVersion` und
 anderen Editoren als Delphi zählen (siehe
 [LSP-Server › Delphi-Version und Installation](lsp-server.md#delphi-version-und-installation)). Die Seite zeigt sie
 nicht, und dpcc schreibt sie nie. Für das Plugin in Delphi 12 und 13 ändert sich nichts: Dort bestimmt die IDE die
-Delphi-Version, und `rtlSourcePath` gilt nur auf einem Rechner ohne Delphi-Installation.
+Delphi-Version, und `rtlSourcePath` gilt nur, wenn der Server keine Delphi-Installation findet.
 
 Betriebsart beim ersten Start einer Version:
 

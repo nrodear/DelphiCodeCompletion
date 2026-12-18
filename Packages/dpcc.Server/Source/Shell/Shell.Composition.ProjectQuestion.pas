@@ -161,11 +161,11 @@ const
      En: 'dpcc: The folder %s contains %d project files, %s is loaded. Which project should dpcc use for this ' +
       'folder? The choice is remembered; the "projectFile" setting fixes it.'),
     (De: 'dpcc: keine Delphi-Installation gefunden. Ohne sie fehlen RTL und VCL (etwa TStringList), vervollständigt ' +
-      'wird nur, was im Projekt steht; die Einstellung "rtlSourcePath" mit dem Ordner source einer ' +
-      'Delphi-Installation (auch einer Kopie) ergänzt sie.';
+      'wird nur, was im Projekt steht; die Einstellung "rtlSourcePath" mit dem Ordner source der eigenen ' +
+      'Delphi-Installation ergänzt sie.';
      En: 'dpcc: no Delphi installation found. Without it RTL and VCL (e.g. TStringList) are missing and only what ' +
-      'the project contains is completed; the "rtlSourcePath" setting with the source folder of a Delphi ' +
-      'installation (a copy will do) adds them.'));
+      'the project contains is completed; the "rtlSourcePath" setting with the source folder of your own ' +
+      'Delphi installation adds them.'));
 
 {$SCOPEDENUMS OFF}
 

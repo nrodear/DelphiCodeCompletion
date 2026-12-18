@@ -5,7 +5,7 @@
   "config.trace.server": "Niveau de détail de la trace du protocole : `messages` nomme chaque message, `verbose` ajoute son contenu. La trace est écrite dans le canal de sortie dpcc dès que son niveau de journalisation est Trace.",
   "config.projectFile": "Fichier de projet (`.dproj`) du dossier, relatif au dossier de l'espace de travail ou absolu. Non défini : le serveur prend le seul `.dproj` du dossier ; s'il y en a plusieurs, il demande une fois et retient le choix.",
   "config.delphiVersion": "Version de Delphi à utiliser : un numéro de produit (`10`, `10.1` à `10.4`, `11`, `12`, `13`) ou une version BDS (`14.0` à `23.0`, `37.0`) ; `12` et `23.0` désignent tous deux Delphi 12. Non définie ou non installée : la version installée qui correspond au `.dproj` ou la suivante, sinon la plus récente.",
-  "config.rtlSourcePath": "Chemin absolu d'un dossier contenant les sources de la RTL et de la VCL, pour les ordinateurs sans Delphi. Utilisé uniquement si aucune installation de Delphi n'est trouvée ; ses unités et sous-dossiers comptent alors comme bibliothèque. Sans Delphi et sans ce paramètre, le serveur affiche un message.",
+  "config.rtlSourcePath": "Chemin absolu d'un dossier contenant les sources de la RTL et de la VCL, au cas où votre propre installation de Delphi ne serait pas trouvée (son dossier `source`). Utilisé uniquement si aucune installation de Delphi n'est trouvée ; ses unités et sous-dossiers comptent alors comme bibliothèque. Sans installation et sans ce paramètre, le serveur affiche un message.",
   "command.restartServer": "Redémarrer le serveur de langage",
   "command.openLog": "Ouvrir le journal du serveur de langage",
   "command.selectProject": "Choisir le projet"

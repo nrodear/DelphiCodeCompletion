@@ -5,7 +5,7 @@
   "config.trace.server": "Umfang der Protokollspur: `messages` nennt jede Nachricht, `verbose` zeigt auch ihren Inhalt. Die Spur steht im Ausgabekanal dpcc, sobald dessen Protokollstufe auf Trace steht.",
   "config.projectFile": "Projektdatei (`.dproj`) des Ordners, relativ zum Arbeitsbereichsordner oder absolut. Nicht gesetzt: Der Server nimmt die einzige `.dproj` des Ordners; bei mehreren fragt er einmal nach und merkt sich die Wahl.",
   "config.delphiVersion": "Zu verwendende Delphi-Version: eine Produktnummer (`10`, `10.1` bis `10.4`, `11`, `12`, `13`) oder eine BDS-Version (`14.0` bis `23.0`, `37.0`); `12` und `23.0` meinen beide Delphi 12. Nicht gesetzt oder nicht installiert: die zur `.dproj` passende oder nächsthöhere installierte Version, sonst die neueste.",
-  "config.rtlSourcePath": "Absoluter Pfad eines Ordners mit den Quelltexten von RTL und VCL, für Rechner ohne Delphi. Gilt nur, wenn keine Delphi-Installation gefunden wird; seine Units samt Unterordnern zählen dann als Bibliothek. Ohne Delphi und ohne diese Einstellung zeigt der Server eine Meldung.",
+  "config.rtlSourcePath": "Absoluter Pfad eines Ordners mit den Quelltexten von RTL und VCL, für den Fall, dass die eigene Delphi-Installation nicht gefunden wird (ihr Ordner `source`). Gilt nur, wenn keine Delphi-Installation gefunden wird; seine Units samt Unterordnern zählen dann als Bibliothek. Ohne Installation und ohne diese Einstellung zeigt der Server eine Meldung.",
   "command.restartServer": "Sprachserver neu starten",
   "command.openLog": "Protokoll des Sprachservers öffnen",
   "command.selectProject": "Projekt wählen"

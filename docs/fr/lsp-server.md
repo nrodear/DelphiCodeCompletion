@@ -418,6 +418,11 @@ moyen de l’extension du dossier `Clients/vscode`. Les autres éditeurs (Neovim
 mesurés ; des modèles pour huit éditeurs se trouvent dans [Configurer d’autres éditeurs](editors.md). Le serveur
 fonctionne sous Windows.
 
+dpcc est un complément destiné aux utilisateurs de Delphi disposant d’une licence. Il ne remplace pas Delphi : le
+compilateur, la RTL et la VCL proviennent de votre propre installation de Delphi sous licence (Delphi 12 ou 13, y
+compris l’édition Community) ; dpcc n’en fournit aucun. dpcc n’est pas un produit d’Embarcadero ; Delphi et RAD Studio
+sont des marques d’Embarcadero Technologies.
+
 Les sections suivantes ne valent que pour ces éditeurs. Rien ne change pour le plugin de l’IDE dans Delphi 12 et 13 :
 le projet, la version de Delphi et les chemins y viennent de l’IDE (voir
 [Données de projet de l’IDE](#données-de-projet-de-lide)).
@@ -598,13 +603,15 @@ pour Delphi 12, de même pour les versions plus anciennes. Si la version réglé
 avertit (« delphiVersion … ist nicht installiert; automatisch gewählt: … », non installée, choisie automatiquement) et
 le choix se fait comme sans réglage. Le serveur compare les versions selon leur numéro.
 
-Machine sans Delphi : si le serveur ne trouve aucune installation, RTL et VCL manquent ; seul ce qui figure dans le
-projet est complété. La version ne fixe alors que `CompilerVersion` et les symboles `VERxxx` pour `{$IF}` et
-`{$IFDEF}` (`delphiVersion`, sinon celle qui correspond au projet, sinon la plus récente connue). Le réglage
+Aucune installation trouvée : si le serveur ne trouve aucune installation de Delphi, RTL et VCL manquent ; seul ce qui
+figure dans le projet est complété. La version ne fixe alors que `CompilerVersion` et les symboles `VERxxx` pour `{$IF}`
+et `{$IFDEF}` (`delphiVersion`, sinon celle qui correspond au projet, sinon la plus récente connue). Le réglage
 `rtlSourcePath` y remédie :
 
-- Il nomme le dossier `source` d’une installation de Delphi, ou d’une copie. Ce dossier et ses sous-dossiers (au
-  plus 4000) comptent comme bibliothèque.
+- Il nomme le dossier `source` de votre propre installation de Delphi sous licence, si le serveur ne la trouve pas de
+  lui-même (par exemple sur un autre lecteur ou un partage réseau). Ce dossier et ses sous-dossiers (au plus 4000)
+  comptent comme bibliothèque. dpcc ne fournit aucune source d’Embarcadero ; selon la licence d’Embarcadero, elles ne
+  doivent pas être transmises à des tiers.
 - Le chemin est absolu ; les variables d’environnement sous la forme `%NAME%` sont permises. Si le dossier manque, le
   journal avertit.
 - Il se règle dans `settings.json` ou dans les réglages de l’éditeur (l’éditeur l’emporte), pas dans `dpcc.json`.
@@ -612,15 +619,15 @@ projet est complété. La version ne fixe alors que `CompilerVersion` et les sym
   journal).
 
 ```json
-{ "rtlSourcePath": "D:\\Sources-Delphi\\13\\source" }
+{ "rtlSourcePath": "E:\\Embarcadero\\Studio\\37.0\\source" }
 ```
 
 Sans installation et sans `rtlSourcePath` utilisable, le serveur envoie à un éditeur étranger un avertissement par
 `window/showMessage` exactement une fois par session, même avec plusieurs dossiers :
 
 > dpcc: no Delphi installation found. Without it RTL and VCL (e.g. TStringList) are missing and only what the project
-> contains is completed; the "rtlSourcePath" setting with the source folder of a Delphi installation (a copy will
-> do) adds them.
+> contains is completed; the "rtlSourcePath" setting with the source folder of your own Delphi installation adds
+> them.
 
 Le plugin et RAD Studio ne reçoivent jamais ce message.
 
@@ -689,7 +696,7 @@ serveur 64 bits et `dpcc.VSCode-<version>.vsix` sans serveur, pour lequel le che
 | `dpcc.trace.server` | `messages` ou `verbose` : le niveau de détail de la trace du protocole. Elle apparaît dans le canal de sortie « dpcc » dès que le niveau de journal de ce canal est réglé sur Trace. |
 | `dpcc.projectFile` | fichier de projet du dossier, relatif à celui-ci ou absolu (voir [Trouver le fichier de projet](#trouver-le-fichier-de-projet)) ; sans valeur par défaut |
 | `dpcc.delphiVersion` | version de Delphi, par exemple `13` (voir [Version de Delphi et installation](#version-de-delphi-et-installation)) ; sans valeur par défaut |
-| `dpcc.rtlSourcePath` | dossier `source` d’une installation de Delphi pour les machines sans Delphi ; sans valeur par défaut |
+| `dpcc.rtlSourcePath` | dossier `source` de votre propre installation de Delphi, au cas où elle ne serait pas trouvée ; sans valeur par défaut |
 
 Le serveur va chercher les trois derniers par dossier via `workspace/configuration` (voir
 [Réglages de l’éditeur](#réglages-de-léditeur)).

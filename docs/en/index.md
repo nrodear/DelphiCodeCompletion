@@ -6,16 +6,21 @@ dpcc (Delphi Pascal Code Completion) is a plugin for the Delphi IDE. It provides
 parameter hint and a tooltip over identifiers. For this, it builds its own index of the project, search paths and
 library: inside the IDE process or, in the Server mode, in a separate process (`dpcc.LspServer.exe`).
 
-Version 0.3.0, for Delphi 13 (RAD Studio 37.0) and Delphi 12 (RAD Studio 23.0), the 32-bit IDE each. You set dpcc up
+Version 0.3.1, for Delphi 13 (RAD Studio 37.0) and Delphi 12 (RAD Studio 23.0), the 32-bit IDE each. You set dpcc up
 with the setup, with the prebuilt packages or by building it yourself, see [Installation](installation.md); the
 files are in the [GitHub release](https://github.com/nrodear/DelphiCodeCompletion/releases/latest). For
 your own build under Delphi 12 there is a separate project group without tests, see
 [Building for Delphi 12](installation.md#building-for-delphi-12).
 
+dpcc is an add-on for licensed Delphi users. It does not replace Delphi: compiler, RTL and VCL come from your own
+licensed Delphi installation (Delphi 12 or 13, including the Community Edition); dpcc ships none of them. dpcc is not an
+Embarcadero product; Delphi and RAD Studio are trademarks of Embarcadero Technologies.
+
 ## For users
 
 | Page | Contents |
 |---|---|
+| [Release notes 0.3.1](../releases/v0.3.1.md) | What has changed since 0.3.0: dpcc as an add-on for licensed Delphi users, changed texts, no new features |
 | [Release notes 0.3.0](../releases/v0.3.0.md) | What is new since 0.2.0: VS Code, the language server in other editors, updating from 0.2.0, known limits |
 | [Release notes 0.2.0](../releases/v0.2.0.md) | What is new since 0.1.0, updating from 0.1.0, known limits |
 | [Release notes 0.1.0](../releases/v0.1.0.md) | What the first release contains, installation, supported versions, known limits |
