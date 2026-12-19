@@ -300,6 +300,7 @@ contains
   dpcc.Common.Lsp.CallArguments in 'Source\Common\Lsp\dpcc.Common.Lsp.CallArguments.pas',
   dpcc.Common.Lsp.Completion.DeclareLocal in 'Source\Common\Lsp\dpcc.Common.Lsp.Completion.DeclareLocal.pas',
   dpcc.Common.Lsp.DeclareLocal in 'Source\Common\Lsp\dpcc.Common.Lsp.DeclareLocal.pas',
+  dpcc.Common.Lsp.DeclaringUnits in 'Source\Common\Lsp\dpcc.Common.Lsp.DeclaringUnits.pas',
   dpcc.Windows.Diagnostics.DebugOutput in 'Source\Windows\Diagnostics\dpcc.Windows.Diagnostics.DebugOutput.pas',
   dpcc.Windows.Diagnostics.Adapters.DebugOutputSink in 'Source\Windows\Diagnostics\dpcc.Windows.Diagnostics.Adapters.DebugOutputSink.pas',
   dpcc.Windows.Diagnostics.StackGuard in 'Source\Windows\Diagnostics\dpcc.Windows.Diagnostics.StackGuard.pas',

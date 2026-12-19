@@ -5,6 +5,8 @@
 // Einstellungen der Arbeitsbereiche als Dienste herein. Dazu der Platzhaltertext für die Argumente eines gewählten
 // Eintrags (dpcc/callArguments, K2). with auflösen (#50), Methode aus Aufruf anlegen (#472)
 // und die Schnellbefehle (#293) gibt es seit dem Rückbau R2 nicht mehr.
+// Wissensdienst, Stufe 1: dpcc/declaringUnits (welche Units deklarieren einen Namen) über denselben Namensindex wie
+// „+ Unit“; das Projekt zur Datei kommt über ProjectFor.
 
 interface
 
@@ -20,7 +22,8 @@ uses
   dpcc.Common.Lsp.Completion.Hooks,
   dpcc.Common.Lsp.ExpressionCompletion,
   dpcc.Common.Lsp.CallArguments,
-  dpcc.Common.Lsp.DeclareLocal;
+  dpcc.Common.Lsp.DeclareLocal,
+  dpcc.Common.Lsp.DeclaringUnits;
 
 type
   TShellCompletionRefactoringFunc = reference to function(const AUri: string): TRefactoringSettings;
@@ -52,6 +55,8 @@ type
     IdeTypesFor: TCompletionIdeTypesFunc;
     /// <summary>Wurzel für relative Pfade in completion.schemaFiles (Projektordner, sonst Arbeitsbereich).</summary>
     SchemaRootFor: TCompletionFolderFunc;
+    /// <summary>Projekt zur Datei für dpcc/declaringUnits (Suchpfade, Projekt-Units, Namespaces).</summary>
+    ProjectFor: TDeclaringUnitsProjectFunc;
   end;
 
   /// <summary>Vervollständigung im Editor und in den Debug-Dialogen.</summary>
@@ -62,6 +67,7 @@ type
     FExpressionCompletion: TLspExpressionCompletion;
     FCallArguments: TLspCallArguments;
     FDeclareLocal: TLspDeclareLocal;
+    FDeclaringUnits: TLspDeclaringUnits;
     function MatchingFor(const AUri: string): TCompletionMatching;
     function PostfixOptionsFor(const AUri: string): TPostfixOptions;
     procedure WireCallbacks;
@@ -92,6 +98,9 @@ begin
   // Argumente vorbelegen (K2): Platzhaltertext für die Klammer eines gewählten Eintrags.
   FCallArguments := TLspCallArguments.Create(FServices.Documents, FServices.Index, FServices.EnsureUnit, FCompletion);
   FDeclareLocal := TLspDeclareLocal.Create(FServices.Documents, FServices.Index, FServices.EnsureUnit, FCompletion);
+  // Wissensdienst: welche Units deklarieren einen Namen (dpcc/declaringUnits).
+  FDeclaringUnits := TLspDeclaringUnits.Create(FServices.Index, FCompletion);
+  FDeclaringUnits.ProjectFor := FServices.ProjectFor;
 end;
 
 procedure TShellCompletion.WireCallbacks;
@@ -112,6 +121,7 @@ end;
 
 destructor TShellCompletion.Destroy;
 begin
+  FreeAndNil(FDeclaringUnits);
   FreeAndNil(FDeclareLocal);
   FreeAndNil(FCallArguments);
   FreeAndNil(FExpressionCompletion);
@@ -125,6 +135,7 @@ begin
   FExpressionCompletion.Attach(ADispatcher);
   FCallArguments.Attach(ADispatcher);
   FDeclareLocal.Attach(ADispatcher);
+  FDeclaringUnits.Attach(ADispatcher);
 end;
 
 function TShellCompletion.MatchingFor(const AUri: string): TCompletionMatching;

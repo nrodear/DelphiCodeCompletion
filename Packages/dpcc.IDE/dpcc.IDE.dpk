@@ -166,6 +166,8 @@ contains
   dpcc.Core.Notifications.Center in 'Source\Core\Notifications\dpcc.Core.Notifications.Center.pas',
   dpcc.Core.Lsp.DataFlow in 'Source\Core\Lsp\dpcc.Core.Lsp.DataFlow.pas',
   dpcc.Core.Lsp.AccessChains in 'Source\Core\Lsp\dpcc.Core.Lsp.AccessChains.pas',
+  dpcc.Knowledge.Contract in 'Source\Core\Knowledge\dpcc.Knowledge.Contract.pas',
+  dpcc.Core.Knowledge in 'Source\Core\Knowledge\dpcc.Core.Knowledge.pas',
   dpcc.UI.Signature.Hint in 'Source\UI\Signature\dpcc.UI.Signature.Hint.pas',
   dpcc.UI.Popup.Window in 'Source\UI\Popup\dpcc.UI.Popup.Window.pas',
   dpcc.UI.Popup.Draw in 'Source\UI\Popup\dpcc.UI.Popup.Draw.pas',

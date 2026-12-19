@@ -1042,6 +1042,24 @@ begin
       Channel.Logger.Debug(AText);
     end;
   Result.SchemaRootFor := SchemaRootFor;
+  // Wissensdienst (dpcc/declaringUnits): Suchpfade, Projekt-Units und Namespaces des Projekts zur Datei.
+  Result.ProjectFor :=
+    function(const AFileName: string; out AProject: TProjectInfo): Boolean
+    var
+      mWorkspace: TShellWorkspace;
+    begin
+      System.TMonitor.Enter(mCore.Workspaces.Lock);
+      try
+        mWorkspace := mCore.Workspaces.Pick(AFileName);
+        Result := (mWorkspace <> nil) and mWorkspace.State.Project(AProject);
+      finally
+        System.TMonitor.Exit(mCore.Workspaces.Lock);
+      end;
+      if not Result then
+      begin
+        AProject := Default(TProjectInfo);
+      end;
+    end;
 end;
 
 function TShellCompletionServerParts.PrewarmServices: TShellPrewarmServices;

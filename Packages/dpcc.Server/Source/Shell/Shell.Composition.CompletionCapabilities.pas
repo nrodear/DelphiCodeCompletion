@@ -8,6 +8,8 @@
 // Client-Profil (E1.2, E1.4): Fremde Clients (Generic) bekommen positionEncoding "utf-16" ausdrücklich und
 // experimental.dpcc nur mit dem Opt-in initializationOptions.dpccExtensions; das Plugin (DpccPlugin) und RAD Studio
 // bekommen die Capabilities wie bisher.
+// Wissensdienst (Stufe 1): dpcc/declaringUnits ist für das Plugin gedacht und steht nie in den Capabilities fremder
+// Clients (auch nicht mit Opt-in); aufrufen können sie es trotzdem.
 
 interface
 
@@ -42,17 +44,18 @@ uses
   dpcc.Common.Lsp.Hover,
   dpcc.Common.Lsp.SignatureHelp,
   dpcc.Common.Lsp.Definition,
-  dpcc.Common.Lsp.WorkspaceFolders;
+  dpcc.Common.Lsp.WorkspaceFolders,
+  dpcc.Common.Lsp.DeclaringUnits;
 
 /// <summary>Liste der Methoden mit dem Präfix "dpcc/" als JSON.</summary>
-function DpccMethods(const AMethods: TArray<string>): TJSONArray;
+function DpccMethods(const AMethods: TArray<string>; const AHidden: string = ''): TJSONArray;
 var
   mMethod: string;
 begin
   Result := TJSONArray.Create;
   for mMethod in AMethods do
   begin
-    if StartsText('dpcc/', mMethod) then
+    if StartsText('dpcc/', mMethod) and not SameText(mMethod, AHidden) then
     begin
       Result.Add(mMethod);
     end;
@@ -95,6 +98,7 @@ class function TShellCompletionCapabilities.Build(const ARequests, ANotification
   const ACaps: TClientCaps): TJSONObject;
 var
   mExperimental: TJSONObject;
+  mHidden: string;
 begin
   Result := TJSONObject.Create;
   // LSP 3.17: Ohne Angabe gilt utf-16; ausdrücklich schützt es Clients, die mehrere Kodierungen anbieten.
@@ -135,7 +139,12 @@ begin
     Exit;
   end;
   mExperimental := TJSONObject.Create;
-  mExperimental.AddPair('requests', DpccMethods(ARequests));
+  mHidden := '';
+  if ACaps.Profile = TClientProfile.Generic then
+  begin
+    mHidden := TLspDeclaringUnits.cMethod;
+  end;
+  mExperimental.AddPair('requests', DpccMethods(ARequests, mHidden));
   mExperimental.AddPair('notifications', DpccMethods(ANotifications));
   Result.AddPair('experimental', TJSONObject.Create(TJSONPair.Create('dpcc', mExperimental)));
 end;

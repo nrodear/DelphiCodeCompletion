@@ -29,7 +29,7 @@ noms d'options sont donc cités ici en anglais, avec une traduction française e
 
 L'enregistrement se fait avec **OK**. Exceptions : « Reset history » et « Rebuild index » agissent immédiatement,
 « Check now » ne fait que lire. « Log the flow (log file) » et « Ctrl+click: help out when the IDE does not jump »
-(Delphi 12 seulement) agissent après OK sans redémarrage.
+(Delphi 12 seulement) agissent après OK sans redémarrage, de même que « Offer knowledge to other plugins ».
 
 Certaines anciennes options ne figurent plus sur la page et ont une valeur fixe (voir
 [Valeurs fixes](#valeurs-fixes)).
@@ -227,6 +227,7 @@ l'IDE et la fenêtre des messages. Là, c'est l'IDE qui décide des couleurs.
 |---|---|---|---|---|
 | Bouton « Check now » (vérifier maintenant) | – | – | – | À sa droite, les lignes d'état : mode et fournisseur, si un changement attend encore le redémarrage de Delphi (comparé au fournisseur avec lequel travaille l'IDE en cours), ce que dpcc a réglé dans l'IDE et le résultat de la vérification (par exemple « 1 difference: Auto Code Completions »). La ligne s'agrandit avec le texte ; dans la police de la boîte de dialogue, en gris. Si, dans Delphi 12, un changement de mode est en attente, la première ligne d'état le dit (« Mode Server takes effect after restarting Delphi 12; until then dpcc keeps working in mode Plugin. », le mode Server s'applique après le redémarrage de Delphi 12 ; d'ici là, dpcc continue de travailler dans le mode Plugin) au lieu de décrire le mode choisi comme déjà effectif. Lu à l'ouverture de la page ; le bouton relit et mesure aussi de nouveau la phrase sous le [mode de fonctionnement](#mode-de-fonctionnement). Lit seulement, ne modifie rien ; ne dépend pas du mode de fonctionnement. Voir [Ce que dpcc modifie dans l'IDE](#ce-que-dpcc-modifie-dans-lide). |
 | Ctrl+click: help out when the IDE does not jump (Ctrl+clic : aider quand l'IDE ne saute pas) | `CtrlClickAssist` | – | activé | Delphi 12 seulement ; dans Delphi 13, la ligne manque et une valeur enregistrée est conservée. Dans Delphi 12, l'IDE interroge DelphiLSP pour Ctrl+clic, même dans les modes Plugin et Server, jamais dpcc. Activé : lors d'un Ctrl+clic gauche sur un mot, dpcc interroge son serveur de langage en arrière-plan et saute lui-même si, 0,3 seconde après le relâchement du bouton de la souris, l'IDE se trouve toujours dans le même fichier à la position du clic. Si l'IDE a sauté, si la cible est la position du clic elle-même, ou si un clic plus récent ou une saisie est intervenu entre-temps, dpcc ne fait rien. dpcc ne modifie pas le clic de l'IDE. Agit après OK sans redémarrage ; grisé dans le mode Off. Voir [Coup de pouce dans Delphi 12](usage.md#coup-de-pouce-dans-delphi-12). |
+| Offer knowledge to other plugins (offrir des connaissances aux autres plugins) | `KnowledgeService` | – | activé | Activé : dpcc enregistre le composant `DpccKnowledgeService` sous `Application`. D'autres plugins de l'IDE 32 bits (par exemple StaticCodeAnalyser) l'interrogent pour savoir quelles unités déclarent un identificateur ; dpcc répond depuis son index et attend au plus 0,25 seconde. Seulement des connaissances : aucun message, aucune modification du code source. Désactivé : aucun composant. Agit après OK sans redémarrage. Voir [Service de connaissances pour d'autres plugins](lsp-server.md#service-de-connaissances-pour-dautres-plugins). |
 | Log the flow (log file) (journaliser le déroulement) | `Diagnose` | – | désactivé | Pour chaque action (Ctrl+clic ou « Find Declaration », complétion, survol, aide aux paramètres), écrit chaque étape, de l'appel de l'IDE jusqu'au résultat, dans le journal de diagnostic à côté du BPL du plugin. Aucun code source, sauf le mot à la position. Le même DWORD que l'ancien `Diagnose` = 1 réglé à la main : une valeur réglée ainsi apparaît cochée. Agit immédiatement après OK, sans redémarrage ; la fenêtre Messages nomme alors le fichier, l'infobulle de la case aussi. Ne dépend pas du mode de fonctionnement. Voir [Dépannage](troubleshooting.md#journal-du-déroulement). |
 
 ## Valeurs fixes
@@ -311,6 +312,8 @@ ces clés :
   registre `DebugEnabled`) ne la désactive plus.
 - dpcc n'écrit plus l'historique des réglages `%APPDATA%\dpcc\settings-history.json`. Un fichier existant reste en
   place et peut être supprimé.
+- Nouveau dans la section **IDE** : « Offer knowledge to other plugins » (offrir des connaissances aux autres plugins ;
+  valeur de registre `KnowledgeService`, activé par défaut ; voir [IDE](#ide)).
 - Nouveau dans la section **IDE**, Delphi 12 seulement : « Ctrl+click: help out when the IDE does not jump »
   (Ctrl+clic : aider quand l'IDE ne saute pas ; valeur de registre `CtrlClickAssist`, activé par défaut ; voir
   [IDE](#ide)).

@@ -342,6 +342,10 @@ uses
   dpcc.Common.Lsp.DeclareLocal.Tests in 'Common\Lsp\dpcc.Common.Lsp.DeclareLocal.Tests.pas',
   dpcc.Core.Editor.DeclareLocal in '..\Packages\dpcc.IDE\Source\Core\Editor\dpcc.Core.Editor.DeclareLocal.pas',
   dpcc.Core.Editor.DeclareLocal.Tests in 'IDE\dpcc.Core.Editor.DeclareLocal.Tests.pas',
+  dpcc.Common.Lsp.DeclaringUnits.Tests in 'Common\Lsp\dpcc.Common.Lsp.DeclaringUnits.Tests.pas',
+  dpcc.Knowledge.Contract in '..\Packages\dpcc.IDE\Source\Core\Knowledge\dpcc.Knowledge.Contract.pas',
+  dpcc.Core.Knowledge in '..\Packages\dpcc.IDE\Source\Core\Knowledge\dpcc.Core.Knowledge.pas',
+  dpcc.Core.Knowledge.Tests in 'IDE\dpcc.Core.Knowledge.Tests.pas',
   dpcc.Memory.Bench.Tests in 'Memory\dpcc.Memory.Bench.Tests.pas';
 
 // Speicherrest beim Beenden in den Testbericht (Konsole) statt in einen Dialog (#177).

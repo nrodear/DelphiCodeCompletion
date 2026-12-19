@@ -37,9 +37,10 @@ const
     'experimental.dpcc.notifications[3]="dpcc/projectContext"'#10 +
     'experimental.dpcc.notifications[4]="dpcc/noTarget"'#10 +
     'experimental.dpcc.notifications[5]="dpcc/prewarm"'#10 +
-    'experimental.dpcc.requests[0]="dpcc/declareLocal"'#10 +
-    'experimental.dpcc.requests[1]="dpcc/expressionCompletion"'#10 +
-    'experimental.dpcc.requests[2]="dpcc/callArguments"'#10 +
+    'experimental.dpcc.requests[0]="dpcc/declaringUnits"'#10 +
+    'experimental.dpcc.requests[1]="dpcc/declareLocal"'#10 +
+    'experimental.dpcc.requests[2]="dpcc/expressionCompletion"'#10 +
+    'experimental.dpcc.requests[3]="dpcc/callArguments"'#10 +
     'hoverProvider=true'#10 +
     'signatureHelpProvider.retriggerCharacters[0]=")"'#10 +
     'signatureHelpProvider.triggerCharacters[0]="("'#10 +

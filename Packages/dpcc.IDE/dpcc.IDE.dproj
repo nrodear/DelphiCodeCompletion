@@ -209,6 +209,8 @@
         <DCCReference Include="Source\Core\Notifications\dpcc.Core.Notifications.Center.pas"/>
         <DCCReference Include="Source\Core\Lsp\dpcc.Core.Lsp.DataFlow.pas"/>
         <DCCReference Include="Source\Core\Lsp\dpcc.Core.Lsp.AccessChains.pas"/>
+        <DCCReference Include="Source\Core\Knowledge\dpcc.Knowledge.Contract.pas"/>
+        <DCCReference Include="Source\Core\Knowledge\dpcc.Core.Knowledge.pas"/>
         <DCCReference Include="Source\UI\Signature\dpcc.UI.Signature.Hint.pas"/>
         <DCCReference Include="Source\UI\Popup\dpcc.UI.Popup.Window.pas"/>
         <DCCReference Include="Source\UI\Popup\dpcc.UI.Popup.Draw.pas"/>

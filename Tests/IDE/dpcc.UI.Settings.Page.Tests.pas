@@ -232,15 +232,16 @@ end;
 procedure TDpccSettingsPageTests.PageHasSixteenOptionsAndThreeButtonsInSections;
 const
   // Seit AF hinter den Kettenvorschlägen „Liste nach Art filtern“ (KindFilter).
-  cNames: array[0..28] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
+  cNames: array[0..29] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
     'VisibleRows', 'ListWidth', 'CompletionDocs', 'CompletionKeywords', 'IdeTemplates', 'Learning', 'ResetHistory',
     'StatementCommand', 'ListLevels', 'ChainProposals', 'KindFilter', 'AutoParentheses', 'ArgumentPlaceholders',
     'CommitCharacters', 'AutoUses', 'CompletionExclude', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues',
-    'PopupLook', 'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'CtrlClickAssist', 'Diagnose');
-  cSections: array[0..28] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
+    'PopupLook', 'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'CtrlClickAssist', 'KnowledgeService',
+    'Diagnose');
+  cSections: array[0..29] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
     psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion,
     psCompletion, psCompletion, psCommit, psCommit, psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints,
-    psIndex, psIndex, psIde, psIde, psIde);
+    psIndex, psIndex, psIde, psIde, psIde, psIde);
   cTitles: array[TDpccPageSection] of string = ('', 'VERVOLLSTÄNDIGUNG', 'BEIM ÜBERNEHMEN',
     'PARAMETER-HINT UND TOOLTIP', 'INDEX', 'IDE');
 var
@@ -300,7 +301,7 @@ begin
       end;
       Assert.AreEqual(Ord(mEntry.Item.Section), Ord(mFound), cNames[mIndex] + ': unter der Überschrift');
     end;
-    Assert.AreEqual(25, mOptions, 'Optionen');
+    Assert.AreEqual(26, mOptions, 'Optionen');
     Assert.AreEqual(3, mButtons, 'Knöpfe');
     // Art der Elemente.
     Assert.IsTrue(mPage.ControlOf('CtrlClickAssist') = mPage.CtrlClickAssist, 'Strg+Klick: nachhelfen');
@@ -314,6 +315,7 @@ begin
     Assert.IsTrue(mPage.ControlOf('CompletionKeywords') = mPage.Keywords, 'Reservierte Wörter');
     Assert.IsTrue(mPage.ControlOf('IdeTemplates') = mPage.IdeTemplates, 'Code-Vorlagen der IDE');
     Assert.IsTrue(mPage.ControlOf('Diagnose') = mPage.DiagnoseLog, 'Ablauf protokollieren');
+    Assert.IsTrue(mPage.ControlOf('KnowledgeService') = mPage.KnowledgeService, 'Wissen anbieten');
     Assert.IsTrue(mPage.ControlOf('PopupLook') = mPage.PopupLookChoice, 'Darstellung der Popups');
     Assert.IsTrue(mPage.ControlOf('ListWidth') = mPage.AutoWidth, 'Breite automatisch');
     Assert.IsTrue(mPage.ControlOf('CompletionDocs') = mPage.CompletionDocs, 'Doku zum Eintrag');
@@ -589,6 +591,7 @@ begin
   mLoaded.PopupLook := TDpccLookLevel.Plain;
   mLoaded.IndexExtraSourceFolders := 'C:\A;C:\B';
   mLoaded.CtrlClickAssist := False;
+  mLoaded.KnowledgeService := False;
   mLoaded.CompletionExclude := 'Winapi.*;*.TFoo';
   mLoaded.Diagnose := True;
   mPage := TDpccSettingsPage.Create(nil);
@@ -596,6 +599,7 @@ begin
     mPage.LoadFrom(mLoaded);
     Assert.IsTrue(mPage.DiagnoseLog.Checked, 'Ablauf protokollieren');
     Assert.IsFalse(mPage.CtrlClickAssist.Checked, 'Strg+Klick: nachhelfen');
+    Assert.IsFalse(mPage.KnowledgeService.Checked, 'Wissen anbieten');
     Assert.IsFalse(mPage.OpenAfterDot.Checked, 'Nach dem Punkt');
     Assert.IsFalse(mPage.Keywords.Checked, 'Reservierte Wörter');
     Assert.AreEqual(4, mPage.AutoMinCharsChoice.Choice, 'Auswahl ab Zeichen');
@@ -643,6 +647,7 @@ begin
     Assert.AreEqual('Winapi.*;*.TFoo', mTarget.CompletionExclude, 'CompletionExclude');
     Assert.IsTrue(mTarget.Diagnose, 'Diagnose');
     Assert.IsFalse(mTarget.CtrlClickAssist, 'CtrlClickAssist');
+    Assert.IsFalse(mTarget.KnowledgeService, 'KnowledgeService');
     Assert.AreEqual(9, mTarget.XmlDocMaxLines, 'XmlDocMaxLines bleibt');
     Assert.IsTrue(mTarget.LogNames, 'LogNames bleibt');
     // Und zurück zur Vorgabe.
@@ -1181,9 +1186,9 @@ begin
     // Satz aus Schritt 3a braucht zwei Zeilen, dafür ist der Satz zu Server um zwei Zeilen gekürzt, die Grenze
     // bleibt; seit T6 mit Beschriftung und Feld der Ausschlussliste 1095, seit K5 mit „Weiteres Strg+Leertaste zeigt
     // mehr“ 1120, seit K7 mit „Ketten zum erwarteten Typ vorschlagen“ 1145, seit AF mit „Liste nach Art filtern“
-    // 1170, gemessen 1161 bei 96 dpi).
+    // 1170, seit dem Wissensdienst mit „Wissen für andere Plugins anbieten“ 1195, gemessen 1184 bei 96 dpi).
     // Der Bereich der IDE rollt, wenn er kleiner ist.
-    Assert.IsTrue(mPage.Height <= mPage.ScaleValue(1170), 'Höhe ' + IntToStr(mPage.Height));
+    Assert.IsTrue(mPage.Height <= mPage.ScaleValue(1195), 'Höhe ' + IntToStr(mPage.Height));
     // CI-OPT: die beiden Häkchen eingerückt wie die übrigen Optionen.
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.OpenAfterDot.Left, 'Einrückung Nach dem Punkt');
     Assert.AreEqual(mPage.ControlOf('Learning').Left, mPage.Keywords.Left, 'Einrückung Reservierte Wörter');

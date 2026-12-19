@@ -338,6 +338,7 @@
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.CallArguments.pas"/>
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.Completion.DeclareLocal.pas"/>
         <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.DeclareLocal.pas"/>
+        <DCCReference Include="Source\Common\Lsp\dpcc.Common.Lsp.DeclaringUnits.pas"/>
         <DCCReference Include="Source\Windows\Diagnostics\dpcc.Windows.Diagnostics.DebugOutput.pas"/>
         <DCCReference Include="Source\Windows\Diagnostics\dpcc.Windows.Diagnostics.Adapters.DebugOutputSink.pas"/>
         <DCCReference Include="Source\Windows\Diagnostics\dpcc.Windows.Diagnostics.StackGuard.pas"/>

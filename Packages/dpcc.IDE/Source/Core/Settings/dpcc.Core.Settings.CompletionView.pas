@@ -26,7 +26,9 @@
 //   seit K7 vierundzwanzig Optionen, darunter eingerückt der Schalter „Ketten zum erwarteten Typ vorschlagen“
 //   (ChainProposals, completion.chainProposals in settings.json);
 //   seit AF fünfundzwanzig Optionen, dahinter wieder auf der Ebene der übrigen Schalter „Liste nach Art filtern“
-//   (KindFilter, nur Plugin).
+//   (KindFilter, nur Plugin);
+//   seit dem Wissensdienst sechsundzwanzig Optionen, im Abschnitt IDE zwischen „Strg+Klick: nachhelfen“ und „Ablauf
+//   protokollieren“ der Schalter „Wissen für andere Plugins anbieten“ (KnowledgeService).
 //   Die Seite (dpcc.UI.Settings.Page) baut genau diese Liste, und TDpccPluginSettings speichert genau diese Optionen;
 //   die Tests prüfen beides gegeneinander.
 // - TDpccFixedSettings: Optionen, die es seit OPT1 nicht mehr auf der Seite gibt, gelten mit ihrer bisherigen Vorgabe.
@@ -69,8 +71,8 @@ const
   /// (CompletionDocs), seit den IDE-Vorlagen achtzehn (IdeTemplates), seit K1 neunzehn (StatementCommand), seit K2
   /// zwanzig (ArgumentPlaceholders), seit dem Nachhelfen einundzwanzig (CtrlClickAssist), seit T6 zweiundzwanzig
   /// (CompletionExclude), seit K5 dreiundzwanzig (ListLevels), seit K7 vierundzwanzig (ChainProposals),
-  /// seit AF fünfundzwanzig (KindFilter).</summary>
-  cPageItems: array[0..28] of TDpccPageItem = (
+  /// seit AF fünfundzwanzig (KindFilter), seit dem Wissensdienst sechsundzwanzig (KnowledgeService).</summary>
+  cPageItems: array[0..29] of TDpccPageItem = (
     // Seit Stufe 2 von dpcc.LspServer.exe die Betriebsart (Aus, Plugin, Server) statt des Hauptschalters; der Name
     // ohne Version (TDpccOperatingModes.ValueName('')), gespeichert wird je Version „OperatingMode <Version>“.
     (Section: psMaster; Kind: pkSetting; Name: 'OperatingMode'),
@@ -110,6 +112,8 @@ const
     (Section: psIde; Kind: pkButton; Name: cPageCheckIde),
     // Seit dem Nachhelfen: Strg+Klick, wo dpcc nicht der Code-Insight-Manager ist (nur dort sichtbar).
     (Section: psIde; Kind: pkSetting; Name: 'CtrlClickAssist'),
+    // Seit dem Wissensdienst: anderen IDE-Plugins Wissen anbieten (Komponente unter Application).
+    (Section: psIde; Kind: pkSetting; Name: 'KnowledgeService'),
     (Section: psIde; Kind: pkSetting; Name: 'Diagnose'));
 
 type

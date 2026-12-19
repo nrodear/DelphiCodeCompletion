@@ -69,7 +69,9 @@ type
     // K7: Kettenvorschläge zum erwarteten Typ.
     SettingsChainProposals, SettingsChainProposalsHint,
     // AF: Art-Filter in der offenen Liste (nur Plugin), mit Hint.
-    SettingsKindFilter, SettingsKindFilterHint);
+    SettingsKindFilter, SettingsKindFilterHint,
+    // Abschnitt IDE (Wissensdienst): anderen IDE-Plugins Wissen anbieten, mit Hint.
+    SettingsKnowledgeService, SettingsKnowledgeServiceHint);
 
   TDpccSettingsStrings = class
   public
@@ -191,7 +193,11 @@ const
      'und wieder auf alle Einträge; Strg+← oder Strg+Umschalt+→ geht rückwärts. Gruppen ohne Treffer werden ' +
      'übersprungen; Schlüsselwörter, Vorlagen und Anlege-Einträge stehen nur unter „Alle“. Die Fußzeile nennt den ' +
      'aktiven Filter; beim Schließen gilt wieder „Alle“. Aus: Die Tasten gehören dem Editor. Wirkt nach OK ohne ' +
-     'Neustart.'),
+     'Neustart.',
+     'Wissen für andere Plugins anbieten',
+     'Andere IDE-Plugins dürfen dpcc fragen, welche Units einen Bezeichner deklarieren (etwa für eine Hilfe zu ' +
+     '„Undeklarierter Bezeichner“). dpcc liefert nur dieses Wissen aus seinem Index, keine Prüfungen und keine ' +
+     'Änderungen am Quelltext. Aus: Die Frage bleibt ohne Antwort. Wirkt nach OK ohne Neustart.'),
     ('Mode',
      'Completion',
      'When accepting',
@@ -297,7 +303,11 @@ const
      'In the open list, Ctrl+→ cycles through methods, properties, fields/variables/constants, types and back to all ' +
      'entries; Ctrl+← or Ctrl+Shift+→ goes backwards. Groups without matches are skipped; keywords, templates and ' +
      'entries that create code appear under "All" only. The footer names the active filter; closing the list ' +
-     'returns to "All". Off: the keys belong to the editor. Takes effect after OK without a restart.'));
+     'returns to "All". Off: the keys belong to the editor. Takes effect after OK without a restart.',
+     'Offer knowledge to other plugins',
+     'Other IDE plugins may ask dpcc which units declare an identifier (for example for a fix of "Undeclared ' +
+     'identifier"). dpcc only provides this knowledge from its index, no checks and no changes to the source. Off: ' +
+     'the question stays unanswered. Takes effect after OK without a restart.'));
 
 { TDpccSettingsStrings }
 

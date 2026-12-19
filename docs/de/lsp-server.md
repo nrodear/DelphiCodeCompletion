@@ -265,6 +265,27 @@ Client diese Daten, liest der Server daraus:
 Ohne diese Daten (anderer Client) leitet der Server Projekte aus den geöffneten Dateien ab: die .dproj im Ordner der
 Datei oder darüber (welche bei mehreren, steht unter [Projektdatei finden](#projektdatei-finden)).
 
+## Wissensdienst für andere Plugins
+
+Stufe 1, unveröffentlicht. dpcc gibt anderen Plugins der 32-Bit-IDE Wissen aus seinem Index weiter, ohne eigene
+Meldungen oder Code-Aktionen (Option „Wissen für andere Plugins anbieten“, Registry-Wert `KnowledgeService`, Vorgabe
+an; siehe [Einstellungen](settings.md#ide)).
+
+- Plugin: Die Komponente `DpccKnowledgeService` unter `Application` bietet das Interface `IDpccKnowledge1`
+  (`{DA1D5481-C0F5-4ACB-AF0C-8D80D154BBA2}`, Unit `dpcc.Knowledge.Contract`, nur RTL). Ein anderes Plugin findet sie
+  mit `Application.FindComponent('DpccKnowledgeService')` und `Supports`, ruft sie nur im Hauptthread und hält das
+  Interface nur während eines Aufrufs. `DeclaringUnits(Datei, Name, WartenMs, out Text)` wartet höchstens 250 ms und
+  liefert `1` (fertig), `0` (später noch einmal fragen) oder `-1` (nichts).
+- Text: eine Zeile je Unit, Spalten durch Tabulator getrennt: Unit, Herkunft (`P` Projekt, `S` Suchpfad, `L`
+  Bibliothek, `I` Package der IDE), Art, Nutzung, Kurzform (`1`/`0`), Kurzname. Eine erste Zeile `#indexing` sagt,
+  dass der Index noch aufgebaut wird.
+- Server: Die Anfrage `dpcc/declaringUnits` mit `{"textDocument":{"uri":…},"name":"TStringList"}` antwortet mit
+  `available`, `indexing`, `generation`, `total` und `units` (`unit`, `origin`, `kind`, `usage`, `shortForm`,
+  `shortName`). Sie wartet nie auf den Index. Unter `experimental.dpcc` steht sie nur für das Plugin; fremde
+  Clients sehen sie dort nicht, auch nicht mit `dpccExtensions`.
+- Rangfolge: Projekt vor Suchpfad vor Bibliothek vor IDE-Package, dann Scope in den Unit-Namespaces des Projekts,
+  dann Typ vor Routine vor Variable vor Konstante, dann Nutzung, dann Name. Die eigene Unit fehlt.
+
 ## Clients
 
 Meldet sich der Client in `initialize` als `RAD Studio`, antwortet der Server in der Form des originalen DelphiLSP

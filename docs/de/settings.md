@@ -21,7 +21,7 @@ Die Optionen stehen unter **Tools › Optionen › Drittanbieter › Code Comple
 
 Gespeichert wird mit **OK**. Ausnahmen: „Verlauf zurücksetzen“ und „Index neu aufbauen“ wirken sofort, „Jetzt
 prüfen“ liest nur. „Ablauf protokollieren (Log)“ und „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ (nur in
-Delphi 12) wirken nach OK ohne Neustart.
+Delphi 12) wirken nach OK ohne Neustart, ebenso „Wissen für andere Plugins anbieten“.
 
 Einige frühere Optionen stehen nicht mehr auf der Seite und gelten fest (siehe
 [Fest eingestellte Werte](#fest-eingestellte-werte)).
@@ -209,6 +209,7 @@ bestimmt die IDE die Farben.
 |---|---|---|---|---|
 | Knopf „Jetzt prüfen“ | – | – | – | Rechts daneben stehen die Statuszeilen: Betriebsart und Anbieter, ob ein Wechsel noch auf den Neustart von Delphi wartet (verglichen mit dem Anbieter, mit dem die laufende IDE arbeitet), was dpcc an der IDE gesetzt hat und das Ergebnis der Prüfung (etwa „1 Abweichung: Auto Code Completions“). Die Zeile wächst mit dem Text; in der Schrift des Dialogs, grau. Steht in Delphi 12 ein Wechsel der Betriebsart aus, sagt die erste Statuszeile das („Betriebsart Server gilt nach dem Neustart von Delphi 12; bis dahin arbeitet dpcc weiter in der Betriebsart Plugin.“), statt die gewählte Betriebsart als schon wirksam zu beschreiben. Beim Öffnen der Seite gelesen, der Knopf liest neu und misst auch den Satz unter der [Betriebsart](#betriebsart) neu. Liest nur, ändert nichts; hängt nicht an der Betriebsart. Siehe [Was dpcc an der IDE umstellt](#was-dpcc-an-der-ide-umstellt). |
 | Strg+Klick: nachhelfen, wenn die IDE nicht springt | `CtrlClickAssist` | – | an | Nur in Delphi 12; in Delphi 13 fehlt die Zeile, ein gespeicherter Wert bleibt erhalten. In Delphi 12 fragt die IDE für Strg+Klick auch in den Betriebsarten Plugin und Server DelphiLSP und nie dpcc. An: dpcc fragt bei Strg+Linksklick auf ein Wort im Hintergrund seinen Sprachserver und springt selbst, wenn die IDE 0,3 Sekunden nach dem Loslassen der Maustaste noch in derselben Datei an der Klickstelle steht. Ist die IDE gesprungen, liegt das Ziel an der Klickstelle selbst oder kam ein neuerer Klick oder eine Eingabe dazwischen, tut dpcc nichts. Den Klick der IDE verändert dpcc nicht. Wirkt nach OK ohne Neustart; in der Betriebsart Aus grau. Siehe [Nachhelfen in Delphi 12](usage.md#nachhelfen-in-delphi-12). |
+| Wissen für andere Plugins anbieten | `KnowledgeService` | – | an | An: dpcc meldet unter `Application` die Komponente `DpccKnowledgeService` an. Andere Plugins der 32-Bit-IDE (etwa StaticCodeAnalyser) fragen darüber, welche Units einen Bezeichner deklarieren; dpcc antwortet aus seinem Index und wartet dabei höchstens 0,25 Sekunden. Nur Wissen: keine Meldungen, keine Änderung am Quelltext. Aus: keine Komponente. Wirkt nach OK ohne Neustart. Siehe [Wissensdienst für andere Plugins](lsp-server.md#wissensdienst-für-andere-plugins). |
 | Ablauf protokollieren (Log) | `Diagnose` | – | aus | Schreibt für jede Aktion (Strg+Klick bzw. „Deklaration suchen“, Vervollständigung, Hover, Parameterhilfe) jeden Schritt vom Aufruf der IDE bis zum Ergebnis ins Diagnoseprotokoll neben der Plugin-BPL. Ohne Quelltext außer dem Wort an der Stelle. Derselbe DWORD wie das frühere `Diagnose` = 1 von Hand: Ein so gesetzter Wert erscheint angehakt. Wirkt nach OK sofort, ohne Neustart; das Meldungsfenster nennt dann die Datei, der Hint am Schalter ebenso. Hängt nicht an der Betriebsart. Siehe [Fehlersuche](troubleshooting.md#ablaufprotokoll). |
 
 ## Fest eingestellte Werte
@@ -284,6 +285,8 @@ Schlüssel nie:
   frühere versteckte Modul-Schalter `debug.enabled` (Registry-Wert `DebugEnabled`) schaltet sie nicht mehr ab.
 - Den Einstellungsverlauf `%APPDATA%\dpcc\settings-history.json` schreibt dpcc nicht mehr. Eine vorhandene Datei
   bleibt liegen und kann gelöscht werden.
+- Neu im Abschnitt **IDE**: „Wissen für andere Plugins anbieten“ (Registry-Wert `KnowledgeService`, Vorgabe an; siehe
+  [IDE](#ide)).
 - Neu im Abschnitt **IDE**, nur in Delphi 12: „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ (Registry-Wert
   `CtrlClickAssist`, Vorgabe an; siehe [IDE](#ide)).
 - Neu im Abschnitt **IDE**: „Ablauf protokollieren (Log)“. Er schaltet dasselbe Diagnoseprotokoll wie der bisher nur

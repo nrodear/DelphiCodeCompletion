@@ -21,7 +21,7 @@ The options are under **Tools › Options › Third Party › Code Completion - 
 
 Settings are saved with **OK**. Exceptions: “Reset history” and “Rebuild index” take effect immediately, “Check
 now” only reads. “Log the flow (log file)” and “Ctrl+click: help out when the IDE does not jump” (Delphi 12 only)
-take effect after OK without a restart.
+take effect after OK without a restart, and so does “Offer knowledge to other plugins”.
 
 Some former options are no longer on the page and have fixed values (see [Fixed values](#fixed-values)).
 
@@ -207,6 +207,7 @@ decides the colors.
 |---|---|---|---|---|
 | Button “Check now” | – | – | – | The status lines to its right: mode and provider, whether a change is still waiting for Delphi to restart (compared with the provider the running IDE works with), what dpcc has set in the IDE, and the result of the check (for example “1 difference: Auto Code Completions”). The line grows with the text; in the dialog's font, gray. If a change of mode is pending in Delphi 12, the first status line says so (“Mode Server takes effect after restarting Delphi 12; until then dpcc keeps working in mode Plugin.”) instead of describing the selected mode as already in effect. Read when the page opens; the button reads again and also measures the sentence below the [operating mode](#operating-mode) again. Only reads, changes nothing; does not depend on the operating mode. See [What dpcc changes in the IDE](#what-dpcc-changes-in-the-ide). |
 | Ctrl+click: help out when the IDE does not jump | `CtrlClickAssist` | – | on | Delphi 12 only; in Delphi 13 the row is missing and a stored value is kept. In Delphi 12 the IDE asks DelphiLSP for Ctrl+click in the Plugin and Server modes too, never dpcc. On: on a Ctrl+left click on a word dpcc asks its language server in the background and jumps by itself if, 0.3 seconds after the mouse button is released, the IDE is still in the same file at the clicked position. If the IDE has jumped, if the target is the clicked position itself, or if a newer click or typing came in between, dpcc does nothing. dpcc does not change the IDE's click. Takes effect after OK without a restart; grey in the Off mode. See [Helping out in Delphi 12](usage.md#helping-out-in-delphi-12). |
+| Offer knowledge to other plugins | `KnowledgeService` | – | on | On: dpcc registers the component `DpccKnowledgeService` under `Application`. Other plugins of the 32-bit IDE (such as StaticCodeAnalyser) use it to ask which units declare an identifier; dpcc answers from its index and waits at most 0.25 seconds. Knowledge only: no messages, no change to source code. Off: no component. Takes effect after OK without a restart. See [Knowledge service for other plugins](lsp-server.md#knowledge-service-for-other-plugins). |
 | Log the flow (log file) | `Diagnose` | – | off | For every action (Ctrl+click or “Find Declaration”, completion, hover, parameter hints) writes each step from the IDE's call to the result into the diagnostic log next to the plugin BPL. No source code except the word at the position. The same DWORD as the former manually set `Diagnose` = 1: a value set that way shows as checked. Takes effect immediately after OK, without a restart; the Messages window then names the file, so does the hint on the check box. Does not depend on the operating mode. See [Troubleshooting](troubleshooting.md#flow-log). |
 
 ## Fixed values
@@ -281,6 +282,8 @@ keys:
   former hidden module switch `debug.enabled` (registry value `DebugEnabled`) no longer turns it off.
 - dpcc no longer writes the settings history `%APPDATA%\dpcc\settings-history.json`. An existing file stays in
   place and can be deleted.
+- New in the **IDE** section: “Offer knowledge to other plugins” (registry value `KnowledgeService`, on by default;
+  see [IDE](#ide)).
 - New in the **IDE** section, Delphi 12 only: “Ctrl+click: help out when the IDE does not jump” (registry value
   `CtrlClickAssist`, on by default; see [IDE](#ide)).
 - New in the **IDE** section: “Log the flow (log file)”. It switches the same diagnostic log as the registry value

@@ -67,6 +67,8 @@ type
     cCallArgumentsMethod = 'dpcc/callArguments';
     /// <summary>Lokale Variable aus Zuweisung deklarieren (zu „Anweisung vervollständigen“).</summary>
     cDeclareLocalMethod = 'dpcc/declareLocal';
+    /// <summary>Wissensdienst: Units, die einen Namen deklarieren (dpcc.Common.Lsp.DeclaringUnits).</summary>
+    cDeclaringUnitsMethod = 'dpcc/declaringUnits';
   public
     /// <summary>dpcc/expressionCompletion (#538): Vorschläge für AExpression im Gültigkeitsbereich der Zeile
     /// ALine (0-basiert) von AFileName, Schreibmarke ACharacter im Ausdruck. Ohne Abgleich; gehört dem Aufrufer.
@@ -88,6 +90,11 @@ type
     /// einen Prozess mit APointerSize. Ohne Abgleich: Sync vorher im Hauptthread. Found = False ohne Antwort.
     /// </summary>
     function AccessChains(const AFileName: string; ALine, APointerSize: Integer; ATimeoutMs: Cardinal): TDpccAvChains;
+    /// <summary>dpcc/declaringUnits (Wissensdienst): Welche Units deklarieren AName? AFileName wählt das Projekt und
+    /// fällt als eigene Unit weg; sie muss nicht geöffnet sein. Antwort {"available", "indexing", "generation",
+    /// "units"}; gehört dem Aufrufer. Löst bei Fehler, Zeitlimit oder älterem Server (ohne die Methode) aus.
+    /// Threadsicher wie Completion.</summary>
+    function DeclaringUnits(const AFileName, AName: string; ATimeoutMs: Cardinal): TJSONValue;
     /// <summary>Auswirkungen des Symbols am Fundort bis zur Tiefe ADepth (dpcc/impact, #1120); ohne Symbol leer.
     /// </summary>
     function Impact(const AFileName: string; ALine, ACharacter, ADepth: Integer): TDpccImpact;
@@ -126,6 +133,16 @@ begin
   finally
     mResponse.Free;
   end;
+end;
+
+function TLspSession.DeclaringUnits(const AFileName, AName: string; ATimeoutMs: Cardinal): TJSONValue;
+var
+  mParams: TJSONObject;
+begin
+  mParams := TJSONObject.Create;
+  mParams.AddPair('textDocument', TJSONObject.Create(TJSONPair.Create('uri', PathToUri(AFileName))));
+  mParams.AddPair('name', AName);
+  Result := FClient.Request(cDeclaringUnitsMethod, mParams, ATimeoutMs);
 end;
 
 function TLspSession.ExpressionCompletion(const AFileName: string; ALine: Integer; const AExpression: string;

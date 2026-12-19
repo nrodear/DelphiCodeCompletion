@@ -75,6 +75,10 @@ type
     /// die Vorgabe; nicht nach settings.json umgeleitet.</summary>
     [Test]
     procedure CtrlClickAssistStoredInRegistry;
+    /// <summary>Wissensdienst (E6): „Wissen für andere Plugins anbieten“ (DWORD KnowledgeService), Vorgabe an, in
+    /// der Registry, vor Diagnose.</summary>
+    [Test]
+    procedure KnowledgeServiceStoredInRegistry;
     /// <summary>K1: Der alte Wert CompleteStatement (früherer Befehl gleichen Namens in alten Profilen) wird nicht
     /// gelesen: CompleteStatement = 0 lässt den Befehl an, erst StatementCommand = 0 schaltet ihn aus; Save lässt den
     /// alten Wert stehen.</summary>
@@ -203,15 +207,16 @@ const
   // Klammern; seit T6 die Ausschlussliste zuletzt im Abschnitt Beim Übernehmen; seit K5 „Weiteres Strg+Leertaste
   // zeigt mehr“ zuletzt im Abschnitt Vervollständigung; seit K7 dahinter „Ketten zum erwarteten Typ vorschlagen“;
   // seit AF dahinter „Liste nach Art filtern“ (KindFilter), zuletzt im Abschnitt.
-  cSections: array[0..28] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
+  cSections: array[0..29] of TDpccPageSection = (psMaster, psCompletion, psCompletion, psCompletion, psCompletion,
     psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion, psCompletion,
     psCompletion, psCompletion, psCommit, psCommit, psCommit, psCommit, psCommit, psHints, psHints, psHints, psHints,
-    psIndex, psIndex, psIde, psIde, psIde);
-  cNames: array[0..28] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
+    psIndex, psIndex, psIde, psIde, psIde, psIde);
+  cNames: array[0..29] of string = ('OperatingMode', 'OpenAfterDot', 'AutoMinChars', 'CompletionListMode',
     'VisibleRows', 'ListWidth', 'CompletionDocs', 'CompletionKeywords', 'IdeTemplates', 'Learning', 'ResetHistory',
     'StatementCommand', 'ListLevels', 'ChainProposals', 'KindFilter', 'AutoParentheses', 'ArgumentPlaceholders',
     'CommitCharacters', 'AutoUses', 'CompletionExclude', 'ParameterHints', 'HoverTooltip', 'DebugHoverValues',
-    'PopupLook', 'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'CtrlClickAssist', 'Diagnose');
+    'PopupLook', 'IndexExtraSourceFolders', 'RebuildIndex', 'CheckIde', 'CtrlClickAssist', 'KnowledgeService',
+    'Diagnose');
 var
   mIndex, mOptions, mButtons: Integer;
   mName: string;
@@ -233,15 +238,19 @@ begin
       Inc(mOptions);
     end;
   end;
-  Assert.AreEqual(25, mOptions, 'Optionen unter dem Hauptschalter');
+  Assert.AreEqual(26, mOptions, 'Optionen unter dem Hauptschalter');
   Assert.AreEqual(3, mButtons, 'Knöpfe');
   Assert.AreEqual(cPageResetHistory, cPageItems[10].Name);
   Assert.AreEqual(cPageRebuildIndex, cPageItems[25].Name);
   Assert.AreEqual(cPageCheckIde, cPageItems[26].Name);
   // LOG1: „Ablauf protokollieren (Log)“ als Einstellung zuletzt im Abschnitt IDE, unter dem Registry-Namen Diagnose.
-  Assert.AreEqual('Diagnose', cPageItems[28].Name, 'Ablauf protokollieren');
-  Assert.AreEqual(Ord(psIde), Ord(cPageItems[28].Section), 'Diagnose: Abschnitt');
-  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[28].Kind), 'Diagnose: Einstellung');
+  Assert.AreEqual('Diagnose', cPageItems[29].Name, 'Ablauf protokollieren');
+  Assert.AreEqual(Ord(psIde), Ord(cPageItems[29].Section), 'Diagnose: Abschnitt');
+  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[29].Kind), 'Diagnose: Einstellung');
+  // Wissensdienst (E6): zwischen Nachhelfen und „Ablauf protokollieren“, unter seinem Registry-Namen.
+  Assert.AreEqual(TDpccPluginSettings.cKnowledgeServiceName, cPageItems[28].Name, 'Wissen anbieten');
+  Assert.AreEqual(Ord(psIde), Ord(cPageItems[28].Section), 'KnowledgeService: Abschnitt');
+  Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[28].Kind), 'KnowledgeService: Einstellung');
   // Nachhelfen: zwischen „Jetzt prüfen“ und „Ablauf protokollieren“, unter seinem Registry-Namen.
   Assert.AreEqual(TDpccPluginSettings.cCtrlClickAssistName, cPageItems[27].Name, 'Strg+Klick: nachhelfen');
   Assert.AreEqual(Ord(psIde), Ord(cPageItems[27].Section), 'CtrlClickAssist: Abschnitt');
@@ -282,10 +291,10 @@ begin
   // IDE-Vorlagen: direkt hinter den reservierten Wörtern, unter ihrem Registry-Namen.
   Assert.AreEqual(TDpccPluginSettings.cIdeTemplatesName, cPageItems[8].Name, 'Code-Vorlagen der IDE');
   Assert.AreEqual(Ord(pkSetting), Ord(cPageItems[8].Kind), 'IdeTemplates: Einstellung');
-  Assert.AreEqual(26, Integer(Length(TDpccCompletionView.SettingNames)), 'Einstellungen samt Hauptschalter');
+  Assert.AreEqual(27, Integer(Length(TDpccCompletionView.SettingNames)), 'Einstellungen samt Hauptschalter');
   // Gespeichert werden genau die Einstellungen der Seite, jede einmal.
   mStored := TDpccPluginSettings.StoredNames;
-  Assert.AreEqual(26, Integer(Length(mStored)), 'gespeicherte Namen: ' + string.Join(', ', mStored));
+  Assert.AreEqual(27, Integer(Length(mStored)), 'gespeicherte Namen: ' + string.Join(', ', mStored));
   for mName in TDpccCompletionView.SettingNames do
   begin
     Assert.IsTrue(MatchText(mName, mStored), mName + ' gespeichert');
@@ -325,9 +334,9 @@ begin
   // Registry: genau die zwanzig Werte der Seite (Hauptschalter und neunzehn Optionen samt PopupLook seit LOOK1,
   // Diagnose seit LOG1, OpenAfterDot seit CI-OPT, CompletionDocs seit P1, IdeTemplates seit den IDE-Vorlagen,
   // StatementCommand seit K1, ArgumentPlaceholders seit K2, CtrlClickAssist seit dem Nachhelfen und ListLevels seit
-  // K5, seit AF KindFilter; Quellordner, reservierte Wörter, seit S1 AutoUses, seit T6 die Ausschlussliste und seit K7
+  // K5, seit AF KindFilter, seit dem Wissensdienst KnowledgeService; Quellordner, reservierte Wörter, seit S1 AutoUses, seit T6 die Ausschlussliste und seit K7
   // die Kettenvorschläge liegen in der Datei).
-  Assert.AreEqual(21, Integer(Length(mRegistry.Names)), 'Registry: ' + string.Join(', ', mRegistry.Names));
+  Assert.AreEqual(22, Integer(Length(mRegistry.Names)), 'Registry: ' + string.Join(', ', mRegistry.Names));
   for mName in RegistryPageNames do
   begin
     Assert.IsTrue(MatchText(mName, mRegistry.Names), mName + ' in der Registry');
@@ -471,7 +480,7 @@ begin
   begin
     Assert.AreEqual('alt', mStore.Text(mName), mName + ' bleibt liegen');
   end;
-  Assert.AreEqual(Integer(Length(cOldIntegers) + Length(cOldStrings) + 26), Integer(Length(mStore.Names)),
+  Assert.AreEqual(Integer(Length(cOldIntegers) + Length(cOldStrings) + 27), Integer(Length(mStore.Names)),
     'nur die Seite dazu');
   // In einen leeren Speicher: keiner der alten Namen.
   mSaved := TDpccMemorySettingsStore.FromSettings(mSettings);
@@ -1041,7 +1050,42 @@ begin
   mStored := TDpccPluginSettings.StoredNames;
   Assert.AreEqual(TDpccPluginSettings.cCtrlClickAssistName, mStored[IndexText('IndexExtraSourceFolders', mStored) + 1],
     'nach IndexExtraSourceFolders');
-  Assert.AreEqual('Diagnose', mStored[IndexText(TDpccPluginSettings.cCtrlClickAssistName, mStored) + 1],
+  Assert.AreEqual(TDpccPluginSettings.cKnowledgeServiceName,
+    mStored[IndexText(TDpccPluginSettings.cCtrlClickAssistName, mStored) + 1], 'vor KnowledgeService');
+end;
+
+procedure TDpccCompletionViewTests.KnowledgeServiceStoredInRegistry;
+var
+  mRegistry: IDpccMemorySettingsStore;
+  mRouted: TDpccRoutedSettingsStore;
+  mStore: IDpccSettingsStore;
+  mSettings, mLoaded: TDpccPluginSettings;
+  mSetting: TDpccRoutedSetting;
+  mStored: TArray<string>;
+begin
+  Assert.AreEqual('KnowledgeService', TDpccPluginSettings.cKnowledgeServiceName, 'Registry-Name');
+  Assert.IsTrue(TDpccPluginSettings.Defaults.KnowledgeService, 'Vorgabe an');
+  mLoaded := TDpccPluginSettings.Defaults;
+  mLoaded.KnowledgeService := False;
+  mRegistry := TDpccMemorySettingsStore.Create;
+  mLoaded.Load(mRegistry);
+  Assert.IsTrue(mLoaded.KnowledgeService, 'fehlender Wert: Vorgabe');
+  Assert.IsFalse(TDpccSettingsScopes.TryRouted(TDpccPluginSettings.cKnowledgeServiceName, mSetting), 'umgeleitet');
+  mSettings := TDpccPluginSettings.Defaults;
+  mSettings.KnowledgeService := False;
+  mRegistry := TDpccMemorySettingsStore.Create;
+  mRouted := TDpccRoutedSettingsStore.Create(mRegistry, '{"language": "de"}');
+  mStore := mRouted;
+  mSettings.Save(mStore);
+  Assert.IsTrue(mRegistry.HasInteger(TDpccPluginSettings.cKnowledgeServiceName), 'DWORD');
+  Assert.AreEqual('0', mRegistry.Text(TDpccPluginSettings.cKnowledgeServiceName), 'aus gespeichert');
+  Assert.IsFalse(ContainsText(mRouted.Text, 'nowledge'), 'nicht in settings.json: ' + mRouted.Text);
+  mLoaded := TDpccPluginSettings.Defaults;
+  mLoaded.Load(mStore);
+  Assert.IsFalse(mLoaded.KnowledgeService, 'geladen aus');
+  // Reihenfolge wie auf der Seite: nach dem Nachhelfen, direkt vor „Ablauf protokollieren“ (bleibt zuletzt).
+  mStored := TDpccPluginSettings.StoredNames;
+  Assert.AreEqual('Diagnose', mStored[IndexText(TDpccPluginSettings.cKnowledgeServiceName, mStored) + 1],
     'vor Diagnose');
 end;
 

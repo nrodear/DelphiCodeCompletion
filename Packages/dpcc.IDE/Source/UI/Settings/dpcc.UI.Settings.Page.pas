@@ -36,6 +36,8 @@
 // Seit K7 darunter eingerückt „Ketten zum erwarteten Typ vorschlagen“ (TDpccPluginSettings.ChainProposals,
 // completion.chainProposals) mit Hint; gesperrt, solange die gestufte Liste aus ist.
 // Seit AF dahinter „Liste nach Art filtern (Strg+→ / Strg+←)“ (TDpccPluginSettings.KindFilter, nur Plugin) mit Hint.
+// Seit dem Wissensdienst im Abschnitt IDE zwischen „Strg+Klick: nachhelfen“ und „Ablauf protokollieren“ der Schalter
+// „Wissen für andere Plugins anbieten“ (TDpccPluginSettings.KnowledgeService) mit Hint.
 // Seit Stufe 2 von dpcc.LspServer.exe steht oben statt des Hauptschalters die Betriebsart als Dreifachwahl (Aus,
 // Plugin, Server; TDpccPluginSettings.Mode), je mit einem gedämpften Satz darunter. „Server“ ist nur wählbar, wenn die
 // IDE-Schicht den Ort von dpcc.LspServer.exe gesetzt hat (ServerExe); sonst steht darunter ein Hinweis.
@@ -180,6 +182,8 @@ type
     /// FCtrlClickAssistShown.</summary>
     FCtrlClickAssist: TCheckBox;
     FCtrlClickAssistShown: Boolean;
+    /// <summary>„Wissen für andere Plugins anbieten“ (Wissensdienst, TDpccPluginSettings.KnowledgeService).</summary>
+    FKnowledgeService: TCheckBox;
     /// <summary>Breite der Liste beim Laden (0 = automatisch); gezogene Breiten bleiben, solange „Breite
     /// automatisch“ aus ist.</summary>
     FListWidth: Integer;
@@ -315,6 +319,9 @@ type
     /// <summary>„Strg+Klick: nachhelfen, wenn die IDE nicht springt“ im Abschnitt IDE
     /// (TDpccPluginSettings.CtrlClickAssist).</summary>
     property CtrlClickAssist: TCheckBox read FCtrlClickAssist;
+    /// <summary>„Wissen für andere Plugins anbieten“ im Abschnitt IDE (TDpccPluginSettings.KnowledgeService).
+    /// </summary>
+    property KnowledgeService: TCheckBox read FKnowledgeService;
     /// <summary>Gilt „Strg+Klick: nachhelfen …“ in dieser IDE (dpcc ist nicht der Code-Insight-Manager, Delphi 12)?
     /// Setzt die IDE-Schicht; Vorgabe False: Die Zeile ist unsichtbar und ohne Höhe.</summary>
     property CtrlClickAssistShown: Boolean read FCtrlClickAssistShown write SetCtrlClickAssistShown;
@@ -782,6 +789,15 @@ begin
     FCtrlClickAssist.ShowHint := True;
     FCtrlClickAssist.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsCtrlClickAssistHint);
     AddEntry(AItem, FCtrlClickAssist, nil);
+  end
+  else if AItem.Name = TDpccPluginSettings.cKnowledgeServiceName then
+  begin
+    // Wissensdienst: vor dem Protokoll.
+    FKnowledgeService := AddCheckRow(TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsKnowledgeService),
+      cIndent);
+    FKnowledgeService.ShowHint := True;
+    FKnowledgeService.Hint := TDpccSettingsStrings.Text(TDpccSettingsTextId.SettingsKnowledgeServiceHint);
+    AddEntry(AItem, FKnowledgeService, nil);
   end
   else if AItem.Name = 'Diagnose' then
   begin
@@ -1287,6 +1303,7 @@ begin
   FPopupLook.Choice := Ord(ASettings.PopupLook);
   FExtraSourceFolders.Text := ASettings.IndexExtraSourceFolders;
   FCtrlClickAssist.Checked := ASettings.CtrlClickAssist;
+  FKnowledgeService.Checked := ASettings.KnowledgeService;
   FDiagnose.Checked := ASettings.Diagnose;
   UpdateLocks;
 end;
@@ -1343,6 +1360,7 @@ begin
   ASettings.IndexExtraSourceFolders := Trim(FExtraSourceFolders.Text);
   // Auch verborgen: Das Häkchen trägt dann den geladenen Wert.
   ASettings.CtrlClickAssist := FCtrlClickAssist.Checked;
+  ASettings.KnowledgeService := FKnowledgeService.Checked;
   ASettings.Diagnose := FDiagnose.Checked;
   ASettings.Normalize;
 end;
@@ -1370,9 +1388,10 @@ begin
   end;
   if AShow then
   begin
-    // alTop stapelt nach Top: wieder zwischen die Zeile von „Jetzt prüfen“ und „Ablauf protokollieren“ (direkt
-    // über dessen Zeile; das gilt auch, solange die VCL die Zeilen ohne Fenster noch nicht ausgerichtet hat).
-    mRow.Top := FDiagnose.Parent.Top - 1;
+    // alTop stapelt nach Top: wieder zwischen die Zeile von „Jetzt prüfen“ und „Wissen für andere Plugins
+    // anbieten“ (direkt über dessen Zeile; das gilt auch, solange die VCL die Zeilen ohne Fenster noch nicht
+    // ausgerichtet hat).
+    mRow.Top := FKnowledgeService.Parent.Top - 1;
   end;
   mRow.Visible := AShow;
   // Ohne Ausrichtung durch die IDE wächst bzw. schrumpft die Seite mit (wie FitRowHeight).

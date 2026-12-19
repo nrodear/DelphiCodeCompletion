@@ -277,6 +277,28 @@ Sans ces données (autres clients), le serveur déduit les projets des fichiers 
 fichier ou au-dessus (lequel s’il y en a plusieurs : voir
 [Trouver le fichier de projet](#trouver-le-fichier-de-projet)).
 
+## Service de connaissances pour d’autres plugins
+
+Étape 1, non publiée. dpcc transmet les connaissances de son index aux autres plugins de l’IDE 32 bits, sans messages
+ni actions de code propres (option « Offer knowledge to other plugins », valeur de registre `KnowledgeService`,
+activée par défaut ; voir [Réglages](settings.md#ide)).
+
+- Plugin : le composant `DpccKnowledgeService` sous `Application` offre l’interface `IDpccKnowledge1`
+  (`{DA1D5481-C0F5-4ACB-AF0C-8D80D154BBA2}`, unité `dpcc.Knowledge.Contract`, RTL seulement). Un autre plugin le trouve
+  avec `Application.FindComponent('DpccKnowledgeService')` et `Supports`, ne l’appelle que dans le thread principal et
+  ne garde l’interface que pendant un appel. `DeclaringUnits(Fichier, Nom, AttenteMs, out Texte)` attend au plus
+  250 ms et renvoie `1` (prêt), `0` (redemander plus tard) ou `-1` (rien).
+- Texte : une ligne par unité, colonnes séparées par des tabulations : unité, origine (`P` projet, `S` chemin de
+  recherche, `L` bibliothèque, `I` package de l’IDE), genre, utilisation, forme courte (`1`/`0`), nom court. Une
+  première ligne `#indexing` indique que l’index est encore en construction.
+- Serveur : la requête `dpcc/declaringUnits` avec `{"textDocument":{"uri":…},"name":"TStringList"}` répond avec
+  `available`, `indexing`, `generation`, `total` et `units` (`unit`, `origin`, `kind`, `usage`, `shortForm`,
+  `shortName`). Elle n’attend jamais l’index. Elle n’apparaît sous `experimental.dpcc` que pour le plugin ; les
+  clients étrangers ne l’y voient pas, même avec `dpccExtensions`.
+- Ordre : projet avant chemin de recherche avant bibliothèque avant package de l’IDE, puis portée dans les espaces de
+  noms d’unité du projet, puis type avant routine avant variable avant constante, puis utilisation, puis nom. L’unité
+  qui demande est exclue.
+
 ## Clients
 
 Si le client se présente comme `RAD Studio` dans `initialize`, le serveur répond sous la forme du DelphiLSP

@@ -54,6 +54,8 @@
 // nach ListLevels. Liegt als completion.chainProposals in settings.json; der Server liest denselben Wert.
 // Seit AF fünfundzwanzig Optionen: „Liste nach Art filtern“ (DWORD KindFilter, Vorgabe an, nur Plugin), gespeichert
 // nach ChainProposals.
+// Seit dem Wissensdienst (Stufe 1) sechsundzwanzig Optionen: „Wissen für andere Plugins anbieten“ (DWORD
+// KnowledgeService, Vorgabe an, nur Registry), gespeichert nach CtrlClickAssist und vor „Ablauf protokollieren“.
 
 interface
 
@@ -109,6 +111,8 @@ type
     /// <summary>Registry-Name von „Strg+Klick: nachhelfen, wenn die IDE nicht springt“ (DWORD; wirkt nur, wo dpcc
     /// nicht der Code-Insight-Manager ist).</summary>
     cCtrlClickAssistName = 'CtrlClickAssist';
+    /// <summary>Registry-Name von „Wissen für andere Plugins anbieten“ (Wissensdienst, DWORD, Vorgabe an).</summary>
+    cKnowledgeServiceName = 'KnowledgeService';
     /// <summary>Name der Ausschlussliste (T6, Text); liegt als completion.exclude in settings.json.</summary>
     cCompletionExcludeName = 'CompletionExclude';
     /// <summary>Registry-Name von „Weiteres Strg+Leertaste zeigt mehr“ (K5, DWORD, nur Plugin).</summary>
@@ -235,6 +239,10 @@ type
     /// Wort selbst und springt, wenn die IDE es nicht getan hat (TDpccAssistJump). Ändert keine Einstellung der IDE.
     /// Vorgabe an.</summary>
     CtrlClickAssist: Boolean;
+    /// <summary>Wissensdienst (DWORD KnowledgeService, nur Registry): Andere IDE-Plugins dürfen dpcc fragen, welche
+    /// Units einen Bezeichner deklarieren (Komponente unter Application, dpcc.Core.Knowledge). Aus: keine Komponente.
+    /// Wirkt nach OK ohne Neustart. Vorgabe an.</summary>
+    KnowledgeService: Boolean;
     /// <summary>Ablauf protokollieren (LOG1, nur Registry): DWORD Diagnose, Vorgabe aus. Derselbe Wert wie das
     /// früher nur von Hand gesetzte Diagnose = 1 (jeder Wert ungleich 0 gilt als an); schreibt die Kette jeder Aktion
     /// ins Diagnoseprotokoll (dpcc.Core.Diagnostics.Flow).</summary>
@@ -311,6 +319,7 @@ begin
   Result.PopupLook := cDpccLookLevelDefault;
   Result.IndexExtraSourceFolders := '';
   Result.CtrlClickAssist := True;
+  Result.KnowledgeService := True;
   Result.Diagnose := False;
   Result.XmlDocMaxLines := 0;
   Result.LogNames := False;
@@ -435,6 +444,7 @@ begin
   PopupLook := DpccLookLevelFromId(mPopupLook, cDpccLookLevelDefault);
   AIo.Text('IndexExtraSourceFolders', IndexExtraSourceFolders); // index.extraSourceFolders (settings.json)
   AIo.Flag(cCtrlClickAssistName, CtrlClickAssist); // nur Registry, kein Schlüssel in settings.json
+  AIo.Flag(cKnowledgeServiceName, KnowledgeService); // nur Registry, kein Schlüssel in settings.json
   // Zuletzt wie auf der Seite (Abschnitt IDE); derselbe DWORD wie das frühere Diagnose = 1 von Hand.
   AIo.Flag('Diagnose', Diagnose); // nur Registry, kein Schlüssel in settings.json
 end;

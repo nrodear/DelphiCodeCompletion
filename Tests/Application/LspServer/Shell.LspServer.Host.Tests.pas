@@ -284,6 +284,12 @@ type
     /// bedingte Methode erscheint.</summary>
     [Test]
     procedure DescribedFolderDefinesApply;
+    /// <summary>Wissensdienst (Stufe 1): dpcc/declaringUnits über den Strom, fremder Client mit dpccExtensions
+    /// (die Projektbeschreibung aus dpcc.json gilt nur für fremde Clients), Ordner mit Suchpfad Teile. Die Methode
+    /// steht nicht in deren Capabilities, antwortet aber; TTeil aus Teile kommt als Suchpfad, eine gleichnamige Unit
+    /// im Projektordner als Projekt davor; die eigene Unit fehlt.</summary>
+    [Test]
+    procedure DeclaringUnitsOverStream;
     /// <summary>E3.2: Mit .dproj verschieben die Schlüssel nichts (Suchpfade, Symbole, Namespaces der .dproj), das
     /// Protokoll sagt, dass sie nicht wirken.</summary>
     [Test]
@@ -2370,6 +2376,74 @@ begin
   end;
   Assert.AreEqual('', ProjectDefines, 'ohne "defines" keine Symbole (auch kein DEBUG)');
   Assert.IsTrue(WaitServerLog('ohne .dproj, Projekt aus dpcc.json', 5000), 'Info-Zeile: ' + ServerLogText);
+  FinishSession;
+end;
+
+procedure TLspServerHostTests.DeclaringUnitsOverStream;
+var
+  mResponse: TJSONObject;
+  mUnits: TJSONArray;
+  mStarted: UInt64;
+  mId, mIndex, mTeil, mEigen: Integer;
+begin
+  TDelphiInstallation.Hidden := True;
+  WriteDescribedFolder('{"searchPaths": ["Teile"]}');
+  TFile.WriteAllText(TPath.Combine(ProjectFolder, 'uEigen.pas'), 'unit uEigen;'#10'interface'#10'type'#10 +
+    '  TTeil = record'#10'  end;'#10'implementation'#10'end.'#10, TEncoding.UTF8);
+  StartServer;
+  mResponse := Call('1', 'initialize', FolderParams('Testclient', '{}', '{"dpccExtensions":true}'));
+  try
+    Assert.IsNotNull(mResponse.FindValue('result.capabilities.experimental.dpcc'), 'Opt-in: ' + mResponse.ToJSON);
+    Assert.IsFalse(ContainsText(mResponse.ToJSON, '"dpcc/declaringUnits"'), 'nicht für fremde Clients: ' +
+      mResponse.ToJSON);
+  finally
+    mResponse.Free;
+  end;
+  Notify('initialized', TJSONObject.Create);
+  OpenUnit(Format(cUsingUnit, ['uTeil', 'TTeil', '  W := nil;']));
+  mResponse := nil;
+  mId := 100;
+  mStarted := TThread.GetTickCount64;
+  try
+    repeat
+      FreeAndNil(mResponse);
+      mResponse := Call(IntToStr(mId), 'dpcc/declaringUnits',
+        Parse(Format('{"textDocument":{"uri":"%s"},"name":"tteil"}', [UnitUri])));
+      Inc(mId);
+      Assert.IsNotNull(mResponse.FindValue('result.units'), mResponse.ToJSON);
+      mUnits := mResponse.GetValue<TJSONArray>('result.units');
+      mTeil := -1;
+      mEigen := -1;
+      for mIndex := 0 to mUnits.Count - 1 do
+      begin
+        if SameText(mUnits.Items[mIndex].GetValue<string>('unit'), 'uTeil') then
+        begin
+          mTeil := mIndex;
+        end
+        else if SameText(mUnits.Items[mIndex].GetValue<string>('unit'), 'uEigen') then
+        begin
+          mEigen := mIndex;
+        end;
+      end;
+      if (mTeil >= 0) and (mEigen >= 0) and not mResponse.GetValue<Boolean>('result.indexing') then
+      begin
+        Break;
+      end;
+      TThread.Sleep(200);
+    until TThread.GetTickCount64 - mStarted > cIndexWaitMs;
+    Assert.IsTrue(mTeil >= 0, 'uTeil aus dem Suchpfad: ' + mResponse.ToJSON);
+    Assert.AreEqual('searchPath', mUnits.Items[mTeil].GetValue<string>('origin'), 'Herkunft uTeil');
+    Assert.IsTrue(mEigen >= 0, 'uEigen aus dem Projektordner: ' + mResponse.ToJSON);
+    Assert.AreEqual('project', mUnits.Items[mEigen].GetValue<string>('origin'), 'Herkunft uEigen');
+    Assert.IsTrue(mEigen < mTeil, 'Projekt vor Suchpfad: ' + mResponse.ToJSON);
+    Assert.IsTrue(mResponse.GetValue<Boolean>('result.available'), 'available');
+    for mIndex := 0 to mUnits.Count - 1 do
+    begin
+      Assert.IsFalse(SameText(mUnits.Items[mIndex].GetValue<string>('unit'), 'uDemo'), 'eigene Unit');
+    end;
+  finally
+    mResponse.Free;
+  end;
   FinishSession;
 end;
 

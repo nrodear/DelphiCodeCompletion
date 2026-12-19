@@ -70,6 +70,7 @@ uses
   Winapi.PsAPI,
   System.SysUtils,
   System.Classes,
+  System.JSON,
   System.UITypes,
   System.Actions,
   System.Win.Registry,
@@ -95,6 +96,8 @@ uses
   dpcc.Core.Notifications.Sources,
   dpcc.Core.Lsp.Session,
   dpcc.Core.Lsp.ServerExe,
+  dpcc.Knowledge.Contract,
+  dpcc.Core.Knowledge,
   dpcc.Core.Settings.MasterSwitch,
   dpcc.Core.Settings.IdeCheck,
   dpcc.Core.Settings.FieldNameRoutines,
@@ -686,6 +689,83 @@ begin
     end;
 end;
 
+{$IFDEF WIN32}
+/// <summary>Wissensdienst (Stufe 1): Zustand und Anfrage über die laufende Sitzung; startet keinen Server.</summary>
+function KnowledgeHooks: TDpccKnowledgeHooks;
+begin
+  Result := Default(TDpccKnowledgeHooks);
+  Result.State :=
+    function: Integer
+    var
+      mSession: TLspSession;
+      mPercent: Integer;
+    begin
+      mSession := nil;
+      if ManagerInstance <> nil then
+      begin
+        mSession := ManagerInstance.RunningSession;
+      end;
+      if mSession = nil then
+      begin
+        Result := DPCC_STATE_OFF;
+      end
+      else if mSession.Indexing(mPercent) then
+      begin
+        Result := DPCC_STATE_INDEXING;
+      end
+      else
+      begin
+        Result := DPCC_STATE_READY;
+      end;
+    end;
+  // Läuft im Arbeiter (TDpccTimeLimit.Post) mit eigenem Zeitlimit; ohne Sitzung eine Ausnahme (Antwort NONE).
+  Result.Query :=
+    function(const AFileName, AName: string; ATimeoutMs: Cardinal): TJSONValue
+    var
+      mSession: TLspSession;
+    begin
+      mSession := nil;
+      if ManagerInstance <> nil then
+      begin
+        mSession := ManagerInstance.RunningSession;
+      end;
+      if mSession = nil then
+      begin
+        raise Exception.Create('keine laufende Sitzung');
+      end;
+      Result := mSession.DeclaringUnits(AFileName, AName, ATimeoutMs);
+    end;
+  Result.Post :=
+    function(const AProc: TProc): Boolean
+    begin
+      Result := TDpccTimeLimit.Post(AProc);
+    end;
+  Result.Log :=
+    procedure(AText: string)
+    begin
+      TDpccGuard.Log(AText);
+    end;
+end;
+{$ENDIF}
+
+/// <summary>Schalter KnowledgeService (E6): Komponente DPCC_KNOWLEDGE_COMPONENT unter Application an- oder abmelden.
+/// Stufe 1 nur in der 32-Bit-IDE.</summary>
+procedure ApplyKnowledge;
+begin
+  try
+{$IFDEF WIN32}
+    TDpccKnowledgeRegistration.Apply(TDpccIdeSettings.Current.KnowledgeService, Application, KnowledgeHooks);
+{$ELSE}
+    TDpccKnowledgeRegistration.Stop;
+{$ENDIF}
+  except
+    on E: Exception do
+    begin
+      TDpccGuard.Log('Wissensdienst: ' + TDpccGuard.ErrorText(E));
+    end;
+  end;
+end;
+
 function Reports: TProc<string>;
 begin
   Result :=
@@ -906,6 +986,8 @@ begin
   // Gewählte Betriebsart kann sich geändert haben (OK im Optionsdialog, Wahl im Code-Insight-Dialog der IDE): Der Satz
   // „wer antwortet“ wird nach dem laufenden Ereignis neu gemessen und nur bei einer Änderung angesagt.
   TDpccModeReport.Check;
+  // Wissensdienst (E6): an oder ab ohne Neustart.
+  ApplyKnowledge;
 end;
 
 /// <summary>Optionsseite „dpcc“ (#227).</summary>
@@ -1017,6 +1099,8 @@ begin
   // Der gemessene Satz „wer antwortet“ (Auftrag MS, Schritt 3a): Jetzt steht alles (Betriebsart der Sitzung,
   // Manager); die erste Zeile im Reiter „dpcc“ kommt nach dem Laden, danach nur bei einer Änderung.
   Start('ModeReport', TDpccModeReport.Start);
+  // Wissensdienst für andere Plugins (Stufe 1) als letzter Schritt: Jetzt steht der Manager, den er fragt.
+  Start('Knowledge', ApplyKnowledge);
 end;
 
 /// <summary>Abbau rückwärts zur Anmeldung, jeder Schritt für sich (#886); die Zeile „dpcc entladen“ steht immer im
@@ -1038,6 +1122,8 @@ begin
   try
     // Zuerst das gemeinsame Abbruchsignal: Jeder Hintergrund-Thread hört auf zu warten (#493).
     TDpccShutdown.Signal;
+    // Wissensdienst zuerst abmelden: Danach findet kein anderes Plugin mehr Code dieser BPL unter Application.
+    mTeardown.Step('Knowledge', TDpccKnowledgeRegistration.Stop);
     // Ab jetzt keine Ansage des Satzes „wer antwortet“ mehr (auch nicht aus dem Wächter-Thread).
     mTeardown.Step('ModeReport', TDpccModeReport.Stop);
     // Wächter zuerst beenden (begrenzt): Er schreibt ins Protokoll und antwortet über ein eigenes Fenster.
