@@ -21,8 +21,7 @@ dpcc ist kein Produkt von Embarcadero; Delphi und RAD Studio sind Marken von Emb
 
 | Seite | Inhalt |
 |---|---|
-| [Versionshinweise 0.3.1](../releases/v0.3.1_de.md) | Was seit 0.3.0 anders ist: dpcc als Ergänzung für lizenzierte Delphi-Nutzer, geänderte Texte, keine neuen Funktionen |
-| [Versionshinweise 0.3.0](../releases/v0.3.0_de.md) | Was seit 0.2.0 neu ist: VS Code, Sprachserver in anderen Editoren, Aktualisieren von 0.2.0, bekannte Grenzen |
+| [Versionshinweise 0.3.1](../releases/v0.3.1_de.md) | Was seit 0.2.0 neu ist: VS Code, Sprachserver in anderen Editoren, Aktualisieren von 0.2.0, bekannte Grenzen |
 | [Versionshinweise 0.2.0](../releases/v0.2.0_de.md) | Was seit 0.1.0 neu ist, Aktualisieren von 0.1.0, bekannte Grenzen |
 | [Versionshinweise 0.1.0](../releases/v0.1.0_de.md) | Was das erste Release enthält, Installation, unterstützte Versionen, bekannte Grenzen |
 | [Installation](installation.md) | Voraussetzungen, Bauen, Installieren, PATH der IDE, Aktualisieren, Deinstallieren |

@@ -28,8 +28,7 @@ parenthèses.
 
 | Page | Contenu |
 |---|---|
-| [Notes de version 0.3.1](../releases/v0.3.1_fr.md) | Ce qui a changé depuis la 0.3.0 : dpcc comme complément pour les utilisateurs de Delphi sous licence, textes modifiés, pas de nouvelles fonctions |
-| [Notes de version 0.3.0](../releases/v0.3.0_fr.md) | Ce qui est nouveau depuis la 0.2.0 : VS Code, le serveur de langage dans d'autres éditeurs, mise à jour depuis la 0.2.0, limites connues |
+| [Notes de version 0.3.1](../releases/v0.3.1_fr.md) | Ce qui est nouveau depuis la 0.2.0 : VS Code, le serveur de langage dans d'autres éditeurs, mise à jour depuis la 0.2.0, limites connues |
 | [Notes de version 0.2.0](../releases/v0.2.0_fr.md) | Ce qui est nouveau depuis la 0.1.0, mise à jour depuis la 0.1.0, limites connues |
 | [Notes de version 0.1.0](../releases/v0.1.0_fr.md) | Ce que contient la première version, installation, versions prises en charge, limites connues |
 | [Installation](installation.md) | Prérequis, compilation, installation, PATH de l'IDE, mise à jour, désinstallation |

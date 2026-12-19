@@ -17,7 +17,7 @@ Documentation détaillée : [docs/fr/index.md](docs/fr/index.md).
 
 ## dpcc dans VS Code
 
-Nouveau dans la 0.3.0 : le serveur de langage de dpcc fonctionne aussi dans VS Code. L'extension
+Nouveau dans la 0.3.1 : le serveur de langage de dpcc fonctionne aussi dans VS Code. L'extension
 « Code Completion - dpcc » est un fichier VSIX de la
 [release GitHub](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) et s'installe avec
 « Extensions : Installer à partir d'un VSIX… » ; `dpcc.VSCode-<version>-win32-x64.vsix` apporte le serveur 64 bits.
@@ -52,7 +52,7 @@ Pour d'autres éditeurs, il existe des modèles qui n'ont encore été essayés 
   propriété `As…` présélectionnée selon le type de champ ; sans connexion à une base de données.
 
 Tous les détails : [Utilisation](docs/fr/usage.md). Ce qui est nouveau dernièrement :
-[Notes de version 0.3.1](docs/releases/v0.3.1_fr.md) et [0.3.0](docs/releases/v0.3.0_fr.md), avant cela
+[Notes de version 0.3.1](docs/releases/v0.3.1_fr.md), avant cela
 [Notes de version 0.2.0](docs/releases/v0.2.0_fr.md). Ce que dpcc contient dans l'ensemble et où sont ses
 limites : [Notes de version 0.1.0](docs/releases/v0.1.0_fr.md).
 

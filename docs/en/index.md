@@ -20,8 +20,7 @@ Embarcadero product; Delphi and RAD Studio are trademarks of Embarcadero Technol
 
 | Page | Contents |
 |---|---|
-| [Release notes 0.3.1](../releases/v0.3.1.md) | What has changed since 0.3.0: dpcc as an add-on for licensed Delphi users, changed texts, no new features |
-| [Release notes 0.3.0](../releases/v0.3.0.md) | What is new since 0.2.0: VS Code, the language server in other editors, updating from 0.2.0, known limits |
+| [Release notes 0.3.1](../releases/v0.3.1.md) | What is new since 0.2.0: VS Code, the language server in other editors, updating from 0.2.0, known limits |
 | [Release notes 0.2.0](../releases/v0.2.0.md) | What is new since 0.1.0, updating from 0.1.0, known limits |
 | [Release notes 0.1.0](../releases/v0.1.0.md) | What the first release contains, installation, supported versions, known limits |
 | [Installation](installation.md) | Requirements, building, installing, the IDE PATH, updating, uninstalling |

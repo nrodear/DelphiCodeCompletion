@@ -16,7 +16,7 @@ Full documentation: [docs/en/index.md](docs/en/index.md).
 
 ## dpcc in VS Code
 
-New in 0.3.0: the dpcc language server also runs in VS Code. The extension “Code Completion - dpcc” is a VSIX file in
+New in 0.3.1: the dpcc language server also runs in VS Code. The extension “Code Completion - dpcc” is a VSIX file in
 the [GitHub release](https://github.com/nrodear/DelphiCodeCompletion/releases/latest) and is installed with
 “Extensions: Install from VSIX…”; `dpcc.VSCode-<version>-win32-x64.vsix` brings the 64-bit server along (Windows
 only, not in the Marketplace). Details: [LSP server, VS Code](docs/en/lsp-server.md#vs-code) and
@@ -48,7 +48,7 @@ only, not in the Marketplace). Details: [LSP server, VS Code](docs/en/lsp-server
   type; no database connection needed.
 
 All the details: [Usage](docs/en/usage.md). What is new lately:
-[Release notes 0.3.1](docs/releases/v0.3.1.md) and [0.3.0](docs/releases/v0.3.0.md), before that
+[Release notes 0.3.1](docs/releases/v0.3.1.md), before that
 [Release notes 0.2.0](docs/releases/v0.2.0.md). What dpcc contains as a whole and where its limits are:
 [Release notes 0.1.0](docs/releases/v0.1.0.md).
 
